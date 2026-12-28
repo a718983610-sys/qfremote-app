@@ -127,12 +127,15 @@ try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = r
 catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
 let apiKeyDesk = null;
+let feedbackStore = null;
 try {
   apiKeyDesk = loadProductSession('api-key-desk.cjs', __filename).createApiKeyDesk({
     dataDir: DATA_DIR,
     lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
   });
 } catch (e) { apiKeyDesk = null; }
+try { feedbackStore = require('./account-feedback.cjs').createFeedbackStore({ dataDir: DATA_DIR }); }
+catch (e) { feedbackStore = null; }
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -811,8 +814,10 @@ function accountSelfServiceDeps() {
     invalidateSessions: invalidateAllSessions,
   };
 }
-// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用；
-// delete-social 无现成接口故缺席记 NOT_RUN，绝不假报全删）
+// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用）。
+// 清单里缺任何 purge 适配器时，核心不会先删一部分（见 executeDue）。
+// delete-social 没有本进程可调用的删好友/论坛资料接口，故不在这里
+// 放一个假成功函数。
 function accountDeletionSteps() {
   const reclaim = async (u) => {
     const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
@@ -830,6 +835,23 @@ function accountDeletionSteps() {
       if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
       profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
       return { ok: true, code: 'PROFILE_RESET' };
+    },
+    'revoke-api-keys': async (u) => {
+      if (!apiKeyDesk || typeof apiKeyDesk.revokeAccount !== 'function') return { ok: false, code: 'NOT_RUN' };
+      return apiKeyDesk.revokeAccount(u);
+    },
+    'clear-feedback': async (u) => {
+      if (!feedbackStore || typeof feedbackStore.purge !== 'function') return { ok: false, code: 'NOT_RUN' };
+      return feedbackStore.purge(u);
+    },
+    'drop-reconnect-tickets': async (u) => {
+      if (!leaCore || typeof leaCore.voidReconnectTickets !== 'function') return { ok: false, code: 'NOT_RUN' };
+      const out = leaCore.voidReconnectTickets({ accountId: u }, 'account-delete');
+      return { ok: !!(out && out.ok === true), code: 'VOIDED', voided: out && out.voided_count };
+    },
+    'delete-owned-files': async (u) => {
+      if (!fileStage || typeof fileStage.purgeAccount !== 'function') return { ok: false, code: 'NOT_RUN' };
+      return fileStage.purgeAccount(u);
     },
     'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
   };
@@ -2736,7 +2758,10 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (!d.allow) lic.save();
         // ⑥删号冷静期标记（附加字段，不改 allow 判定：撤销入口须可达）
         const delGate = accountSelfService ? accountSelfService.deletionGate(username) : { deletionPending: false };
-        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate));
+        const deletionScope = (accountSelfService && typeof accountSelfService.deletionScope === 'function')
+          ? accountSelfService.deletionScope()
+          : [];
+        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate, { deletionScope }));
       }
       if (req.method === 'POST' && p === '/internal/license/ban-event') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -3084,6 +3109,18 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
       // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (req.method === 'POST' && p === '/license/api/feedback') {
+        if (!feedbackStore) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '反馈暂未开通。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const body = await readJsonBody(req);
+        const me = String(auth.user).toLowerCase();
+        if (body && body.account && String(body.account).trim().toLowerCase() !== me) {
+          return sendJson(res, 400, { ok: false, code: 'ACCOUNT_MISMATCH', msg: '反馈只能记在当前登录账号上。' });
+        }
+        const out = feedbackStore.submit(me, body && body.text);
+        return sendJson(res, out.ok ? 200 : 400, out);
+      }
       if (p.startsWith('/license/api/self-api-key/')) {
         if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
         const auth = await resolveAuth(req).catch(() => null);
@@ -3148,7 +3185,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (req.method === 'GET' && p === '/license/api/account/deletion-status') {
           const status = accountSelfService.deletionStatus(me);
           if (status.ok === false) return sendJson(res, 503, status);
-          return sendJson(res, 200, Object.assign({ ok: true }, status));
+          const deletionScope = typeof accountSelfService.deletionScope === 'function' ? accountSelfService.deletionScope() : [];
+          return sendJson(res, 200, Object.assign({ ok: true }, status, { deletionScope }));
         }
         if (req.method === 'POST' && p === '/license/api/account/change-password') {
           const body = await readJsonBody(req);

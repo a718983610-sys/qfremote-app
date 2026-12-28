@@ -40,19 +40,22 @@ function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
   return { ok: true, account: me, deviceId: presented };
 }
 
-function manualFor(row) {
-  return [
-    'QFRemote API 专属说明书',
-    '账号：' + row.account,
-    '设备：' + row.deviceId,
-    '密钥编号：' + row.id,
-    '这份说明书只对上面这一对账号和设备有效。换账号或换设备要重新生成。',
-    '秘密不在说明书里。生成响应里只出现一次。把那一次的秘密和本说明书一起交给要连接的程序。不要把秘密发到帮助页。',
-    '路由已挂在扩展服务。调用必须带当前登录会话。现网是否已经部署，以父线在东京验真为准。',
-    'POST /license/api/self-api-key/generate',
-    'GET /license/api/self-api-key/manual?id=' + row.id,
-    'POST /license/api/self-api-key/revoke',
-  ].join('\n');
+const { COMMAND_ITEM } = require('../permission-settings');
+const { buildManual } = require('../../webapp/entry-contract.js');
+
+function commandList() {
+  return Object.keys(COMMAND_ITEM).sort();
+}
+
+function manualFor(row, secret) {
+  const built = buildManual({
+    account: row.account,
+    deviceId: row.deviceId,
+    id: row.id,
+    commands: commandList(),
+    secret: secret || '',
+  });
+  return built.manual;
 }
 
 function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
@@ -116,7 +119,7 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
       rows.set(grant.account + '\n' + id, row);
       persist();
-      const manual = manualFor(row);
+      const manual = manualFor(row, secret);
       return {
         ok: true,
         id,
@@ -142,6 +145,16 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       row.revoked = true;
       persist();
       return { ok: true, revoked: true };
+    },
+    revokeAccount(user) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      if (!account) return { ok: false, code: 'VALIDATION' };
+      let n = 0;
+      for (const row of rows.values()) {
+        if (row.account === account && row.revoked !== true) { row.revoked = true; n++; }
+      }
+      if (n) persist();
+      return { ok: true, revoked: n };
     },
     verify(user, id, secret) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';

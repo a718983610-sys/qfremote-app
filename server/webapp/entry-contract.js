@@ -1,0 +1,163 @@
+/* QFRemote web entry contract. Browser global QFEntry and CommonJS.
+   Login, device bind, and remote entry share one decision. No blue UI here.
+   Permissions stay default-on; this module does not add an allow/deny list. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.QFEntry = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var COMMANDS = [
+    'ui.snapshot', 'ui.tree', 'ui.click', 'ui.input', 'app.open', 'app.close',
+    'file.read', 'file.write', 'script.run', 'sys.info', 'sys.ping', 'sys.reset',
+    'sys.handshake', 'lea.pause', 'lea.resume', 'lea.revoke-all-keys',
+    'lea.authorize-dangerous', 'lea.revoke-dangerous-consent', 'emergency_stop.recover'
+  ];
+
+  function norm(s) { return String(s || '').trim().toLowerCase(); }
+
+  function decideRemoteEntry(input) {
+    input = input || {};
+    if (!input.loggedIn || !norm(input.account)) {
+      return { ok: false, code: 'LOGIN', msg: '请先登录后再连接设备。' };
+    }
+    var id = String(input.deviceId || '').trim();
+    var name = String(input.name || '').trim();
+    if (!id && !name) {
+      return { ok: false, code: 'UNBOUND', msg: '这台设备还没有绑定到当前账号。' };
+    }
+    if (input.boundAccount && norm(input.boundAccount) !== norm(input.account) && input.shared !== true) {
+      return { ok: false, code: 'FOREIGN', msg: '这台设备不属于当前账号。' };
+    }
+    if (input.owned === false && input.shared !== true) {
+      return { ok: false, code: 'UNBOUND', msg: '设备列表里没有这台已绑定设备。' };
+    }
+    if (input.online === false) {
+      return { ok: false, code: 'OFFLINE', msg: '设备离线，暂时不能远控。' };
+    }
+    return { ok: true, deviceId: id || name, account: norm(input.account) };
+  }
+
+  function decideViewChannel(input) {
+    input = input || {};
+    var choice = input.choice === 'video' || input.choice === 'snapshot' ? input.choice : null;
+    if (input.expired) {
+      return { ask: false, channel: 'snapshot', sameKey: true, tier: 'expired' };
+    }
+    if (!input.pro) {
+      return { ask: false, channel: 'snapshot', sameKey: false, tier: 'standard' };
+    }
+    if (!choice) return { ask: true, channel: null, sameKey: false, tier: 'pro' };
+    return { ask: false, channel: choice, sameKey: false, tier: 'pro' };
+  }
+
+  function buildFeedback(input) {
+    input = input || {};
+    var account = norm(input.account);
+    if (!account) return { ok: false, code: 'LOGIN', msg: '请先登录后再提交反馈。' };
+    if (input.claimedAccount && norm(input.claimedAccount) !== account) {
+      return { ok: false, code: 'ACCOUNT_MISMATCH', msg: '反馈只能记在当前登录账号上。' };
+    }
+    var text = String(input.text || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
+    if (text.length < 2) return { ok: false, code: 'EMPTY', msg: '请填写反馈内容。' };
+    if (text.length > 2000) return { ok: false, code: 'TOO_LONG', msg: '反馈内容过长。' };
+    return { ok: true, payload: { text: text }, account: account };
+  }
+
+  function buildManual(input) {
+    input = input || {};
+    var account = norm(input.account);
+    var deviceId = String(input.deviceId || '').trim();
+    if (!account || !deviceId) return { ok: false, code: 'VALIDATION' };
+    var cmds = Array.isArray(input.commands) && input.commands.length ? input.commands : COMMANDS.slice();
+    var lines = [
+      'QFRemote API 专属说明书',
+      '账号：' + account,
+      'device_id：' + deviceId,
+      '密钥编号：' + String(input.id || ''),
+      '这份说明书只对上面这一对账号和设备有效。换账号或换设备要重新生成。',
+      '完整命令清单：'
+    ];
+    cmds.forEach(function (c) { lines.push('- ' + c); });
+    if (input.secret) {
+      lines.push('密钥（只在本次生成时随说明书交付一次，请立即保存）：');
+      lines.push(String(input.secret));
+    } else {
+      lines.push('再次下载的说明书不含密钥。密钥只在生成那一次和说明书一起交付。');
+    }
+    var manual = lines.join('\n');
+    return {
+      ok: true,
+      manual: manual,
+      deviceId: deviceId,
+      commands: cmds.slice(),
+      containsSecret: !!(input.secret && manual.indexOf(String(input.secret)) >= 0)
+    };
+  }
+
+  function sessionClock() {
+    var sessions = new Map();
+    return {
+      open: function (id) {
+        if (sessions.has(id)) return { ok: false, code: 'DUPLICATE' };
+        sessions.set(id, { id: id, frames: [], fps: 8, t0: 0, firstFrameAt: null, connectedAt: null });
+        return { ok: true, id: id };
+      },
+      markConnected: function (id, t) {
+        var s = sessions.get(id);
+        if (!s || s.connectedAt != null) return { ok: false };
+        s.connectedAt = t;
+        return { ok: true };
+      },
+      pushFrame: function (id, t, bytes) {
+        var s = sessions.get(id);
+        if (!s) return { ok: false, code: 'NO_SESSION' };
+        if (s.firstFrameAt == null) s.firstFrameAt = t;
+        s.frames.push({ t: t, bytes: bytes || 0 });
+        return { ok: true, isolated: true };
+      },
+      setFps: function (id, fps) {
+        var s = sessions.get(id);
+        if (!s) return { ok: false };
+        var n = Number(fps);
+        if (!isFinite(n)) return { ok: false, code: 'FPS' };
+        s.fps = Math.max(1, Math.min(30, Math.round(n)));
+        return { ok: true, fps: s.fps };
+      },
+      timings: function (id) {
+        var s = sessions.get(id);
+        if (!s || s.connectedAt == null || s.firstFrameAt == null) return null;
+        return { connectMs: s.connectedAt, firstFrameMs: s.firstFrameAt - s.connectedAt, fps: s.fps, frames: s.frames.length };
+      },
+      foreignFrames: function (id) {
+        var n = 0;
+        sessions.forEach(function (s, sid) {
+          if (sid !== id) n += s.frames.length;
+        });
+        return n;
+      }
+    };
+  }
+
+  function touchpadGesture(input) {
+    input = input || {};
+    var x = Number(input.x), y = Number(input.y), w = Number(input.w), h = Number(input.h);
+    if (![x, y, w, h].every(function (n) { return isFinite(n) && n >= 0; }) || w <= 0 || h <= 0) {
+      return { ok: false, code: 'BOUNDS' };
+    }
+    if (x > w || y > h) return { ok: false, code: 'OUTSIDE' };
+    var kind = input.pointers === 2 ? 'scroll' : (input.phase === 'move' ? 'move' : 'tap');
+    return { ok: true, kind: kind, nx: x / w, ny: y / h, fullScreen: x >= 0 && y >= 0 && x <= w && y <= h };
+  }
+
+  return {
+    COMMANDS: COMMANDS,
+    decideRemoteEntry: decideRemoteEntry,
+    decideViewChannel: decideViewChannel,
+    buildFeedback: buildFeedback,
+    buildManual: buildManual,
+    sessionClock: sessionClock,
+    touchpadGesture: touchpadGesture
+  };
+});

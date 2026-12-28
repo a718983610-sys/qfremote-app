@@ -67,11 +67,14 @@ class LicenseMe {
   final String? displayStatus;
   final int slotsPc;
   final int slotsMobile;
+  final bool slotsVerified;
 
-  /// 名额上限（服务端 slots.pcMax/mobileMax；#26 定版两台电脑＋一部手机，
+  /// 名额上限（服务端 slots.pcMax/mobileMax；站长 2026-12-12 权益统一：
+  /// 普通会员 2 台电脑＋合计 2 台移动设备（Android/iPhone/iPad），Pro 不限，过期降级）
   /// 缺省 2/1 与 Windows 壳 license.js slotMax 同口径）。
-  final int slotsPcMax;
-  final int slotsMobileMax;
+  /// null = Pro 不限（服务端显式 null）；字段缺失才回退 2。
+  final int? slotsPcMax;
+  final int? slotsMobileMax;
   final int? trialExpiresMs;
   final int? keyExpiresMs;
   final bool webEnabled;
@@ -89,6 +92,8 @@ class LicenseMe {
   /// 顶层 forceLogout（§7.5.7）：true 时壳须立即登出并落 G1 拦截。
   final bool forceLogout;
   final String? gateCode;
+  final bool proActive;
+  final int? proUntilMs;
 
   const LicenseMe({
     this.username,
@@ -97,8 +102,12 @@ class LicenseMe {
     this.displayStatus,
     this.slotsPc = 0,
     this.slotsMobile = 0,
+    // 直接构造（非解析）时调用方已显式给出名额数字，按“已知”处理；
+    // 解析路径总显式传 slotsVerified，缺字段/畸形槽位仍为 false，
+    // 因此“未核对”门只拦解析出来的不可信数据。
+    this.slotsVerified = true,
     this.slotsPcMax = 2,
-    this.slotsMobileMax = 1,
+    this.slotsMobileMax = 2,
     this.trialExpiresMs,
     this.keyExpiresMs,
     this.webEnabled = false,
@@ -111,7 +120,10 @@ class LicenseMe {
     this.decision,
     this.forceLogout = false,
     this.gateCode,
+    this.proActive = false,
+    this.proUntilMs,
   });
+  bool proActiveAt(int nowMs) => proActive && (proUntilMs == null || proUntilMs! > nowMs);
 
   static LicenseMe? tryParse(String body) {
     try {
@@ -119,8 +131,20 @@ class LicenseMe {
       if (root is! Map<String, dynamic>) return null;
       if (root['ok'] != true) return null;
       final slots = root['slots'];
+      final entitlement = root['entitlement'];
+      final until = entitlement is Map ? entitlement['proUntil'] : null;
+      // 合同的 null（含永久权益）可保留；坏期限不能被当成永不过期。
+      final validUntil = until == null ||
+          (until is num && until.isFinite && until == until.toInt());
       int slot(Object? v) => v is num ? v.toInt() : 0;
-      int slotMax(Object? v, int dflt) => v is num ? v.toInt() : dflt;
+      bool validSlot(Object? v) => v is int && v >= 0 && v <= 9007199254740991;
+      final slotsVerified = slots is Map &&
+          validSlot(slots['pc']) && validSlot(slots['mobile']) &&
+          slots.containsKey('pcMax') &&
+          (slots['pcMax'] == null || validSlot(slots['pcMax'])) &&
+          slots.containsKey('mobileMax') &&
+          (slots['mobileMax'] == null || validSlot(slots['mobileMax']));
+      int? slotMax(Map slots, String key, int dflt) => !slots.containsKey(key) ? dflt : (slots[key] is num ? (slots[key] as num).toInt() : null);
       int? asMs(Object? x) => x is num ? x.toInt() : null;
       int? asNum(Object? x) => x is num ? x.toInt() : null;
       String? asStr(Object? x) => x is String && x.isNotEmpty ? x : null;
@@ -131,8 +155,9 @@ class LicenseMe {
         displayStatus: asStr(root['displayStatus']),
         slotsPc: slots is Map ? slot(slots['pc']) : 0,
         slotsMobile: slots is Map ? slot(slots['mobile']) : 0,
-        slotsPcMax: slots is Map ? slotMax(slots['pcMax'], 2) : 2,
-        slotsMobileMax: slots is Map ? slotMax(slots['mobileMax'], 1) : 1,
+        slotsVerified: slotsVerified,
+        slotsPcMax: slots is Map ? slotMax(slots, 'pcMax', 2) : 2,
+        slotsMobileMax: slots is Map ? slotMax(slots, 'mobileMax', 2) : 2,
         trialExpiresMs: asMs(root['trialExpiresMs']),
         keyExpiresMs: asMs(root['keyExpiresMs']),
         webEnabled: root['webEnabled'] == true,
@@ -145,6 +170,8 @@ class LicenseMe {
         decision: LicenseDecision.tryParse(root['decision']),
         forceLogout: root['forceLogout'] == true,
         gateCode: asStr(root['gateCode']),
+        proActive: validUntil && entitlement is Map && entitlement['proActive'] == true,
+        proUntilMs: validUntil ? asMs(until) : null,
       );
     } catch (_) {
       return null;
@@ -303,17 +330,17 @@ GateCopy? gateCopyFor(LicenseDecision d) {
     case 'G1': // L9
       return const GateCopy(
         title: '尚未激活',
-        body: '软件已升级为一次性付费版本，您尚未购买密钥激活。价格为 18 元，一次购买，终生免费更新。',
+        body: '您尚未激活。在售普通档是 1 天 2 元、7 天 6 元、30 天 9.9 元。永久套餐已下架，不能新购。¥18 不是新的永久档。',
         primary: GatePrimary.purchase,
         hasClaimBox: true,
         hasTransferGuide: true,
       );
-    case 'G2': // L8
+    case 'G2': // L8（裁决批①同款：过期提示带到期日期；日期缺失时不留空）
       final when =
           d.trialExpiresMs != null ? formatDateZh(d.trialExpiresMs!) : '';
       return GateCopy(
         title: '试用已到期',
-        body: '您的 3 天免费试用已于 $when 到期。真实付费购买密钥后即可继续使用：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。',
+        body: '${when.isNotEmpty ? '您的 3 天免费试用已于 $when 到期' : '您的 3 天免费试用已到期'}。如需继续使用，请购买密钥。普通会员合同名额为 2 台电脑，Android、iPhone、iPad 共用 2 台移动设备；具体可用名额以账号显示为准。',
         primary: GatePrimary.purchase,
         hasClaimBox: true,
         hasTransferGuide: true,
@@ -323,7 +350,7 @@ GateCopy? gateCopyFor(LicenseDecision d) {
           d.keyExpiresMs != null ? formatDateZh(d.keyExpiresMs!) : '';
       return GateCopy(
         title: '密钥已过期',
-        body: '${when.isNotEmpty ? '您的密钥已于 $when 到期' : '您的密钥已到期'}，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥（可选永久套餐或按天套餐）：两台电脑与一部手机可绑定同一密钥，网页版不限设备使用。',
+        body: '${when.isNotEmpty ? '您的密钥已于 $when 到期' : '您的密钥已到期'}，密钥已收回，当前账号无法登录。如需继续使用，请购买新密钥。在售普通档是 1 天 2 元、7 天 6 元、30 天 9.9 元。永久套餐已下架，不能新购。普通会员合同名额为 2 台电脑，Android、iPhone、iPad 共用 2 台移动设备；具体可用名额以账号显示为准。',
         primary: GatePrimary.purchase,
         hasClaimBox: true,
         hasTransferGuide: true,
@@ -331,7 +358,7 @@ GateCopy? gateCopyFor(LicenseDecision d) {
     case 'G3': // L10（正文逐字不变；另加「申诉换绑设备」入口，§11.9 定版）
       return const GateCopy(
         title: '设备名额已满',
-        body: '本设备尚未绑定密钥。您的密钥已绑定两台电脑与一部手机，如需在本设备使用，请购买新密钥。',
+        body: '本设备尚未绑定密钥。具体可用名额以账号显示为准。如需在本设备使用，请购买新密钥。',
         primary: GatePrimary.purchase,
         hasRebind: true,
       );
@@ -354,7 +381,8 @@ GateCopy? gateCopyFor(LicenseDecision d) {
       return GateCopy(
         title: '账号已被冻结',
         body: d.banCode == 'B10'
-            ? '该账户已被冻结（至 $when）。原因：检测到密钥绑定异常操作。如对处理结果有异议，可提交申诉。'
+            // R-A1：日期缺失时不留空（与 G2/G5 的 F3 守卫同口径）。
+            ? '${when.isNotEmpty ? '该账户已被冻结（至 $when）' : '该账户已被冻结'}。原因：检测到密钥绑定异常操作。如对处理结果有异议，可提交申诉。'
             : '该账号已被冻结，暂时无法登录${when.isEmpty ? '' : '（至 $when）'}。如需处理，可提交申诉查询原因。',
         primary: GatePrimary.appeal,
       );
@@ -461,15 +489,29 @@ class MyLicenseKey {
       final raw = root['keys'];
       if (raw is! List) return null;
       String asStr(Object? x) => x is String ? x : '';
-      return raw.whereType<Map<String, dynamic>>().map((k) {
-        return MyLicenseKey(
-          keyId: asStr(k['keyId']),
+      // 畸形或重复行不能静默丢弃成“暂无”，更不能作为一键兑换依据。
+      final seen = <String>{};
+      final keys = <MyLicenseKey>[];
+      for (final k in raw) {
+        if (k is! Map<String, dynamic> || k['canRedeem'] is! bool) return null;
+        final id = asStr(k['keyId']);
+        if (id.trim().isEmpty || id != id.trim() || !seen.add(id)) return null;
+        if (k['canRedeem'] == true &&
+            (asStr(k['masked']).trim().isEmpty ||
+                asStr(k['planName']).trim().isEmpty ||
+                (k.containsKey('lifecycle') && k['lifecycle'] != 'unactivated') ||
+                (k.containsKey('activated') && k['activated'] != false))) {
+          return null;
+        }
+        keys.add(MyLicenseKey(
+          keyId: id,
           masked: asStr(k['masked']),
           planName: asStr(k['planName']),
           sourceLabel: asStr(k['sourceLabel']),
           canRedeem: k['canRedeem'] == true,
-        );
-      }).toList();
+        ));
+      }
+      return keys;
     } catch (_) {
       return null;
     }
@@ -488,7 +530,7 @@ class LicenseOpResult {
   static LicenseOpResult? tryParse(String body) {
     try {
       final root = jsonDecode(body);
-      if (root is! Map<String, dynamic>) return null;
+      if (root is! Map<String, dynamic> || root['ok'] is! bool) return null;
       final msg = root['msg'];
       final exp = root['expiredAt'];
       return LicenseOpResult(

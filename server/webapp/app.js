@@ -475,7 +475,7 @@ function profileCardHtml(p) {
    契约照双壳正本（app-src/lock.js、安卓 LockClient）：同源路径 /lock/*，
    凭控制台会话（xid）鉴权，服务端按账号逐台核对机主；密码只在提交瞬间
    过桥，不存、不记。GET /lock/devices 回 [{id,name,owner,locked,component}]，
-   其中 id 为 MeshCentral 节点 id；非机主设备由服务端直接过滤、不下发。 */
+   其中 id 为控制台节点 id；非机主设备由服务端直接过滤、不下发。 */
 /* 超时口径对齐服务端语义：读路径 8s（服务端冷查 ≤3s，留推进余量）；
    写路径必须覆盖服务端对账窗口（RECONCILE 30s / UPDATE_RECONCILE 240s）+ 余量，
    否则客户端先超时、服务端还在对账，会出现「客户端说失败、服务端记成功」。 */
@@ -1873,7 +1873,7 @@ function showAuth(kind, extra) {
   return lp;
 }
 function brandBlock() {
-  return `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><defs><linearGradient id="qfgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3F8CFF"/><stop offset="1" stop-color="#2470E0"/></linearGradient></defs><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="url(#qfgrad)" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#FF8A1E"/></svg></span><span><b style="font-size:19px">QFRemote</b><br><small style="color:var(--sub);letter-spacing:2.4px;font-size:8.5px">REMOTE CONTROL</small></span></div>`;
+  return `<div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><defs><linearGradient id="qfgrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A1A1A"/><stop offset="1" stop-color="#111111"/></linearGradient></defs><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="url(#qfgrad)" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#C6A15B"/></svg></span><span><b style="font-size:19px">QFRemote</b><br><small style="color:var(--sub);letter-spacing:2.4px;font-size:8.5px">REMOTE CONTROL</small></span></div>`;
 }
 
 /* ================= 未登录区 ================= */
@@ -1893,7 +1893,7 @@ Views.login = function (root, extra) {
     <div class="authlinks"><a data-act="go-register">注册新账号</a><a data-act="go-support">忘记密码 / 需要帮助</a></div>
     <div class="note blue">账号被冻结或封禁时，登录后将直接显示原因与申诉入口；试用或密钥到期时，将显示到期时间与购买、激活入口。</div>
     <div id="authTools"></div>
-    <button class="kf" data-act="go-support" style="display:flex;align-items:center;gap:11px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;font-weight:600;font-size:14.5px;margin-top:14px;width:100%;text-align:left;color:var(--tx)"><span class="tile" style="width:36px;height:36px;flex-basis:36px">${ic('headset')}</span>智能客服<small style="color:var(--sub);font-weight:400">未登录也可咨询</small><span class="chev" style="margin-left:auto;color:#B7C3D6">${ic('chevR')}</span></button>
+    <button class="kf" data-act="go-support" style="display:flex;align-items:center;gap:11px;border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:#fff;font-weight:600;font-size:14.5px;margin-top:14px;width:100%;text-align:left;color:var(--tx)"><span class="tile" style="width:36px;height:36px;flex-basis:36px">${ic('headset')}</span>智能客服<small style="color:var(--sub);font-weight:400">未登录也可咨询</small><span class="chev" style="margin-left:auto;color:#B5B5B5">${ic('chevR')}</span></button>
     <button class="btn block black" style="margin-top:12px" data-act="go-purchase">购买密钥</button>
     <button class="txtlink" data-act="go-status">查询密钥</button>
     <button class="txtlink" data-act="go-rebind">申诉换绑设备</button>
@@ -2287,7 +2287,7 @@ const websiteNavHtml = (cls) => `<a class="${cls || 'nav'}" href="${QF_WEBSITE_U
 /* ================= 会话融合视图（2.4.0：会话直达＋旧页关闭＋会话 UI 大改版） =================
    定稿依据：redesign-v2 FREEZE（站长 2026-10-26 点头冻结）＋ DS-DESIGN 适配 A1–A10
    ＋ phase-0 更正证据（E6–E9）。形态：#/session 单 iframe 同源融合——八入口点设备
-   直达会话，MeshCentral 原生设备列表/详情退出用户路径（前置翻牌随 2.4.0 组装执行）。
+   直达会话，原生设备列表/详情退出用户路径（前置翻牌随 2.4.0 组装执行）。
    深链（E7 实测）：引擎根 /?node=<裸 id>&viewmode=<11|12|13>&qfm=frame&hide=31，
    hide=31 位掩码隐引擎外壳；形态切换走框内 go(vm)（463ms 实测），换 src 会断控制
    通道、禁用作常态路径。父页双层守卫：框内注入 CSS 压制 go() 复现的子导航条，
@@ -2589,11 +2589,51 @@ function armFrameLoad(view, onload) {
 }
 
 /* 八入口唯一收敛点：kind ∈ desktop/terminal/files；ctx.name 必备，ctx.nodeid 为数据携带 id（可缺） */
+let QF_DEVICE_BIND = null;
+function licenseChannelFacts() {
+  const lic = S.license || {};
+  const ent = lic.entitlement || {};
+  const permanent = lic.keyPlan === 'permanent' || /永久/.test(lic.planName || '');
+  const expired = lic.keyLifecycle === 'expired'
+    || /过期|已到期/.test(String(lic.displayStatus || ''))
+    || (!permanent && typeof lic.keyExpiresMs === 'number' && lic.keyExpiresMs > 0 && lic.keyExpiresMs <= Date.now());
+  return { expired: !!expired, pro: !expired && ent.proActive === true };
+}
+function remoteEntryFacts(ctx) {
+  const name = String((ctx && ctx.name) || '');
+  const id = bareNodeId((ctx && ctx.nodeid) || '') || nodeIdFor(name);
+  const mine = (S.stats && Array.isArray(S.stats.devices)) ? S.stats.devices : null;
+  const shared = (QF_DEVICE_BIND && Array.isArray(QF_DEVICE_BIND.shared)) ? QF_DEVICE_BIND.shared : [];
+  const mineHit = mine && mine.find((d) => d && ((name && d.name === name) || (id && bareNodeId(d.nodeid || d.id || '') === id)));
+  const sharedHit = shared.find((d) => d && ((name && d.name === name) || (id && d.nodeid === id)));
+  const facts = { loggedIn: S.auth === 'in', account: S.user || '', deviceId: id, name: name };
+  if (sharedHit || (ctx && ctx.shared === true)) facts.shared = true;
+  if (mineHit) {
+    facts.owned = true;
+    facts.boundAccount = S.user || '';
+    if (!mineHit.onlineUnknown && mineHit.online === false) facts.online = false;
+    else if (mineHit.online === true) facts.online = true;
+  } else if (mine && !facts.shared) facts.owned = false;
+  return facts;
+}
 function openSession(kind, ctx) {
   ctx = ctx || {};
+  if (!ctx._gated && typeof QFEntry !== 'undefined' && QFEntry.decideRemoteEntry) {
+    const gate = QFEntry.decideRemoteEntry(remoteEntryFacts(ctx));
+    if (!gate.ok) { toast(gate.msg || '现在不能连接这台设备。', 'err'); return; }
+    const ch = QFEntry.decideViewChannel(Object.assign(licenseChannelFacts(), { choice: ctx.viewChoice || null }));
+    if (ch.ask && !ctx.viewChoice) {
+      showModal('选择画面', '<p>Pro 本次可以选视频或快照。普通账号直接进快照。过期后回到快照，原来的密钥不用重领。</p>', [
+        { label: '快照', onClick: () => openSession(kind, Object.assign({}, ctx, { viewChoice: 'snapshot', _gated: true })) },
+        { label: '视频', primary: true, onClick: () => openSession(kind, Object.assign({}, ctx, { viewChoice: 'video', _gated: true })) }
+      ]);
+      return;
+    }
+    ctx = Object.assign({}, ctx, { viewChoice: ch.channel || 'snapshot', sameKey: ch.sameKey === true, _gated: true });
+  }
   const name = ctx.name || '';
   const nodeid = bareNodeId(ctx.nodeid || '') || nodeIdFor(name);
-  QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid };
+  QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid, channel: ctx.viewChoice || 'snapshot', sameKey: ctx.sameKey === true };
   try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {}
   if (!name && !nodeid) { navigate('devices'); return; }
   /* 已在会话中再开会话（换设备/邀请打开等）：原地切换，不走 hash 导航——引擎框是
@@ -3840,6 +3880,19 @@ function attachDeskGestures(doc, w) {
     e.preventDefault(); e.stopPropagation();
   };
   const onMove = (e) => {
+    try {
+      if (typeof QFEntry !== 'undefined' && QFEntry.touchpadGesture && e.touches && e.touches[0]) {
+        const stage = document.getElementById('qfStage');
+        const r = stage && stage.getBoundingClientRect ? stage.getBoundingClientRect() : null;
+        const t = e.touches[0];
+        if (r && r.width > 0 && r.height > 0) {
+          window.__qfGesture = QFEntry.touchpadGesture({
+            x: t.clientX - r.left, y: t.clientY - r.top, w: r.width, h: r.height,
+            pointers: e.touches.length, phase: 'move'
+          });
+        }
+      }
+    } catch (err) {}
     if (two && e.touches && e.touches.length > 1) {
       const a = e.touches[0], b = e.touches[1];
       const mx = (a.pageX + b.pageX) / 2, my = (a.pageY + b.pageY) / 2;
@@ -3983,6 +4036,10 @@ Views.devices = async function (view, param, seq) {
   const fm = await api('/api/friends/me');
   if (stale()) return;
   if (fm.status === 200 && fm.json) shared = (fm.json.sharesIn || []).map(s => ({ name: s.meshName || s.name || '共享设备组', nodeid: bareNodeId(s.nodeid || s.nodeId || s.meshId || s.id || ''), os: '好友共享 · ' + ((s.tier === 'operate' || s.tier === 'B2') ? '可操作' : '只看'), group: s.owner || '', online: false, onlineUnknown: true })); // 批A-A2：档位判法对齐好友页与服务端词表 operate/view；X-07：共享行在线态未知，不得写死离线
+  QF_DEVICE_BIND = {
+    mine: mine.map(d => ({ name: d.name, nodeid: bareNodeId(d.nodeid || d.id || ''), online: d.online, onlineUnknown: !!d.onlineUnknown })),
+    shared: shared.map(d => ({ name: d.name, nodeid: d.nodeid }))
+  };
   const box = $('#devList', view);
   const paint = (tab) => {
     // 批A-A4：三页签分开渲染——'all' 合并我的与共享；共享行归属读映射字段 group（原误读 d.from 永不显示）
@@ -4730,7 +4787,7 @@ async function cq(method, path, body) {
   return r.json;
 }
 function chFmt(at) { const d = new Date(at); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); }
-const CH_AV = ['#3E6FB4', '#5B83B8', '#7A93B5', '#4E7396', '#6B8CAE'];
+const CH_AV = ['#3A3A3A', '#5C5C5C', '#7A7A7A', '#4A4A4A', '#6A6A6A'];
 function chAvatarColor(name) { let h = 0; const s = String(name || '?'); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return CH_AV[h % CH_AV.length]; }
 
 /* ---------- 设备密钥与设备包裹副本（移植独立页，语义不变） ---------- */
@@ -6573,8 +6630,34 @@ Views.points = async function (view) {
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
 let _akPendingPlain = '';
 Views.apikeys = async function (view) {
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
+  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是操作本机设备的凭证。生成时按当前账号和这一台设备写说明书：里面有 device_id、完整命令清单，密钥只在这一次和说明书一起给出。</p>
+    <div class="card" id="akDesk"><h3>账号与设备专属说明书</h3>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">device_id 是这台设备令牌的 SHA-256。换账号或换设备要重新生成。再次下载的说明书不再含密钥。</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input id="ak-dev" placeholder="device_id" autocomplete="off" style="flex:1;min-width:180px;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--tx)">
+        <input id="ak-tok" type="password" placeholder="设备令牌" autocomplete="off" style="flex:1;min-width:180px;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--tx)">
+        <button class="btn" id="ak-desk-gen">生成说明书与密钥</button>
+      </div>
+      <pre id="ak-manual" style="white-space:pre-wrap;margin-top:12px;font-size:13px"></pre>
+    </div>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
+  const deskBtn = $('#ak-desk-gen', view);
+  if (deskBtn) deskBtn.onclick = async () => {
+    const deviceId = (($('#ak-dev', view) && $('#ak-dev', view).value) || '').trim();
+    const deviceToken = (($('#ak-tok', view) && $('#ak-tok', view).value) || '').trim();
+    if (!deviceId || !deviceToken) { toast('请填写这台设备的 device_id 和设备令牌。', 'err'); return; }
+    deskBtn.disabled = true;
+    const rr = await api('/license/api/self-api-key/generate', { method: 'POST', json: { deviceId, deviceToken } });
+    deskBtn.disabled = false;
+    const manualEl = $('#ak-manual', view);
+    if (rr.json && rr.json.ok && rr.json.manual && rr.json.secret && String(rr.json.manual).indexOf(rr.json.secret) >= 0) {
+      if (manualEl) manualEl.textContent = rr.json.manual;
+      toast('说明书已生成。密钥在说明书里，只显示这一次。', 'ok');
+    } else {
+      if (manualEl) manualEl.textContent = '';
+      toast(apiErrText(rr, '生成失败，请核对设备是否属于当前账号。'), 'err');
+    }
+  };
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
@@ -6877,15 +6960,35 @@ Views.profile = async function (view) {
   };
   const secRows = $('#pfSec', view).querySelectorAll('.row');
   const acts = [
-    () => toast('更改密码将在新控制台账户安全接口开通后在本页办理；当前可在软件端修改。', 'warn'),
+    () => showModal('更改密码', `<div class="field"><label>当前密码</label><input id="pw-old" type="password" autocomplete="current-password"></div><div class="field"><label>新密码</label><input id="pw-new" type="password" autocomplete="new-password"></div><div class="field"><label>再输入一次</label><input id="pw-new2" type="password" autocomplete="new-password"></div>`,
+      [{ label: '取消' }, { label: '保存', primary: true, onClick: async () => {
+        const r = await api('/license/api/account/change-password', { method: 'POST', json: { currentPassword: $('#pw-old').value, newPassword: $('#pw-new').value, newPassword2: $('#pw-new2').value } });
+        toast((r.json && (r.json.msg || (r.json.ok ? '密码已更新。' : '密码未更新。'))) || '密码未更新。', r.json && r.json.ok ? 'ok' : 'err');
+      } }]),
     () => toast('登录记录以本页与首页显示的最近登录为准。', 'info'),
     () => navigate('appeal'),
-    () => navigate('forum'),
+    () => showModal('意见反馈', `<p style="font-size:13px;color:var(--sub)">这条反馈只记在当前账号 ${esc(S.user || '')} 上。</p><div class="field"><label>内容</label><textarea id="fb-text" rows="4"></textarea></div>`,
+      [{ label: '取消' }, { label: '提交', primary: true, onClick: async () => {
+        const text = $('#fb-text').value;
+        const built = (typeof QFEntry !== 'undefined' && QFEntry.buildFeedback) ? QFEntry.buildFeedback({ account: S.user, text: text, claimedAccount: S.user }) : { ok: true, payload: { text: text } };
+        if (!built.ok) { toast(built.msg || '反馈未提交。', 'err'); return; }
+        const r = await api('/license/api/feedback', { method: 'POST', json: { text: built.payload.text } });
+        toast(r.json && r.json.ok ? '反馈已提交到当前账号。' : ((r.json && r.json.msg) || '反馈未提交。'), r.json && r.json.ok ? 'ok' : 'err');
+      } }]),
     async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     () => doLogout(),
-    () => showModal('删除账户', '<p>删除账户为不可恢复操作。如需办理，请通过智能客服转人工提交申请，核验身份后按规则清除数据。</p>', [{ label: '知道了' }, { label: '联系客服', primary: true, onClick: () => navigate('support') }])
+    () => showModal('删除账户', `<p>注销进入冷静期，到期后按 12 项处置：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交资料接口未接入时，到期执行不会假报完成。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
+      [{ label: '取消' }, { label: '提交注销', primary: true, onClick: async () => {
+        const r = await api('/license/api/account/delete-request', { method: 'POST', json: { password: $('#del-pw').value, confirmText: $('#del-cf').value } });
+        toast((r.json && r.json.msg) || (r.json && r.json.ok ? '注销申请已提交。' : '注销未提交。'), r.json && r.json.ok ? 'ok' : 'err');
+      } }])
   ];
   secRows.forEach((row, i) => { if (acts[i]) row.onclick = acts[i]; });
+  api('/license/api/account/deletion-status').then((st) => {
+    const box = document.getElementById('del-scope');
+    if (!box || !st.json || !Array.isArray(st.json.deletionScope)) return;
+    box.textContent = '范围：' + st.json.deletionScope.map((x) => x.label).join('；');
+  });
 };
 
 /* ================= 申诉（C1 收编二期·变基重建） =================

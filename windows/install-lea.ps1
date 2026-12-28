@@ -332,9 +332,9 @@ $script:ushWasStopped = $false # P2-02 问题 4：本轮是否停过 USH（停�
 # windows/lea/gen_whitelist.py --update-installer 现算刷新，勿手改哈希值。
 # BEGIN LEA-EXPECTED-HASHES (gen_whitelist.py --update-installer)
 $expectedHashes = @{
-  'QFRLEA.exe' = 'c0021648ed01946370bea266bfa56b2e04a3110601353970264accf0d981cf2a'
+  'QFRLEA.exe' = '31c44762d9e2e9acf2a7f826dae31870f44597d3429e7586f385551f8efc6b7e'
   'QFUserHelper.exe' = '33107c9cb7f9e151386a51a71f6216aa98fbe14379218489d682efeab03d2320'
-  'qf-lea-client.exe' = 'a93635de8091a0631566f1116bdc0b560fab45c9e8f1cd8e143485fdfcc20889'
+  'qf-lea-client.exe' = '003395d4bad64bde6dc6c41143f6dfcdc21375597047c4525bffa30b4bca98f5'
 }
 # END LEA-EXPECTED-HASHES
 

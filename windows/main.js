@@ -8,7 +8,6 @@ const svcUrlsMod = require('./svc-urls');
 const viewsMod = require('./views');
 const { createWatchdog } = require('./watchdog');
 const updater = require('./update');
-const agentHeal = require('./agent-heal');
 const sysHelper = require('./sys-helper');
 const installerLaunch = require('./installer-launch');
 const lockBridgeMod = require('./lock');
@@ -1160,7 +1159,7 @@ function toggleTop() {
 
 // 快捷键（v1.0.3 补全，挂在内容与工具栏两处，焦点在哪都管用）：
 //   F5 刷新页面 / F9 截图 / F10 窗口置顶 / F11 全屏 / Ctrl+加/减/0 缩放
-// 选键原则：避开控制台内页（MeshCentral 远程桌面）常用组合——不用 Ctrl+R（远程程序常用）、
+// 选键原则：避开控制台内页（远程桌面）常用组合——不用 Ctrl+R（远程程序常用）、
 // 不用 Ctrl+Shift+S（浏览器截图类占用）、不用 Alt 系（远程窗口菜单键）；F 键排成一列好记。
 function attachShortcuts(wc) {
   wc.on('before-input-event', (event, input) => {
@@ -2872,123 +2871,49 @@ async function startupUpdateGate() {
   }
   return true;
 }
-// ---------- 本机 agent 自愈 · 启动兜底（2.4.4） ----------
-// 2.4.3 只在安装器装后段做自愈；站长笔记本上升 2.4.3 后仍离线，
-// 且 %TEMP% 里没有 qf-agent-heal.log——PS1 根本没被拉起执行，
-// 安装器预检悄悄跳过。启动兜底是第二道防线：每次启动异步自检，
-// 发现地址过期／服务停着／文件比进程新时提权修复（弹一次 UAC），
-// 失败留痕（本地日志＋更新检查回带）＋人话提示，不拦启动、不报错码。
-// ---------- 本机 agent 自愈 · 启动兜底（2.4.5，阶梯判官） ----------
-// 2.4.4 只在安装器装后段做自愈；2.4.5 改走 agent-heal.js 的 runHealLadder：
-// 本地四查 → DNS → TCP(:8443) → TLS(8443) → 服务端 presence 确认，
-// 每动一次修复回问服务端，最多 3 轮。already_correct 只有服务端确认
-// 在线（code:ONLINE 且 fresh:true）才允许，否则报 unverified。
-// 提权优先走 SYSTEM helper（QFSysHelper 命名管道，零 UAC），helper
-// 不可用时回落 runas UAC。opts.manual=true 时绕过每日 3 次封顶
-// （关于面板/锁面板的手动「重新尝试修复」，W-14）。
-async function runStartupAgentHeal(opts) {
-  if (process.platform !== 'win32') return { outcome: 'skipped', code: 'non-windows', rounds: 0 };
-  const manual = !!(opts && opts.manual);
-  try {
-    bootLog('agentHeal.begin', manual ? 'manual' : 'startup');
-    // 进行中守卫：安装器刚拉起 PS1（120 秒内有启动行且无 RESULT）时，
-    // 别跟着再弹一次 UAC；等下次启动再看结果。
-    if (agentHeal.isHealInProgress(agentHeal.readHealLogText(), new Date())) {
-      agentHeal.appendHealLog('startup check: heal already in progress, skip');
-      bootLog('agentHeal.skip', 'in-progress');
-      return { outcome: 'skipped', code: 'in-progress', rounds: 0 };
-    }
-    const ps1 = agentHeal.resolveHealScriptPath({
-      resourcesPath: (process.resourcesPath || ''),
-      dirname: __dirname,
-      tempDir: os.tmpdir()
-    });
-    if (!ps1) {
-      // W-15：包内脚本优先；三处都找不到时记 bootLog 静默跳过——
-      // 缺脚本不是用户能修的故障，不弹框吓人。
-      bootLog('agentHeal.heal-script-missing');
-      agentHeal.appendHealLog('heal script not found, outcome=unknown');
-      return { outcome: 'unknown', code: 'script-missing', rounds: 0 };
-    }
-    // 提权修复（含每日封顶记账）：helper 优先，失败回落 runas。
-    const runRepair = async (code) => {
-      const now = new Date();
-      const st = (settings.agentHeal && typeof settings.agentHeal === 'object') ? settings.agentHeal : {};
-      if (!manual && !agentHeal.shouldAttempt(st, now, app.getVersion())) {
-        agentHeal.appendHealLog('startup check: skip attempts-exhausted code=' + code);
-        bootLog('agentHeal.skip', 'attempts-exhausted');
-        return { outcome: 'unknown', denied: false, skipped: true };
-      }
-      const today = now.toDateString();
-      const lastDay = st.lastAttemptISO ? new Date(st.lastAttemptISO).toDateString() : null;
-      const attemptsToday = (lastDay === today) ? (st.attemptsToday || 0) + 1 : 1;
-      settings.agentHeal = {
-        lastAttemptISO: now.toISOString(),
-        attemptsToday,
-        lastOutcome: st.lastOutcome || null,
-        lastVersion: app.getVersion(),
-        consecutiveFailures: st.consecutiveFailures || 0
-      };
-      saveSettings();
-      agentHeal.appendHealLog('repair attempt code=' + code);
-      // 1) SYSTEM helper（零 UAC）：命名管道固定命令 heal-agent，
-      //    path 只是定位符，服务端执行前必验 SHA-256 白名单。
-      try {
-        const hr = await sysHelper.callHelper('heal-agent', null, { path: ps1 });
-        if (hr && hr.ok) {
-          const tail = agentHeal.readHealLogText();
-          const r = agentHeal.parseHealLog(tail);
-          if (r) return { outcome: r, denied: false };
-          return { outcome: 'unknown', denied: false };
-        }
-        bootLog('agentHeal.helper-unavailable', (hr && hr.code) || 'unknown');
-      } catch (e) { bootLog('agentHeal.helper-throw', e && e.message || String(e)); }
-      // 2) 回落 runas UAC。W-15：拉起前先用 whitelist.json 验
-      // qf-agent-heal.ps1 的 SHA-256（复用 sys-helper.js 的
-      // loadWhitelist/verifyFileHash，与 maybeInstallSystemServices
-      // 同一套校验逻辑，不另写一套）。校验不过（hash 不符，或白名单
-      // 读不到/无此条目——verifyFileHash 此时返 false）记 bootLog＋
-      // heal 日志并跳过拉起，绝不拉起被改过的脚本；helper 路不受影响
-      //（helper 服务端执行前自验白名单，见 sys-helper.js）。
-      try {
-        const wl = sysHelper.loadWhitelist({ resourcesPath: process.resourcesPath || '', dirname: path.join(__dirname, 'syshelper') });
-        if (!sysHelper.verifyFileHash(ps1, wl)) {
-          bootLog('agentHeal.heal-script-hash-mismatch', path.basename(ps1));
-          agentHeal.appendHealLog('heal script hash mismatch, skip runas code=' + code);
-          return { outcome: 'unknown', denied: false, skipped: true };
-        }
-      } catch (e) {
-        bootLog('agentHeal.heal-script-hash-throw', e && e.message || String(e));
-        return { outcome: 'unknown', denied: false, skipped: true };
-      }
-      const res = await agentHeal.runHealElevated(ps1, {});
-      return res;
-    };
-    const result = await agentHeal.runHealLadder({
-      checkState: () => agentHeal.checkAgentState(),
-      probeConnectivity: () => agentHeal.probeConnectivity(),
-      queryPresence: () => queryOwnPresence(),
-      runRepair,
-      log: (line) => { agentHeal.appendHealLog(line); bootLog('agentHeal.' + line.split(' ')[0], line); },
-      maxRounds: 3
-    });
-    const outcome = (result && result.outcome) || 'unknown';
-    const prev = settings.agentHeal || {};
-    const okOutcomes = ['fixed', 'already_correct', 'service_started', 'service_restarted', 'restarted_stale_config', 'no_agent'];
-    settings.agentHeal = Object.assign({}, prev, {
-      lastOutcome: outcome,
-      lastHealCode: result.code || null,
-      consecutiveFailures: okOutcomes.includes(outcome) ? 0 : (prev.consecutiveFailures || 0) + 1
-    });
-    saveSettings();
-    agentHeal.appendHealLog('outcome=' + outcome + ' code=' + (result.code || '') + ' rounds=' + (result.rounds || 0));
-    bootLog('agentHeal.done', 'outcome=' + outcome + ' code=' + (result.code || '') + ' rounds=' + (result.rounds || 0));
-    recordHealOutcome(outcome, result);
-    return result;
-  } catch (e) {
-    bootLog('agentHeal.throw', e && e.stack || String(e));
-    return { outcome: 'unknown', code: 'throw', rounds: 0 };
+// 启动不再拉起旧地址修复。保留同名入口，让锁面板的手动修复立刻返回，不阻塞界面。
+async function runStartupAgentHeal() {
+  return { outcome: 'detached', code: 'no-legacy-repair', rounds: 0 };
+}
+
+
+const PRESENCE_FRESH_MS = 120000;
+function parsePresenceResponse(json) {
+  if (!json || typeof json !== 'object') return null;
+  const code = typeof json.code === 'string' ? json.code.toUpperCase() : 'UNKNOWN';
+  let ageMs = null;
+  if (typeof json.lastAgentPongAgeMs === 'number') ageMs = json.lastAgentPongAgeMs;
+  else if (typeof json.lastAgentPong === 'number' && typeof json.serverTime === 'number') ageMs = json.serverTime - json.lastAgentPong;
+  const fresh = json.fresh === true && (ageMs === null || ageMs <= PRESENCE_FRESH_MS);
+  const online = json.online === true;
+  let verdict = 'unknown';
+  if (code === 'ONLINE' && fresh && online) verdict = 'online';
+  else if (code === 'STALE') verdict = 'stale';
+  else if (code === 'OFFLINE') verdict = 'offline';
+  else if (code === 'NOT_FOUND') verdict = 'not-found';
+  return { code, online, fresh, ageMs, verdict };
+}
+const PRESENCE_REPORTABLE = [
+  'fixed', 'already_correct', 'service_started', 'service_restarted',
+  'restarted_stale_config', 'no_agent', 'denied', 'service_restart_failed',
+  'unknown', 'unverified', 'msh_write_failed',
+  'dns-fail', 'tcp-fail', 'tls-fail', 'server-unconfirmed',
+  'service-pending', 'stale-config', 'msh-wrong-target',
+  'service-stopped', 'service-missing', 'msh-missing'
+];
+function healOutcomeMessage(outcome, code) {
+  if (outcome === 'denied') return '远程服务配置没修好：刚才的确认框点了否。下次打开软件时还会再问一次，点“是”就能修好。';
+  if (outcome === 'service_restart_failed') return '本机远程服务配置改好了，但服务没重启起来，设备可能仍显示离线。重启一次电脑试试；如果还是离线，请联系客服。';
+  if (outcome === 'unknown') return '本机远程服务配置没修好，设备可能仍显示离线。下次打开软件时会再试一次；如果还是离线，请联系客服。';
+  if (outcome === 'unverified') {
+    if (code === 'service-missing') return '本机没检测到远程服务，但服务器那边显示这台设备在线，可能是本机检测有误。下次打开软件时会再确认；如果一直这样，请联系客服。';
+    return '本机远程服务看着正常，但服务器那边还没看到这台设备在线。请确认网络正常、稍后再试；如果一直离线，请联系客服。';
   }
+  if (outcome === 'msh_write_failed') return '本机远程服务配置文件写不进去（可能是只读或权限不足），设备可能仍显示离线。请检查后重试，或联系客服。';
+  if (outcome === 'dns-fail') return '连不上服务器：域名解析失败，请检查本机网络或 DNS 后重试。';
+  if (outcome === 'tcp-fail') return '连不上服务器：网络不通（8443 端口），请检查本机网络或防火墙后重试。';
+  if (outcome === 'tls-fail') return '连不上服务器：安全连接失败，可能是证书或时间不对，请检查本机时间后重试。';
+  return null;
 }
 
 // 本机 nodeid 解析：设备清单里按主机名唯一匹配（host/name === os.hostname()）。
@@ -3018,7 +2943,7 @@ async function queryOwnPresence() {
     const url = 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(nodeId);
     const r = await extRequest('GET', url, null);
     if (!r || r.status !== 200 || !r.json) return null;
-    return agentHeal.parsePresenceResponse(r.json);
+    return parsePresenceResponse(r.json);
   } catch (e) { return null; }
 }
 
@@ -3027,14 +2952,14 @@ async function queryOwnPresence() {
 // 不打扰；UAC 被拒第 2 次连续失败起才提示；没动手修过就不打扰）。
 function recordHealOutcome(outcome, detail) {
   try {
-    if (agentHeal.REPORTABLE.includes(outcome)) {
+    if (PRESENCE_REPORTABLE.includes(outcome)) {
       updater.setHealReport(outcome);
       updater.fetchManifest(8000).catch(() => {});
     }
   } catch (e) { /* ignore */ }
-  const msg = agentHeal.healOutcomeMessage(outcome, detail && detail.code);
+  const msg = healOutcomeMessage(outcome, detail && detail.code);
   if (!msg) return;
-  const st = settings.agentHeal || {};
+  const st = settings.repairState || {};
   if (outcome === 'denied' && (st.consecutiveFailures || 0) < 2) return;
   if (outcome === 'unverified' && detail && (detail.rounds || 0) === 0 &&
       (detail.code === 'server-unconfirmed' || detail.code === 'not-found')) return;
@@ -3083,7 +3008,7 @@ function lockServiceInstalled() {
 // （只对 node_modules 内二进制生效，见 app-builder-lib 26.18.0
 // unpackDetector.js／AppFileWalker.js），package.json 的 asarUnpack 把
 // 三件原生消费文件（QFSysHelper.exe、install-system-services.ps1、
-// qf-agent-heal.ps1）解到 resources/app.asar.unpacked/（同相对路径）。
+// 安装脚本解到 resources/app.asar.unpacked/（同相对路径）。
 // __dirname 在打包形态下指向 app.asar 内；Electron 的 fs 读得到 asar 内
 // 文件，但原生进程（PowerShell、Copy-Item、sc）读不到 asar 路径，故原生
 // 消费前一律走 preferUnpackedPath() 换到解包路径；开发态无解包目录，
@@ -3754,7 +3679,7 @@ ipcMain.handle('qf-lock-devices', async () => {
         if (bare) {
           const r = await extRequest('GET', 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
           if (r && r.status === 200 && r.json) {
-            const p = agentHeal.parsePresenceResponse(r.json);
+            const p = parsePresenceResponse(r.json);
             if (p) online = p.verdict === 'online';
           }
         }

@@ -79,6 +79,10 @@ const DELETION_CHECKLIST = [
   { id: 'void-entitlements', label: '作废/收回名下密钥与 Pro 权益、积分清零', kind: 'purge' },
   { id: 'delete-profile', label: '删除统一档案（昵称/头像/自定义主题图标）', kind: 'purge' },
   { id: 'delete-social', label: '删除好友关系与论坛个人资料（帖子匿名化）', kind: 'purge' },
+  { id: 'revoke-api-keys', label: '吊销该账号全部 API 密钥', kind: 'purge' },
+  { id: 'clear-feedback', label: '删除该账号提交的意见反馈', kind: 'purge' },
+  { id: 'drop-reconnect-tickets', label: '作废该账号未消费的重连票据', kind: 'purge' },
+  { id: 'delete-owned-files', label: '删除该账号名下的控制台文件索引', kind: 'purge' },
   { id: 'delete-account', label: '删除控制台账号本体（mcdb ban 通道）', kind: 'purge' },
   { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },
   { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
@@ -531,6 +535,9 @@ function createAccountSelfService(opts) {
   }
   // 登录门钩子：冷静期内供 login-check 附加标记（不直接拦登录，
   // 撤销入口须可达；是否限制功能由调用方按标记处置）
+  function deletionScope() {
+    return DELETION_CHECKLIST.map((item) => ({ id: item.id, kind: item.kind, label: item.label }));
+  }
   function deletionGate(username) {
     const st = deletionStatus(username);
     if (st.ok === false) return { deletionPending: null, deletionStatusUnavailable: true };
@@ -589,7 +596,7 @@ function createAccountSelfService(opts) {
     return results;
   }
 
-  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, decideWebForceClose, buildInvalidationReceipt, redactSessionIds, _state: () => state, _storageAvailable: () => storageAvailable };
+  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, deletionScope, executeDue, decideWebForceClose, buildInvalidationReceipt, redactSessionIds, _state: () => state, _storageAvailable: () => storageAvailable };
 }
 
 module.exports = {

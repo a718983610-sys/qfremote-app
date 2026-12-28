@@ -1,0 +1,119 @@
+name: Android ordinary-user APK (provisioned native login)
+# Prepared by hard-bone A line; parent decides when to push/run.
+# Builds the ordinary-identity unsigned candidate ONLY when the native
+# login provisioning variables exist. No signing, no release, no deploy.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ordinary_apk:
+    if: ${{ github.repository == 'a718983610-sys/qfremote-app' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY }}
+      QFR_NATIVE_AUTHORITY: ${{ vars.QFR_NATIVE_AUTHORITY }}
+      QFR_NATIVE_DEPLOYMENT: ${{ vars.QFR_NATIVE_DEPLOYMENT }}
+      QFR_NATIVE_WEB_ASSET_SHA256: ${{ vars.QFR_NATIVE_WEB_ASSET_SHA256 }}
+      QFR_NATIVE_MARKER_SHA256: ${{ vars.QFR_NATIVE_MARKER_SHA256 }}
+      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: ${{ vars.QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Require provisioned native login inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in QFR_NATIVE_GATEWAY QFR_NATIVE_AUTHORITY \
+              QFR_NATIVE_DEPLOYMENT QFR_NATIVE_WEB_ASSET_SHA256 \
+              QFR_NATIVE_MARKER_SHA256 QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing repository variable $name; ordinary APK not started." >&2
+              exit 1
+            fi
+          done
+      - name: Stage sources and check composed entry
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
+          python3 tools/qfr-cohort/test_android_ordinary_entry.py
+          set +e
+          python3 tools/qfr-cohort/check-android-ordinary-entry.py \
+            android-qfcore-stage/lib/main_qfcore.dart --expected-revision "$GITHUB_SHA"
+          rc=$?
+          set -e
+          # 6 = composition present, defines provisioned above; anything
+          # else means the entry is not the reviewed composed entry.
+          test "$rc" -eq 6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Test staged product sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f android-app/android/key.properties
+          cd android-qfcore-stage
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub test/qfr_qfcore_entry_test.dart \
+            test/qfr_native_composition_test.dart \
+            test/qf_native_touch5_test.dart \
+            test/product_directory_timeout_test.dart
+      - name: Assemble unsigned ordinary-identity APK
+        working-directory: android-qfcore-stage/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f key.properties
+          python3 - <<'PY'
+          import json, os, re, shutil
+          from pathlib import Path
+          root = Path(os.environ['GITHUB_WORKSPACE'])
+          version = json.loads((root / 'version.json').read_text())
+          flutter_sdk = Path(shutil.which('flutter')).resolve().parent.parent
+          sdk = Path(os.environ['ANDROID_HOME'])
+          Path('local.properties').write_text(
+              f"sdk.dir={sdk}\nflutter.sdk={flutter_sdk}\nflutter.buildMode=release\n"
+              f"flutter.versionName={version['version']}\nflutter.versionCode={version['build']}\n")
+          PY
+          DEFINES=""
+          for pair in \
+            "QFR_SESSION_ENGINE=qfr.product-session.v1" \
+            "QFR_NATIVE_GATEWAY=$QFR_NATIVE_GATEWAY" \
+            "QFR_NATIVE_AUTHORITY=$QFR_NATIVE_AUTHORITY" \
+            "QFR_NATIVE_DEPLOYMENT=$QFR_NATIVE_DEPLOYMENT" \
+            "QFR_NATIVE_WEB_ASSET_SHA256=$QFR_NATIVE_WEB_ASSET_SHA256" \
+            "QFR_NATIVE_MARKER_SHA256=$QFR_NATIVE_MARKER_SHA256" \
+            "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI=$QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI"; do
+            encoded="$(printf %s "$pair" | base64 -w0)"
+            DEFINES="${DEFINES:+$DEFINES,}$encoded"
+          done
+          ./gradlew -Pqfr-qfcore-identity-candidate=true \
+            -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" \
+            --console=plain :app:assembleUnsigned
+      - name: Verify APK payload and identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find android-qfcore-stage/build/app/outputs/apk/unsigned -maxdepth 1 -type f -name '*.apk' | sort)
+          test "${#APKS[@]}" -eq 1
+          mkdir -p ordinary-apk-evidence
+          cp "${APKS[0]}" "ordinary-apk-evidence/QFRemote-3.0.0-ordinary-UNSIGNED-${GITHUB_SHA:0:7}.apk"
+          python3 tools/qfr-cohort/check-android-legacy-payload.py \
+            "ordinary-apk-evidence/QFRemote-3.0.0-ordinary-UNSIGNED-${GITHUB_SHA:0:7}.apk"
+          sha256sum ordinary-apk-evidence/*.apk | tee ordinary-apk-evidence/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-ordinary-unsigned-${{ github.sha }}
+          path: ordinary-apk-evidence/
+          if-no-files-found: error
+          retention-days: 7

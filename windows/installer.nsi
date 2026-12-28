@@ -28,7 +28,6 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "3.0.0"
 
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
-!define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$INSTDIR\QFRemote.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "启动 QFRemote"
 !insertmacro MUI_PAGE_WELCOME
@@ -47,12 +46,16 @@ LangString WELCOME_TITLE ${LANG_ENGLISH} "Welcome to QFRemote Setup"
 LangString WELCOME_TEXT ${LANG_ENGLISH} "QFRemote is the desktop controller for the QFRemote service.$\r$\n$\r$\nClick Next to install. A QFRemote shortcut will be placed on your desktop."
 
 Function .onInit
-  ; 2.4.0 组装门实证修复：静默安装（/S，软件内更新路径）不走 GUI 初始化，
-  ; $PLUGINSDIR 不会被 MUI 建出，File /oname=$PLUGINSDIR\app.7z 将塌陷到
-  ; $INSTDIR 且 Nsis7z 对不存在路径静默不解压（装完零载荷、错误标志不置位）。
-  ; 显式 InitPluginsDir 后静默与交互两路均已实测解压落地（Wine 复刻 A/B 对照）。
+  ; 静默安装（/S）不弹语言框，也不让取消确认框卡住。
   InitPluginsDir
+  IfSilent langDone
   !insertmacro MUI_LANGDLL_DISPLAY
+  langDone:
+FunctionEnd
+
+Function .onUserAbort
+  MessageBox MB_YESNO|MB_ICONQUESTION "确定要退出 QFRemote 安装吗？" /SD IDNO IDYES +2
+  Abort
 FunctionEnd
 
 ; 2.3.2（决策 #41/#42）：软件内更新走静默安装（/S），装完必须自动重开
@@ -226,7 +229,8 @@ waitOldProcDone:
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayName" "QFRemote 3.0.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayVersion" "3.0.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "DisplayIcon" "$INSTDIR\QFRemote.exe"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "UninstallString" "$INSTDIR\Uninstall QFRemote.exe"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "UninstallString" '"$INSTDIR\Uninstall QFRemote.exe"'
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "QuietUninstallString" '"$INSTDIR\Uninstall QFRemote.exe" /S'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "Publisher" "QFRemote"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation" "$INSTDIR"
 

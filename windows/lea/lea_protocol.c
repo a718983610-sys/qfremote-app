@@ -17,18 +17,84 @@ static const char *json_skip_ws(const char *p);
 
 /* ---------------- 命令表（DESIGN §4.4；超时见 §4.3） ---------------- */
 static const lea_command_spec_t k_commands[] = {
-    { "app.open",    LEA_EXEC_LEA,    15000,  60000, 0, NULL },
-    { "app.close",   LEA_EXEC_LEA,     5000,  15000, 0, NULL },
-    { "ui.click",    LEA_EXEC_USH,     5000,  15000, 0, NULL },
-    { "ui.input",    LEA_EXEC_USH,     5000,  15000, 0, NULL },
-    { "ui.snapshot", LEA_EXEC_USH,     5000,  15000, 0, NULL },
-    { "ui.tree",     LEA_EXEC_USH,     5000,  15000, 0, NULL },
-    { "script.run",  LEA_EXEC_LEA,    30000, 300000, 1, "muse.execute.dangerous" },
-    { "file.read",   LEA_EXEC_LEA,    10000,  30000, 0, NULL },
-    { "file.write",  LEA_EXEC_LEA,    10000,  60000, 1, "muse.execute.dangerous" },
-    { "sys.info",    LEA_EXEC_INLINE,  5000,   5000, 0, NULL },
-    { NULL, 0, 0, 0, 0, NULL },
+    { "app.open",    LEA_EXEC_LEA,    15000,  60000, 0, NULL, 1 },
+    { "app.close",   LEA_EXEC_LEA,     5000,  15000, 0, NULL, 1 },
+    { "ui.click",    LEA_EXEC_USH,     5000,  15000, 0, NULL, 1 },
+    { "ui.input",    LEA_EXEC_USH,     5000,  15000, 0, NULL, 1 },
+    { "ui.snapshot", LEA_EXEC_USH,     5000,  15000, 0, NULL, 1 },
+    { "ui.tree",     LEA_EXEC_USH,     5000,  15000, 0, NULL, 1 },
+    { "script.run",  LEA_EXEC_LEA,    30000, 300000, 1, "muse.execute.dangerous", 2 },
+    { "file.read",   LEA_EXEC_LEA,    10000,  30000, 0, NULL, 1 },
+    { "file.write",  LEA_EXEC_LEA,    10000,  60000, 1, "muse.execute.dangerous", 2 },
+    { "sys.info",    LEA_EXEC_INLINE,  5000,   5000, 0, NULL, 0 },
+    /* B1：短命令独立 lane（内联，不进队列，不被长任务占用）。 */
+    { "sys.ping",    LEA_EXEC_INLINE,  5000,   8000, 0, NULL, 0 },
+    { "sys.reset",   LEA_EXEC_INLINE,  5000,   8000, 0, NULL, 0 },
+    /* RC-01：握手命令（tier 0 内联；门在 QFRLEA.c handle_envelope）。 */
+    { "sys.handshake", LEA_EXEC_INLINE, 5000,  5000, 0, NULL, 0 },
+    /* S-021：本机状态查询（tier 0 内联，只读；与 sys.info 同款准入，
+     * 绕过暂停门——暂停时也要能查到“已暂停”）。 */
+    { "lea.status",    LEA_EXEC_INLINE,  5000,  5000, 0, NULL, 0 },
+    /* A7：管道侧五个改状态分支的已签名已审计通路（tier 0 内联）。
+     * 管道直接调用（--internal）在 handle_internal 一律拒绝；改状
+     * 态只能走信封：验签＋准入＋审计（见 QFRLEA.c handle_envelope
+     * 第 2 步内联分发）。内联即绕过 4.4 暂停门与危险授权门——
+     * resume 须在暂停态下可用，authorize-dangerous 本身就是授权。
+     * scope 置空：授权边界在服务端签发侧（控制台会话／API Key 鉴
+     * 权后才签发此类信封），设备端只认服务端签名＋绑定＋epoch；
+     * 另见 lea-core.js COMMANDS 表同款登记（tier 0）。 */
+    { "lea.pause",     LEA_EXEC_INLINE,  5000,  5000, 0, NULL, 0 },
+    { "lea.resume",    LEA_EXEC_INLINE,  5000,  5000, 0, NULL, 0 },
+    /* A7：authorize-dangerous 与 revoke-all-keys 标 dangerous＝1、scope
+     * muse.execute.dangerous——否则任意普通票据（只有 muse.execute）
+     * 就能给自己授危险权／一键撤销全部 Key（提权＋全站 DoS）。设备
+     * 端 lea_admit 的 scope 门（lea_state.c）凭此拒绝普通票据；站长
+     * 批过的危险 scope Key 与控制台正式撤销通路不受影响。pause／
+     * resume／revoke-dangerous-consent 是 fail-safe 方向（暂停、恢复
+     * 执行、收回危险授权），不新增权限，dangerous＝0。 */
+    { "lea.revoke-all-keys", LEA_EXEC_INLINE, 5000, 5000, 1, "muse.execute.dangerous", 0 },
+    { "lea.authorize-dangerous", LEA_EXEC_INLINE, 5000, 5000, 1, "muse.execute.dangerous", 0 },
+    { "lea.revoke-dangerous-consent", LEA_EXEC_INLINE, 5000, 5000, 0, NULL, 0 },
+    /* emergency_stop：专用恢复票据命令（tier 0 内联；设备端 QFRLEA.c
+     * handle_envelope 第 2 步内联分发 handle_emergency_stop_recover，
+     * attempt／result 审计＋提交顺序见 DESIGN.md §7.2）。dangerous＝1、
+     * scope muse.execute.dangerous——恢复即恢复控制权，属安全敏感操作，
+     * 只有站长批过的危险 scope Key 才能携带；普通 Key 携恢复信封一律
+     * 在 admit 的 scope 门被拒绝。恢复票据本身另有 type／事件／代次／
+     * 一次性校验（lea_parse_recovery_ticket＋QFRLEA.c 恢复判定），
+     * scope 门只是第一层。服务端 lea-core.js COMMANDS 表同款登记。 */
+    { "emergency_stop.recover", LEA_EXEC_INLINE, 5000, 5000, 1, "muse.execute.dangerous", 0 },
+    { NULL, 0, 0, 0, 0, NULL, 0 },
 };
+
+int lea_command_tier(const char *name) {
+    const lea_command_spec_t *spec = lea_command_spec(name);
+    return spec ? spec->tier : -1;
+}
+
+long lea_job_deadline_ms(const lea_envelope_t *env) {
+    long eff = lea_effective_timeout_ms(env);
+    long cap;
+    switch (lea_command_tier(env->command)) {
+        case LEA_TIER_INLINE: cap = LEA_B1_TIER0_DEADLINE_MAX_MS; break;
+        case LEA_TIER_LONG: cap = LEA_B1_TIER2_DEADLINE_MAX_MS; break;
+        case LEA_TIER_NORMAL: cap = LEA_B1_TIER1_DEADLINE_MAX_MS; break;
+        default: return 5000;
+    }
+    /* B1：deadline_ms 是调用方期望的强杀时限（调度提示），取
+     * min(deadline_ms, timeout_ms) 后再夹 tier 上限；未提供（老信封）
+     * 时用 timeout_ms。提示值不得放宽分级上限。 */
+    long want = (env->has_deadline && env->deadline_ms > 0) ? (long)env->deadline_ms : eff;
+    long d = want < eff ? want : eff;
+    return d < cap ? d : cap;
+}
+
+int lea_params_has_true(const char *params_raw, const char *key) {
+    int v = 0;
+    if (!params_raw || !key) return 0;
+    if (!lea_json_bool(params_raw, key, &v)) return 0;
+    return v == 1;
+}
 
 const lea_command_spec_t *lea_command_spec(const char *name) {
     if (!name) return NULL;
@@ -48,6 +114,53 @@ int lea_command_is_dangerous(const lea_envelope_t *env) {
         if (lea_json_bool(env->params_raw, "dangerous", &d) && d) return 1;
     }
     return 0;
+}
+
+/* S-022：按命令的可取消性（见 lea_protocol.h）。 */
+int lea_command_is_cancellable(const lea_envelope_t *env) {
+    const lea_command_spec_t *spec = lea_command_spec(env->command);
+    if (!spec) return 0;
+    if (spec->executor == LEA_EXEC_INLINE) return 0; /* 不进队列，无从取消 */
+    if (lea_command_is_dangerous(env)) return 0;
+    return 1;
+}
+
+/* ---------------- RC-01 握手态（纯函数，见 lea_protocol.h） ---------------- */
+void lea_handshake_init(lea_handshake_state_t *s) {
+    if (!s) return;
+    memset(s, 0, sizeof(*s));
+}
+
+int lea_handshake_is_complete(const lea_handshake_state_t *s, const char *fp,
+                              long long binding_epoch, long long grant_epoch) {
+    if (!s || !s->completed || !fp || !fp[0]) return 0;
+    if (strcmp(s->fp, fp) != 0) return 0;
+    if (s->binding_epoch != binding_epoch) return 0;
+    if (s->grant_epoch != grant_epoch) return 0;
+    return 1;
+}
+
+void lea_handshake_mark_complete(lea_handshake_state_t *s, const char *fp,
+                                 long long binding_epoch, long long grant_epoch) {
+    if (!s || !fp || !fp[0]) return;
+    s->completed = 1;
+    snprintf(s->fp, sizeof(s->fp), "%s", fp);
+    s->binding_epoch = binding_epoch;
+    s->grant_epoch = grant_epoch;
+}
+
+void lea_handshake_invalidate(lea_handshake_state_t *s) {
+    if (!s) return;
+    s->completed = 0;
+    s->fp[0] = '\0';
+    s->binding_epoch = 0;
+    s->grant_epoch = 0;
+}
+
+int lea_handshake_check_params(const char *fp, const char *params_fp, long long protocol_version) {
+    if (!fp || !fp[0] || !params_fp) return 0;
+    if (protocol_version != LEA_PROTOCOL_VERSION) return 0;
+    return strcmp(fp, params_fp) == 0;
 }
 
 /* ---------------- JSON 取值（平铺字段；只认 \" 与 \\ 转义） ---------------- */
@@ -400,22 +513,32 @@ int lea_envelope_canonical(const lea_envelope_t *env, char *out, size_t out_size
     if (!lea_validate_id_field(env->device_id) ||
         !lea_validate_id_field(env->account_id) ||
         !lea_validate_id_field(env->api_key_id)) return 0;
-    if (env->seq < 1) return 0; /* v1：seq 必填且 ≥1（解析层已拒绝缺失／0） */
+    if (env->seq < 1) return 0; /* v2：seq 必填且 ≥1（解析层已拒绝缺失／0） */
     if (!lea_command_spec(env->command)) return 0;
     if (env->params_raw[0] == '\0') return 0;
+    /* F-02：grant_epoch 为无符号整数，上限 2^53-1（JS 安全整数界，
+     * 与 JS envelopeSigningBytes 同界；超界／负数即构造失败，不得
+     * 入串——否则 JS 侧 String() 结果与 C 端 long long 解析值
+     * 不一致，规范串逐字节一致即被破坏）。 */
+    if (env->grant_epoch < 0 || env->grant_epoch > 9007199254740991LL) return 0;
     /* params 只签 stable JSON 的 SHA-256：线上 params 子串即 stable JSON，
      * 此处对收到的 params_raw 原文算哈希（见规范 §2.1）。 */
+    /* F-02：规范串 20 行（v1 的 19 行＋binding_epoch 之后一行
+     * grant_epoch，与 JS envelopeSigningBytes 同序；缺省值与解析缺省
+     * 一致：job_id 缺省 ''、mode 缺省 ''、deadline_ms 缺省 0；
+     * 签信封原文值，不是派生值）。行尾：LF 连接、无结尾换行。 */
     char params_hash[65];
     lea_sha256_hex((const unsigned char *)env->params_raw, strlen(env->params_raw), params_hash);
     long timeout_ms = lea_effective_timeout_ms(env);
     if (timeout_ms < 1) return 0;
     size_t off = 0;
     if (!append_canonical(out, out_size, &off,
-            "qfr-lea-envelope-v1\n%d\n%s\n%s\n%lld\n%s\n%s\n%s\n%lld\n%s\n%lld\n%lld\n%s\n%s\n%s\n%ld",
+            "qfr-lea-envelope-v2\n%d\n%s\n%s\n%lld\n%s\n%s\n%s\n%lld\n%lld\n%s\n%lld\n%lld\n%s\n%s\n%s\n%ld\n%s\n%s\n%lld",
             env->version, env->request_id, env->batch_id, env->seq,
             env->device_id, env->account_id, env->api_key_id,
-            env->binding_epoch, env->nonce, env->issued_at, env->expires_at,
-            env->idempotency_key, env->command, params_hash, timeout_ms))
+            env->binding_epoch, env->grant_epoch, env->nonce, env->issued_at, env->expires_at,
+            env->idempotency_key, env->command, params_hash, timeout_ms,
+            env->job_id, env->mode, (long long)env->deadline_ms))
         return 0;
     return 1;
 }
@@ -440,6 +563,44 @@ int lea_ticket_canonical(const char *account_id, const char *device_id,
             "qfr-lea-ticket-v1\n%s\n%s\n%lld\n%lld\n%lld\n%s\n%s\n%lld",
             account_id, device_id, binding_epoch, grant_epoch, grant_muse_execute,
             scopes, lease_id, expires_at))
+        return 0;
+    return 1;
+}
+
+/* 吊销快照规范串（A7-whitelist，见 lea_protocol.h）。流式算列表哈希，
+ * 免 64KB 拼接。规范形判定（有序＋无重复＋每项合 token 规则）在入串
+ * 前完成：服务端签发时已排序去重，C 端收到乱序／重复列表即拒绝入串，
+ * 不静默归一化——否则签名覆盖的集合与实际应用的集合可能不一致。
+ * 字段歧义：device_id 经 lea_validate_id_field（无 \n 等控制字符），
+ * generation 经 %lld 规范化，key_id 经 lea_validate_token（不含分隔
+ * 符），故 \n 分隔的 4 行不可能移位，无需长度前缀。
+ * 空集：SHA-256("")，合法；调用点语义是并集合并无操作＋世代推进。 */
+int lea_revoked_snapshot_canonical(const char *version_tag, const char *device_id,
+                                   long long generation, const char *const *key_ids,
+                                   int n_key_ids, char *out, size_t out_size) {
+    if (!out || out_size < 256) return 0;
+    if (!version_tag || !version_tag[0]) return 0;
+    for (const char *p = version_tag; *p; p++)
+        if (*p == '\n' || *p == '\r' || *p == ' ' || (unsigned char)*p < 0x21) return 0;
+    if (!lea_validate_id_field(device_id)) return 0;
+    if (generation < 0) return 0;
+    if (n_key_ids < 0 || n_key_ids > 512) return 0; /* 与 LEA_REVOKED_MAX_IDS 同值 */
+    if (n_key_ids > 0 && !key_ids) return 0;
+    for (int i = 0; i < n_key_ids; i++) {
+        if (!key_ids[i] || !lea_validate_token(key_ids[i])) return 0;
+        if (i > 0 && strcmp(key_ids[i - 1], key_ids[i]) >= 0) return 0;
+    }
+    lea_sha256_ctx_t ctx;
+    lea_sha256_init(&ctx);
+    for (int i = 0; i < n_key_ids; i++) {
+        if (i > 0) lea_sha256_update(&ctx, (const unsigned char *)"\n", 1);
+        lea_sha256_update(&ctx, (const unsigned char *)key_ids[i], strlen(key_ids[i]));
+    }
+    char list_hash[65];
+    lea_sha256_final_hex(&ctx, list_hash);
+    size_t off = 0;
+    if (!append_canonical(out, out_size, &off, "%s\n%s\n%lld\n%s",
+                          version_tag, device_id, generation, list_hash))
         return 0;
     return 1;
 }
@@ -642,6 +803,29 @@ static int json_long_from_slice(const char *val, size_t vlen, long long *out) {
     *out = v;
     return 1;
 }
+/* F-02：grant_epoch 严格无符号解析（规范 §2.1）。值切片须为最短十进制
+ * 无符号整数：全数字、无符号位、无前导零（"0" 本身除外）、无空格／
+ * 小数／指数／尾随字符；数值须 ≤ 9007199254740991（2^53-1，JS 安全
+ * 整数界，两端同一上限，规范串十进制表示逐字节一致）。前导零与
+ * 尾随字符已由 json_find_member 的严格 JSON 数字文法先拦一道，
+ * 此处再显式校验（双保险）。strtoll 溢出即失败，不得钳制。 */
+static int json_uint53_from_slice(const char *val, size_t vlen, long long *out) {
+    if (!val || !out || vlen < 1 || vlen > 16) return 0;
+    if (vlen > 1 && val[0] == '0') return 0; /* 前导零 */
+    for (size_t i = 0; i < vlen; i++) {
+        if (val[i] < '0' || val[i] > '9') return 0;
+    }
+    char num[32];
+    memcpy(num, val, vlen);
+    num[vlen] = '\0';
+    errno = 0;
+    char *end = NULL;
+    long long v = strtoll(num, &end, 10);
+    if (end == num || *end != '\0' || errno == ERANGE) return 0;
+    if (v < 0 || v > 9007199254740991LL) return 0;
+    *out = v;
+    return 1;
+}
 /* 取整数成员：值须为 JSON 整数（-?[0-9]+，无小数／指数），strtoll 溢出即失败。
  * 返回 1=成功，0=失败（缺失／类型错／溢出）。 */
 static int ticket_get_long(const char *text, const char *key, long long *out) {
@@ -683,6 +867,211 @@ int lea_parse_ticket(const char *text, lea_ticket_t *out) {
     if (!ticket_get_string(text, "ticket_signature", t.signature, sizeof(t.signature), 1) ||
         t.signature[0] == '\0') return 0;
     *out = t;
+    return 1;
+}
+
+/* 恢复票据规范串 v1（与 lea-core.js recoveryTicketSigningBytes 逐行一致）：
+ *   qfr-lea-recovery-ticket-v1
+ *   <type> <account_id> <device_id> <stop_event_id>
+ *   <binding_epoch> <grant_epoch> <recovery_epoch>
+ *   <scope> <ticket_id> <issued_at> <expires_at> <auth_context>
+ * 共 12 行 \n 连接。type／scope／auth_context 为字符串（空串即空行）；
+ * epoch 类字段为 long long 原值（不窄化）。 */
+int lea_recovery_ticket_canonical(const lea_recovery_ticket_t *t,
+                                  char *out, size_t out_size) {
+    if (!t || !out || out_size < 128) return 0;
+    if (strcmp(t->type, LEA_RECOVERY_TICKET_TYPE) != 0) return 0;
+    if (!lea_validate_id_field(t->account_id) || !lea_validate_id_field(t->device_id)) return 0;
+    if (!lea_validate_id_field(t->stop_event_id) || !lea_validate_id_field(t->ticket_id)) return 0;
+    /* scope 只允许 [A-Za-z0-9_.-] 单 token 或空串（恢复范围，如 device-control）。 */
+    if (t->scope[0]) {
+        for (const char *p = t->scope; *p; p++) {
+            char c = *p;
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-')) return 0;
+        }
+    }
+    size_t off = 0;
+    if (!append_canonical(out, out_size, &off,
+            "qfr-lea-recovery-ticket-v1\n%s\n%s\n%s\n%s\n%lld\n%lld\n%lld\n%s\n%s\n%lld\n%lld\n%s",
+            t->type, t->account_id, t->device_id, t->stop_event_id,
+            t->binding_epoch, t->grant_epoch, t->recovery_epoch,
+            t->scope, t->ticket_id, t->issued_at, t->expires_at,
+            t->auth_context))
+        return 0;
+    return 1;
+}
+
+int lea_parse_recovery_ticket(const char *text, lea_recovery_ticket_t *out) {
+    if (!text || !out) return 0;
+    lea_recovery_ticket_t t;
+    memset(&t, 0, sizeof(t));
+    if (!ticket_get_string(text, "type", t.type, sizeof(t.type), 1) ||
+        strcmp(t.type, LEA_RECOVERY_TICKET_TYPE) != 0) return 0;
+    if (!ticket_get_string(text, "account_id", t.account_id, sizeof(t.account_id), 1) ||
+        !lea_validate_id_field(t.account_id)) return 0;
+    if (!ticket_get_string(text, "device_id", t.device_id, sizeof(t.device_id), 1) ||
+        !lea_validate_id_field(t.device_id)) return 0;
+    if (!ticket_get_string(text, "stop_event_id", t.stop_event_id, sizeof(t.stop_event_id), 1) ||
+        !lea_validate_id_field(t.stop_event_id)) return 0;
+    if (!ticket_get_long(text, "binding_epoch", &t.binding_epoch) ||
+        !ticket_get_long(text, "grant_epoch", &t.grant_epoch) ||
+        !ticket_get_long(text, "recovery_epoch", &t.recovery_epoch) ||
+        !ticket_get_long(text, "issued_at", &t.issued_at) ||
+        !ticket_get_long(text, "expires_at", &t.expires_at)) return 0;
+    if (!ticket_get_string(text, "scope", t.scope, sizeof(t.scope), 1)) return 0;
+    /* scope 只允许 [A-Za-z0-9_.-] 单 token 或空串（与规范串同规则；
+     * 此处不验则解析通过、规范串重建时才失败，票据状态含糊）。 */
+    if (t.scope[0]) {
+        for (const char *p = t.scope; *p; p++) {
+            char c = *p;
+            if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') ||
+                  (c >= '0' && c <= '9') || c == '_' || c == '.' || c == '-')) return 0;
+        }
+    }
+    if (!ticket_get_string(text, "ticket_id", t.ticket_id, sizeof(t.ticket_id), 1) ||
+        !lea_validate_id_field(t.ticket_id)) return 0;
+    /* auth_context：字段须存在（服务端签发时必带，签名覆盖）；可为空串，
+     * 内容不解释（设备端只验签名覆盖＋存在性，不解析其语义）。 */
+    if (!ticket_get_string(text, "auth_context", t.auth_context, sizeof(t.auth_context), 1)) return 0;
+    if (!ticket_get_string(text, "ticket_signature", t.signature, sizeof(t.signature), 1) ||
+        t.signature[0] == '\0') return 0;
+    *out = t;
+    return 1;
+}
+
+/* 同步回执规范串（与 lea-core.js emergencyStopSync 签发回执逐行一致）：
+ * 头部 qfr-lea-emergency-stop-sync-v1，之后 4 行。 */
+int lea_emergency_stop_sync_canonical(const char *stop_event_id, const char *account_id,
+                                      const char *device_id, long long synced_at,
+                                      char *out, size_t out_size) {
+    if (!stop_event_id || !account_id || !device_id || !out || out_size == 0) return 0;
+    if (!lea_validate_id_field(stop_event_id)) return 0;
+    if (!lea_validate_id_field(account_id)) return 0;
+    if (!lea_validate_id_field(device_id)) return 0;
+    if (synced_at <= 0) return 0;
+    size_t o = 0;
+    out[0] = '\0';
+    /* 与 lea_recovery_ticket_canonical 同款：一次格式化调用、\n 写在格式
+     * 串里（append_canonical 只追加不补分隔符，分多次调用会拼成无分隔串）。 */
+    if (!append_canonical(out, out_size, &o,
+            "qfr-lea-emergency-stop-sync-v1\n%s\n%s\n%s\n%lld",
+            stop_event_id, account_id, device_id, synced_at)) return 0;
+    return 1;
+}
+
+/* ---------- 登录证明（login proof，v3 P0-4／B3） ---------- */
+static int login_proof_key_id_ok(const char *s) {
+    if (!s) return 0;
+    if (strlen(s) != 16) return 0;
+    for (int i = 0; i < 16; i++) {
+        char c = s[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return 0;
+    }
+    return 1;
+}
+
+int lea_login_proof_canonical(const char *key_id, const char *account_id,
+                              const char *device_id, long long issued_at,
+                              long long expires_at, char *out, size_t out_size) {
+    if (!out || out_size < 128) return 0;
+    if (!login_proof_key_id_ok(key_id)) return 0;
+    if (!lea_validate_id_field(account_id) || !lea_validate_id_field(device_id)) return 0;
+    if (issued_at <= 0 || expires_at <= issued_at) return 0;
+    size_t off = 0;
+    if (!append_canonical(out, out_size, &off,
+            "qfr-lea-login-v1\n%s\n%s\n%s\n%lld\n%lld",
+            key_id, account_id, device_id, issued_at, expires_at))
+        return 0;
+    return 1;
+}
+
+int lea_parse_login_proof(const char *text, lea_login_proof_t *out) {
+    if (!text || !out) return 0;
+    lea_login_proof_t p;
+    memset(&p, 0, sizeof(p));
+    if (!ticket_get_string(text, "version", p.version, sizeof(p.version), 1) ||
+        p.version[0] == '\0') return 0;
+    if (!ticket_get_string(text, "key_id", p.key_id, sizeof(p.key_id), 1) ||
+        p.key_id[0] == '\0') return 0;
+    if (!ticket_get_string(text, "account_id", p.account_id, sizeof(p.account_id), 1) ||
+        !lea_validate_id_field(p.account_id)) return 0;
+    if (!ticket_get_string(text, "device_id", p.device_id, sizeof(p.device_id), 1) ||
+        !lea_validate_id_field(p.device_id)) return 0;
+    if (!ticket_get_long(text, "issued_at", &p.issued_at) ||
+        !ticket_get_long(text, "expires_at", &p.expires_at)) return 0;
+    if (!ticket_get_string(text, "signature", p.signature, sizeof(p.signature), 1) ||
+        p.signature[0] == '\0') return 0;
+    *out = p;
+    return 1;
+}
+
+int lea_verify_login_proof(const char *proof_json, const char *account_id,
+                           const char *device_id, long long now_unix,
+                           char *reason, size_t reason_size) {
+    if (reason) snprintf(reason, reason_size, "%s", "login-proof-missing");
+    if (!proof_json || proof_json[0] == '\0') return 0;
+    if (!account_id || !device_id) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-missing");
+        return 0;
+    }
+    lea_login_proof_t p;
+    if (!lea_parse_login_proof(proof_json, &p)) return 0;
+    /* 版本与 key_id 形状：版本不对即未知证明格式，拒绝；key_id 非 16 位
+     * 小写 hex 即非法（不与公钥指纹比对——比对在下行 mismatch 做）。 */
+    if (strcmp(p.version, LEA_LOGIN_PROOF_VERSION) != 0 ||
+        !login_proof_key_id_ok(p.key_id)) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-invalid");
+        return 0;
+    }
+    /* 时效：过期／签发时间非法／有效期超上限一律拒绝。对称时钟检查：
+     * now 不得超过 expires_at + 60s，issued_at 不得超前 now + 60s。 */
+    if (p.issued_at <= 0 || p.expires_at <= p.issued_at ||
+        p.expires_at - p.issued_at > LEA_LOGIN_PROOF_TTL_MAX_SEC ||
+        now_unix > p.expires_at + LEA_LOGIN_PROOF_SKEW_SEC ||
+        p.issued_at > now_unix + LEA_LOGIN_PROOF_SKEW_SEC) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-expired");
+        return 0;
+    }
+    /* 证明内账号／设备须与信封声称一致；key_id 须等于本机烘焙公钥的指纹
+     * （轮换后旧钥匙签发的证明即拒绝，不靠签名本身区分新旧钥匙）。
+     * 无公钥时先报 unverifiable（不是 mismatch——key_id 本身没错，只
+     * 是本机无从比对；顺序不可颠倒，否则 unverifiable 分支永远不可达）。 */
+    char fp[17] = { 0 };
+    if (strcmp(p.account_id, account_id) != 0 ||
+        strcmp(p.device_id, device_id) != 0) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-mismatch");
+        return 0;
+    }
+    if (!lea_server_pubkey_fingerprint(fp)) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-unverifiable");
+        return 0;
+    }
+    if (strcmp(p.key_id, fp) != 0) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-mismatch");
+        return 0;
+    }
+    /* 验签：与票据同一把 Ed25519 公钥、同一 verify_real。未烘焙公钥时
+     * verify_real 回 ed25519-pubkey-not-configured，此处映射为
+     * login-proof-unverifiable（fail-closed）；TEST-UNSIGNED 只在
+     * LEA_TEST_UNSIGNED 测试构建里放行，与票据同口径。 */
+    char canonical[1024];
+    if (!lea_login_proof_canonical(p.key_id, p.account_id, p.device_id,
+                                   p.issued_at, p.expires_at,
+                                   canonical, sizeof(canonical))) {
+        if (reason) snprintf(reason, reason_size, "%s", "login-proof-invalid");
+        return 0;
+    }
+    char sig_reason[128] = { 0 };
+    if (!lea_verify_ticket_signature(p.signature, canonical, sig_reason, sizeof(sig_reason))) {
+        if (strcmp(sig_reason, "ed25519-pubkey-not-configured") == 0) {
+            if (reason) snprintf(reason, reason_size, "%s", "login-proof-unverifiable");
+        } else {
+            if (reason) snprintf(reason, reason_size, "%s", "login-proof-bad-signature");
+        }
+        return 0;
+    }
+    if (reason) snprintf(reason, reason_size, "%s", "ok");
     return 1;
 }
 
@@ -834,7 +1223,8 @@ int lea_rebuild_envelope(const lea_envelope_t *env, char *out, size_t out_size) 
     LEA_RB_STR(env->account_id);
     LEA_RB_APPEND("\",\"api_key_id\":\"");
     LEA_RB_STR(env->api_key_id);
-    LEA_RB_APPEND("\",\"binding_epoch\":%lld,\"nonce\":\"", env->binding_epoch);
+    LEA_RB_APPEND("\",\"binding_epoch\":%lld,\"grant_epoch\":%lld,\"nonce\":\"",
+                  env->binding_epoch, env->grant_epoch);
     LEA_RB_STR(env->nonce);
     LEA_RB_APPEND("\",\"issued_at\":%lld,\"expires_at\":%lld,\"idempotency_key\":\"",
                   env->issued_at, env->expires_at);
@@ -877,6 +1267,68 @@ int lea_check_time_window(const lea_envelope_t *env, long long now_unix,
     return 1;
 }
 
+/* F-02：信封顶层键白名单普查（未知字段／重复字段一律拒绝）。
+ * json_find_member 只查找指定键，未知键会被静默忽略；此处在解析前
+ * 对顶层对象做一次完整遍历：键须在白名单内且恰好出现一次，值须为
+ * 合法 JSON 值，对象闭合后不得有尾部内容。键按解码后比较（含转义键
+ * "vers\u0069on" 解码后即 "version"，与 json_find_member 同语义）。
+ * 白名单＝服务端 buildEnvelope 发出的 20 个字段＋trace_id（服务端
+ * 不签发、设备端只接收）。 */
+static int envelope_top_level_keys_ok(const char *text) {
+    static const char *allowed[] = {
+        "version", "request_id", "batch_id", "seq", "device_id",
+        "account_id", "api_key_id", "binding_epoch", "grant_epoch",
+        "nonce", "issued_at", "expires_at", "idempotency_key",
+        "command", "params", "timeout_ms", "job_id", "mode",
+        "deadline_ms", "signature", "trace_id",
+    };
+    const int n_allowed = (int)(sizeof(allowed) / sizeof(allowed[0]));
+    char seen[21][32];
+    int n_seen = 0;
+    const char *p = json_skip_ws(text);
+    if (*p != '{') return 0;
+    p = json_skip_ws(p + 1);
+    if (*p == '}') {
+        p = json_skip_ws(p + 1);
+        return *p == '\0';
+    }
+    for (;;) {
+        p = json_skip_ws(p);
+        if (*p != '"') return 0;
+        const char *after_key = json_parse_string(p);
+        if (!after_key) return 0;
+        char kbuf[128];
+        size_t klen = 0;
+        if (!json_decode_string(p, kbuf, sizeof(kbuf), &klen)) return 0;
+        int known = 0;
+        for (int i = 0; i < n_allowed; i++) {
+            if (klen == strlen(allowed[i]) && memcmp(kbuf, allowed[i], klen) == 0) {
+                known = 1;
+                break;
+            }
+        }
+        if (!known) return 0;
+        for (int i = 0; i < n_seen; i++) {
+            if (strcmp(seen[i], kbuf) == 0) return 0; /* 重复键 */
+        }
+        if (n_seen >= 21 || klen >= sizeof(seen[0])) return 0;
+        memcpy(seen[n_seen], kbuf, klen);
+        seen[n_seen][klen] = '\0';
+        n_seen++;
+        p = json_skip_ws(after_key);
+        if (*p != ':') return 0;
+        const char *vend = json_parse_value(json_skip_ws(p + 1), 0);
+        if (!vend) return 0;
+        p = json_skip_ws(vend);
+        if (*p == ',') { p++; continue; }
+        if (*p == '}') {
+            p = json_skip_ws(p + 1);
+            return *p == '\0';
+        }
+        return 0;
+    }
+}
+
 /* ---------------- 信封解析 ---------------- */
 static void set_err(lea_envelope_t *out, const char *code, const char *detail) {
     snprintf(out->error, sizeof(out->error), "%s", code);
@@ -889,56 +1341,91 @@ int lea_parse_envelope(const char *text, long long now_unix, lea_envelope_t *out
         set_err(out, LEA_ERR_BAD_ENVELOPE, "empty-or-oversize");
         return 0;
     }
+    /* F-02：顶层未知字段／重复字段／尾部垃圾一律拒绝（普查先行）。 */
+    if (!envelope_top_level_keys_ok(text)) {
+        set_err(out, LEA_ERR_BAD_ENVELOPE, "unknown-or-duplicate-field");
+        return 0;
+    }
     long long v = 0;
-    if (!lea_json_long(text, "version", &v) || v != LEA_PROTOCOL_VERSION) {
+    /* F-02：v2-only。整数字段一律用严格顶层解析（json_find_member 全
+     * 量遍历：重复键／嵌套同名键／尾部字符／溢出即拒），不用全文子串
+     * 查找（lea_json_long／lea_json_string 会命中 params 内嵌套值）。 */
+    if (lea_json_top_level_long(text, "version", &v) != 1 || v != LEA_PROTOCOL_VERSION) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "version");
         return 0;
     }
     out->version = (int)v;
-    if (!lea_json_string(text, "request_id", out->request_id, sizeof(out->request_id)) ||
+    if (!lea_json_top_level_string(text, "request_id", out->request_id, sizeof(out->request_id)) ||
         !lea_validate_token(out->request_id)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "request_id");
         return 0;
     }
-    /* batch_id 可选；seq 必填且 ≥1（v1 语义：单条为 1、批量单调递增；
-     * 缺失或 0 即拒绝，不得缺省为 0 后签名／验签）。 */
-    lea_json_string(text, "batch_id", out->batch_id, sizeof(out->batch_id));
-    if (out->batch_id[0] && !lea_validate_id_field(out->batch_id)) {
-        set_err(out, LEA_ERR_BAD_ENVELOPE, "batch_id");
-        return 0;
+    /* batch_id 可选；seq 必填且 ≥1（v2 语义：单条为 1、批量单调递增；
+     * 缺失或 0 即拒绝，不得缺省为 0 后签名／验签）。batch_id 显式出现
+     * 但非字符串即拒绝，不得当缺失静默放过；空串沿用旧义（等同缺失）。 */
+    {
+        const char *bval = NULL;
+        size_t bvlen = 0;
+        int br = json_find_member(text, "batch_id", &bval, &bvlen);
+        if (br < 0) {
+            set_err(out, LEA_ERR_BAD_ENVELOPE, "batch_id");
+            return 0;
+        }
+        if (br == 1) {
+            if (!lea_json_top_level_string(text, "batch_id", out->batch_id, sizeof(out->batch_id))) {
+                set_err(out, LEA_ERR_BAD_ENVELOPE, "batch_id");
+                return 0;
+            }
+            if (out->batch_id[0] && !lea_validate_id_field(out->batch_id)) {
+                set_err(out, LEA_ERR_BAD_ENVELOPE, "batch_id");
+                return 0;
+            }
+        }
     }
     long long seq = 0;
-    if (!lea_json_long(text, "seq", &seq) || seq < 1) {
+    if (lea_json_top_level_long(text, "seq", &seq) != 1 || seq < 1) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "seq");
         return 0;
     }
     out->seq = seq;
-    if (!lea_json_string(text, "device_id", out->device_id, sizeof(out->device_id)) ||
+    if (!lea_json_top_level_string(text, "device_id", out->device_id, sizeof(out->device_id)) ||
         out->device_id[0] == '\0' || !lea_validate_id_field(out->device_id)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "device_id");
         return 0;
     }
-    if (!lea_json_string(text, "account_id", out->account_id, sizeof(out->account_id)) ||
+    if (!lea_json_top_level_string(text, "account_id", out->account_id, sizeof(out->account_id)) ||
         out->account_id[0] == '\0' || !lea_validate_id_field(out->account_id)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "account_id");
         return 0;
     }
-    if (!lea_json_string(text, "api_key_id", out->api_key_id, sizeof(out->api_key_id)) ||
+    if (!lea_json_top_level_string(text, "api_key_id", out->api_key_id, sizeof(out->api_key_id)) ||
         out->api_key_id[0] == '\0' || !lea_validate_id_field(out->api_key_id)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "api_key_id");
         return 0;
     }
-    if (!lea_json_long(text, "binding_epoch", &out->binding_epoch)) {
+    if (lea_json_top_level_long(text, "binding_epoch", &out->binding_epoch) != 1) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "binding_epoch");
         return 0;
     }
-    if (!lea_json_string(text, "nonce", out->nonce, sizeof(out->nonce)) ||
+    /* F-02：grant_epoch 必填、无符号整数（0..2^53-1，最短十进制、
+     * 无前导零、无符号位、无空格／小数／尾随字符）。缺失／非法／
+     * 超界一律拒绝，不得缺省为 0 后签名／验签。 */
+    {
+        const char *gval = NULL;
+        size_t gvlen = 0;
+        int gr = json_find_member(text, "grant_epoch", &gval, &gvlen);
+        if (gr != 1 || !json_uint53_from_slice(gval, gvlen, &out->grant_epoch)) {
+            set_err(out, LEA_ERR_BAD_ENVELOPE, "grant_epoch");
+            return 0;
+        }
+    }
+    if (!lea_json_top_level_string(text, "nonce", out->nonce, sizeof(out->nonce)) ||
         !lea_validate_token(out->nonce)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "nonce");
         return 0;
     }
-    if (!lea_json_long(text, "issued_at", &out->issued_at) ||
-        !lea_json_long(text, "expires_at", &out->expires_at)) {
+    if (lea_json_top_level_long(text, "issued_at", &out->issued_at) != 1 ||
+        lea_json_top_level_long(text, "expires_at", &out->expires_at) != 1) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "issued_at/expires_at");
         return 0;
     }
@@ -947,13 +1434,13 @@ int lea_parse_envelope(const char *text, long long now_unix, lea_envelope_t *out
         set_err(out, tw_err, "time-window");
         return 0;
     }
-    if (!lea_json_string(text, "idempotency_key", out->idempotency_key,
+    if (!lea_json_top_level_string(text, "idempotency_key", out->idempotency_key,
                          sizeof(out->idempotency_key)) ||
         !lea_validate_token(out->idempotency_key)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "idempotency_key");
         return 0;
     }
-    if (!lea_json_string(text, "command", out->command, sizeof(out->command)) ||
+    if (!lea_json_top_level_string(text, "command", out->command, sizeof(out->command)) ||
         !lea_command_spec(out->command)) {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "command");
         return 0;
@@ -1006,12 +1493,69 @@ int lea_parse_envelope(const char *text, long long now_unix, lea_envelope_t *out
             }
         }
     }
-    if (!lea_json_string(text, "signature", out->signature, sizeof(out->signature)) ||
+    /* B1 信封新字段（全部可选；老版本不发即缺省，老版本收到新字段时
+     * 按未知键忽略——本解析只按已知键查找，不拒未知字段，故双向兼容。
+     * job_id 非法／mode 非法／deadline_ms 越界即整单拒绝，不静默回退。 */
+    out->job_id[0] = '\0';
+    out->mode[0] = '\0';
+    out->deadline_ms = 0;
+    out->has_deadline = 0;
+    {
+        const char *jval = NULL;
+        size_t jvlen = 0;
+        int jr = json_find_member(text, "job_id", &jval, &jvlen);
+        if (jr < 0) {
+            set_err(out, LEA_ERR_BAD_ENVELOPE, "job_id");
+            return 0;
+        }
+        if (jr == 1) {
+            char jid[64] = { 0 };
+            if (!lea_json_top_level_string(text, "job_id", jid, sizeof(jid)) ||
+                !lea_validate_token(jid)) {
+                set_err(out, LEA_ERR_BAD_ENVELOPE, "job_id");
+                return 0;
+            }
+            snprintf(out->job_id, sizeof(out->job_id), "%s", jid);
+        }
+        const char *mval = NULL;
+        size_t mvlen = 0;
+        int mr = json_find_member(text, "mode", &mval, &mvlen);
+        if (mr < 0) {
+            set_err(out, LEA_ERR_BAD_ENVELOPE, "mode");
+            return 0;
+        }
+        if (mr == 1) {
+            char md[16] = { 0 };
+            if (!lea_json_top_level_string(text, "mode", md, sizeof(md)) ||
+                (strcmp(md, "sync") != 0 && strcmp(md, "async") != 0)) {
+                set_err(out, LEA_ERR_BAD_ENVELOPE, "mode");
+                return 0;
+            }
+            snprintf(out->mode, sizeof(out->mode), "%s", md);
+        }
+        const char *dval = NULL;
+        size_t dvlen = 0;
+        int dr = json_find_member(text, "deadline_ms", &dval, &dvlen);
+        if (dr < 0) {
+            set_err(out, LEA_ERR_BAD_ENVELOPE, "deadline_ms");
+            return 0;
+        }
+        if (dr == 1) {
+            long long dl = 0;
+            if (!json_long_from_slice(dval, dvlen, &dl) || dl < 1 || dl > 120000) {
+                set_err(out, LEA_ERR_BAD_ENVELOPE, "deadline_ms");
+                return 0;
+            }
+            out->deadline_ms = dl;
+            out->has_deadline = 1;
+        }
+    }
+    if (!lea_json_top_level_string(text, "signature", out->signature, sizeof(out->signature)) ||
         out->signature[0] == '\0') {
         set_err(out, LEA_ERR_BAD_ENVELOPE, "signature");
         return 0;
     }
-    lea_json_string(text, "trace_id", out->trace_id, sizeof(out->trace_id));
+    lea_json_top_level_string(text, "trace_id", out->trace_id, sizeof(out->trace_id));
     out->valid = 1;
     return 1;
 }
@@ -1026,14 +1570,18 @@ long lea_effective_timeout_ms(const lea_envelope_t *env) {
 
 /* ---------------- 路径规范化 ---------------- */
 /* 词法规范化：把 / 视为分隔符；折叠 "."；解析 ".."（越界根返回 0）。
- * 保留盘符前缀（C:）与开头的 \\（UNC）。输出用输入的主导分隔符。 */
+ * 保留盘符前缀（C:）与开头的 \\（UNC）。输出用输入的主导分隔符。
+ * 所有权（N-01 修复，2026-11-15）：段数组 segs[] 只由函数末尾的单
+ * 一 cleanup 出口释放，拼接循环内绝不 free；任何失败路径都走
+ * fail:，不再有裸 return 0。拼接前先算清所需输出长度，超
+ * out_size 直接拒绝，不进入部分拼接。 */
 int lea_normalize_path(const char *path, char *out, size_t out_size) {
     if (!path || !out || out_size < 4 || path[0] == '\0') return 0;
     int use_backslash = strchr(path, '\\') != NULL;
     char sep = use_backslash ? '\\' : '/';
     /* 分段 */
     char tmp[1024];
-    if (strlen(path) >= sizeof(tmp)) return 0;
+    if (strlen(path) >= sizeof(tmp)) return 0; /* 入参上限：tmp 含 NUL */
     snprintf(tmp, sizeof(tmp), "%s", path);
     for (char *p = tmp; *p; p++) if (*p == '/' || *p == '\\') *p = sep;
 
@@ -1054,7 +1602,7 @@ int lea_normalize_path(const char *path, char *out, size_t out_size) {
     /* 切分并解析 */
     char *segs[128];
     int nseg = 0;
-    char *save = NULL;
+    int ok = 0;
     /* 手动切分（strtok_r 在 MSVC 下为 strtok_s；这里手写避免可移植性问题）。 */
     char *cur = rest;
     while (*cur) {
@@ -1065,41 +1613,57 @@ int lea_normalize_path(const char *path, char *out, size_t out_size) {
         size_t slen = (size_t)(cur - start);
         if (slen == 1 && start[0] == '.') continue;
         if (slen == 2 && start[0] == '.' && start[1] == '.') {
-            if (nseg == 0) return 0; /* 越界 */
-            nseg--;
+            if (nseg == 0) goto fail; /* 越界 */
+            /* 弹出段时一并释放（旧代码只 nseg--，每 ".." 漏一次 malloc）。 */
+            free(segs[--nseg]);
+            segs[nseg] = NULL;
             continue;
         }
-        if (nseg >= 128) return 0;
+        if (nseg >= 128) goto fail; /* 段数上限，直接拒绝 */
         char *s = (char *)malloc(slen + 1);
-        if (!s) return 0;
+        if (!s) goto fail;
         memcpy(s, start, slen);
         s[slen] = '\0';
         segs[nseg++] = s;
     }
-    (void)save;
-    size_t off = 0;
-    off += (size_t)snprintf(out + off, out_size - off, "%s", prefix);
-    for (int i = 0; i < nseg; i++) {
-        if (off > 0 && out[off - 1] != sep) {
-            if (off + 1 >= out_size) goto fail;
-            out[off++] = sep;
+    /* 拼接前先算清所需输出长度（含 NUL），超 out_size 直接拒绝，不
+     * 进入部分拼接（fail-closed）。输出 = 前缀＋每段前一个分隔符
+     * （当前末字符已是分隔符时不加）＋段本身。 */
+    {
+        size_t need = strlen(prefix);
+        for (int i = 0; i < nseg; i++) {
+            if (need > 0) {
+                char last = (i == 0) ? prefix[need - 1]
+                                     : segs[i - 1][strlen(segs[i - 1]) - 1];
+                if (last != sep) need += 1;
+            }
+            need += strlen(segs[i]);
+        }
+        if (need + 1 > out_size) goto fail;
+    }
+    if (nseg == 0 && prefix[0] == '\0') goto fail; /* 空路径 */
+    {
+        size_t off = 0;
+        off += (size_t)snprintf(out + off, out_size - off, "%s", prefix);
+        for (int i = 0; i < nseg; i++) {
+            if (off > 0 && out[off - 1] != sep) {
+                out[off++] = sep;
+                out[off] = '\0';
+            }
+            size_t l = strlen(segs[i]);
+            memcpy(out + off, segs[i], l);
+            off += l;
             out[off] = '\0';
         }
-        size_t l = strlen(segs[i]);
-        if (off + l >= out_size) goto fail;
-        memcpy(out + off, segs[i], l);
-        off += l;
-        out[off] = '\0';
-        free(segs[i]);
     }
-    if (nseg == 0 && prefix[0] == '\0') {
-        /* 空路径 */
-        goto fail;
-    }
-    return 1;
+    ok = 1;
 fail:
-    for (int i = 0; i < nseg; i++) free(segs[i]);
-    return 0;
+    for (int i = 0; i < nseg; i++) {
+        free(segs[i]);
+        segs[i] = NULL;
+    }
+    if (!ok) out[0] = '\0'; /* 失败不留部分输出 */
+    return ok;
 }
 
 static int ci_startswith(const char *s, const char *prefix) {

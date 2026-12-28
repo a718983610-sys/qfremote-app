@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'reduced_motion.dart';
 
 /// 退出登录确认文案（站长 12:18 拟稿原文，逐字使用，不许改字）。
 const String kLogoutConfirmText = '退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？';
@@ -13,31 +14,43 @@ Future<void> confirmAndLogout(
   required QfPalette palette,
   required VoidCallback onLogout,
 }) async {
+  // Ignore a second tap from a route already covered by a confirmation.
+  if (!context.mounted || ModalRoute.of(context)?.isCurrent == false) return;
   final p = palette;
-  final ok = await showDialog<bool>(
+  void finish(BuildContext dialog, bool approved) {
+    // The buttons can still exist briefly during the reverse animation.
+    if (!dialog.mounted || ModalRoute.of(dialog)?.isCurrent != true) return;
+    Navigator.of(dialog).pop(approved);
+  }
+
+  final ok = await showQfDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
+      scrollable: true,
       backgroundColor: p.cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(QfScale.radiusLg)),
       title: Text('退出账号',
-          style: TextStyle(color: p.onCard, fontSize: 16, fontWeight: FontWeight.w700)),
+          style: TextStyle(color: p.onCard, fontSize: QfScale.fs16, fontWeight: FontWeight.w600)),
       content: Text(kLogoutConfirmText,
-          style: TextStyle(color: p.onCard, fontSize: 14, height: 1.5)),
+          style: TextStyle(color: p.onCard, fontSize: QfScale.fs14, height: 1.5)),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(false),
-          child: Text('取消', style: TextStyle(color: p.onCardDim, fontSize: 14)),
-        ),
-        TextButton(
-          onPressed: () => Navigator.of(ctx).pop(true),
-          child: const Text('退出',
+        QfButtonTapTarget(child: TextButton(
+          autofocus: true,
+          onPressed: () => finish(ctx, false),
+          child: Text('取消', style: TextStyle(color: p.onCardDim, fontSize: QfScale.fs14)),
+        )),
+        QfButtonTapTarget(child: TextButton(
+          onPressed: () => finish(ctx, true),
+          child: Text('退出',
               style: TextStyle(
-                  color: QfPalette.probeBad,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700)),
-        ),
+                  color: p.danger,
+                  fontSize: QfScale.fs14,
+                  fontWeight: FontWeight.w600)),
+        )),
       ],
     ),
   );
-  if (ok == true) onLogout();
+  if (ok == true && context.mounted && ModalRoute.of(context)?.isCurrent != false) {
+    onLogout();
+  }
 }

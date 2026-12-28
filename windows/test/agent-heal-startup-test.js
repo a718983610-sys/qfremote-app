@@ -171,16 +171,15 @@ try {
   ok('K2-not-found', heal.resolveHealScriptPath({ resourcesPath: tmpDir + '-nope', dirname: '', tempDir: '' }) === null);
   ok('K3-read-log-is-string', typeof heal.readHealLogText() === 'string');
 
-  // ---- L. 打包完整性（2.4.4 深查实证修复，2.4.5 续用） ----
-  // main.js 顶层 require('./agent-heal')，但 agent-heal.js 一度漏进
-  // package.json build.files——asar 里缺它，App 启动即 MODULE_NOT_FOUND
-  // 崩溃。本组断言 main.js 引用的全部本地模块都在 build.files 里。
+  // main.js 不再引用 agent-heal。模块文件仍随包，供安装器脚本和本测试使用。
+  // 本组断言 main.js 自己 require 的本地模块都在 build.files 里。
   const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   const buildFiles = (pkg.build && pkg.build.files) || [];
   const required = [...new Set([...mainSrc.matchAll(/require\('\.\/([A-Za-z0-9_-]+(?:\.js|\.json)?)'\)/g)].map((m) => m[1]))];
   const missing = required.filter((f) => !buildFiles.includes(f.endsWith('.js') || f.endsWith('.json') ? f : f + '.js'));
   ok('L1-agent-heal-packaged', buildFiles.includes('agent-heal.js'));
+  ok('L1b-main-has-no-agent-heal-require', !mainSrc.includes("require('./agent-heal')") && !mainSrc.includes('agent-heal'));
   ok('L2-all-main-requires-packaged', missing.length === 0, { required, missing });
 
   // ---- M. localCode（W-04/W-09 共享分类码表） ----

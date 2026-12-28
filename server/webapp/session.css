@@ -47,40 +47,40 @@
   --r-full: 999px; --r-circle: 50%;
 
   /* 阴影 */
-  --sh-1: 0 0 0 0.5px rgba(11,43,91,.05), 0 1px 2px rgba(8,20,40,.06);
-  --sh-chrome: 0 0 0 0.5px rgba(11,43,91,.06), 0 6px 16px -4px rgba(4,10,22,.24), 0 28px 64px -20px rgba(4,10,22,.50);
-  --sh-card: 0 0 0 0.5px rgba(11,43,91,.05), 0 8px 24px -8px rgba(4,10,22,.24), 0 40px 80px -24px rgba(4,10,22,.40);
-  --sh-btn: 0 1px 2px rgba(11,43,91,.10);
-  --sh-btn-hover: 0 2px 8px -2px rgba(11,43,91,.16);
-  --sh-brand: 0 4px 12px -2px rgba(36,112,224,.42), 0 1px 2px rgba(11,43,91,.12);
-  --sh-danger: 0 4px 12px -2px rgba(217,45,32,.40), 0 1px 2px rgba(11,43,91,.12);
+  --sh-1: 0 0 0 0.5px rgba(26,26,26,.05), 0 1px 2px rgba(8,20,40,.06);
+  --sh-chrome: 0 0 0 0.5px rgba(26,26,26,.06), 0 6px 16px -4px rgba(4,10,22,.24), 0 28px 64px -20px rgba(4,10,22,.50);
+  --sh-card: 0 0 0 0.5px rgba(26,26,26,.05), 0 8px 24px -8px rgba(4,10,22,.24), 0 40px 80px -24px rgba(4,10,22,.40);
+  --sh-btn: 0 1px 2px rgba(26,26,26,.10);
+  --sh-btn-hover: 0 2px 8px -2px rgba(26,26,26,.16);
+  --sh-brand: 0 4px 12px -2px rgba(198,161,91,.45), 0 1px 2px rgba(26,26,26,.12);
+  --sh-danger: 0 4px 12px -2px rgba(217,45,32,.40), 0 1px 2px rgba(26,26,26,.12);
   --sh-inset-hi: inset 0 1px 0 rgba(255,255,255,.95);
 
   /* 材质 */
   --glass-bg: linear-gradient(180deg, rgba(255,255,255,.88) 0%, rgba(255,255,255,.74) 100%);
   --glass-blur: blur(24px) saturate(180%);
   --glass-bd: rgba(255,255,255,.66);
-  --glass-inner: inset 0 -1px 0 rgba(11,43,91,.06);
+  --glass-inner: inset 0 -1px 0 rgba(26,26,26,.06);
   --dark-glass-bg: rgba(20,28,44,.58);
   --dark-glass-blur: blur(20px) saturate(150%);
   --dark-glass-bd: rgba(255,255,255,.14);
   --dark-glass-inner: inset 0 1px 0 rgba(255,255,255,.10);
-  --inset-bg: rgba(11,43,91,.055);
+  --inset-bg: rgba(26,26,26,.055);
   --sheet-bg: rgba(252,253,255,.97);
   --scrim: rgba(8,14,26,.48);
   --scrim-blur: blur(6px) saturate(120%);
 
   /* 色 */
-  --brand: #2470E0;
-  --brand-lt: #5B9BFF;
-  --brand-dk: #0B2B5B;
-  --brand-bg: rgba(36,112,224,.10);
-  --orange: #FF8A1E;
+  --brand: #1A1A1A;
+  --brand-lt: #C6A15B;
+  --brand-dk: #111111;
+  --brand-bg: rgba(198,161,91,.16);
+  --orange: #C6A15B;
   --green: #12B76A;
   --red: rgb(217,45,32);
-  --ink: #1F2D47;
-  --ink-2: #5D6E84;
-  --hairline: rgba(11,43,91,.08);
+  --ink: #1A1A1A;
+  --ink-2: #5C5C5C;
+  --hairline: rgba(26,26,26,.08);
   --hairline-dk: rgba(255,255,255,.12);
   --canvas-0: #0E141E;
   --canvas-1: #141C29;
@@ -177,8 +177,8 @@
   inset: 0;
   z-index: var(--z-canvas);
   background:
-    radial-gradient(120% 90% at 18% 8%, rgba(36,112,224,.22), transparent 62%),
-    radial-gradient(90% 80% at 84% 88%, rgba(11,43,91,.60), transparent 66%),
+    radial-gradient(120% 90% at 18% 8%, rgba(198,161,91,.22), transparent 62%),
+    radial-gradient(90% 80% at 84% 88%, rgba(26,26,26,.60), transparent 66%),
     radial-gradient(70% 60% at 62% 30%, rgba(255,138,30,.07), transparent 64%),
     linear-gradient(158deg, var(--canvas-2) 0%, var(--canvas-1) 52%, var(--canvas-0) 100%);
 }
@@ -313,7 +313,7 @@
 
 .sv-iconbtn:active{
   transform: scale(.94);
-  background: rgba(11,43,91,.10);
+  background: rgba(26,26,26,.10);
 }
 
 .sv-iconbtn:focus-visible{
@@ -684,7 +684,7 @@
 
 .sv-btn:active{
   transform: scale(.98);
-  background: rgba(11,43,91,.10);
+  background: rgba(26,26,26,.10);
 }
 
 .sv-btn--primary{
@@ -820,7 +820,7 @@
 
 .sv-actbtn:active{
   transform: scale(.96);
-  background: rgba(11,43,91,.10);
+  background: rgba(26,26,26,.10);
 }
 
 /* 发送到手机略微品牌化，但仍与设定同宽同位 */
@@ -1898,7 +1898,7 @@
 }
 /* UX-62 会话层焦点可见补全（原仅 .sv-iconbtn） */
 .viewer button:focus-visible,.viewer a:focus-visible,.viewer input:focus-visible,.viewer [tabindex]:focus-visible{
-  outline:2px solid var(--brand,#2470E0);
+  outline:2px solid var(--brand,#1A1A1A);
   outline-offset:2px;
 }
 /* UX-63 小图标钮触摸目标补到 44px（桌面 36 / 手机 40 均不足） */

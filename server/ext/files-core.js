@@ -501,6 +501,24 @@ function createFilesCore(deps) {
     return { ok: false, code: 'NOT_FOUND', msg: '记录状态不正确。' };
   }
 
+  function purgeAccount(username) {
+    const me = String(username || '').trim().toLowerCase();
+    if (!me) return { ok: false, code: 'VALIDATION' };
+    const doomed = [];
+    for (const [id, it] of Object.entries(store.items)) {
+      if (it && String(it.username || '').trim().toLowerCase() === me) doomed.push(id);
+    }
+    const backup = {};
+    for (const id of doomed) { backup[id] = store.items[id]; delete store.items[id]; }
+    try { if (doomed.length) save(); }
+    catch (e) {
+      for (const id of doomed) store.items[id] = backup[id];
+      return { ok: false, code: 'IO' };
+    }
+    for (const id of doomed) unlinkBlobResult(backup[id]);
+    return { ok: true, removed: doomed.length };
+  }
+
   const sweepTimer = setInterval(() => {
     try {
       sweep(Date.now());
@@ -511,7 +529,7 @@ function createFilesCore(deps) {
 
   if (sweepTimer && typeof sweepTimer.unref === 'function') sweepTimer.unref();
 
-  return { stage, inbox, sent, blobPathFor, ack, limits, sweep };
+  return { stage, inbox, sent, blobPathFor, ack, limits, sweep, purgeAccount };
 }
 
 module.exports = { createFilesCore };

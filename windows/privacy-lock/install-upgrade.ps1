@@ -69,6 +69,15 @@ function Test-NewVersionLive([string]$version, [int]$timeoutSec) {
     return $false
 }
 
+function Clear-StaleResidue([string]$dir) {
+    # 只清安装目录里的旧文件残留，不动数据目录。
+    Get-ChildItem -LiteralPath $dir -Force -ErrorAction SilentlyContinue | Where-Object {
+        $_.Name -like '*.old' -or $_.Name -like '*.bak' -or $_.Name -like 'MeshAgent*'
+    } | ForEach-Object {
+        Remove-Item -LiteralPath $_.FullName -Force -Recurse -ErrorAction SilentlyContinue
+    }
+}
+
 try {
     foreach ($f in $files) {
         if (-not (Test-Path (Join-Path $pkgApp $f))) {
@@ -99,6 +108,7 @@ try {
     if (-not (Test-NewVersionLive $ExpectVersion 90)) {
         throw "新版服务未在期限内回报目标版本 $ExpectVersion"
     }
+    Clear-StaleResidue $InstallDir
     Write-Host "QFLOCK-UPGRADED $env:COMPUTERNAME $ExpectVersion $((Get-Date).ToUniversalTime().ToString('o'))"
     exit 0
 } catch {

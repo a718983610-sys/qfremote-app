@@ -1,3 +1,7 @@
+// 【冻结注明 v6 冻结⑮】本文件在纯冻结树下跳过：
+// 它 import lib/core/manifest.dart，而 manifest.dart:4 import 未冻结的
+// 第二批文件 lib/core/release_signature.dart，纯冻结树下整个文件加载失败。
+// 第二批合入后恢复本文件。
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -10,12 +14,13 @@ import 'package:qfremote/services/probe.dart';
 import 'package:qfremote/ui/about.dart';
 import 'package:qfremote/ui/force_update.dart';
 import 'package:qfremote/ui/frame.dart';
+import 'package:qfremote/ui/core/widgets.dart';
 import 'package:qfremote/ui/lock.dart';
+import 'package:qfremote/ui/logout_confirm.dart';
 import 'package:qfremote/ui/me_page.dart';
 import 'package:qfremote/ui/settings_page.dart';
 import 'package:qfremote/ui/overlays.dart';
 import 'package:qfremote/ui/theme.dart';
-import 'package:qfremote/ui/toolbar.dart';
 
 /// 适配增强点验（2.3.0 追加三）：多视口无溢出、刘海/手势条安全区、
 /// 键盘弹起可达、旋转不丢状态、深色可构建、主题跟随系统裁决。
@@ -42,25 +47,6 @@ void _setView(WidgetTester tester, Size size) {
   });
 }
 
-QfToolbar _toolbar(QfPalette p) => QfToolbar(
-      palette: p,
-      canGoBack: true,
-      lastProbe: ProbeResult(
-          ok: true, at: DateTime(2026, 10, 25), elapsedMs: 5, statusCode: 200),
-      probeBusy: false,
-      hasUpdate: true,
-      onBack: () {},
-      onRefresh: () {},
-      onHome: () {},
-      onFriends: () {},
-      onForum: () {},
-      onRegister: () {},
-      onProbeTap: () {},
-      onUpdateTap: () {},
-      onMenuAction: (_) {},
-      showAdmin: true,
-    );
-
 ReleaseEntry _entry({String notes = '更新说明'}) => ReleaseEntry(
       version: '2.3.0',
       notes: notes,
@@ -82,23 +68,134 @@ AboutDeps _aboutDeps(QfPalette p) => AboutDeps(
     );
 
 void main() {
+  testWidgets('about detail pairs fit narrow large text', (tester) async {
+    _setView(tester, const Size(320, 640));
+    final p = QfPalette(QfThemeMode.dark);
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: child!,
+      ),
+      home: Scaffold(body: Builder(builder: (ctx) => Center(child: TextButton(
+        onPressed: () => showQfAboutDialog(ctx, _aboutDeps(p)),
+        child: const Text('打开关于大字号'),
+      )))),
+    ));
+    await tester.tap(find.text('打开关于大字号'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(MediaQuery.textScalerOf(tester.element(find.byType(Dialog))).scale(13), 26);
+    expect(find.text('当前版本'), findsOneWidget);
+    await tester.ensureVisible(find.text('服务器'));
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.byTooltip('关闭'));
+    await tester.tap(find.byTooltip('关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+  });
+
+  testWidgets('logout dialog stays reachable on short landscape at 2x text', (tester) async {
+    _setView(tester, const Size(640, 260));
+    var loggedOut = false;
+    await tester.pumpWidget(MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: child!,
+      ),
+      home: Scaffold(body: Builder(builder: (ctx) => Center(child: TextButton(
+        onPressed: () => confirmAndLogout(ctx, palette: QfPalette(QfThemeMode.light),
+            onLogout: () => loggedOut = true),
+        child: const Text('打开退出确认'),
+      )))),
+    ));
+    await tester.tap(find.text('打开退出确认'));
+    await tester.pumpAndSettle();
+    expect(MediaQuery.textScalerOf(tester.element(find.byType(AlertDialog))).scale(13), 26);
+    expect(tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable, isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.ensureVisible(find.text('取消'));
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(loggedOut, isFalse);
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('short landscape splash retains reachable recovery cancel', (tester) async {
+    _setView(tester, const Size(640, 220));
+    var cancelled = false;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SplashView(
+      palette: QfPalette(QfThemeMode.light), version: '3.0.0',
+      note: '正在恢复登录，请稍候。' * 4,
+      onCancelRecovery: () => cancelled = true,
+    ))));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final cancel = find.text('取消恢复，直接登录');
+    await tester.ensureVisible(cancel);
+    await tester.tap(cancel);
+    await tester.pump();
+    expect(cancelled, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('R01/R02 page header grows at 2x text and right action cannot squeeze title', (tester) async {
+    _setView(tester, const Size(320, 640));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: Column(children: [
+          QfPageHeader(
+            palette: QfPalette(QfThemeMode.light),
+            title: '隐私锁与设备管理设置',
+            rightText: '保存并同步全部设置',
+            onRightTap: () {},
+            onBack: () {},
+          ),
+          QfAppHeader(
+            palette: QfPalette(QfThemeMode.light),
+            title: '我的设备与连接状态',
+            probeColor: QfPalette.probeOk,
+            probeBusy: false,
+            hasUpdate: true,
+            showAdmin: true,
+            onProbeTap: () {},
+            onUpdateTap: () {},
+            onMenuAction: (_) {},
+          ),
+        ]),
+      ),
+    ))));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    // R01: headers grow past the fixed 56dp baseline instead of clipping.
+    expect(tester.getSize(find.byType(QfPageHeader)).height, greaterThan(56));
+    expect(tester.getSize(find.byType(QfAppHeader)).height, greaterThan(56));
+    // R02: at 320dp/2x the title keeps at least the right action's width.
+    final titleWidth = tester.getSize(find.text('隐私锁与设备管理设置')).width;
+    final rightWidth = tester.getSize(find.text('保存并同步全部设置')).width;
+    expect(titleWidth, greaterThanOrEqualTo(rightWidth));
+  });
+
+  testWidgets('status pill wraps in a constrained large-text layout', (tester) async {
+    _setView(tester, const Size(320, 640));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(
+      builder: (context) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(2)),
+        child: const Center(child: SizedBox(width: 112, child: QfStatusPill(
+          status: QfStatus.warning, label: '等待同步的状态说明',
+        ))),
+      ),
+    ))));
+    expect(tester.takeException(), isNull);
+    expect(tester.getSize(find.byType(QfStatusPill)).width, lessThanOrEqualTo(112));
+  });
+
   group('多视口×双主题：关键原生面无溢出、无异常', () {
     for (final entry in _sizes.entries) {
       for (final mode in QfThemeMode.values) {
         testWidgets('${entry.key} / ${mode.name}', (tester) async {
           _setView(tester, entry.value);
           final p = QfPalette(mode);
-          final app = MaterialApp(home: Scaffold(body: _toolbar(p)));
-
-          // 工具栏（对应「设备/好友/论坛」等全部入口所在面）
-          await tester.pumpWidget(app);
-          await tester.pump();
-          expect(tester.takeException(), isNull);
-          expect(find.byType(QfToolbar), findsOneWidget);
-          // 工具栏 6 个导航按钮都在、不被裁掉
-          expect(find.byType(IconButton), findsAtLeastNWidgets(6));
-          final barRect = tester.getRect(find.byType(QfToolbar));
-          expect(barRect.width, entry.value.width);
 
           // 开屏页
           await tester.pumpWidget(MaterialApp(
@@ -176,7 +273,7 @@ void main() {
   testWidgets('刘海/手势条：强更页按钮不进顶部挖孔区、不被底部手势条压', (tester) async {
     _setView(tester, const Size(390, 844));
     tester.view.padding = const FakeViewPadding(top: 47, bottom: 34);
-    final p = QfPalette(QfThemeMode.blue);
+    final p = QfPalette(QfThemeMode.light);
     await tester.pumpWidget(MaterialApp(
         home: Scaffold(
             body: ForceUpdateView(
@@ -202,7 +299,7 @@ void main() {
     LockClient.resetMock();
     await tester.pumpWidget(MaterialApp(
         home: LockPage(
-            palette: QfPalette(QfThemeMode.blue),
+            palette: QfPalette(QfThemeMode.light),
             onNeedLogin: () {},
             client: LockClient(mock: true))));
     await tester.pump();
@@ -216,7 +313,7 @@ void main() {
     LockClient.resetMock();
     await tester.pumpWidget(MaterialApp(
         home: LockPage(
-            palette: QfPalette(QfThemeMode.blue),
+            palette: QfPalette(QfThemeMode.light),
             onNeedLogin: () {},
             client: LockClient(mock: true))));
     await tester.pump();
@@ -303,7 +400,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull);
       expect(find.text('使用时长'), findsOneWidget);
-      expect(find.text('退出账号'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('退出账号'), 160);
+      expect(find.text('退出账号').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
 
       await tester.pumpWidget(MaterialApp(
         home: SettingsPage(
@@ -355,20 +454,42 @@ void main() {
           QfThemeMode.dark);
       expect(
           resolveThemeMode(
-              pref: 'blue', platformBrightness: Brightness.dark),
-          QfThemeMode.blue);
+              pref: 'light', platformBrightness: Brightness.dark),
+          QfThemeMode.light);
     });
 
-    test('没选过：跟随系统（深→深灰、浅→品牌蓝）', () {
+    test('旧存值 blue 读兼容为固定浅色（不丢用户偏好）', () {
+      expect(
+          resolveThemeMode(
+              pref: 'blue', platformBrightness: Brightness.dark),
+          QfThemeMode.light);
+      expect(
+          resolveThemeMode(
+              pref: 'blue', platformBrightness: Brightness.light),
+          QfThemeMode.light);
+    });
+
+    test('没选过：跟随系统（深→深色、浅→浅色）', () {
       expect(
           resolveThemeMode(pref: null, platformBrightness: Brightness.dark),
           QfThemeMode.dark);
       expect(
           resolveThemeMode(pref: null, platformBrightness: Brightness.light),
-          QfThemeMode.blue);
+          QfThemeMode.light);
       expect(
           resolveThemeMode(pref: '', platformBrightness: Brightness.dark),
           QfThemeMode.dark);
+    });
+
+    test('显式 system 跟随系统亮度，不被当成固定浅色', () {
+      expect(
+          resolveThemeMode(
+              pref: 'system', platformBrightness: Brightness.dark),
+          QfThemeMode.dark);
+      expect(
+          resolveThemeMode(
+              pref: 'system', platformBrightness: Brightness.light),
+          QfThemeMode.light);
     });
   });
 

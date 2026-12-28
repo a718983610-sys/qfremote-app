@@ -12,7 +12,7 @@
 
 参照 windows/syshelper/gen_whitelist.py 的模式。白名单清单
 （DESIGN §5.2，待站长确认完整清单 §14 #5）：
-  脚本白名单：qf-agent-heal.ps1 一个。
+  脚本白名单：（已退役脚本） 一个。
   app.open 白名单（H16）：QFUserHelper.exe 一个（名＋SHA-256 双重判定）。
 文件改动后必须重新生成＋重新编译服务，否则 hash 对不上、服务拒绝执行。
 """
@@ -23,8 +23,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# qf-agent-heal.ps1 在 windows/ 根目录（随 app.7z 进包，见 CODEBASE-SURVEY §4）。
-HEAL_PS1 = HERE.parent / "qf-agent-heal.ps1"
+# （已退役脚本） 在 windows/ 根目录（随 app.7z 进包，见 CODEBASE-SURVEY §4）。
 # USH 在 windows/ush/（另一线 build.sh 产物；重编后 hash 会变，须重刷本白名单）。
 USH_EXE = HERE.parent / "ush" / "QFUserHelper.exe"
 OUT = HERE / "whitelist.h"
@@ -40,7 +39,7 @@ HASH_BLOCK_END = "# END LEA-EXPECTED-HASHES"
 
 HEADER = """/* 自动生成：lea/gen_whitelist.py。不要手改；脚本改动后重新生成＋重新编译服务。
  * 清单（DESIGN §5.2，待站长确认完整清单 §14 #5）：
- *   脚本白名单：qf-agent-heal.ps1 一个。
+ *   脚本白名单：（已退役脚本） 一个。
  *   app.open 白名单（H16）：QFUserHelper.exe 一个（名＋SHA-256 双重判定）。
  * 任一文件重编／改动后必须重新生成＋重新编译服务，否则 hash 对不上、服务拒绝执行。
  * USH 重编后须同步重刷 windows/install-lea.ps1 的载荷哈希（--update-installer）。
@@ -48,7 +47,6 @@ HEADER = """/* 自动生成：lea/gen_whitelist.py。不要手改；脚本改动
 #ifndef QFRLEA_WHITELIST_H
 #define QFRLEA_WHITELIST_H
 
-#define W_HEAL_PS1_SHA256 "{heal}"
 #define W_USH_EXE_SHA256 "{ush}"
 
 #endif
@@ -98,13 +96,12 @@ def main() -> int:
     if args.update_installer:
         return update_installer()
 
-    for p in (HEAL_PS1, USH_EXE):
+    for p in (USH_EXE,):
         if not p.exists():
             print(f"FATAL: {p} 不存在（须在 work-recovery241 树内运行）", file=sys.stderr)
             return 1
-    heal = sha256_hex(HEAL_PS1)
     ush = sha256_hex(USH_EXE)
-    text = HEADER.format(heal=heal, ush=ush)
+    text = HEADER.format(ush=ush)
     if args.check:
         if not OUT.exists():
             print("whitelist.h 不存在", file=sys.stderr)
@@ -112,10 +109,10 @@ def main() -> int:
         if OUT.read_text(encoding="utf-8") != text:
             print("whitelist.h 与当前文件 hash 不一致，请重新生成", file=sys.stderr)
             return 1
-        print(f"whitelist.h OK (qf-agent-heal.ps1 sha256={heal}, QFUserHelper.exe sha256={ush})")
+        print(f"whitelist.h OK (QFUserHelper.exe sha256={ush})")
         return 0
     OUT.write_text(text, encoding="utf-8")
-    print(f"wrote {OUT} (qf-agent-heal.ps1 sha256={heal}, QFUserHelper.exe sha256={ush})")
+    print(f"wrote {OUT} (QFUserHelper.exe sha256={ush})")
     return 0
 
 

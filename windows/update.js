@@ -318,4 +318,13 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
   }
 }
 
-module.exports = { RELEASE_URL, TRUSTED_ORIGIN, PROD_RELEASE_URL, compareVersions, fetchManifest, checkForUpdate, downloadUpdate, sha256File, setHealReport, canonicalReleaseJson, verifyReleaseSignature, RELEASE_SIGN_PUBLIC_KEY_B64 };
+function planRollback(currentVersion, targetVersion) {
+  // Isolation only. This does not download, replace, or reboot a machine.
+  if (targetVersion !== '2.4.4') return { ok: false, code: 'TARGET', machine: false };
+  if (typeof currentVersion !== 'string' || compareVersions(currentVersion, '2.4.4') <= 0) {
+    return { ok: false, code: 'NOT_NEWER', machine: false };
+  }
+  return { ok: true, target: '2.4.4', current: currentVersion, machine: false, action: 'isolation-only' };
+}
+
+module.exports = { RELEASE_URL, TRUSTED_ORIGIN, PROD_RELEASE_URL, compareVersions, fetchManifest, checkForUpdate, downloadUpdate, sha256File, setHealReport, canonicalReleaseJson, verifyReleaseSignature, RELEASE_SIGN_PUBLIC_KEY_B64, planRollback };
