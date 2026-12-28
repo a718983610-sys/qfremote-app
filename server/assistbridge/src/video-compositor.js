@@ -57,7 +57,11 @@ function createVideoCompositor(options = {}) {
     let width = 0;
     let height = 0;
     let cache = null;
+    // The sequence watermark includes refused packets. Only accepted pixels
+    // may advance the image timestamp and sequence observed by consumers.
     let highWater = null;
+    let appliedSeq = null;
+    let appliedAt = null;
     let dirtyRects = [];
     let lastReject = null;
     let frames = 0;
@@ -75,6 +79,9 @@ function createVideoCompositor(options = {}) {
         if (raster) raster.fill(0);
         raster = null;
         cache = null;
+        appliedSeq = null;
+        appliedAt = null;
+        dirtyRects = [];
         width = 0;
         height = 0;
     }
@@ -108,7 +115,7 @@ function createVideoCompositor(options = {}) {
         if (!tile || typeof tile !== 'object') return reject('invalid-tile');
         const { x, y, w, h, jpeg, seq, capturedAt } = tile;
         const ints = [x, y, w, h, seq];
-        if (!ints.every(Number.isSafeInteger) || x < 0 || y < 0 || w < 1 || h < 1 || seq < 0) return reject('invalid-tile');
+        if (!ints.every(Number.isSafeInteger) || x < 0 || y < 0 || w < 1 || h < 1 || seq < 0 || seq >= Number.MAX_SAFE_INTEGER) return reject('invalid-tile');
         if (!(jpeg instanceof Uint8Array) || jpeg.length < 4 || jpeg.length > maxBytes) return reject('invalid-jpeg-size');
         if (w * h > maxPixels) return reject('geometry-too-large');
         if (highWater !== null && seq <= highWater) return reject('stale-seq');
@@ -125,11 +132,15 @@ function createVideoCompositor(options = {}) {
         }
         if (dims.width * dims.height > maxPixels) return reject('tile-too-large');
 
-        const keyframe = x === 0 && y === 0 && dims.width === w && dims.height === h &&
-            (capturedAt === undefined || capturedAt === null || Number.isFinite(capturedAt));
+        if (capturedAt != null && !Number.isFinite(capturedAt)) return reject('invalid-tile');
+        const keyframe = x === 0 && y === 0 && dims.width === w && dims.height === h;
 
         if (!keyframe) {
             if (!raster) return reject('no-baseline');
+            if (seq !== appliedSeq + 1) {
+                invalidate();
+                return reject('sequence-gap');
+            }
             if (width !== w || height !== h) {
                 invalidate();
                 return reject('geometry-mismatch');
@@ -155,7 +166,8 @@ function createVideoCompositor(options = {}) {
             width = w;
             height = h;
             raster = Buffer.from(pixels);
-            dirtyRects = [];
+            appliedSeq = seq;
+            appliedAt = capturedAt ?? null;
             addDirty(0, 0, w, h);
             frames += 1;
             return { ok: true, kind: 'keyframe', tileSeq: seq, frameSeq: seq + 1, width, height };
@@ -168,6 +180,8 @@ function createVideoCompositor(options = {}) {
             pixels.copy(raster, to, from, from + dims.width * 4);
         }
         cache = null;
+        appliedSeq = seq;
+        appliedAt = capturedAt ?? null;
         addDirty(x, y, dims.width, dims.height);
         frames += 1;
         return { ok: true, kind: 'delta', tileSeq: seq, frameSeq: seq + 1, width, height };
@@ -199,22 +213,26 @@ function createVideoCompositor(options = {}) {
             jpeg: Buffer.from(cache),
             width,
             height,
-            frameSeq: highWater === null ? null : highWater + 1,
-            tileSeq: highWater,
+            frameSeq: appliedSeq + 1,
+            tileSeq: appliedSeq,
+            capturedAt: appliedAt,
             dirtyRects: rects,
             encodingSource: 'bridge-composite',
         };
     }
 
-    function raw() {
+    function raw({ consumeDirty = false } = {}) {
         if (!available || !raster) return null;
+        const rects = dirtyRects.map((r) => ({ ...r }));
+        if (consumeDirty) dirtyRects = [];
         return {
             data: Buffer.from(raster),
             width,
             height,
-            frameSeq: highWater === null ? null : highWater + 1,
-            tileSeq: highWater,
-            dirtyRects: dirtyRects.map((r) => ({ ...r })),
+            frameSeq: appliedSeq + 1,
+            tileSeq: appliedSeq,
+            capturedAt: appliedAt,
+            dirtyRects: rects,
         };
     }
 

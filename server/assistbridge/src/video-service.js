@@ -47,7 +47,7 @@ const EXPERIENCE_PROFILES = Object.freeze({
 // A rejected tile in these categories means the complete baseline is missing or
 // no longer trustworthy; asking the host for a fresh keyframe is the recovery.
 const KEYFRAME_ON_REJECT_REASONS = Object.freeze([
-    'no-baseline', 'geometry-mismatch', 'decode-failed', 'decode-mismatch',
+    'no-baseline', 'sequence-gap', 'geometry-mismatch', 'decode-failed', 'decode-mismatch',
     'invalid-jpeg', 'invalid-jpeg-size', 'out-of-bounds-tile', 'invalid-tile',
 ]);
 
@@ -163,7 +163,16 @@ function createVideoService(options = {}) {
         stallMs: config.staleMs,
         maxWaitMs: config.maxWaitMs,
         revalidateMs: config.revalidateMs,
-        release: ({ sessionId, reason }) => { releaseSession(sessionId, reason); },
+        release: ({ sessionId, reason }) => {
+            // stop() is synchronous. Do not leave a timer, raster or batch from
+            // a closed session available to a same-ID reopen before tick().
+            const state = states.get(sessionId);
+            releaseSession(sessionId, reason);
+            if (state && states.get(sessionId) === state) {
+                states.delete(sessionId);
+                teardownState(state);
+            }
+        },
         onError: (error, event) => emit('listener-error', { event, message: String(error && error.message) }),
     });
 
@@ -217,6 +226,7 @@ function createVideoService(options = {}) {
             dirty: false,
             flushTimer: null,
             lastPublishAt: -Infinity,
+            lastTileAt: null,
             tilesSincePublish: 0,
             lastKeyframeRequestAt: null,
             stats: newStats(),
@@ -253,10 +263,12 @@ function createVideoService(options = {}) {
             defaultTimeoutMs: config.batchTimeoutMs,
             frameAfterWaitMs: config.frameAfterWaitMs,
             frameSource: {
-                latest: () => hub.latest(sessionId, 0),
-                waitAfter: (afterSeq, waitMs) => hub.waitFrame(sessionId, afterSeq, Math.min(waitMs, config.maxWaitMs)),
+                latest: () => state.closed ? null : hub.latest(sessionId, 0),
+                waitAfter: (afterSeq, waitMs) => state.closed ? null : hub.waitFrame(sessionId, afterSeq, Math.min(waitMs, config.maxWaitMs)),
             },
-            release: (payload) => releaseSession(sessionId, `batch-${payload.reason}`),
+            release: (payload) => {
+                if (!state.closed && states.get(sessionId) === state) releaseSession(sessionId, `batch-${payload.reason}`);
+            },
             execute: (action, context) => executeAction(state, action, context),
         });
         return state;
@@ -270,6 +282,8 @@ function createVideoService(options = {}) {
     }
 
     function teardownState(state) {
+        state.closed = true;
+        if (state.activeBatch !== null) state.batch.cancel(state.activeBatch, 'session-closed');
         clearFlushTimer(state);
         state.dirty = false;
         if (state.watchdog) state.watchdog.close();
@@ -303,18 +317,16 @@ function createVideoService(options = {}) {
         clearFlushTimer(state);
         state.dirty = false;
         const started = monotonicMs();
-        const composed = state.compositor.image();
-        if (!composed) return null;
-        const raw = state.compositor.raw();
-        const encoded = encoder.encode({
-            width: composed.width,
-            height: composed.height,
-            data: raw ? raw.data : undefined,
-            jpeg: composed.jpeg,
-            frameSeq: composed.frameSeq,
-            capturedAt: composed.capturedAt ?? clock(),
-            encodingSource: composed.encodingSource,
-        });
+        // JPEG delivery does not need an extra full-screen RGBA copy (about
+        // 8 MiB at 1080p). A verified native adapter receives only the raster.
+        // If it fails, generate JPEG from the pristine compositor on demand.
+        const native = encoder.probe().available;
+        const composed = native ? state.compositor.raw({ consumeDirty: true }) : state.compositor.image();
+        const encoded = composed ? encoder.encode({
+            ...composed,
+            capturedAt: composed.capturedAt ?? state.lastTileAt,
+            fallbackJpeg: native ? () => state.compositor.image()?.jpeg : null,
+        }) : { ok: false, reason: state.compositor.state().lastReject || 'no-baseline' };
         const elapsed = monotonicMs() - started;
         state.stats.encodeCount += 1;
         state.stats.encodeMsLast = Number(elapsed.toFixed(3));
@@ -325,7 +337,8 @@ function createVideoService(options = {}) {
         if (!encoded.ok) {
             state.stats.rejectedPublishes += 1;
             emit('encode-rejected', { sessionId: state.sessionId, reason: encoded.reason });
-            return null;
+            if (config.keyframeOnReject) requestKeyframeThrottled(state, 'encode-rejected');
+            return { accepted: false, code: 'ENCODE_REJECTED', reason: encoded.reason };
         }
         const published = hub.publish(state.sessionId, {
             data: encoded.data,
@@ -339,12 +352,13 @@ function createVideoService(options = {}) {
             keyframe: encoded.keyframe,
             dirtyRects: composed.dirtyRects,
         });
-        state.lastPublishAt = clock();
-        state.stats.publishedFrames += 1;
-        state.stats.coalescedTiles += Math.max(0, state.tilesSincePublish - 1);
-        state.tilesSincePublish = 0;
-        if (published.accepted && state.watchdog) state.watchdog.noteFrame({ frameSeq: encoded.frameSeq });
-        if (!published.accepted) {
+        if (published.accepted) {
+            state.lastPublishAt = clock();
+            state.stats.publishedFrames += 1;
+            state.stats.coalescedTiles += Math.max(0, state.tilesSincePublish - 1);
+            state.tilesSincePublish = 0;
+            if (state.watchdog) state.watchdog.noteFrame({ frameSeq: encoded.frameSeq });
+        } else {
             state.stats.rejectedPublishes += 1;
             emit('publish-rejected', { sessionId: state.sessionId, reason: published.reason });
         }
@@ -367,6 +381,7 @@ function createVideoService(options = {}) {
         } catch {
             return { status: 'failed', resultCode: 'SEND_FAILED' };
         }
+        if (state.closed) return { status: 'sent', resultCode: 'SESSION_CLOSED' };
         emit('host-op-sent', { sessionId: state.sessionId, opId: action.opId, at: clock() });
         track(state, action);
         hub.notePressed(state.sessionId, [...state.pressed]);
@@ -420,14 +435,8 @@ function createVideoService(options = {}) {
         if (decision.tier === 'expired' || decision.expired === true) return { ok: false, code: 'ENTITLEMENT_EXPIRED' };
         const opened = hub.open({ ...request, decision });
         if (!opened.ok) return opened;
-        const existing = states.get(opened.sessionId);
-        if (existing && existing.generation !== opened.generation) {
-            // A new generation is a new stream epoch: discard the old
-            // compositor watermark, pending timer and receipt channel instead of
-            // keeping them bound to the previous generation.
-            teardownState(existing);
-            states.delete(opened.sessionId);
-            emit('generation-changed', { sessionId: opened.sessionId, from: existing.generation, to: opened.generation });
+        if (priorBinding && priorBinding.generation !== opened.generation) {
+            emit('generation-changed', { sessionId: opened.sessionId, from: priorBinding.generation, to: opened.generation });
         }
         let state = states.get(opened.sessionId);
         if (!state) {
@@ -461,14 +470,21 @@ function createVideoService(options = {}) {
         const state = states.get(sessionId);
         if (!state || !state.compositor) return { accepted: false, code: 'NO_CODEC' };
         state.stats.tiles += 1;
+        const arrival = clock();
         const received = state.compositor.receive(tile);
         if (!received.ok) {
             state.stats.rejectedTiles += 1;
+            if (!state.compositor.state().valid) {
+                clearFlushTimer(state);
+                state.dirty = false;
+                state.tilesSincePublish = 0;
+            }
             if (config.keyframeOnReject && KEYFRAME_ON_REJECT_REASONS.includes(received.reason)) {
                 requestKeyframeThrottled(state, `tile-rejected:${received.reason}`);
             }
             return { accepted: false, code: 'COMPOSITE_REJECTED', reason: received.reason };
         }
+        state.lastTileAt = arrival;
         state.stats.acceptedTiles += 1;
         state.tilesSincePublish += 1;
         state.dirty = true;

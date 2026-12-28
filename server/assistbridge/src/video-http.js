@@ -142,12 +142,23 @@ function createVideoHttpAdapter(options = {}) {
             const frame = service.hub.latest(sessionId, 0);
             if (!frame) return sendError(res, 503, 'NO_FRAME');
             const age = frame.capturedAt === null ? null : clock() - frame.capturedAt;
-            if (age !== null && age > SNAPSHOT_FRESH_MS) {
-                return sendError(res, 503, 'FRAME_STALE', 'snapshot frame is older than 30s', { 'X-Bridge-Frame-Seq': String(frame.frameSeq) });
+            if (age !== null && (age < 0 || age > SNAPSHOT_FRESH_MS)) {
+                return sendError(res, 503, 'FRAME_STALE', 'snapshot frame outside freshness window', { 'X-Bridge-Frame-Seq': String(frame.frameSeq) });
             }
             return sendJson(res, 200, { ...frameBody(frame), snapshot: true, frameAgeMs: age }, frameHeaders(frame));
         }
-        const outcome = await service.hub.waitFrame(sessionId, Number.isSafeInteger(afterSeq) ? afterSeq : 0, Number.isSafeInteger(waitMs) ? waitMs : 5000);
+        // An abandoned long poll must release its waiter before the next frame
+        // (or the full timeout), especially during mobile network switches.
+        const abort = new AbortController();
+        const onClose = () => abort.abort();
+        res.once('close', onClose);
+        let outcome;
+        try {
+            outcome = await service.hub.waitFrame(sessionId, afterSeq, waitMs, abort.signal);
+        } finally {
+            res.removeListener('close', onClose);
+        }
+        if (abort.signal.aborted || res.writableEnded || res.destroyed) return;
         if (outcome.closed) return sendError(res, 410, outcome.code || 'SESSION_CLOSED');
         if (outcome.timeout) return sendJson(res, 200, { ok: false, timeout: true, code: 'FRAME_WAIT_TIMEOUT', frameSeq: outcome.frameSeq });
         return sendJson(res, 200, frameBody(outcome), frameHeaders(outcome));
@@ -172,15 +183,21 @@ function createVideoHttpAdapter(options = {}) {
             flush();
         };
 
+        const onRequestClose = () => { if (!req.complete) cleanup(); };
         const cleanup = () => {
             if (closed) return;
             closed = true;
+            pendingFrames.length = 0;
             detachConsumer();
             detachEvents();
             if (heartbeatTimer) clearInterval(heartbeatTimer);
             res.removeListener('drain', onDrain);
+            req.removeListener('aborted', cleanup);
+            req.removeListener('close', onRequestClose);
+            res.removeListener('close', cleanup);
+            res.removeListener('error', cleanup);
             cleanups.delete(cleanup);
-            if (!res.writableEnded) res.end();
+            if (!res.writableEnded && !res.destroyed) res.end();
         };
         cleanups.add(cleanup);
 
@@ -217,7 +234,7 @@ function createVideoHttpAdapter(options = {}) {
         res.on('drain', onDrain);
 
         function push(frame) {
-            if (closed) return;
+            if (closed || frame.frameSeq <= lastSeq) return;
             if (format === 'mjpeg' && frame.codec !== 'jpeg') {
                 cleanup();
                 return;
@@ -237,28 +254,27 @@ function createVideoHttpAdapter(options = {}) {
 
         const detachConsumer = service.hub.attachConsumer(sessionId, { push });
 
+        // A soft stall already triggered a keyframe request. Keep the socket
+        // alive until recovery or the watchdog's hard deadline. Never send a
+        // stale pending image on drain, or a JSON part to an MJPEG decoder.
         const onStalled = (event) => {
             if (event.sessionId !== sessionId || closed) return;
-            if (format === 'ndjson') {
-                writeChunk(`${JSON.stringify({ event: 'stalled', code: 'FRAME_STALE', frameSeq: event.frameSeq, frameAgeMs: event.frameAgeMs })}\n`);
-            } else {
-                const body = Buffer.from(JSON.stringify({ event: 'stalled', code: 'FRAME_STALE' }));
-                writeChunk(Buffer.concat([
-                    Buffer.from(`--${boundary}\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n\r\n`),
-                    body,
-                    Buffer.from('\r\n'),
-                ]));
+            if (pendingFrames.length) {
+                droppedFrames += pendingFrames.length;
+                service.hub.noteConsumerDrop(sessionId, pendingFrames.length);
+                pendingFrames.length = 0;
             }
-            res.end();
-            cleanup();
+            if (format === 'ndjson' && !backpressured) {
+                backpressured = !writeChunk(`${JSON.stringify({ event: 'stalled', code: 'FRAME_STALE', frameSeq: event.frameSeq, frameAgeMs: event.frameAgeMs })}\n`);
+            }
         };
         const onRecovered = (event) => {
-            if (event.sessionId !== sessionId || closed) return;
-            if (format === 'ndjson' && !writeChunk(`${JSON.stringify({ event: 'recovered', frameSeq: event.frameSeq })}\n`)) backpressured = true;
+            if (event.sessionId !== sessionId || closed || backpressured) return;
+            if (format === 'ndjson') backpressured = !writeChunk(`${JSON.stringify({ event: 'recovered', frameSeq: event.frameSeq })}\n`);
         };
         const onClosed = (event) => {
             if (event.sessionId !== sessionId || closed) return;
-            if (format === 'ndjson') writeChunk(`${JSON.stringify({ event: 'closed', code: event.code })}\n`);
+            if (format === 'ndjson' && !backpressured) writeChunk(`${JSON.stringify({ event: 'closed', code: event.code })}\n`);
             cleanup();
         };
         const detachEvents = () => {
@@ -286,15 +302,21 @@ function createVideoHttpAdapter(options = {}) {
                 Connection: 'keep-alive',
             });
         }
-        const current = service.hub.latest(sessionId, Number.isSafeInteger(afterSeq) ? afterSeq : 0);
-        if (current) push(current);
+        // A completed HTTP request body does not mean the response socket
+        // disconnected. Install cleanup before the first (fallible) write.
+        req.on('aborted', cleanup);
+        req.on('close', onRequestClose);
+        res.on('close', cleanup);
+        res.on('error', cleanup);
+        res.flushHeaders?.();
+        const current = service.hub.latest(sessionId, lastSeq);
+        if (current && !service.hub.get(sessionId)?.stalled) push(current);
+        if (closed) return;
         heartbeatTimer = setInterval(() => {
-            if (closed) return;
+            if (closed || backpressured) return;
             if (format === 'ndjson' && !writeChunk(`${JSON.stringify({ event: 'heartbeat', frameSeq: lastSeq })}\n`)) backpressured = true;
         }, heartbeatMs);
         if (typeof heartbeatTimer.unref === 'function') heartbeatTimer.unref();
-        req.on('close', cleanup);
-        res.on('close', cleanup);
     }
 
     async function routeBatch(req, res, sessionId, url) {

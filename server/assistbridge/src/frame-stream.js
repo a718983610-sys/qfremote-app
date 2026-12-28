@@ -27,6 +27,8 @@ function createFrameStreamHub(options = {}) {
     const canStream = typeof options.canStream === 'function' ? options.canStream : () => true;
     const stallMs = Number.isSafeInteger(options.stallMs) && options.stallMs > 0 ? options.stallMs : 2000;
     const revalidateMs = Number.isSafeInteger(options.revalidateMs) && options.revalidateMs >= 0 ? options.revalidateMs : 15000;
+    const maxWaitMs = Number.isSafeInteger(options.maxWaitMs) && options.maxWaitMs > 0
+        ? Math.min(options.maxWaitMs, MAX_WAIT_MS) : MAX_WAIT_MS;
     const maxSessions = Number.isSafeInteger(options.maxSessions) && options.maxSessions > 0 ? options.maxSessions : DEFAULT_MAX_SESSIONS;
     if (typeof authorize !== 'function') throw new TypeError('authorize required');
 
@@ -80,8 +82,6 @@ function createFrameStreamHub(options = {}) {
         let delivered = 0;
         for (const waiter of [...session.waiters]) {
             if (frame && frame.frameSeq > waiter.afterSeq) {
-                clearTimeout(waiter.timer);
-                session.waiters.delete(waiter);
                 waiter.resolve(frame);
                 delivered += 1;
             }
@@ -90,11 +90,7 @@ function createFrameStreamHub(options = {}) {
     }
 
     function closeWaiters(session, payload) {
-        for (const waiter of [...session.waiters]) {
-            clearTimeout(waiter.timer);
-            session.waiters.delete(waiter);
-            waiter.resolve(payload);
-        }
+        for (const waiter of [...session.waiters]) waiter.resolve(payload);
     }
 
     function stop(sessionId, code, reason) {
@@ -250,20 +246,28 @@ function createFrameStreamHub(options = {}) {
         return session.latest;
     }
 
-    function waitFrame(sessionId, afterSeq = 0, timeoutMs = MAX_WAIT_MS) {
+    function waitFrame(sessionId, afterSeq = 0, timeoutMs = MAX_WAIT_MS, signal) {
         const session = sessions.get(sessionId);
         if (!session) return Promise.resolve({ closed: true, code: 'SESSION_NOT_FOUND' });
+        if (signal?.aborted) return Promise.resolve({ closed: true, code: 'CLIENT_CLOSED' });
         const seq = Number.isSafeInteger(afterSeq) && afterSeq > 0 ? afterSeq : 0;
-        if (session.latest && session.latest.frameSeq > seq) return Promise.resolve(session.latest);
-        const wait = Number.isSafeInteger(timeoutMs) ? Math.max(100, Math.min(timeoutMs, MAX_WAIT_MS)) : MAX_WAIT_MS;
+        if (!session.stalled && session.latest && session.latest.frameSeq > seq) return Promise.resolve(session.latest);
+        const wait = Number.isSafeInteger(timeoutMs) ? Math.min(maxWaitMs, Math.max(100, timeoutMs)) : maxWaitMs;
         return new Promise((resolve) => {
-            const waiter = { afterSeq: seq, resolve, timer: null };
+            const waiter = { afterSeq: seq, resolve: finish, timer: null };
+            const onAbort = () => finish({ closed: true, code: 'CLIENT_CLOSED' });
+            function finish(result) {
+                if (!session.waiters.delete(waiter)) return;
+                clearTimeout(waiter.timer);
+                signal?.removeEventListener('abort', onAbort);
+                resolve(result);
+            }
             waiter.timer = setTimeout(() => {
-                session.waiters.delete(waiter);
-                resolve({ timeout: true, code: 'FRAME_WAIT_TIMEOUT', frameSeq: session.latest ? session.latest.frameSeq : null });
+                finish({ timeout: true, code: 'FRAME_WAIT_TIMEOUT', frameSeq: session.latest ? session.latest.frameSeq : null });
             }, wait);
             if (typeof waiter.timer.unref === 'function') waiter.timer.unref();
             session.waiters.add(waiter);
+            signal?.addEventListener('abort', onAbort, { once: true });
         });
     }
 

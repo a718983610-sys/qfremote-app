@@ -30,11 +30,18 @@ function createEncoderExit(options = {}) {
     }
 
     function fallback(frame, reason) {
-        if (frame.jpeg instanceof Uint8Array && frame.jpeg.length > 0) {
+        let jpeg = frame.jpeg;
+        if (!jpeg && typeof frame.fallbackJpeg === 'function') {
+            try { jpeg = frame.fallbackJpeg(); } catch { /* failed composite */ }
+            if (!(jpeg instanceof Uint8Array) || !jpeg.length) {
+                return { ok: false, kind: 'unavailable', reason: 'tile-encode-failed' };
+            }
+        }
+        if (jpeg instanceof Uint8Array && jpeg.length > 0) {
             return {
                 ok: true,
                 kind: 'tile-fallback',
-                data: Buffer.from(frame.jpeg),
+                data: Buffer.from(jpeg),
                 codec: 'jpeg',
                 encodingSource: frame.encodingSource || 'bridge-composite',
                 nativeEncoder: false,
@@ -100,7 +107,7 @@ function createEncoderExit(options = {}) {
             return fallback(frame, 'native-encode-failed');
         }
         if (!nativeResult || nativeResult.ok !== true || !(nativeResult.data instanceof Uint8Array) ||
-            typeof nativeResult.codec !== 'string' || nativeResult.codec.length === 0) {
+            nativeResult.data.length < 4 || !['jpeg', 'h264'].includes(nativeResult.codec)) {
             nativeFailures += 1;
             return fallback(frame, 'native-output-invalid');
         }
