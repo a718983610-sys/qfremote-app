@@ -1,0 +1,227 @@
+TAP version 13
+# Subtest: remote entry, channel, feedback, manual, clock, touch
+ok 1 - remote entry, channel, feedback, manual, clock, touch
+  ---
+  duration_ms: 2.186337
+  type: 'test'
+  ...
+# Subtest: api desk delivers secret once inside the manual
+ok 2 - api desk delivers secret once inside the manual
+  ---
+  duration_ms: 1.75862
+  type: 'test'
+  ...
+# Subtest: host receipt signature and non-blocking pipe
+ok 3 - host receipt signature and non-blocking pipe
+  ---
+  duration_ms: 5.524407
+  type: 'test'
+  ...
+# Subtest: feedback is stored on the caller account only
+ok 4 - feedback is stored on the caller account only
+  ---
+  duration_ms: 0.960354
+  type: 'test'
+  ...
+# Subtest: deletion scope is 12 and execute stays fail-closed without every adapter
+ok 5 - deletion scope is 12 and execute stays fail-closed without every adapter
+  ---
+  duration_ms: 2.691109
+  type: 'test'
+  ...
+# Subtest: password rules reject a weak password and accept a mixed one
+ok 6 - password rules reject a weak password and accept a mixed one
+  ---
+  duration_ms: 0.353792
+  type: 'test'
+  ...
+# Subtest: permissions stay default-on with no deny list
+ok 7 - permissions stay default-on with no deny list
+  ---
+  duration_ms: 0.142945
+  type: 'test'
+  ...
+# Subtest: windows package loads companion, rollback is isolation-only, installer text
+ok 8 - windows package loads companion, rollback is isolation-only, installer text
+  ---
+  duration_ms: 1.168022
+  type: 'test'
+  ...
+# Subtest: main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+ok 9 - main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+  ---
+  duration_ms: 23.185378
+  type: 'test'
+  ...
+# Subtest: file-manifest repairs 76 bad lines to a reparse with zero bad lines
+ok 10 - file-manifest repairs 76 bad lines to a reparse with zero bad lines
+  ---
+  duration_ms: 72.341065
+  type: 'test'
+  ...
+# Subtest: USH whitelist header matches the shipped helper bytes
+ok 11 - USH whitelist header matches the shipped helper bytes
+  ---
+  duration_ms: 3.048107
+  type: 'test'
+  ...
+# Subtest: 521 ledger is not in this tree and scores are not rewritten
+ok 12 - 521 ledger is not in this tree and scores are not rewritten
+  ---
+  duration_ms: 6.221047
+  type: 'test'
+  ...
+# Subtest: phone connect does not ask for a pair code, device code, port, or plugin
+ok 13 - phone connect does not ask for a pair code, device code, port, or plugin
+  ---
+  duration_ms: 7.943932
+  type: 'test'
+  ...
+# Subtest: a bound computer gets a manual without the user typing a device code
+ok 14 - a bound computer gets a manual without the user typing a device code
+  ---
+  duration_ms: 5.116148
+  type: 'test'
+  ...
+# Subtest: an accidental drop keeps reconnecting until the user disconnects
+ok 15 - an accidental drop keeps reconnecting until the user disconnects
+  ---
+  duration_ms: 0.635471
+  type: 'test'
+  ...
+# Subtest: install source turns autostart on and uninstall removes it
+ok 16 - install source turns autostart on and uninstall removes it
+  ---
+  duration_ms: 1.503946
+  type: 'test'
+  ...
+# Subtest: feedback list is the same account and the web asks for that list
+ok 17 - feedback list is the same account and the web asks for that list
+  ---
+  duration_ms: 5.576962
+  type: 'test'
+  ...
+# Subtest: web files still have no brand blue
+ok 18 - web files still have no brand blue
+  ---
+  duration_ms: 6.839492
+  type: 'test'
+  ...
+# Subtest: control keeps only session ownership
+ok 19 - control keeps only session ownership
+  ---
+  duration_ms: 13.250577
+  type: 'test'
+  ...
+# Subtest: a new key keeps the device, the settings, and resets the quota
+ok 20 - a new key keeps the device, the settings, and resets the quota
+  ---
+  duration_ms: 5.674594
+  type: 'test'
+  ...
+# Subtest: deletion settlement runs only when every purge adapter is armed
+ok 21 - deletion settlement runs only when every purge adapter is armed
+  ---
+  duration_ms: 4.622995
+  type: 'test'
+  ...
+# Subtest: expired remote spec does not force snapshot or refuse the channel
+ok 22 - expired remote spec does not force snapshot or refuse the channel
+  ---
+  duration_ms: 1.066048
+  type: 'test'
+  ...
+# Subtest: api manual is signed as a server receipt and the second copy has no secret
+ok 23 - api manual is signed as a server receipt and the second copy has no secret
+  ---
+  duration_ms: 2.45519
+  type: 'test'
+  ...
+# Subtest: video tiles are consumed per session and snapshot refuses them
+ok 24 - video tiles are consumed per session and snapshot refuses them
+  ---
+  duration_ms: 4.541712
+  type: 'test'
+  ...
+# Subtest: deletion stamps the server clock and ignores the client clock
+ok 25 - deletion stamps the server clock and ignores the client clock
+  ---
+  duration_ms: 3.528698
+  type: 'test'
+  ...
+# Subtest: windows version strings agree and the live boot path is 3.0.0
+ok 26 - windows version strings agree and the live boot path is 3.0.0
+  ---
+  duration_ms: 2.659854
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":8}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":9}
+# Subtest: input enqueue stays non-blocking for a burst
+ok 27 - input enqueue stays non-blocking for a burst
+  ---
+  duration_ms: 11.920621
+  type: 'test'
+  ...
+# Subtest: touch production binding is the compose path and refuses fixtures
+ok 28 - touch production binding is the compose path and refuses fixtures
+  ---
+  duration_ms: 4.906244
+  type: 'test'
+  ...
+# Subtest: web surface still has no MeshCentral and no brand blue
+ok 29 - web surface still has no MeshCentral and no brand blue
+  ---
+  duration_ms: 12.287347
+  type: 'test'
+  ...
+# Subtest: stranger chain records every step without claiming acceptance
+ok 30 - stranger chain records every step without claiming acceptance
+  ---
+  duration_ms: 49.32087
+  type: 'test'
+  ...
+# Subtest: lea admit and rtt joint companion prints an isolation report
+ok 31 - lea admit and rtt joint companion prints an isolation report
+  ---
+  duration_ms: 69.000832
+  type: 'test'
+  ...
+# Subtest: social purge removes the friend graph and anonymizes forum posts, and stays disarmed by default
+ok 32 - social purge removes the friend graph and anonymizes forum posts, and stays disarmed by default
+  ---
+  duration_ms: 4.865507
+  type: 'test'
+  ...
+# Subtest: 521 item register is still absent and license core was not tagged
+ok 33 - 521 item register is still absent and license core was not tagged
+  ---
+  duration_ms: 7.020144
+  type: 'test'
+  ...
+1..33
+# tests 33
+# suites 0
+# pass 33
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 666.770629
+NODE_EXIT:0

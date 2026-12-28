@@ -69,12 +69,7 @@
             s.dropped += 1;
             continue;
           }
-          var bytes = Number(tile.bytes) || 0;
-          if (qual.code === 'SEVERE' && bytes > 2048) {
-            s.dropped += 1;
-            s.seq = seq;
-            continue;
-          }
+          // 健康和新鲜度只改帧率，不丢画面。另一路会话的瓦片仍然丢掉。
           s.seq = seq;
           s.consumed += 1;
           accepted += 1;
@@ -88,6 +83,7 @@
           fps: s.fps,
           grade: qual.code,
           alive: true,
+          refused: false,
           firstFrameMs: (s.connectedAt != null && s.firstAt != null) ? (s.firstAt - s.connectedAt) : null
         };
       },

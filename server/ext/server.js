@@ -3189,6 +3189,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             manual: out.manual,
             guide: guide.guide,
             fast: guide.fast === true,
+            settings: out.settings || null,
           };
           if (hostReceipt) payload.hostReceipt = hostReceipt;
           return sendJson(res, 200, payload);
@@ -3224,13 +3225,36 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           const pro = lic.proState(me, now);
           const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
           const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
-          return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
+          return sendJson(res, issued.code !== 'ENTITLEMENT_UNAVAILABLE' ? 200 : 503, {
             ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',
             fast: issued.fast === true,
             fallback: issued.fallback || null,
             code: issued.code,
             ticket: issued.ticket || null,
             guide: guide.guide,
+          });
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/settings') {
+          const body = await readJsonBody(req);
+          const out = body && body.openAll === true
+            ? apiKeyDesk.openAll(me, body.id)
+            : apiKeyDesk.setSettings(me, body && body.id, body || {});
+          if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/replace') {
+          const body = await readJsonBody(req);
+          const out = apiKeyDesk.replaceKey(me, body && body.id);
+          if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code || 'NOT_FOUND' });
+          return sendJson(res, 200, {
+            ok: true,
+            id: out.id,
+            secret: out.secret,
+            manual: out.manual,
+            deviceId: out.deviceId,
+            replaced: out.replaced,
+            settings: out.settings,
+            switched: true,
           });
         }
         return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });

@@ -171,8 +171,8 @@ async function runStrangerChain() {
     const expired = entry.decideViewChannel({ pro: true, expired: true, choice: 'video' });
     steps.push(step(
       'expire-downgrade',
-      expired.channel === 'snapshot' && expired.sameKey === true ? 'ISOLATED' : 'GAP',
-      'expired pro returns to snapshot on the same key'
+      expired.channel === 'video' && expired.sameKey === true && expired.refused === false ? 'ISOLATED' : 'GAP',
+      'expired does not force snapshot or refuse video on the same key'
     ));
 
     const webCmds = [...entry.COMMANDS].sort();

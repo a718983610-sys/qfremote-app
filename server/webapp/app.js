@@ -2597,7 +2597,7 @@ function licenseChannelFacts() {
   const expired = lic.keyLifecycle === 'expired'
     || /过期|已到期/.test(String(lic.displayStatus || ''))
     || (!permanent && typeof lic.keyExpiresMs === 'number' && lic.keyExpiresMs > 0 && lic.keyExpiresMs <= Date.now());
-  return { expired: !!expired, pro: !expired && ent.proActive === true };
+  return { expired: !!expired, pro: permanent || ent.proActive === true };
 }
 function remoteEntryFacts(ctx) {
   const name = String((ctx && ctx.name) || '');
@@ -2623,7 +2623,7 @@ function openSession(kind, ctx) {
     if (!gate.ok) { toast(gate.msg || '现在不能连接这台设备。', 'err'); return; }
     const ch = QFEntry.decideViewChannel(Object.assign(licenseChannelFacts(), { choice: ctx.viewChoice || null }));
     if (ch.ask && !ctx.viewChoice) {
-      showModal('选择画面', '<p>Pro 本次可以选视频或快照。普通账号直接进快照。过期后回到快照，原来的密钥不用重领。</p>', [
+      showModal('选择画面', '<p>Pro 本次可以选视频或快照。普通账号直接进快照。过期不改画面，也不拒绝键鼠、快照或连接。密钥过期或额度用完时另买新密钥，旧设置跟着迁，不用重新绑机。</p>', [
         { label: '快照', onClick: () => openSession(kind, Object.assign({}, ctx, { viewChoice: 'snapshot', _gated: true })) },
         { label: '视频', primary: true, onClick: () => openSession(kind, Object.assign({}, ctx, { viewChoice: 'video', _gated: true })) }
       ]);
@@ -6635,13 +6635,51 @@ let _akPendingPlain = '';
 Views.apikeys = async function (view) {
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">电脑安装后登录即自动绑到这个账号。手机用同一账号点连接即可控制，不用配对、不用填设备码、不用开端口、不用装插件。没点断开就一直连，意外断开会自动接回，只有主动断开才停。</p>
     <div class="card" id="akDesk"><h3>账号与设备专属说明书</h3>
-      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">生成的瞬间，说明书和密钥一起出现。说明书带这台已绑定电脑的 device_id 和完整命令。密钥必须和这份说明书一起交给 AI。不经站长审批。撤销后立即失效。Pro 恢复后仍是这把钥匙，不用重领。</p>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">生成的瞬间，说明书和密钥一起出现。说明书带这台已绑定电脑的 device_id、完整命令和换钥步骤。密钥必须和这份说明书一起交给 AI。不经站长审批。撤销后立即失效。过期或额度用完只停这把密钥，不拒绝已经登录的键鼠和快照。</p>
       <button class="btn" id="ak-desk-gen">生成说明书与密钥</button>
       <div id="ak-pick" style="margin-top:10px"></div>
       <pre id="ak-manual" style="white-space:pre-wrap;margin-top:12px;font-size:13px"></pre>
+      <div id="ak-key-perm"></div>
     </div>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const deskBtn = $('#ak-desk-gen', view);
+  const renderKeyPerm = (id, settings) => {
+    const host = $('#ak-key-perm', view);
+    if (!host || !id) return;
+    const st = settings && settings.items ? settings : { master: true, items: { screen: true, input: true, clipboard: true, files: true, audio: true, system: true } };
+    const rows = [['master', '全开'], ['screen', '画面'], ['input', '键鼠'], ['clipboard', '剪贴板'], ['files', '文件'], ['audio', '音频'], ['system', '系统层级']];
+    host.innerHTML = `<div style="margin-top:12px"><h3 style="font-size:15px">这把密钥上的权限</h3>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">开关绑在密钥 ${esc(id)} 上，改完立即生效。默认全开。健康、过期、回执和名单不在这里拒绝键鼠或快照。</p>
+      <button class="btn sm" id="ak-open-all" type="button">一键全开</button>
+      <button class="btn sm" id="ak-replace" type="button" style="margin-left:8px">换新密钥并迁移</button>
+      ${rows.map(([k, label]) => `<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-key-perm="${k}" ${((k === 'master' ? st.master : st.items[k]) ? 'checked' : '')}></label>`).join('')}
+    </div>`;
+    const postPerm = async (payload) => {
+      const rr = await api('/license/api/self-api-key/settings', { method: 'POST', json: Object.assign({ id }, payload) });
+      if (rr.json && rr.json.ok) renderKeyPerm(id, rr.json.settings);
+      else toast(apiErrText(rr, '权限没有写到这把密钥上。'), 'err');
+    };
+    const openBtn = $('#ak-open-all', view);
+    if (openBtn) openBtn.onclick = () => postPerm({ openAll: true });
+    host.querySelectorAll('[data-key-perm]').forEach((el) => {
+      el.onchange = () => {
+        const k = el.getAttribute('data-key-perm');
+        postPerm(k === 'master' ? { master: el.checked } : { items: { [k]: el.checked } });
+      };
+    });
+    const replaceBtn = $('#ak-replace', view);
+    if (replaceBtn) replaceBtn.onclick = async () => {
+      replaceBtn.disabled = true;
+      const rr = await api('/license/api/self-api-key/replace', { method: 'POST', json: { id } });
+      replaceBtn.disabled = false;
+      if (rr.json && rr.json.ok && rr.json.manual && rr.json.secret) {
+        const manualEl = $('#ak-manual', view);
+        if (manualEl) manualEl.textContent = rr.json.manual;
+        toast('新密钥已生成。旧密钥立即失效。设置已迁过来，不用重新绑机。', 'ok');
+        renderKeyPerm(rr.json.id, rr.json.settings);
+      } else toast(apiErrText(rr, '没有换成新密钥。'), 'err');
+    };
+  };
   const showManual = (rr) => {
     const manualEl = $('#ak-manual', view);
     const pick = $('#ak-pick', view);
@@ -6660,6 +6698,7 @@ Views.apikeys = async function (view) {
     }
     if (rr.json && rr.json.ok && rr.json.manual && rr.json.secret && String(rr.json.manual).indexOf(rr.json.secret) >= 0) {
       if (manualEl) manualEl.textContent = rr.json.manual;
+      renderKeyPerm(rr.json.id, rr.json.settings);
       toast('说明书已生成。密钥在说明书里，只显示这一次，必须和说明书一起交给 AI。', 'ok');
     } else {
       if (manualEl) manualEl.textContent = '';

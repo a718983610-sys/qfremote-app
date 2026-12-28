@@ -42,14 +42,12 @@
   function decideViewChannel(input) {
     input = input || {};
     var choice = input.choice === 'video' || input.choice === 'snapshot' ? input.choice : null;
-    if (input.expired) {
-      return { ask: false, channel: 'snapshot', sameKey: true, tier: 'expired' };
-    }
+    // 过期不改通道，也不拒绝键鼠、快照或连接。画面由登录后的选择决定。
     if (!input.pro) {
-      return { ask: false, channel: 'snapshot', sameKey: false, tier: 'standard' };
+      return { ask: false, channel: choice || 'snapshot', sameKey: true, tier: 'standard', refused: false };
     }
-    if (!choice) return { ask: true, channel: null, sameKey: false, tier: 'pro' };
-    return { ask: false, channel: choice, sameKey: false, tier: 'pro' };
+    if (!choice) return { ask: true, channel: null, sameKey: true, tier: input.expired ? 'expired' : 'pro', refused: false };
+    return { ask: false, channel: choice, sameKey: true, tier: input.expired ? 'expired' : 'pro', refused: false };
   }
 
   function buildFeedback(input) {
@@ -86,6 +84,12 @@
     } else {
       lines.push('再次下载的说明书不含密钥。密钥只在生成那一次和说明书一起交付。');
     }
+    lines.push('换钥步骤：');
+    lines.push('1. 旧密钥过期或额度用完时，停止把这把旧密钥交给 AI。');
+    lines.push('2. 在当前账号购买并生成新密钥。说明书按新密钥重写，device_id 仍是这台已绑定电脑。');
+    lines.push('3. 把新密钥和新说明书一起交给 AI。AI 关闭旧密钥，改用新密钥重连。');
+    lines.push('4. 额度按新密钥重算。权限和设备绑定从旧密钥迁过来，不用重新绑机，不用配对。');
+    lines.push('5. 旧密钥一旦换下或撤销，立即失效。');
     var manual = lines.join('\n');
     return {
       ok: true,

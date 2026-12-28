@@ -41,7 +41,7 @@ function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
 }
 
 const { decideOwnedGrant } = require('./direct-use.cjs');
-const { COMMAND_ITEM } = require('../permission-settings');
+const { COMMAND_ITEM, defaults: defaultSettings, normalize: normalizeSettings, ITEMS } = require('../permission-settings');
 const { buildManual } = require('../../webapp/entry-contract.js');
 
 function commandList() {
@@ -77,6 +77,12 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
         hash: row.hash,
         revoked: row.revoked === true,
         at: Number(row.at) || 0,
+        settings: normalizeSettings(row.settings),
+        quotaTotal: Number.isFinite(row.quotaTotal) ? row.quotaTotal : null,
+        quotaUsed: Number.isFinite(row.quotaUsed) && row.quotaUsed >= 0 ? row.quotaUsed : 0,
+        stopped: row.stopped === 'expired' || row.stopped === 'quota' || row.stopped === 'replaced' ? row.stopped : '',
+        pro: { active: !!(row.pro && row.pro.active === true) },
+        migratedFrom: typeof row.migratedFrom === 'string' ? row.migratedFrom : '',
       });
     }
   }
@@ -90,6 +96,12 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
         hash: row.hash,
         revoked: row.revoked === true,
         at: row.at,
+        settings: row.settings,
+        quotaTotal: row.quotaTotal,
+        quotaUsed: row.quotaUsed,
+        stopped: row.stopped,
+        pro: row.pro,
+        migratedFrom: row.migratedFrom,
       })),
     };
     const body = JSON.stringify(payload);
@@ -98,14 +110,28 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
     fs.writeFileSync(tmp, body, { mode: 0o640 });
     fs.renameSync(tmp, file);
   }
-  function issueRow(account, deviceId) {
+  function issueRow(account, deviceId, extra) {
+    extra = extra || {};
     for (const row of rows.values()) {
       if (row.account === account && row.deviceId === deviceId && row.revoked !== true) row.revoked = true;
     }
     const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
     const secret = String(random());
     if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
-    const row = { id, account, deviceId, hash: hashSecret(secret), revoked: false, at: now() };
+    const row = {
+      id,
+      account,
+      deviceId,
+      hash: hashSecret(secret),
+      revoked: false,
+      at: now(),
+      settings: extra.settings ? normalizeSettings(extra.settings) : defaultSettings(),
+      quotaTotal: Number.isFinite(extra.quotaTotal) ? extra.quotaTotal : null,
+      quotaUsed: 0,
+      stopped: '',
+      pro: { active: !!(extra.pro && extra.pro.active === true) },
+      migratedFrom: typeof extra.migratedFrom === 'string' ? extra.migratedFrom : '',
+    };
     rows.set(account + '\n' + id, row);
     persist();
     const manual = manualFor(row, secret);
@@ -118,11 +144,19 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       shownOnce: true,
       manual,
       containsSecret: manual.includes(secret),
+      settings: row.settings,
+      pro: row.pro,
+      quotaTotal: row.quotaTotal,
+      quotaUsed: 0,
+      migratedFrom: row.migratedFrom,
     };
+  }
+  function liveRow(account, id) {
+    return rows.get(account + '\n' + id) || null;
   }
   load();
   return {
-    generate(user, deviceId, token) {
+    generate(user, deviceId, token, opts) {
       if (typeof user !== 'string' || !user.trim()) return { ok: false, code: 'VALIDATION' };
       if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
       if (!tokenShapeOk(token)) return { ok: false, code: 'BAD_DEVICE' };
@@ -133,14 +167,14 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       catch (e) { return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' }; }
       const grant = decideApiDeviceGrant({ account, deviceId, token, device });
       if (!grant.ok) return { ok: false, code: grant.code };
-      const issued = issueRow(grant.account, grant.deviceId);
+      const issued = issueRow(grant.account, grant.deviceId, opts);
       if (!issued.ok) return issued;
       return Object.assign({}, issued, { containsSecret: issued.manual.includes(issued.secret) || issued.manual.includes(token) });
     },
-    generateOwned(user, deviceId, ownedIds) {
+    generateOwned(user, deviceId, ownedIds, opts) {
       const grant = decideOwnedGrant({ account: user, deviceId, ownedIds });
       if (!grant.ok) return { ok: false, code: grant.code, devices: grant.devices, reason: grant.reason };
-      return issueRow(grant.account, grant.deviceId);
+      return issueRow(grant.account, grant.deviceId, opts);
     },
     downloadManual(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
@@ -175,6 +209,80 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       const want = Buffer.from(row.hash);
       if (got.length !== want.length || !require('node:crypto').timingSafeEqual(got, want)) return { ok: false, code: 'NOT_FOUND' };
       return { ok: true, account: row.account, deviceId: row.deviceId, id: row.id };
+    },
+    setSettings(user, id, patch) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = liveRow(account, id);
+      if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
+      const cur = normalizeSettings(row.settings);
+      const next = { master: cur.master, items: Object.assign({}, cur.items) };
+      if (patch && patch.openAll === true) {
+        const opened = defaultSettings();
+        next.master = opened.master;
+        next.items = opened.items;
+      } else if (patch && typeof patch === 'object') {
+        if (typeof patch.master === 'boolean') next.master = patch.master;
+        if (patch.items && typeof patch.items === 'object') {
+          for (const k of ITEMS) if (typeof patch.items[k] === 'boolean') next.items[k] = patch.items[k];
+        }
+      }
+      row.settings = next;
+      persist();
+      return { ok: true, id: row.id, settings: row.settings, boundTo: 'key' };
+    },
+    openAll(user, id) {
+      return this.setSettings(user, id, { openAll: true });
+    },
+    stopKey(user, id, why) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = liveRow(account, id);
+      if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
+      row.stopped = why === 'quota' ? 'quota' : 'expired';
+      persist();
+      return { ok: true, id: row.id, stopped: row.stopped, switchKey: true };
+    },
+    replaceKey(user, id) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = liveRow(account, id);
+      if (!row) return { ok: false, code: 'NOT_FOUND' };
+      if (row.revoked && row.stopped === 'replaced') return { ok: false, code: 'NOT_FOUND' };
+      if (row.revoked && row.stopped !== 'expired' && row.stopped !== 'quota') return { ok: false, code: 'NOT_FOUND' };
+      const carried = {
+        settings: normalizeSettings(row.settings),
+        quotaTotal: row.quotaTotal,
+        pro: row.pro,
+        migratedFrom: row.id,
+      };
+      row.revoked = true;
+      row.stopped = 'replaced';
+      const issued = issueRow(account, row.deviceId, carried);
+      if (!issued.ok) return issued;
+      return Object.assign({}, issued, { replaced: id, switched: true });
+    },
+    aiUse(user, id, secret, cost) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = liveRow(account, id);
+      const verified = this.verify(user, id, secret);
+      if (!verified.ok || !row) {
+        return { ok: false, code: 'KEY_STOPPED', switchKey: true, reason: '旧密钥已失效。请换上新密钥和新说明书。' };
+      }
+      if (row.stopped === 'expired' || row.stopped === 'quota') {
+        return {
+          ok: false,
+          code: row.stopped === 'quota' ? 'QUOTA' : 'KEY_EXPIRED',
+          switchKey: true,
+          reason: '旧密钥已停用。把新密钥和新说明书交给 AI，关闭旧密钥后重连，额度按新密钥重算。',
+        };
+      }
+      const n = Number.isFinite(cost) && cost > 0 ? cost : 1;
+      if (row.quotaTotal != null && row.quotaUsed + n > row.quotaTotal) {
+        row.stopped = 'quota';
+        persist();
+        return { ok: false, code: 'QUOTA', switchKey: true, reason: '额度用完。请换新密钥，额度按新密钥重算。旧密钥立即停用。' };
+      }
+      row.quotaUsed += n;
+      persist();
+      return { ok: true, quotaUsed: row.quotaUsed, quotaTotal: row.quotaTotal, deviceId: row.deviceId, settings: row.settings, pro: row.pro };
     },
   };
 }

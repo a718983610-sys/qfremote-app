@@ -1,0 +1,91 @@
+{
+  "formal": "0/8",
+  "machine": false,
+  "deletionChecklist": 12,
+  "steps": [
+    {
+      "id": "register-bind",
+      "status": "ISOLATED",
+      "evidence": "device token sha256 matched the bound id; a different token was refused. HTTP register was not contacted.",
+      "acceptance": false
+    },
+    {
+      "id": "remote-input-file",
+      "status": "ISOLATED",
+      "evidence": "command list has ui.click, ui.input, file.read, file.write. No live session was opened.",
+      "acceptance": false
+    },
+    {
+      "id": "api-manual",
+      "status": "ISOLATED",
+      "evidence": "secret is inside the first manual only",
+      "acceptance": false
+    },
+    {
+      "id": "pro-invite-points",
+      "status": "ISOLATED",
+      "evidence": "pro video choice and a server-clock check-in ran in memory. Synthetic account registered, pay sim-pay-d30, pro sim-pay-pro30. No invite mailbox and no live payment provider.",
+      "acceptance": false
+    },
+    {
+      "id": "feedback",
+      "status": "ISOLATED",
+      "evidence": "feedback stored on the caller account; a claimed other account was rejected",
+      "acceptance": false
+    },
+    {
+      "id": "password",
+      "status": "GAP",
+      "evidence": "password change ran in isolation. Recovery mail was not sent, so this step stays GAP.",
+      "acceptance": false
+    },
+    {
+      "id": "revoke",
+      "status": "ISOLATED",
+      "evidence": "account api keys revoked",
+      "acceptance": false
+    },
+    {
+      "id": "logout-deletion",
+      "status": "ISOLATED",
+      "evidence": "12-item scope is attached. delete-social is implemented and stays disarmed unless QFEXT_SOCIAL_DELETE=1, so the default sweep still does not run.",
+      "acceptance": false
+    },
+    {
+      "id": "upgrade-uninstall",
+      "status": "ISOLATED",
+      "evidence": "rollback decision is isolation-only. Installer source writes and removes the Run key. No installer was compiled.",
+      "acceptance": false
+    },
+    {
+      "id": "reconnect",
+      "status": "ISOLATED",
+      "evidence": "network keeps retrying with no attempt cap; credential and explicit disconnect stop. No socket was dropped.",
+      "acceptance": false
+    },
+    {
+      "id": "expire-downgrade",
+      "status": "ISOLATED",
+      "evidence": "expired does not force snapshot or refuse video on the same key",
+      "acceptance": false
+    },
+    {
+      "id": "four-end",
+      "status": "GAP",
+      "evidence": "web COMMANDS match server COMMAND_ITEM. Android and Windows packages were not built here, so four-end bytes stay GAP.",
+      "acceptance": false
+    },
+    {
+      "id": "official-site",
+      "status": "ISOLATED",
+      "evidence": "https://qfremote.top/",
+      "acceptance": false
+    },
+    {
+      "id": "permissions-default-on",
+      "status": "ISOLATED",
+      "evidence": "master stays on. This walk did not add an allow or deny list.",
+      "acceptance": false
+    }
+  ]
+}

@@ -11,7 +11,7 @@ assert.strictEqual(allows({master:false},'input',ctx).ok, false);
 assert.strictEqual(allows({items:{system:false}},'system',ctx).ok, false);
 assert.strictEqual(allows(null,'input',{owner:false,credentialValid:true}).ok, false);
 assert.strictEqual(allows(null,'input',{owner:true,credentialValid:false}).ok, false);
-assert.strictEqual(allows(null,'input',{...ctx,expired:true}).ok, false);
+assert.strictEqual(allows(null,'input',{...ctx,expired:true}).ok, true);
 assert.strictEqual(allows(null,'input',{...ctx,revoked:true}).ok, false);
 assert.deepStrictEqual(normalize(null), defaults());
 console.log('permission-settings: all pass');

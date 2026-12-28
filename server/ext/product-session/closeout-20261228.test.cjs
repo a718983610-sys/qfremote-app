@@ -32,8 +32,9 @@ test('remote entry, channel, feedback, manual, clock, touch', () => {
   assert.equal(entry.decideViewChannel({ pro: true }).ask, true);
   assert.equal(entry.decideViewChannel({ pro: true, choice: 'video' }).channel, 'video');
   const expired = entry.decideViewChannel({ pro: true, expired: true, choice: 'video' });
-  assert.equal(expired.channel, 'snapshot');
+  assert.equal(expired.channel, 'video');
   assert.equal(expired.sameKey, true);
+  assert.equal(expired.refused, false);
 
   const fb = entry.buildFeedback({ account: 'A@B.C', text: '画面卡住', claimedAccount: 'other@b.c' });
   assert.equal(fb.code, 'ACCOUNT_MISMATCH');

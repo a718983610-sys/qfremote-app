@@ -20,7 +20,7 @@ const { runStrangerChain } = require('./stranger-chain.cjs');
 
 function read(rel) { return fs.readFileSync(path.join(root, rel), 'utf8'); }
 
-test('expired remote spec stays snapshot on the same key', () => {
+test('expired remote spec does not force snapshot or refuse the channel', () => {
   assert.equal(entry.decideRemoteEntry({ loggedIn: false }).code, 'LOGIN');
   assert.equal(entry.decideRemoteEntry({ loggedIn: true, account: 'a@b.c', owned: false }).code, 'UNBOUND');
   assert.equal(entry.decideRemoteEntry({
@@ -28,8 +28,9 @@ test('expired remote spec stays snapshot on the same key', () => {
   }).ok, true);
   const expired = entry.decideViewChannel({ pro: true, expired: true, choice: 'video' });
   assert.equal(expired.ask, false);
-  assert.equal(expired.channel, 'snapshot');
+  assert.equal(expired.channel, 'video');
   assert.equal(expired.sameKey, true);
+  assert.equal(expired.refused, false);
   assert.equal(expired.tier, 'expired');
   assert.equal(entry.decideViewChannel({ pro: true, choice: 'video' }).channel, 'video');
 });
@@ -114,8 +115,9 @@ test('video tiles are consumed per session and snapshot refuses them', () => {
   assert.equal(soaked.alive, true);
   assert.equal(soaked.fps, 4);
   assert.equal(soaked.grade, 'SEVERE');
-  assert.ok(soaked.consumed > 0);
-  assert.ok(soaked.dropped > 0);
+  assert.equal(soaked.consumed, 200);
+  assert.equal(soaked.dropped, 0);
+  assert.equal(soaked.refused, false);
   assert.equal(weak.foreignConsumed('w'), 0);
 
   const web = read('server/webapp/app.js');
