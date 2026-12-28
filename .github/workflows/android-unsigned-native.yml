@@ -21,6 +21,14 @@ name: Android native unsigned candidate (identity only)
 
 on:
   workflow_dispatch:
+  # CI-only branch push trigger (round4): workflow_dispatch requires the
+  # file on the default branch, which this line must not merge to; push to
+  # this dedicated CI branch is the no-main-merge trigger. Same jobs/gates.
+  push:
+    branches: [ci-android-native-unsigned-20261229]
+    paths:
+      - '.github/workflows/android-unsigned-native.yml'
+      - 'version.json'
   pull_request:
     branches: [main]
     paths:
