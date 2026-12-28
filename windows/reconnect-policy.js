@@ -113,6 +113,15 @@ function progressText(attempt, maxAttempts) {
   return '正在重连（第 ' + attempt + ' 次 / 共 ' + max + ' 次）';
 }
 
+// 意外断开一直重试。凭据类和用户取消立即停。次数封顶只留给 decide()
+// 的旧探测接口；看护循环本身没有次数上限。
+function holdNetwork(attempt, kind) {
+  if (kind === 'cancelled') return { retry: false, reason: 'user-disconnect', delayMs: 0, exhausts: false };
+  if (kind === 'credential' || !shouldRetry(kind)) return { retry: false, reason: 'credential-stop', delayMs: 0, exhausts: false };
+  if (kind === 'unknown' && attempt >= 1) return { retry: false, reason: 'unknown-single-probe', delayMs: 0, exhausts: true };
+  return { retry: true, reason: 'network', delayMs: nextDelayMs(Math.min((attempt || 0) + 1, 6)), exhausts: false };
+}
+
 module.exports = {
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_MIN_INTERVAL_MS,
@@ -123,6 +132,7 @@ module.exports = {
   shouldRetry,
   nextDelayMs,
   decide,
+  holdNetwork,
   classifyPageState,
   progressText
 };

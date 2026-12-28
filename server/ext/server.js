@@ -127,7 +127,11 @@ try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = r
 catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
 let apiKeyDesk = null;
+let boundDevices = null;
 let feedbackStore = null;
+try {
+  boundDevices = loadProductSession('bound-devices.cjs', __filename).createBoundDevices({ dataDir: DATA_DIR });
+} catch (e) { boundDevices = null; }
 try {
   apiKeyDesk = loadProductSession('api-key-desk.cjs', __filename).createApiKeyDesk({
     dataDir: DATA_DIR,
@@ -3118,6 +3122,14 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
       // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (req.method === 'GET' && p === '/license/api/feedback') {
+        if (!feedbackStore) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '反馈暂未开通。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const me = String(auth.user).toLowerCase();
+        const items = feedbackStore.list(me).map((row) => ({ text: row.text, at: row.at }));
+        return sendJson(res, 200, { ok: true, account: me, items });
+      }
       if (req.method === 'POST' && p === '/license/api/feedback') {
         if (!feedbackStore) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '反馈暂未开通。' });
         const auth = await resolveAuth(req).catch(() => null);
@@ -3146,8 +3158,18 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         };
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
-          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
-          if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
+          const token = body && body.deviceToken;
+          let deviceId = body && typeof body.deviceId === 'string' ? body.deviceId.trim() : '';
+          let out;
+          if (typeof token === 'string' && token) {
+            if (!deviceId) deviceId = crypto.createHash('sha256').update(token).digest('hex');
+            out = apiKeyDesk.generate(me, deviceId, token);
+          } else if (typeof apiKeyDesk.generateOwned === 'function') {
+            out = apiKeyDesk.generateOwned(me, deviceId, boundDevices ? boundDevices.list(me) : []);
+          } else {
+            out = { ok: false, code: 'UNAVAILABLE' };
+          }
+          if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code, devices: out.devices, reason: out.reason });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
           const hostReceipt = signApiManualReceipt({
@@ -3483,6 +3505,10 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (!d.allow && cfgDr.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: d.code, channel: 'software' });
         if (!d.allow) lic.save();
         if (d.allow) growthConfirmExperience(auth.user, 'device-report');
+        if (d.allow && r && r.deviceHash && boundDevices) {
+          try { boundDevices.record(auth.user, r.deviceHash); }
+          catch (e) { log({ ev: 'bound-device-record-failed', user: auth.user, err: String(e && e.message || e) }); }
+        }
         return sendJson(res, 200, { ok: true, device: r, decision: d });
       }
       if (req.method === 'POST' && p === '/license/api/bind') {

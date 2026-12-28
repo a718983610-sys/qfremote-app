@@ -40,6 +40,7 @@ function decideApiDeviceGrant({ account, deviceId, token, device } = {}) {
   return { ok: true, account: me, deviceId: presented };
 }
 
+const { decideOwnedGrant } = require('./direct-use.cjs');
 const { COMMAND_ITEM } = require('../permission-settings');
 const { buildManual } = require('../../webapp/entry-contract.js');
 
@@ -97,6 +98,28 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
     fs.writeFileSync(tmp, body, { mode: 0o640 });
     fs.renameSync(tmp, file);
   }
+  function issueRow(account, deviceId) {
+    for (const row of rows.values()) {
+      if (row.account === account && row.deviceId === deviceId && row.revoked !== true) row.revoked = true;
+    }
+    const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
+    const secret = String(random());
+    if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
+    const row = { id, account, deviceId, hash: hashSecret(secret), revoked: false, at: now() };
+    rows.set(account + '\n' + id, row);
+    persist();
+    const manual = manualFor(row, secret);
+    return {
+      ok: true,
+      id,
+      secret,
+      deviceId,
+      account,
+      shownOnce: true,
+      manual,
+      containsSecret: manual.includes(secret),
+    };
+  }
   load();
   return {
     generate(user, deviceId, token) {
@@ -110,26 +133,14 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       catch (e) { return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' }; }
       const grant = decideApiDeviceGrant({ account, deviceId, token, device });
       if (!grant.ok) return { ok: false, code: grant.code };
-      for (const row of rows.values()) {
-        if (row.account === grant.account && row.deviceId === grant.deviceId && row.revoked !== true) row.revoked = true;
-      }
-      const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
-      const secret = String(random());
-      if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
-      const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
-      rows.set(grant.account + '\n' + id, row);
-      persist();
-      const manual = manualFor(row, secret);
-      return {
-        ok: true,
-        id,
-        secret,
-        deviceId: grant.deviceId,
-        account: grant.account,
-        shownOnce: true,
-        manual,
-        containsSecret: manual.includes(secret) || manual.includes(row.hash) || manual.includes(token),
-      };
+      const issued = issueRow(grant.account, grant.deviceId);
+      if (!issued.ok) return issued;
+      return Object.assign({}, issued, { containsSecret: issued.manual.includes(issued.secret) || issued.manual.includes(token) });
+    },
+    generateOwned(user, deviceId, ownedIds) {
+      const grant = decideOwnedGrant({ account: user, deviceId, ownedIds });
+      if (!grant.ok) return { ok: false, code: grant.code, devices: grant.devices, reason: grant.reason };
+      return issueRow(grant.account, grant.deviceId);
     },
     downloadManual(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';

@@ -6633,34 +6633,48 @@ Views.points = async function (view) {
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
 let _akPendingPlain = '';
 Views.apikeys = async function (view) {
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是操作本机设备的凭证。生成时按当前账号和这一台设备写说明书：里面有 device_id、完整命令清单，密钥只在这一次和说明书一起给出。</p>
+  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">电脑安装后登录即自动绑到这个账号。手机用同一账号点连接即可控制，不用配对、不用填设备码、不用开端口、不用装插件。没点断开就一直连，意外断开会自动接回，只有主动断开才停。</p>
     <div class="card" id="akDesk"><h3>账号与设备专属说明书</h3>
-      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">device_id 是这台设备令牌的 SHA-256。换账号或换设备要重新生成。再次下载的说明书不再含密钥。</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <input id="ak-dev" placeholder="device_id" autocomplete="off" style="flex:1;min-width:180px;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--tx)">
-        <input id="ak-tok" type="password" placeholder="设备令牌" autocomplete="off" style="flex:1;min-width:180px;height:38px;border:1px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--tx)">
-        <button class="btn" id="ak-desk-gen">生成说明书与密钥</button>
-      </div>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">生成的瞬间，说明书和密钥一起出现。说明书带这台已绑定电脑的 device_id 和完整命令。密钥必须和这份说明书一起交给 AI。不经站长审批。撤销后立即失效。Pro 恢复后仍是这把钥匙，不用重领。</p>
+      <button class="btn" id="ak-desk-gen">生成说明书与密钥</button>
+      <div id="ak-pick" style="margin-top:10px"></div>
       <pre id="ak-manual" style="white-space:pre-wrap;margin-top:12px;font-size:13px"></pre>
     </div>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const deskBtn = $('#ak-desk-gen', view);
-  if (deskBtn) deskBtn.onclick = async () => {
-    const deviceId = (($('#ak-dev', view) && $('#ak-dev', view).value) || '').trim();
-    const deviceToken = (($('#ak-tok', view) && $('#ak-tok', view).value) || '').trim();
-    if (!deviceId || !deviceToken) { toast('请填写这台设备的 device_id 和设备令牌。', 'err'); return; }
-    deskBtn.disabled = true;
-    const rr = await api('/license/api/self-api-key/generate', { method: 'POST', json: { deviceId, deviceToken } });
-    deskBtn.disabled = false;
+  const showManual = (rr) => {
     const manualEl = $('#ak-manual', view);
+    const pick = $('#ak-pick', view);
+    if (pick) pick.innerHTML = '';
+    if (rr.json && rr.json.code === 'CHOOSE_DEVICE' && Array.isArray(rr.json.devices)) {
+      if (pick) {
+        pick.innerHTML = rr.json.devices.map((id) => `<button class="btn sm" data-bound="${esc(id)}" style="margin:0 8px 8px 0">已绑定 ${esc(String(id).slice(0, 8))}</button>`).join('');
+        pick.querySelectorAll('[data-bound]').forEach((b) => { b.onclick = () => runDesk(b.getAttribute('data-bound')); });
+      }
+      toast('点一台已经绑定的电脑。不要另填设备码。', 'err');
+      return;
+    }
+    if (rr.json && rr.json.code === 'NO_BOUND_DEVICE') {
+      toast('还没有电脑登录绑定。请先在电脑上安装并登录，不用填设备码。', 'err');
+      return;
+    }
     if (rr.json && rr.json.ok && rr.json.manual && rr.json.secret && String(rr.json.manual).indexOf(rr.json.secret) >= 0) {
       if (manualEl) manualEl.textContent = rr.json.manual;
-      toast('说明书已生成。密钥在说明书里，只显示这一次。', 'ok');
+      toast('说明书已生成。密钥在说明书里，只显示这一次，必须和说明书一起交给 AI。', 'ok');
     } else {
       if (manualEl) manualEl.textContent = '';
-      toast(apiErrText(rr, '生成失败，请核对设备是否属于当前账号。'), 'err');
+      toast((rr.json && rr.json.reason) || apiErrText(rr, '生成失败。请先在电脑上登录绑定。'), 'err');
     }
   };
+  const runDesk = async (deviceId) => {
+    if (!deskBtn) return;
+    deskBtn.disabled = true;
+    const body = deviceId ? { deviceId } : {};
+    const rr = await api('/license/api/self-api-key/generate', { method: 'POST', json: body });
+    deskBtn.disabled = false;
+    showManual(rr);
+  };
+  if (deskBtn) deskBtn.onclick = () => runDesk('');
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
@@ -6976,11 +6990,15 @@ Views.profile = async function (view) {
         const built = (typeof QFEntry !== 'undefined' && QFEntry.buildFeedback) ? QFEntry.buildFeedback({ account: S.user, text: text, claimedAccount: S.user }) : { ok: true, payload: { text: text } };
         if (!built.ok) { toast(built.msg || '反馈未提交。', 'err'); return; }
         const r = await api('/license/api/feedback', { method: 'POST', json: { text: built.payload.text } });
-        toast(r.json && r.json.ok ? '反馈已提交到当前账号。' : ((r.json && r.json.msg) || '反馈未提交。'), r.json && r.json.ok ? 'ok' : 'err');
+        if (!(r.json && r.json.ok)) { toast((r.json && r.json.msg) || '反馈未提交。', 'err'); return; }
+        const listed = await api('/license/api/feedback');
+        const same = !!(listed.json && listed.json.ok && String(listed.json.account || '').toLowerCase() === String(S.user || '').toLowerCase());
+        const n = listed.json && Array.isArray(listed.json.items) ? listed.json.items.length : 0;
+        toast(same ? ('反馈已记在当前账号，共 ' + n + ' 条。') : '反馈没有记在当前账号。', same ? 'ok' : 'err');
       } }]),
     async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     () => doLogout(),
-    () => showModal('删除账户', `<p>注销进入冷静期，到期后按 12 项处置：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交资料接口未接入时，到期执行不会假报完成。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
+    () => showModal('删除账户', `<p>注销进入冷静期，到期后按 12 项处置：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交步骤默认不武装，未武装时到期不会假报完成。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
       [{ label: '取消' }, { label: '提交注销', primary: true, onClick: async () => {
         const r = await api('/license/api/account/delete-request', { method: 'POST', json: { password: $('#del-pw').value, confirmText: $('#del-cf').value } });
         toast((r.json && r.json.msg) || (r.json && r.json.ok ? '注销申请已提交。' : '注销未提交。'), r.json && r.json.ok ? 'ok' : 'err');

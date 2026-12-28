@@ -233,6 +233,7 @@ waitOldProcDone:
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "QuietUninstallString" '"$INSTDIR\Uninstall QFRemote.exe" /S'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "Publisher" "QFRemote"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "QFRemote" '"$INSTDIR\QFRemote.exe"'
 
   ; 2.4.3 本机 agent 自愈（装后段）：先把提权助手脚本备到临时目录
   ; （仅约 2KB，不随 App 安装），是否执行由预检函数决定。
@@ -289,6 +290,7 @@ Section "Uninstall"
   nsExec::ExecToStack 'schtasks /Delete /TN "QFRLEA User Helper" /F'
   Delete "$DESKTOP\QFRemote.lnk"
   RMDir /r "$SMPROGRAMS\QFRemote"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "QFRemote"
   DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
   RMDir /r "$INSTDIR"
   RMDir /r "$APPDATA\QFRemote"

@@ -106,11 +106,10 @@ function decideHeldResume(state, consent) {
     return { ...out, action: 'stop-to-list', reason: 'device-missing', retry: false, attempts, deviceId: '' };
   }
   if (state.deviceOnline !== true) {
-    if (attempts >= HELD_RESUME_MAX_ATTEMPTS) {
-      return { ...out, action: 'stop-to-list', reason: 'retry-exhausted', retry: false, attempts };
-    }
     const delayMs = HELD_RESUME_BACKOFF_MS[Math.min(attempts, HELD_RESUME_BACKOFF_MS.length - 1)];
-    return { ...out, action: 'wait-backoff', reason: 'device-offline', retry: true, delayMs, attempts: attempts + 1 };
+    // 意外断开一直等这台设备回来。主动断开、登录失效、设备从目录消失才停。
+    // 不因为试了几次就改去别的设备，也不因为次数到顶就停。
+    return { ...out, action: 'wait-backoff', reason: 'device-offline', retry: true, delayMs, attempts: attempts + 1, exhausts: false };
   }
   return sealControl({ ...out, action: 'resume-same', reason: 'device-online', retry: false, attempts, autoReconnect: true }, consent);
 }

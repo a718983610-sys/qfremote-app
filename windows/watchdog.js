@@ -125,6 +125,7 @@ function createWatchdog(getWebContents, options) {
     opts.log('detect=' + state);
 
     if (state === 'disconnected') {
+      // 没点断开就一直接这台。login / partial / unknown 不点。stop() 才停。
       confirmCount++;
       const now = Date.now();
       if (confirmCount >= opts.confirmScans && now >= nextAttemptAt) {
