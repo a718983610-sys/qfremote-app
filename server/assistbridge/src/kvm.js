@@ -746,7 +746,7 @@ class KvmSession {
         //     refresh request was verified by a post-request (0,0) frame
         //     (null until the first verification — never 0).
         // Mono values drive all deadline math; wall values are audit output.
-        this._lastFullFrameMono = null; this._lastFullFrameWall = null;
+        this._lastFullFrameMono = null; this._lastFullFrameWall = null; this._lastFullFrameSeq = null;
         this._lastTileMono = null;
         this.contentChangedAt = null;
         this._lastRefreshRequestedMono = null; this._lastRefreshRequestedWall = null;
@@ -766,6 +766,7 @@ class KvmSession {
         this.paired = false; this.closed = false; this.closeAt = 0;
         this.inputLocked = null; // null = not yet reported by the agent; true/false once cmd 87 arrives
         this.changeWaiters = [];
+        this._openingWaiters = new Set();
         this.input = null;
         this.carry = Buffer.alloc(0); // binary reassembly buffer (also usable pre-connect, e.g. in tests)
     }
@@ -836,6 +837,11 @@ class KvmSession {
         const abortConnect = ctl.abort;
         this._connectSeq = (this._connectSeq || 0) + 1;
         const connectSeq = this._connectSeq;
+        let opening = true;
+        const onChannelLoss = (reason) => {
+            if (opening && !this._connectDead) abortConnect(new Error(reason));
+            this._wakeOpening();
+        };
         let deadlineTimer = null;
         if (deadlineMonoMs != null) {
             const d = remainingMs();
@@ -849,6 +855,7 @@ class KvmSession {
         // 全部 ctrl 等待器、close+terminate 已建 WS、清期限定时器、
         // 解除外部 signal 监听、置迟到守卫、清空通道引用。
         const cleanupAttempt = () => {
+            opening = false;
             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
             ctl.detach();
             this._connectDead = true;
@@ -865,31 +872,41 @@ class KvmSession {
             }
             this.relay = null; this.ctrl = null;
         };
-        // 可取消的 flag 等待（authcookie 轮询）：每 50ms 重查 signal 与
-        // 期限，超时上限为 min(capMs, 剩余预算)。
-        const waitForFlag = async (getter, capMs, timeoutMsg) => {
-            const dl = nowMonoMs() + stageBudget(capMs);
-            for (;;) {
-                if (getter()) return;
-                throwIfAborted();
-                if (nowMonoMs() >= dl) throw stageTimeoutError(timeoutMsg);
-                await sleep(Math.min(10, Math.max(1, dl - nowMonoMs())));
+        // Register the waiter before writing. Both control replies can
+        // arrive in either order or in a single TLS read. Each waiter owns
+        // its removal, including abort and peer-close paths.
+        const waitResponse = (channel, pred, capMs, timeoutMsg) => new Promise((resolve, reject) => {
+            const w = { channel, pred };
+            const finish = (fn, value) => {
+                if (w.settled) return;
+                w.settled = true;
+                clearTimeout(w.timer);
+                signal.removeEventListener('abort', onAbort);
+                const index = this.ctrlWaiters.indexOf(w);
+                if (index >= 0) this.ctrlWaiters.splice(index, 1);
+                fn(value);
+            };
+            const onAbort = () => finish(reject, abortError(signal.reason));
+            w.res = value => finish(resolve, value);
+            w.rej = error => finish(reject, error);
+            if (signal.aborted) return onAbort();
+            this.ctrlWaiters.push(w);
+            signal.addEventListener('abort', onAbort, { once: true });
+            w.timer = setTimeout(() => w.rej(stageTimeoutError(
+                typeof timeoutMsg === 'function' ? timeoutMsg() : timeoutMsg)), stageBudget(capMs));
+            if (w.timer.unref) w.timer.unref();
+        });
+        const notify = (channel, message) => {
+            for (const w of [...this.ctrlWaiters]) {
+                if (w.channel === channel && w.pred(message)) w.res(message);
             }
         };
-        // 可取消的 ctrl 等待器（nodes）：abort／超时即清除定时器并拒绝。
-        const waitCtrl = (pred, capMs, timeoutMsg) => new Promise((resolve, reject) => {
-            const w = { pred, res: null, rej: null, timer: null, settled: false };
-            w.res = (v) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); resolve(v); };
-            w.rej = (e) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); reject(e); };
-            w.timer = setTimeout(() => w.rej(stageTimeoutError(timeoutMsg)), stageBudget(capMs));
-            if (w.timer.unref) w.timer.unref();
-            const onAbort = () => w.rej(abortError(signal.reason));
-            signal.addEventListener('abort', onAbort, { once: true });
-            const origRes = w.res, origRej = w.rej;
-            w.res = (v) => { signal.removeEventListener('abort', onAbort); origRes(v); };
-            w.rej = (e) => { signal.removeEventListener('abort', onAbort); origRej(e); };
-            this.ctrlWaiters.push(w);
-        });
+        const sendControl = async (msg) => {
+            const result = await this.ctrl.sendText(JSON.stringify(msg));
+            if (result && result.status && result.status !== 'SENT_ACCEPTED') {
+                throw new Error('CONTROL_FAIL: control write ' + result.status);
+            }
+        };
         const mcOpts = () => {
             const o = { signal };
             if (base) o.base = base;
@@ -914,32 +931,32 @@ class KvmSession {
             throwIfAborted();
             this.authCookie = ''; this.relayCookie = '';
             this.ctrlWaiters = [];
-            this.ctrl.onmessage = (data, isBinary) => {
-                if (isBinary) return; let m; try { m = JSON.parse(data); } catch (e) { return; }
-                if (m.action === 'ping') { this.ctrl.sendText(JSON.stringify({ action: 'pong' })); return; }
-                if (m.action === 'authcookie') { this.authCookie = m.cookie || ''; this.relayCookie = m.rcookie || ''; }
-                for (let i = this.ctrlWaiters.length - 1; i >= 0; i--) { if (this.ctrlWaiters[i].pred(m)) { this.ctrlWaiters[i].res(m); this.ctrlWaiters.splice(i, 1); } }
+            this.ctrl.onclose = () => {
+                if (this._connectSeq !== connectSeq || this._connectDead) return;
+                this.ctrlClosed = true;
+                this._notePeerError('control-closed');
+                onChannelLoss('CONTROL_FAIL: control closed during opening');
+                this._log('control-closed');
             };
-            // P1：控制通道关闭只记事件、不改会话生命周期（控制通道存活判定属 P3 范畴）。
-            // GAP-B（UG-T12／合同 V2 §二 2.1）：记 ctrlClosed 标志与首次对端错误原因，
-            // 供 healthSnapshot() 报告、P3 适配层归约为 CLOSED；不改此处的生命周期语义。
-            this.ctrl.onclose = () => { this.ctrlClosed = true; this._notePeerError('control-closed'); this._log('control-closed'); };
-            this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000); // control channel 29 s (0b)
-            this.ctrl.sendText(JSON.stringify({ action: 'authcookie' }));
-            // Pipeline the read-only nodes query on the same control socket.
-            // The control channel is already authenticated; authcookie is only
-            // the relay credential. Waiting for authcookie before even asking
-            // for nodes added one avoidable RTT to every opening.
-            this.ctrl.sendText(JSON.stringify({ action: 'nodes' }));
-            // 步骤 3：authcookie 等待（原 100ms 轮询 8s；改为可取消等待，
-            // 上限 min(8000, 剩余预算)）。
-            // Nodes list, read-only: confirm the target is in the visible set
-            // (the bridge-side double-check; the account itself only sees its
-            // own devices, so an empty/invisible target here is a hard stop).
-            const [, nodesMsg] = await Promise.all([
-                waitForFlag(() => !!this.authCookie, 8000, 'CONTROL_FAIL: no authcookie'),
-                waitCtrl((m) => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply'),
+            if (this.ctrl.closed) throw new Error('CONTROL_FAIL: control already closed');
+            this.ctrl.onmessage = (data, isBinary) => {
+                if (isBinary || this._connectSeq !== connectSeq || this._connectDead) return;
+                let m; try { m = JSON.parse(data); } catch (e) { return; }
+                if (!m || typeof m !== 'object') return;
+                if (m.action === 'ping') { this.ctrl.sendText(JSON.stringify({ action: 'pong' })); return; }
+                if (this.ctrlWaiters.length) notify('ctrl', m);
+            };
+            this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000);
+            // The read-only nodes query is independent of the relay cookie.
+            // Both results and target visibility remain mandatory.
+            const [auth, nodesMsg] = await Promise.all([
+                waitResponse('ctrl', m => m.action === 'authcookie', 8000, 'CONTROL_FAIL: no authcookie'),
+                waitResponse('ctrl', m => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply'),
+                sendControl({ action: 'authcookie' }),
+                sendControl({ action: 'nodes' }),
             ]);
+            this.authCookie = auth.cookie || '';
+            this.relayCookie = auth.rcookie || '';
             if (!this.authCookie) throw new Error('CONTROL_FAIL: no authcookie');
             throwIfAborted();
             this.nodesSeen = parseVisibleNodes(nodesMsg);
@@ -950,25 +967,31 @@ class KvmSession {
             this.relay = await mc.connectRelay(this.cookieHeader, this.nodeid, tunnelid, this.authCookie, { ...wsOpts(), connectTimeoutMs: stageBudget(15000) });
             throwIfAborted();
             const rurl = '*/meshrelay.ashx?p=2&nodeid=' + this.nodeid + '&id=' + tunnelid + (this.relayCookie ? ('&rauth=' + this.relayCookie) : '');
-            this.ctrl.sendText(JSON.stringify({ action: 'msg', type: 'tunnel', nodeid: this.nodeid, value: rurl, usage: 2 }));
             this.carry = Buffer.alloc(0);
-            this.relay.onmessage = (data, isBinary) => this._onRelay(data, isBinary);
-            this.relay.onclose = () => { this.closed = true; this.closeAt = Date.now(); this._stopRtt(); this._notePeerError('relay-closed'); this._log('relay-closed'); };
-            this._startRtt(); // 首个探针立即发（原 L342 行为，改在 onmessage 接线后发，避免首个应答丢失），随后每 rttIntervalMs 一次
-            // 步骤 4：配对及首帧等待（原 while 轮询 timeoutMs；改为可取消
-            // 等待，上限 min(timeoutMs, 剩余预算)；Relay 与首帧不得无限延长）。
-            const pairDl = nowMonoMs() + stageBudget(timeoutMs);
-            for (;;) {
-                if (this.paired && this.screenW) break;
-                throwIfAborted();
-                if (nowMonoMs() >= pairDl) break;
-                // Poll the pair flag at 20 ms instead of 100 ms: the await is
-                // cheap and this removes up to 80 ms of dead time before the
-                // actual first-frame exchange can start.
-                await sleep(Math.min(20, Math.max(1, pairDl - nowMonoMs())));
-            }
-            if (!this.paired) throw stageTimeoutError('RELAY_TIMEOUT: agent never paired (device offline?)');
-            if (!this.screenW) throw stageTimeoutError('RELAY_TIMEOUT: no screen size');
+            this.relay.onclose = () => {
+                if (this._connectSeq !== connectSeq || this._connectDead) return;
+                this.closed = true;
+                this.closeAt = Date.now();
+                this._stopRtt();
+                this._notePeerError('relay-closed');
+                onChannelLoss('RELAY_CLOSED: relay closed during pairing');
+                this._log('relay-closed');
+            };
+            if (this.relay.closed) throw new Error('RELAY_CLOSED: relay already closed');
+            const paired = waitResponse('relay', () => this.paired && this.screenW > 0 && this.screenH > 0,
+                timeoutMs, () => this.paired ? 'RELAY_TIMEOUT: no screen size' : 'RELAY_TIMEOUT: agent never paired (device offline?)');
+            this.relay.onmessage = (data, isBinary) => {
+                if (this._connectSeq !== connectSeq || this._connectDead || this.closed) return;
+                this._onRelay(data, isBinary);
+                if (opening) notify('relay');
+            };
+            const tunnel = sendControl({ action: 'msg', type: 'tunnel', nodeid: this.nodeid, value: rurl, usage: 2 });
+            this._startRtt();
+            await Promise.all([paired, tunnel]);
+            throwIfAborted();
+            if (this.closed || this.ctrlClosed) throw new Error('CONTROL_FAIL: peer closed during pairing');
+            if (remainingMs() <= 0) throw openTimeoutError();
+            opening = false;
             // GAP-A: forward the bridge-supplied epoch provider so delayed
             // moves capture their creation-time inputEpoch (contract §1.4).
             this.input = new InputChannel((buf) => this.relay.sendBinary(buf), { throttleMs: this.throttleMs, screenW: this.screenW, screenH: this.screenH, unicodeLE: this.unicodeLE, epochProvider: this._getInputEpoch });
@@ -1037,8 +1060,10 @@ class KvmSession {
         this._updateRttHealth();
     }
     _noteRttReply(time) {
-        if (this._rttInFlight && this._rttInFlight.time === time) this._rttInFlight = null;
-        const rttMs = Date.now() - time;
+        const probe = this._rttInFlight;
+        if (!probe || probe.time !== time) return;
+        this._rttInFlight = null;
+        const rttMs = Math.max(0, Math.round(nowMs() - probe.sentAtMono));
         this.lastRttMs = rttMs; this.lastRttAt = Date.now();
         // GAP-B：匹配应答记最近一次 RTT 应答匹配本会话（供 rttReplySessionMatch）。
         this._lastRttReplySessionMatch = true;
@@ -1252,6 +1277,7 @@ class KvmSession {
 
     _handleCommand(view, cmd, cmdsize) {
         if (cmd === 3) { // tile
+            if (cmdsize <= 8) return;
             const x = (view[4] << 8) + view[5], y = (view[6] << 8) + view[7];
             const jpeg = view.slice(8, cmdsize);
             const h = hashBuf(jpeg); const key = x + ',' + y;
@@ -1263,6 +1289,7 @@ class KvmSession {
                 this.tiles.set(key, { x, y, hash: h, seq, jpegLen: jpeg.length });
             }
             if (x === 0 && y === 0) {
+                this._wakeOpening();
                 const role = tileRole(jpeg, this.screenW, this.screenH);
                 if (role.role === 'region') {
                     if (changed) this._snapshotDeltaDirty = true;
@@ -1295,7 +1322,7 @@ class KvmSession {
                     this.fullFrame = { jpeg: Buffer.from(jpeg), hash: h, w: this.screenW, h: this.screenH, t: tWall };
                     this.contentChangedAt = tWall;
                 }
-                this._lastFullFrameMono = tMono; this._lastFullFrameWall = tWall;
+                this._lastFullFrameMono = tMono; this._lastFullFrameWall = tWall; this._lastFullFrameSeq = seq;
                 this._resolveRefreshWaiters(seq, tMono, tWall, h, changed);
                 if (this.onFullFrame) { try { this.onFullFrame({ seq, t: tWall, tMono, hash: h, changed }); } catch (e) {} }
             }
@@ -1310,7 +1337,9 @@ class KvmSession {
             // MG-09 接线：迟到屏幕尺寸不得建立旧会话（见 _onRelay 守卫）。
             if (this._connectDead) return;
             const nextW = (view[4] << 8) + view[5], nextH = (view[6] << 8) + view[7];
+            if (cmdsize < 8 || !nextW || !nextH) return;
             if (nextW !== this.screenW || nextH !== this.screenH) {
+                this.tiles.clear();
                 // A resolution change must not relabel the previous JPEG as the
                 // new geometry. On Windows the work area can grow by 96 px
                 // when the taskbar hides (1920x984 -> 1920x1080): keeping the
@@ -1327,6 +1356,7 @@ class KvmSession {
                     this._snapshotDeltaDirty = true;
                     this._lastFullFrameMono = null;
                     this._lastFullFrameWall = null;
+                    this._lastFullFrameSeq = null;
                     this._lastTileMono = null;
                     this.contentChangedAt = null;
                     this._screenGeometryEpoch = (this._screenGeometryEpoch || 0) + 1;
@@ -1367,13 +1397,29 @@ class KvmSession {
         for (let i = this.changeWaiters.length - 1; i >= 0; i--) {
             const w = this.changeWaiters[i];
             if (w.region && !w.region(x, y)) continue;
-            this.changeWaiters.splice(i, 1); w.res({ t, x, y });
+            this.changeWaiters.splice(i, 1); clearTimeout(w.timer); w.res({ t, x, y });
         }
     }
     waitChange(region, timeoutMs) {
         return new Promise((res) => {
             const w = { region, res }; this.changeWaiters.push(w);
-            setTimeout(() => { const i = this.changeWaiters.indexOf(w); if (i >= 0) { this.changeWaiters.splice(i, 1); res(null); } }, timeoutMs);
+            w.timer = setTimeout(() => { const i = this.changeWaiters.indexOf(w); if (i >= 0) { this.changeWaiters.splice(i, 1); res(null); } }, timeoutMs);
+        });
+    }
+    _wakeOpening() {
+        for (const wake of this._openingWaiters || []) wake();
+    }
+    _waitOpening(ms, signal) {
+        return new Promise(resolve => {
+            const wake = () => {
+                clearTimeout(timer);
+                this._openingWaiters.delete(wake);
+                if (signal) signal.removeEventListener('abort', wake);
+                resolve();
+            };
+            const timer = setTimeout(wake, ms);
+            this._openingWaiters.add(wake);
+            if (signal) signal.addEventListener('abort', wake, { once: true });
         });
     }
     async settle(quietMs, maxMs, signal = null) {
@@ -1384,7 +1430,12 @@ class KvmSession {
         // lastTileAt=0 made the quiet check pass immediately).
         if (this._lastTileMono == null) return;
         const start = nowMonoMs();
-        while (nowMonoMs() - start < maxMs) { await waitOpeningSignal(sleep(100), signal); if (nowMonoMs() - this._lastTileMono >= quietMs) break; }
+        for (;;) {
+            const now = nowMonoMs();
+            const wait = Math.min(start + maxMs - now, this._lastTileMono + quietMs - now);
+            if (wait <= 0 || this.closed || this.ctrlClosed) return;
+            await waitOpeningSignal(sleep(Math.min(100, wait)), signal);
+        }
     }
     // P2: resolve pending refresh verifications whose request predates this
     // (0,0) frame. Attribution is ordering-based: the MeshCentral KVM tile
@@ -1420,7 +1471,7 @@ class KvmSession {
     // verifyTimeoutMs defaults to the ruling value (12 s); callers MUST NOT
     // pass a shorter value in production paths — the override exists only
     // for isolation tests.
-    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null, settleQuietMs = 1500 } = {}) {
+    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null, settleQuietMs = 1500, settleLimitMs = 2000 } = {}) {
         if (!this.relay) return Promise.reject(new Error('not connected'));
         if (this._refreshInFlight) return this._refreshInFlight;
         const inner = (async () => {
@@ -1488,7 +1539,7 @@ class KvmSession {
                 // for the full verification window: close() is P1's zone and
                 // does not notify waiters, so poll the closed flag here.
                 const closedPoll = setInterval(() => {
-                    if (!this.closed) return;
+                    if (!this.closed && !this.ctrlClosed) return;
                     const i = this._refreshWaiters.indexOf(w);
                     if (i >= 0) this._refreshWaiters.splice(i, 1);
                     const e = new Error('frame refresh aborted: session closed while waiting for the verifying frame');
@@ -1532,7 +1583,7 @@ class KvmSession {
             // Bounded by the remaining verification budget so a refresh()
             // call never exceeds the 12 s verification window by much.
             const elapsed = nowMonoMs() - requestedMono;
-            const settleBudget = Math.max(0, Math.min(2000, verifyTimeoutMs - elapsed));
+            const settleBudget = Math.max(0, Math.min(2000, settleLimitMs, verifyTimeoutMs - elapsed));
             if (settleBudget > 0) {
                 // Opening may pass a shorter quiet window (the frame was
                 // already verified by a post-request full frame); the public
@@ -1588,14 +1639,33 @@ class KvmSession {
                 e.code = 'ABORT_ERR'; e.name = 'AbortError';
                 throw e;
             }
+            if (this.closed || this.ctrlClosed) {
+                const e = new Error('session closed before first frame');
+                e.code = 'SESSION_CLOSED';
+                throw e;
+            }
         };
         throwIfAborted();
         const dl = nowMonoMs() + timeoutMs;
+        // Some agents send only deltas or no initial tile on a static
+        // desktop. Request one verified refresh instead of waiting 15s
+        // for unsolicited pixels. Never skip the verification itself.
+        const requestBy = initialQuietMs === 0 ? Math.min(dl, nowMonoMs() + 250) : dl;
         const quiet = Number.isFinite(initialQuietMs) && initialQuietMs >= 0 ? initialQuietMs : 2500;
-        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= quiet) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
+        while (nowMonoMs() < requestBy) {
+            throwIfAborted();
+            const now = nowMonoMs();
+            const hasOrigin = this.tiles.has('0,0') && this._lastTileMono != null;
+            if (hasOrigin && now - this._lastTileMono >= quiet) break;
+            const wait = hasOrigin ? Math.min(requestBy - now, this._lastTileMono + quiet - now) : requestBy - now;
+            await this._waitOpening(wait, signal);
+        }
         throwIfAborted();
-        if (!this.tiles.has('0,0')) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
-        await waitOpeningSignal(this.refresh({ signal, settleQuietMs }), signal);
+        if (!this.tiles.has('0,0') && (quiet !== 0 || nowMonoMs() >= dl)) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
+        // An active desktop may never go quiet. The cmd-6 verification
+        // remains mandatory. Bound only the extra post-verification delay.
+        const settleLimitMs = quiet === 0 && Number.isFinite(settleQuietMs) ? settleQuietMs : 2000;
+        await waitOpeningSignal(this.refresh({ signal, settleQuietMs, settleLimitMs }), signal);
         throwIfAborted();
     }
 
@@ -1703,6 +1773,8 @@ class KvmSession {
         // 标记输入通道已关闭（此后任何 _emit 均为 NOT_SENT_CLOSED）。
         // 顺序不可颠倒：先 markInputClosed 会导致扫尾帧被拒发。
         // abortCombo / 丢弃 / 扫尾均 best-effort，不阻塞关闭。
+        for (const w of this.changeWaiters || []) { clearTimeout(w.timer); w.res(null); }
+        this.changeWaiters = [];
         try { this.input && this.input.abortCombo(); } catch (e) {}
         let pendingMoveDropped = null;
         try { if (this.input) pendingMoveDropped = this.input.discardPendingMove('session-closed'); } catch (e) {}
@@ -1714,10 +1786,13 @@ class KvmSession {
         // 不阻塞关闭。
         try {
             if (this.input) {
-                releaseResults = await Promise.race([
-                    this.input.releaseAllModifiers(),
-                    sleep(2000).then(() => null),
-                ]);
+                let timeout;
+                try {
+                    releaseResults = await Promise.race([
+                        this.input.releaseAllModifiers(),
+                        new Promise(resolve => { timeout = setTimeout(() => resolve(null), 2000); }),
+                    ]);
+                } finally { clearTimeout(timeout); }
             }
         } catch (e) {}
         try { if (this.input) this.input.markInputClosed(); } catch (e) {}
@@ -1733,6 +1808,7 @@ class KvmSession {
         try { this.relay && this.relay.close(); } catch (e) {}
         try { this.ctrl && this.ctrl.close(); } catch (e) {}
         this.closed = true; this.closeAt = Date.now();
+        this._wakeOpening();
         // GAP-B（合同 V2 §二 2.1）：对端错误后资源状态由 'pending-cleanup' 改为 'cleaned'。
         if (this._peerError) this._resourceStateAfterPeerError = 'cleaned';
         await sleep(200);

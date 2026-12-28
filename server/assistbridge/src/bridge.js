@@ -1263,7 +1263,7 @@ class Bridge {
                 // signal, so a cancelled opening aborts promptly instead
                 // of waiting out its internal timeout.
                 const frameOutcome = await Promise.race([
-                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 500, settleQuietMs: 250 })
+                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 0, settleQuietMs: 50 })
                         // MG-09 rework 3 (R3-08): same late-result stamping
                         // for the first-frame wait.
                         .then(() => { this._noteLateFrameResult(sess, 'settled'); return 'settled'; },
