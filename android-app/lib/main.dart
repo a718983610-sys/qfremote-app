@@ -371,6 +371,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 会话性能 HUD（A8 返修）：WebView 渲染估算/页面探针耗时/输入→回显延迟/
   /// 探针采样，见 lib/core/session_perf.dart 的口径说明（度量不到写「未测量」）。
   final _perfTracker = SessionPerfTracker();
+  final _stageProbe = SessionStageProbe();
 
   /// 会话进行态（video-ready 后）才为真：HUD 只在此时可见。
   bool _sessionActive = false;
@@ -825,6 +826,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
       _sessionTools.currentState?.dismiss();
+      _stageProbe.reset();
       _perfTracker.reset();
       // B8：切后台暂停看护与登录探针（后台 evaluateJavascript 空转耗电
       // 且排队），退出会话常亮；回前台时重建。
@@ -3238,6 +3240,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
     final epoch = ++_sessionViewEpoch;
+    _stageProbe.reset();
     _perfTracker.reset();
     _preflightBusy = true;
     _preflightFor = nodeid;
@@ -3338,6 +3341,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       Duration(seconds: _perfTracker.probeIntervalSec),
       (_) => _sessionTick(),
     );
+    unawaited(_sessionTick());
     _setKeepScreenOnForSession(true);
     // A8：弱网降质档位透传——会话建立时把画质档位写进顶层页面
     // `window.__qfSessionQuality`（参数名 quality，与网页端约定的
@@ -3558,6 +3562,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 幂等，未开始时为空操作；_startSessionWatcher 开头也调本方法，
     // 正好先结束上一会话层）。
     unawaited(_sessionLayer.endSession());
+    _stageProbe.reset();
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _stopPerfTimer();
@@ -3577,7 +3582,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 阶段 watcher 一拍：探针读数 → 阶段推进；阶段超时/总超时 → 失败卡。
   Future<void> _sessionTick() async {
-    if (!mounted || _web == null || !_sessionConnecting) return;
+    final web = _web;
+    if (!mounted || web == null || !_foreground || !_sessionConnecting ||
+        _preflightBusy) {
+      return;
+    }
     final now = DateTime.now();
     final totalElapsed = _sessionStartedAt == null
         ? 0
@@ -3586,33 +3595,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _failSession(_sessionStage, codeOverride: 'TIMEOUT_SESSION');
       return;
     }
-    SessionProbeReading? reading;
     final epoch = _sessionViewEpoch;
-    // 建连阶段只推进阶段机，不把尚未进入当前会话的采样填进 HUD。
-    try {
-      final r = await _web!
-          .evaluateJavascript(source: kSessionStateJs)
-          .timeout(const Duration(seconds: 5));
-      if (!mounted || epoch != _sessionViewEpoch || !_sessionConnecting) return;
-      var s = r?.toString() ?? '';
-      if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-        try {
-          final decoded = jsonDecode(s);
-          if (decoded is String) s = decoded;
-        } catch (_) {}
-      }
-      reading = SessionProbeReading.parse(s);
-    } catch (_) {
-      reading = null;
-    }
-    if (!mounted || epoch != _sessionViewEpoch) return;
+    bool current() =>
+        mounted &&
+        _foreground &&
+        _sessionConnecting &&
+        !_preflightBusy &&
+        epoch == _sessionViewEpoch &&
+        identical(web, _web);
+    final reading = await _stageProbe.read(
+      evaluate: (source) => web.evaluateJavascript(source: source),
+      current: current,
+    );
+    if (!current()) return;
     if (reading != null && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
     }
     if (!_sessionConnecting) return;
     final since = _sessionStageSince;
     if (since != null) {
-      final stageElapsed = now.difference(since).inSeconds;
+      final stageElapsed = DateTime.now().difference(since).inSeconds;
       final limit = kSessionStageTimeouts[_sessionStage] ?? 20;
       if (stageElapsed > limit) {
         _failSession(_sessionStage);

@@ -495,8 +495,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         throw const FormatException('View lease scope mismatch');
       }
       _lease = lease;
-      _frames = QfrNativeFrames.parse(lease.bytes)
+      _frames = QfrNativeFrames.forDisplay(lease.bytes)
           .asyncMap((frame) async {
+            if (!_mayView(attempt)) return null;
             final image = await _decode(frame);
             if (!_mayView(attempt)) {
               image.dispose();
@@ -1301,7 +1302,7 @@ final class _TouchGesture {
   bool released = false;
   bool inertiaActive = false;
   Timer? inertiaTimer;
-  Timer? retryTimer;
+  bool waiting = false;
   Duration releaseAt = Duration.zero;
   Duration inertiaLast = Duration.zero;
   double inertiaVelocity = 0;
@@ -1354,6 +1355,7 @@ final class _PadGesture {
   bool moved = false;
   bool long = false;
   bool dragGesture = false;
+  bool waiting = false;
   bool twoMoved = false;
   double sens = 1;
   Offset? twoStartCenter;
@@ -1428,6 +1430,10 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     if (!retained.contains(QfrTouchAction.scroll)) {
       final g = _scrollGesture ?? _activeGesture;
       if (g != null) _stopScroll(g, 'permission-revoked');
+    }
+    if (!retained.contains(QfrTouchAction.move)) {
+      _padCancel();
+      _padDragArmed = false;
     }
     if (retained.isEmpty) {
       _scopeWatch?.cancel();
@@ -1538,8 +1544,6 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     g.inertiaActive = false;
     g.inertiaTimer?.cancel();
     g.inertiaTimer = null;
-    g.retryTimer?.cancel();
-    g.retryTimer = null;
     if (identical(_scrollGesture, g)) _scrollGesture = null;
     if (identical(_activeGesture, g)) _activeGesture = null;
     _finishGesture(g, reason);
@@ -1574,6 +1578,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         g.failed ||
         g.mode != 'scroll' ||
         g.inflight ||
+        g.waiting ||
         _sendingGesture != null) {
       return;
     }
@@ -1582,12 +1587,19 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       _finishIfIdle(g);
       return;
     }
+    final pending = widget.gate.pendingOperation;
+    if (pending != null && _has(QfrTouchAction.scroll)) {
+      g.waiting = true;
+      await pending;
+      g.waiting = false;
+      if (mounted && identical(_scrollGesture, g) && !g.cancelled) {
+        unawaited(_pumpScroll(g));
+      }
+      return;
+    }
     if (!_has(QfrTouchAction.scroll) ||
         !widget.gate.canStart(QfrTouchAction.scroll)) {
-      g.retryTimer ??= Timer(const Duration(milliseconds: 16), () {
-          g.retryTimer = null;
-          if (!g.cancelled) unawaited(_pumpScroll(g));
-        });
+      _stopScroll(g, 'scroll-unavailable');
       return;
     }
     final step = delta > 1200 ? 1200 : (delta < -1200 ? -1200 : delta);
@@ -1617,7 +1629,11 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     g.inflight = true;
     _sendingGesture = g;
     final rtt = Stopwatch()..start();
-    final receipt = await widget.gate.send(QfrTouchAction.scroll, payload);
+    final receipt = await widget.gate.send(
+      QfrTouchAction.scroll,
+      payload,
+      stillCurrent: () => mounted && identical(_scrollGesture, g) && !g.cancelled,
+    );
     final rttMs = rtt.elapsedMicroseconds / 1000.0;
     g.inflight = false;
     if (identical(_sendingGesture, g)) _sendingGesture = null;
@@ -1634,7 +1650,12 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       rec['scrollFails'] = (rec['scrollFails'] as int) + 1;
       rec['lostUnits'] = (rec['lostUnits'] as int) + step.abs();
       g.failed = true;
-      _finishGesture(g, 'scroll-failed');
+      if (mounted && identical(_scrollGesture, g) && !g.cancelled) {
+        _stopScroll(g, 'scroll-failed');
+        if (_has(QfrTouchAction.scroll)) {
+          setState(() => _feedback = '宿主未确认');
+        }
+      }
     }
     final current = _scrollGesture;
     if (current != null && !identical(current, g)) {
@@ -1811,51 +1832,78 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
 
   void _padFire(String name) {
     final action = QfrTouchAction.values.byName(name);
-    if (!_has(action) || !widget.gate.canStart(action)) return;
     final g = _pad;
-    if (g != null) (g.trace['actions'] as List<String>).add(name);
+    if (g == null || !_currentPad(g) || !_has(action)) return;
+    if (!widget.gate.canStart(action)) {
+      setState(() => _feedback = '点击未发送');
+      return;
+    }
+    (g.trace['actions'] as List<String>).add(name);
     unawaited(
-      widget.gate.send(action, {}).then((r) {
-        if (r == null) return;
-        if (g != null) {
-          g.trace['actionsConfirmed'] =
-              ((g.trace['actionsConfirmed'] as int?) ?? 0) + 1;
+      widget.gate.send(action, {}, stillCurrent: () => _currentPad(g)).then((r) {
+        if (!_currentPad(g) || !_has(action)) return;
+        if (r == null) {
+          setState(() => _feedback = '宿主未确认');
+          return;
         }
+        g.trace['actionsConfirmed'] =
+            ((g.trace['actionsConfirmed'] as int?) ?? 0) + 1;
+        setState(() => _feedback = '宿主已确认');
       }),
     );
   }
 
-  Future<void> _padBeginDrag() async {
-    if (!_padDragRequested || _pad == null || !_touchpadMode) return;
-    if (!widget.gate.canStart(QfrTouchAction.leftDown)) {
-      Timer(const Duration(milliseconds: 16), () {
-        unawaited(_padBeginDrag());
-      });
-      return;
-    }
-    _padDragStarting = true;
-    if (mounted) setState(() {});
-    final r = await widget.gate.send(QfrTouchAction.leftDown, {});
-    _padDragStarting = false;
-    _padDragRequested = false;
-    _padDragReady = r != null;
-    if (r == null) {
-      _padDragArmed = false;
-      _padDragRelease = false;
-    }
-    if (mounted) setState(() {});
-    await _padPump();
-  }
+  bool _currentPad(_PadGesture g) =>
+      mounted && _touchpadMode && !g.cancelled && identical(_pad, g);
 
   Future<void> _padPump() async {
-    if (!_touchpadMode) return;
     final g = _pad;
-    if (g == null || _padSending || _padDragStarting) return;
+    if (g == null ||
+        !_currentPad(g) ||
+        g.waiting ||
+        _padSending ||
+        _padDragStarting) {
+      return;
+    }
+    final pending = widget.gate.pendingOperation;
+    if (pending != null) {
+      g.waiting = true;
+      await pending;
+      g.waiting = false;
+      if (_currentPad(g)) unawaited(_padPump());
+      return;
+    }
+    if (_padDragRequested) {
+      if (g.released || !widget.gate.canStart(QfrTouchAction.leftDown)) {
+        _padCancel();
+        return;
+      }
+      _padDragStarting = true;
+      setState(() {});
+      final down = await widget.gate.send(
+        QfrTouchAction.leftDown,
+        {},
+        stillCurrent: () => _currentPad(g) && !g.released,
+      );
+      if (!_currentPad(g)) return;
+      if (down == null) {
+        _padCancel();
+        setState(() => _feedback = '宿主未确认');
+        return;
+      }
+      _padDragStarting = false;
+      _padDragRequested = false;
+      _padDragReady = true;
+      setState(() {});
+    }
     final rec = g.trace;
     final dxi = _padPendingDx.truncate();
     final dyi = _padPendingDy.truncate();
     if (dxi != 0 || dyi != 0) {
-      if (!widget.gate.canStart(QfrTouchAction.move)) return;
+      if (!widget.gate.canStart(QfrTouchAction.move)) {
+        _padCancel();
+        return;
+      }
       final dx = dxi.clamp(-1200, 1200).toInt();
       final dy = dyi.clamp(-1200, 1200).toInt();
       if (dx == 0 && dy == 0) return;
@@ -1871,10 +1919,12 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       rec['moveRequests'] = (rec['moveRequests'] as int) + 1;
       rec['sentDx'] = (rec['sentDx'] as int) + dx;
       rec['sentDy'] = (rec['sentDy'] as int) + dy;
-      final r = await widget.gate.send(QfrTouchAction.move, {
-        'dx': dx,
-        'dy': dy,
-      });
+      final r = await widget.gate.send(
+        QfrTouchAction.move,
+        {'dx': dx, 'dy': dy},
+        stillCurrent: () => _currentPad(g),
+      );
+      if (!_currentPad(g)) return;
       _padSending = false;
       if (r != null) {
         rec['moveAcks'] = (rec['moveAcks'] as int) + 1;
@@ -1893,13 +1943,19 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         rec['moveFails'] = (rec['moveFails'] as int) + 1;
         rec['lostDx'] = (rec['lostDx'] as int) + dx;
         rec['lostDy'] = (rec['lostDy'] as int) + dy;
+        _padCancel();
+        setState(() => _feedback = '宿主未确认');
+        return;
       }
-      if (!_padSending) await _padPump();
+      await _padPump();
       return;
     }
     final scrollNow = _padPendingScroll.truncate();
     if (scrollNow != 0) {
-      if (!widget.gate.canStart(QfrTouchAction.scroll)) return;
+      if (!widget.gate.canStart(QfrTouchAction.scroll)) {
+        _padCancel();
+        return;
+      }
       final d = scrollNow.clamp(-1200, 1200).toInt();
       if (d == 0) return;
       _padPendingScroll -= d;
@@ -1913,24 +1969,38 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       rec['sentScroll'] = (rec['sentScroll'] as int) + d.abs();
       final payload = <String, Object>{'x': 0.5, 'y': 0.5, 'delta': d};
       if (_padScrollAxis == 'x') payload['axis'] = 'x';
-      final r = await widget.gate.send(QfrTouchAction.scroll, payload);
+      final r = await widget.gate.send(
+        QfrTouchAction.scroll,
+        payload,
+        stillCurrent: () => _currentPad(g),
+      );
+      if (!_currentPad(g)) return;
       _padSending = false;
       if (r != null) {
         rec['scrollAcks'] = (rec['scrollAcks'] as int) + 1;
         rec['ackedScroll'] = (rec['ackedScroll'] as int) + d.abs();
       } else {
         rec['scrollFails'] = (rec['scrollFails'] as int) + 1;
+        _padCancel();
+        setState(() => _feedback = '宿主未确认');
+        return;
       }
-      if (!_padSending) await _padPump();
+      await _padPump();
       return;
     }
     if (_padDragRelease && _padDragReady) {
       _padDragRelease = false;
       _padDragReady = false;
       _padSending = true;
-      await widget.gate.send(QfrTouchAction.leftUp, {});
+      final up = await widget.gate.send(QfrTouchAction.leftUp, {});
+      if (!_currentPad(g)) return;
       _padSending = false;
-      if (mounted) setState(() {});
+      if (up == null) {
+        _padFinish(g, 'release-unconfirmed');
+        setState(() => _feedback = '宿主未确认松键');
+        return;
+      }
+      setState(() {});
       await _padPump();
       return;
     }
@@ -1944,10 +2014,20 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
 
   void _padDown(PointerDownEvent e) {
     if (!_touchpadMode || _padPointers.length >= 2) return;
+    if (_padPointers.isNotEmpty && _pad?.dragGesture == true) {
+      _padCancel();
+      setState(() {});
+      return;
+    }
+    if (_padPointers.isEmpty && _pad != null) {
+      // Carry only the double-tap candidate across gestures. Unsent motion
+      // and late completions always belong to the previous gesture.
+      final candidate = _padTapTimer != null ? _padLastTapPos : null;
+      _padCancel();
+      _padLastTapPos = candidate;
+    }
     _padPointers[e.pointer] = e.localPosition;
     if (_padPointers.length == 1) {
-      _padTapTimer?.cancel();
-      _padTapTimer = null;
       final g = _PadGesture(e.localPosition);
       g.last = e.localPosition;
       g.sens = _padSensitivity;
@@ -1960,7 +2040,8 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
         _padDragArmed = false;
         _padDragRequested = true;
         _padDragRelease = false;
-        unawaited(_padBeginDrag());
+        unawaited(_padPump());
+        return;
       }
       g.holdTimer = Timer(const Duration(milliseconds: 500), () {
         if (_pad != g ||
@@ -2095,15 +2176,10 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     _padPointers.remove(e.pointer);
     final g = _pad;
     if (g == null) return;
-    g.cancelled = true;
     final events = g.trace['events'] as Map<String, int>;
     events['pointercancel'] = (events['pointercancel'] as int) + 1;
-    if (_padPointers.isEmpty) {
-      g.holdTimer?.cancel();
-      if (g.dragGesture) _padDragRelease = true;
-      g.released = true;
-      unawaited(_padPump());
-    }
+    _padCancel();
+    if (g.dragGesture) setState(() {});
   }
 
   void _padCancel() {
@@ -2112,21 +2188,9 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     if (g != null && g.trace['finishedMs'] == null) {
       _padFinish(g, 'cancelled');
     }
-    if (_padDragReady || _padDragRequested || _padDragStarting) {
-      _padDragRequested = false;
-      _padDragStarting = false;
-      if (_padDragReady &&
-          widget.gate.canStart(QfrTouchAction.leftUp)) {
-        unawaited(
-          widget.gate.send(QfrTouchAction.leftUp, {}).then((_) {
-            _padDragReady = false;
-            if (mounted) setState(() {});
-          }),
-        );
-      } else {
-        _padDragReady = false;
-      }
-    }
+    if (g != null) g.cancelled = true;
+    if (_padDragReady || _padDragStarting) widget.gate.releasePointer();
+    _padDragReady = false;
     _padPointers.clear();
     _pad = null;
     _padPendingDx = 0;

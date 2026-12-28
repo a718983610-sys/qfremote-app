@@ -27,6 +27,35 @@ const String kSessionQualityParam = 'quality';
 /// quality=low 时的取值（拼进会话透传，与网页端约定同值）。
 const String kSessionQualityLowValue = 'low';
 
+/// One WebView stage query at a time. Foreground/session changes retire the
+/// ticket immediately, even when the platform cannot cancel an evaluation.
+final class SessionStageProbe {
+  Object? _request;
+
+  void reset() => _request = null;
+
+  Future<SessionProbeReading?> read({
+    required Future<Object?> Function(String) evaluate,
+    required bool Function() current,
+  }) async {
+    if (_request != null || !current()) return null;
+    final ticket = _request = Object();
+    try {
+      final raw = await evaluate(
+        kSessionStateJs,
+      ).timeout(const Duration(seconds: 5));
+      if (!identical(ticket, _request) || !current() || raw is! String) {
+        return null;
+      }
+      return SessionProbeReading.parse(raw);
+    } catch (_) {
+      return null;
+    } finally {
+      if (identical(ticket, _request)) _request = null;
+    }
+  }
+}
+
 /// 性能采样器：只记数、不碰 WebView，可单测。
 class SessionPerfTracker {
   SessionQuality _quality = SessionQuality.normal;

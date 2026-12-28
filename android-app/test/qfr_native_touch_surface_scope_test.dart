@@ -744,4 +744,202 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(const SizedBox());
   });
+
+  Future<Offset> mountPad(WidgetTester tester, ScopePort p) async {
+    await mount(tester, p);
+    if (find.text('触控板：关').evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+      await tester.pump();
+    }
+    return tester.getCenter(find.byKey(const ValueKey('qfr-native-first-frame')));
+  }
+
+  Future<void> leavePad(WidgetTester tester) async {
+    if (find.text('触控板：开').evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const ValueKey('qfr-touchpad-toggle')));
+      await tester.pump();
+    }
+    await tester.pumpWidget(const SizedBox());
+    // Allow DoubleTapGestureRecognizer's 40ms minimum tap timer to expire.
+    await tester.pump(const Duration(milliseconds: 40));
+  }
+
+  testWidgets('busy gate wakes the newest movement immediately after ACK', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    final hold = p.holdScrollAck = Completer<void>();
+    final key = p.gate!.send(QfrTouchAction.key, {'text': 'fixture'});
+    await tester.pump();
+    final finger = await tester.startGesture(center);
+    await finger.moveBy(const Offset(8, 0));
+    await finger.moveBy(const Offset(3, 0));
+    await finger.up();
+    await tester.pump();
+    expect(p.gestureActions, [QfrTouchAction.key]);
+    hold.complete();
+    await tester.pump(); // no 16ms polling tick
+    await key;
+    expect(p.gestureActions, [QfrTouchAction.key, QfrTouchAction.move]);
+    expect(p.gestureCalls.last.$2, {'dx': 11, 'dy': 0});
+    await leavePad(tester);
+  });
+
+  testWidgets('superseded movement cannot leak pending deltas to a new finger', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    final hold = p.holdScrollAck = Completer<void>();
+    final first = await tester.startGesture(center);
+    await first.moveBy(const Offset(10, 0));
+    await tester.pump();
+    await first.moveBy(const Offset(60, 0));
+    await first.up();
+    final second = await tester.startGesture(center);
+    await second.moveBy(const Offset(-9, 0));
+    await second.up();
+    await tester.pump();
+    hold.complete();
+    await tester.pump();
+    expect(p.gestureCalls.map((call) => call.$2['dx']), [10, -9]);
+    await leavePad(tester);
+  });
+
+  for (final cancelAt in ['leftDown', 'move']) {
+    testWidgets('cancel during $cancelAt releases once after ACK', (
+      tester,
+    ) async {
+      final p = ScopePort({'input'})..allowGestures = true;
+      final center = await mountPad(tester, p);
+      await tester.tap(find.byKey(const ValueKey('qfr-touchpad-drag')));
+      await tester.pump();
+      final hold = Completer<void>();
+      if (cancelAt == 'leftDown') p.holdScrollAck = hold;
+      final drag = await tester.startGesture(center);
+      await tester.pump();
+      if (cancelAt == 'move') {
+        p.holdScrollAck = hold;
+        await drag.moveBy(const Offset(10, 0));
+        await tester.pump();
+      }
+      await drag.moveBy(const Offset(30, 0));
+      await drag.cancel();
+      await tester.pump();
+      expect(p.gestureActions.last.name, cancelAt);
+      hold.complete();
+      await tester.pump();
+      expect(p.gestureActions, [
+        QfrTouchAction.leftDown,
+        if (cancelAt == 'move') QfrTouchAction.move,
+        QfrTouchAction.leftUp,
+      ]);
+      await leavePad(tester);
+      expect(p.gestureActions.where((action) =>
+          action == QfrTouchAction.leftUp), hasLength(1));
+    });
+  }
+
+  testWidgets('a long drag hold never turns into a second right click', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-drag')));
+    await tester.pump();
+    final drag = await tester.startGesture(center);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 750));
+    await drag.up();
+    await tester.pump();
+    expect(p.gestureActions, [
+      QfrTouchAction.leftDown,
+      QfrTouchAction.leftUp,
+    ]);
+    await leavePad(tester);
+  });
+
+  testWidgets('a lost press ACK drops queued motion and never repeats the press', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-drag')));
+    await tester.pump();
+    final hold = p.holdScrollAck = Completer<void>();
+    final drag = await tester.startGesture(center);
+    await tester.pump();
+    await drag.moveBy(const Offset(10, 0));
+    await tester.pump(const Duration(milliseconds: 4100));
+    hold.complete();
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    expect(find.text('宿主未确认'), findsOneWidget);
+    expect(p.gestureActions, [
+      QfrTouchAction.leftDown,
+      QfrTouchAction.leftUp,
+    ]);
+    await leavePad(tester);
+  });
+
+  testWidgets('a cancelled drag cannot release through revoked authorization', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    await tester.tap(find.byKey(const ValueKey('qfr-touchpad-drag')));
+    await tester.pump();
+    final hold = p.holdScrollAck = Completer<void>();
+    final drag = await tester.startGesture(center);
+    await tester.pump();
+    await drag.cancel();
+    p.permissions.clear();
+    hold.complete();
+    await tester.pump();
+    expect(p.gestureActions, [QfrTouchAction.leftDown]);
+    await leavePad(tester);
+  });
+
+  testWidgets('touchpad click timeout is visible and a late ACK is ignored', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    final center = await mountPad(tester, p);
+    final hold = p.holdScrollAck = Completer<void>();
+    await tester.tapAt(center);
+    await tester.pump(const Duration(milliseconds: 360));
+    expect(p.gestureActions, [QfrTouchAction.click]);
+    await tester.pump(const Duration(milliseconds: 4100));
+    hold.complete();
+    await tester.pump();
+    expect(find.text('宿主未确认'), findsOneWidget);
+    expect(p.gestureActions, [QfrTouchAction.click]);
+    await leavePad(tester);
+  });
+
+  testWidgets('direct scroll timeout stops queued input until a new gesture', (
+    tester,
+  ) async {
+    final p = ScopePort({'input'})..allowGestures = true;
+    await mount(tester, p);
+    final center = tester.getCenter(
+      find.byKey(const ValueKey('qfr-native-first-frame')),
+    );
+    final hold = p.holdScrollAck = Completer<void>();
+    final finger = await tester.startGesture(center);
+    await finger.moveBy(const Offset(0, 15));
+    await tester.pump();
+    await finger.moveBy(const Offset(0, 30));
+    await tester.pump(const Duration(milliseconds: 4100));
+    hold.complete();
+    await finger.moveBy(const Offset(0, 10));
+    await finger.up();
+    await tester.pump();
+    expect(find.text('宿主未确认'), findsOneWidget);
+    expect(p.gestureActions, [QfrTouchAction.scroll]);
+    expect(p.scrollPayloads.single['delta'], -15);
+    await tester.pumpWidget(const SizedBox());
+  });
 }
