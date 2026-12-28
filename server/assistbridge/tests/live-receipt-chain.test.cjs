@@ -30,6 +30,10 @@ test('host waits for async completion, handles cmd17 and raw bytes, duplicate ne
     assert.equal(hook.deliver(Buffer.from(JSON.stringify(op))).receipt.status, 'executed');
     assert.equal(calls, 1);
     assert.deepEqual(replies[0], replies[1]);
+    assert.equal(hook.deliver({ ...op, x: 44 }).receipt.status, 'rejected');
+    assert.equal(hook.deliver({ ...op, kind: 'down' }).receipt.accepted, false);
+    assert.equal(calls, 1);
+    assert.equal(hook.deliver(op).receipt.status, 'executed');
     const fail = tryInstall({ sendBinary() {} }, async () => { throw Error('no device'); });
     assert.equal((await fail.deliver(wire)).receipt.status, 'rejected');
 });

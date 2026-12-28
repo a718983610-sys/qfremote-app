@@ -107,24 +107,38 @@ function sendReport(mesh, out) {
     return Object.assign({}, out, { sent });
 }
 
+// Retransmission can re-use the previous receipt only for the same
+// operation. Do not keep keystrokes or coordinates in the reply cache.
+// Embedded JS runtimes without createHash can still perform operations,
+// but conflicting or uncheckable duplicates must fail closed.
+function operationDigest(op) {
+    try { return require('crypto').createHash('sha256').update(JSON.stringify(op)).digest('hex'); }
+    catch { return null; }
+}
+
 function tryInstall(mesh, injectInput) {
     if (!mesh || (typeof mesh.SendCommand !== 'function' && typeof mesh.sendBinary !== 'function')) {
         return { installed: false, hooked: false };
     }
     // Per-hook duplicate suppression. Never repeat the OS action when a
-    // receipt was lost. Keep only the reply and its operation ID.
+    // receipt was lost. Bound both in-flight work and cached replies.
     const recent = new Map();
     const pending = new Set();
     const deliver = raw => {
         const op = opFrom(raw);
         if (!op || op.opId.length > 256) return null;
         if (pending.has(op.opId)) return null;
-        if (recent.has(op.opId)) return sendReport(mesh, recent.get(op.opId));
+        const digest = operationDigest(op);
+        const cached = recent.get(op.opId);
+        if (cached) {
+            const same = digest && digest === cached.digest;
+            return sendReport(mesh, same ? cached.out : report(op.opId, null));
+        }
         if (pending.size >= 128) return sendReport(mesh, report(op.opId, null));
         pending.add(op.opId);
         const finish = out => {
             pending.delete(op.opId);
-            recent.set(op.opId, out);
+            recent.set(op.opId, { digest, out });
             if (recent.size > 512) recent.delete(recent.keys().next().value);
             return sendReport(mesh, out);
         };
