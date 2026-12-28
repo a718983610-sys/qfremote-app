@@ -216,7 +216,7 @@ html{scroll-padding-bottom:12px}
   <section class="view" data-view="orders">
   <div class="card">
     <h2>付款订单审核</h2>
-    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
+    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过只记核对通过、等待到账确认，台账匹配或确认到账后队列发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
     <div id="payOrders"><p class="empty">正在加载…</p></div>
   </div>
   </section>
@@ -1144,7 +1144,7 @@ function loadPayOrders(){
         + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + (Number.isSafeInteger(o.createdAt) && o.createdAt > 0 && o.createdAt <= 8640000000000000 ? fmtTime(o.createdAt) : '时间待确认') + '</div></div>';
       if (o.status === 'reviewing') {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
-          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（发钥）') + '</button>'
+          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（核对通过）') + '</button>'
           + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">驳回</button>';
         if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '" data-stage="2">判假封禁</button>';
       }

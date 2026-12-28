@@ -46,6 +46,8 @@ git ls-tree -r --name-only origin/main -- server windows ops | while IFS= read -
     # server/webapp/.gitignore 是仓库内测试/证据与忽略清单，本就不部署到
     # /opt/qfremote-webapp，线上缺失为预期状态，不计漂移（共 21 项）。
     server/webapp/.gitignore|server/webapp/tests/*) continue ;;
+    # registration-ip 现网在 /opt 根（2026-12-28 orders P0 回收入仓时增映射）。
+    server/registration-ip.cjs) live="/opt/registration-ip.cjs" ;;
     server/webapp/*)     live="/opt/qfremote-webapp/${p#server/webapp/}" ;;
     server/ext/*)        live="/opt/qfremote-ext/${p#server/ext/}" ;;
     server/loginshim/*)  live="/opt/qfremote-loginshim/${p#server/loginshim/}" ;;
