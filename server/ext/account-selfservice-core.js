@@ -573,10 +573,11 @@ function createAccountSelfService(opts) {
       if (!rec || rec.status !== 'pending' || now < rec.executeAfter) continue;
       const steps = (deps && deps.steps) || {};
       const stepResults = [];
-      // 不得在已知缺少必需适配器时先删除部分资料；任何一步没有确定
-      // 回执，后续不可逆步骤一律不执行。生产开关和处置清单保持不变。
-      let allPurgeOk = DELETION_CHECKLIST.every(item =>
-        item.kind !== 'purge' || typeof steps[item.id] === 'function');
+      // 不得在已知缺少必需适配器时先删除部分资料。available()===false
+      // 与缺函数相同：整单不执行，避免社交接口没开时先删会话和设备。
+      const purgeReady = (fn) => typeof fn === 'function'
+        && (typeof fn.available !== 'function' || fn.available() === true);
+      let allPurgeOk = DELETION_CHECKLIST.every((item) => item.kind !== 'purge' || purgeReady(steps[item.id]));
       for (const item of DELETION_CHECKLIST) {
         if (item.kind === 'retain') { stepResults.push({ id: item.id, result: 'RETAINED' }); continue; }
         const fn = steps[item.id];

@@ -14,7 +14,8 @@ const tiles = require(path.join(root, 'server/webapp/tile-plane.js'));
 const quality = require('../quality-core.js');
 const { createApiKeyDesk } = require('./api-key-desk.cjs');
 const { admit, issueAfterLeaAdmit, signManualDelivery, parseHostReceipt, createPipeBridge } = require('./host-receipt.cjs');
-const { createAccountSelfService } = require('../account-selfservice-core');
+const { createAccountSelfService, DELETION_CHECKLIST } = require('../account-selfservice-core');
+const { purgeFriendState, anonymizeForum, createDeleteSocialStep, DELETED_AUTHOR } = require('../account-social-purge.cjs');
 const { runStrangerChain } = require('./stranger-chain.cjs');
 
 function read(rel) { return fs.readFileSync(path.join(root, rel), 'utf8'); }
@@ -232,6 +233,135 @@ test('lea admit and rtt joint companion prints an isolation report', () => {
   assert.equal(report.checks[0].name, 'key-active');
   assert.equal(report.checks[0].ok, true);
   assert.equal(report.checks.filter((c) => c.name !== 'key-active').every((c) => c.ok === false), true);
+});
+
+test('social purge removes the friend graph and anonymizes forum posts, and stays disarmed by default', async () => {
+  const state = {
+    friends: { 'a@b.c': { 'b@b.c': 1 }, 'b@b.c': { 'a@b.c': 1, 'c@b.c': 1 }, 'c@b.c': { 'b@b.c': 1 } },
+    requests: [{ from: 'a@b.c', to: 'c@b.c' }, { from: 'b@b.c', to: 'c@b.c' }],
+    shares: [
+      { owner: 'a@b.c', grantee: 'b@b.c', status: 'active' },
+      { owner: 'c@b.c', grantee: 'b@b.c', status: 'active' },
+      { owner: 'a@b.c', grantee: 'c@b.c', status: 'revoked' },
+    ],
+    blocks: { 'a@b.c': { 'c@b.c': 1 }, 'b@b.c': { 'a@b.c': 1 } },
+    sessions: { s1: { user: 'a@b.c' }, s2: { user: 'b@b.c' }, 'a@b.c': { user: 'nope' } },
+    onboarded: { 'a@b.c': true, 'b@b.c': true },
+    searchWindows: { 'a@b.c': 1 },
+    requestDays: { 'a@b.c': 1 },
+  };
+  const purged = purgeFriendState(state, 'A@B.C');
+  assert.equal(purged.ok, true);
+  assert.equal(purged.account, 'a@b.c');
+  assert.equal(state.friends['a@b.c'], undefined);
+  assert.equal(state.friends['b@b.c']['a@b.c'], undefined);
+  assert.equal(state.friends['b@b.c']['c@b.c'], 1);
+  assert.equal(state.friends['c@b.c']['b@b.c'], 1);
+  assert.equal(state.requests.length, 1);
+  assert.equal(state.requests[0].from, 'b@b.c');
+  assert.equal(state.shares[0].status, 'revoked');
+  assert.equal(state.shares[0].revokeReason, 'account-delete');
+  assert.equal(state.shares[1].status, 'active');
+  assert.equal(state.shares[2].status, 'revoked');
+  assert.equal(state.shares[2].revokeReason, undefined);
+  assert.equal(state.blocks['a@b.c'], undefined);
+  assert.equal(state.blocks['b@b.c']['a@b.c'], undefined);
+  assert.equal(state.sessions.s1, undefined);
+  assert.equal(state.sessions['a@b.c'], undefined);
+  assert.equal(state.sessions.s2.user, 'b@b.c');
+  assert.equal(state.onboarded['a@b.c'], undefined);
+  assert.equal(state.onboarded['b@b.c'], true);
+
+  const db = {
+    posts: {
+      p1: { author: 'a@b.c', title: 'keep-title', body: 'keep-body' },
+      p2: { author: 'b@b.c', title: 'other', body: 'other-body', replyToAuthor: 'a@b.c' },
+    },
+    replies: {
+      r1: { author: 'a@b.c', body: 'reply-body', replyToAuthor: 'b@b.c' },
+      r2: { author: 'b@b.c', body: 'stay', replyToAuthor: 'c@b.c' },
+    },
+    profiles: { 'a@b.c': { nick: 'A' }, 'b@b.c': { nick: 'B' } },
+  };
+  const anon = anonymizeForum(db, 'a@b.c');
+  assert.equal(anon.ok, true);
+  assert.equal(anon.author, DELETED_AUTHOR);
+  assert.equal(anon.profileRemoved, true);
+  assert.equal(db.posts.p1.author, DELETED_AUTHOR);
+  assert.equal(db.posts.p1.authorAnonymized, true);
+  assert.equal(db.posts.p1.title, 'keep-title');
+  assert.equal(db.posts.p1.body, 'keep-body');
+  assert.equal(db.posts.p2.author, 'b@b.c');
+  assert.equal(db.posts.p2.replyToAuthor, DELETED_AUTHOR);
+  assert.equal(db.posts.p2.body, 'other-body');
+  assert.equal(db.replies.r1.author, DELETED_AUTHOR);
+  assert.equal(db.replies.r1.body, 'reply-body');
+  assert.equal(db.replies.r2.author, 'b@b.c');
+  assert.equal(db.profiles['a@b.c'], undefined);
+  assert.equal(db.profiles['b@b.c'].nick, 'B');
+  assert.equal(anonymizeForum(db, DELETED_AUTHOR).code, 'VALIDATION');
+
+  const friendsSrc = read('server/friends/server.js');
+  const forumSrc = read('server/forum/server.js');
+  const extSrc = read('server/ext/server.js');
+  assert.match(friendsSrc, /p === '\/internal\/account-delete-social'/);
+  assert.match(friendsSrc, /code: 'SHARE_REVOKE'/);
+  assert.match(friendsSrc, /purgeFriendState/);
+  assert.match(forumSrc, /sub === '\/internal\/account-delete-social'/);
+  assert.match(forumSrc, /anonymizeForum/);
+  assert.match(extSrc, /QFEXT_SOCIAL_DELETE === '1'/);
+  assert.equal(forumSrc.includes("accountStatus = 'banned'") && friendsSrc.includes("p === '/internal/ban-purge'"), true);
+
+  const prev = process.env.QFEXT_SOCIAL_DELETE;
+  delete process.env.QFEXT_SOCIAL_DELETE;
+  try {
+    let posts = 0;
+    const step = createDeleteSocialStep({
+      enabled: () => process.env.QFEXT_SOCIAL_DELETE === '1',
+      postFriends: async () => { posts += 1; return { ok: true }; },
+      postForum: async () => { posts += 1; return { ok: true }; },
+    });
+    assert.equal(step.available(), false);
+    assert.equal((await step('a@b.c')).code, 'NOT_ARMED');
+    assert.equal(posts, 0);
+
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-social-'));
+    let now = 1_700_000_222_000;
+    const svc = createAccountSelfService({ dataDir: dir, now: () => now, coolingMs: 1000 });
+    const req = await svc.requestDeletion(
+      { username: 'A@B.C', password: 'pw', confirmText: '注销', ip: '127.0.0.1', clientNow: 1, executeAfter: 2 },
+      { verifyPassword: async () => true }
+    );
+    assert.equal(req.ok, true);
+    assert.equal(req.executeAfter, now + 1000);
+    let calls = 0;
+    const steps = { 'delete-social': step };
+    for (const item of DELETION_CHECKLIST) {
+      if (item.kind !== 'purge' || item.id === 'delete-social') continue;
+      steps[item.id] = async () => { calls += 1; return { ok: true }; };
+    }
+    now += 5000;
+    const held = await svc.executeDue({ steps });
+    assert.equal(held[0].ok, false);
+    assert.equal(calls, 0);
+    assert.equal(posts, 0);
+    assert.equal(held[0].steps.every((s) => s.result === 'NOT_RUN' || s.result === 'RETAINED'), true);
+    assert.equal(svc.deletionStatus('a@b.c').pending, true);
+
+    process.env.QFEXT_SOCIAL_DELETE = '1';
+    assert.equal(step.available(), true);
+    const done = await svc.executeDue({ steps });
+    assert.equal(done[0].ok, true);
+    assert.equal(calls, 9);
+    assert.equal(posts, 2);
+    assert.equal(done[0].steps.filter((s) => s.result === 'DONE').length, 10);
+    assert.equal(done[0].steps.filter((s) => s.result === 'RETAINED').length, 2);
+    assert.equal(svc.deletionStatus('a@b.c').status, 'executed');
+    assert.equal(svc.deletionStatus('a@b.c').pending, false);
+  } finally {
+    if (prev === undefined) delete process.env.QFEXT_SOCIAL_DELETE;
+    else process.env.QFEXT_SOCIAL_DELETE = prev;
+  }
 });
 
 test('521 item register is still absent and license core was not tagged', () => {

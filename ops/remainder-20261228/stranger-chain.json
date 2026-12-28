@@ -48,7 +48,7 @@
     {
       "id": "logout-deletion",
       "status": "ISOLATED",
-      "evidence": "12-item scope is attached. delete-social still has no production adapter, so executeDue stays fail-closed.",
+      "evidence": "12-item scope is attached. delete-social is implemented and stays disarmed unless QFEXT_SOCIAL_DELETE=1, so the default sweep still does not run.",
       "acceptance": false
     },
     {

@@ -107,7 +107,7 @@ function runStrangerChain() {
       del.ok === true && del.authoritySource === 'server-clock' && del.executeAfter !== 2
         && gate.deletionPending === true && svc.deletionScope().length === 12
         ? 'ISOLATED' : 'GAP',
-      '12-item scope is attached. delete-social still has no production adapter, so executeDue stays fail-closed.'
+      '12-item scope is attached. delete-social is implemented and stays disarmed unless QFEXT_SOCIAL_DELETE=1, so the default sweep still does not run.'
     ));
 
     const roll = planRollback('3.0.0', '2.4.4');

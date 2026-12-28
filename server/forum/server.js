@@ -1366,6 +1366,21 @@ function main() {
         modlog({ actor: 'system', action: 'ban-purge-sessions', author: target, detail: 'ses=' + nSes + ',sso=' + nSso });
         return sendJson(res, 200, { ok: true, cleared: { sessions: nSes, sso: nSso } });
       }
+      if (req.method === 'POST' && sub === '/internal/account-delete-social') {
+        const secret = licInternalSecret();
+        if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+        const data = await readBody(req);
+        const target = String(data.username || '').trim().toLowerCase();
+        if (!target) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        const social = require('../ext/account-social-purge.cjs');
+        const out = social.anonymizeForum({ posts: postsDb.items, replies: repliesDb.items, profiles }, target);
+        if (!out.ok) return sendJson(res, 400, out);
+        savePosts();
+        saveReplies();
+        saveProfiles();
+        modlog({ actor: 'system', action: 'account-delete-social', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies });
+        return sendJson(res, 200, out);
+      }
       if (req.method === 'POST' && sub === '/internal/ban-cache-flush') {
         const secret = licInternalSecret();
         if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, msg: '内部鉴权失败。' });

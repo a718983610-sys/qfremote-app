@@ -17,7 +17,7 @@
 | 1 API 说明书服务端回执 | 隔离通过 | 生成说明书用 `signManualDelivery` 签名，`parseHostReceipt` 验过。再次下载不含密钥，第二次回执 `shownOnce=0`。未设 `QFR_HOST_RECEIPT_SECRET` 时 HTTP 响应不附加回执 |
 | 1 Pro 选 video 后瓦片 | 隔离通过 | `tile-plane.js` 在 `openSession` 写入 `QF_SESS_CTX` 后调用 `attachSession`。snapshot 拒绝瓦片。两路会话不串帧 |
 | 1 反馈同号 | 仍隔离通过 | 陌生人链反馈步只记当前账号 |
-| 1 注销 12 项 + 权威时间 | 范围与时钟隔离通过，生产执行未绿 | 申请记录写 `authorityAt` / `authoritySource=server-clock`。`clientNow` 与客户端 `executeAfter` 不参与计算。login-check 另附本次服务端 `authorityAt`，不改 `allow`。缺 `delete-social` 时 `executeDue` 仍整单不执行 |
+| 1 注销 12 项 + 权威时间 | 适配器已接，默认扫掠仍不跑 | 申请记录仍写 `authorityAt` / `authoritySource=server-clock`，客户端时钟不参与。纯函数去掉该账号的好友边、申请、拉黑和会话，活跃共享标成 `revoked`。论坛作者改成 `deleted-account`，标题和正文保留。`available()===false` 时其余 9 个清除步骤调用次数为 0，申请仍 pending。只有 `QFEXT_SOCIAL_DELETE=1` 之后同一单才执行成功。生产默认不设这个变量 |
 | 2 file-manifest 76 行 | 仍隔离通过 | 收口测试复跑，坏行 0 |
 | 2 静默 MessageBox /SD | 源码仍在，未打安装包 | `/SD IDNO` 仍在 |
 | 2 USH 白名单 | 头文件对齐，服务未重编译 | 头文件与 `QFUserHelper.exe` 同为 `33107c9c…`。`QFRLEA.exe` 仍含旧值 `334abe54…`，不含新值 |
@@ -52,7 +52,7 @@
 | 反馈 | ISOLATED | 同号写入，声称他号被拒 |
 | 改密找回 | GAP | 强度规则通过。找回邮件没发 |
 | 撤权 | ISOLATED | `revokeAccount` 后说明书不可再下 |
-| 注销 | ISOLATED | 12 项范围和服务器时钟。`delete-social` 仍缺适配器 |
+| 注销 | ISOLATED | 12 项范围和服务器时钟。`delete-social` 已实现，默认不武装，扫掠仍不跑 |
 | 升级卸载 | ISOLATED | 回滚决策。没有安装包 |
 | 断网重连 | ISOLATED | 网络可重试，凭据类停止。没有拔网 |
 | 过期降级 | ISOLATED | 回快照且同钥匙 |
@@ -76,7 +76,7 @@
 
 ## 原始输出
 
-- `ops/remainder-20261228/node-test.txt`：23 项全过，`NODE_EXIT:0`（收口 12 + 本轮 11）
+- `ops/remainder-20261228/node-test.txt`：24 项全过，`NODE_EXIT:0`（收口 12 + 本轮 12）
 - `ops/remainder-20261228/agent-heal-startup.txt`：109 项全过，`HEAL_EXIT:0`
 - `ops/remainder-20261228/go-update-test.txt`：`ok qfremote/qflock/internal/core` 9.165s，`GO_TEST_EXIT:0`
 - `ops/remainder-20261228/android-prebuild.txt`：六变量 missing，`ANDROID_EXIT:1`
@@ -106,14 +106,18 @@ Go 是本沙箱下载的 `go1.27.1 linux/amd64`。`CGO_ENABLED=0 GOOS=windows GO
 | windows/build-info.json | 79570602d3ffa24c136752cddd0fcbbbd5a8157621cbeef1bc66baaf0c65428c | version 3.0.0 |
 | server/webapp/app.js | 51345585ef9879fc2a58070fc3b9b4cb644ba1c153a53c5106f9333770bd86e1 | 接了瓦片 |
 | server/webapp/tile-plane.js | 662a4c9050fec08cd6a681df6f99fd5275927e8015dd964d137ddc3383c8bedd | 新文件 |
-| server/ext/server.js | c99536bb329452d17dec21ac984d2209025f0455e8915c391a300abc77443a68 | 权威时间与说明书回执钩子 |
+| server/ext/server.js | 606b12af8533f0d2378bd5522672c1936366f37ca1d6cdb0b0f8d6afaf39e3cf | 权威时间、说明书回执，以及默认不武装的 delete-social |
+| server/ext/account-social-purge.cjs | 4f1d8709d1412691a76321f1425ff45a9451a29512d043590e4c3f51d915906d | 好友图清除与论坛匿名。不调用 MeshCentral |
+| server/ext/account-selfservice-core.js | 2a334f37145cdd0010605f3dc318438d0d7cbde209b9d66b635e0a358d4bd7a7 | `available()===false` 与缺函数一样，整单不执行 |
+| server/friends/server.js | 772785d6d70edad9d3e68c9954db9aeed6e46b134f64da885ba55b1aaf7aa349 | 注销路由先 `revokeShare`。失败码 `SHARE_REVOKE`，不拆好友图。本次没有打到 MeshCentral |
+| server/forum/server.js | 9e1d6e52b084fd27e6134bfc482dbbe3858ea1a730bc30cf7bd70cf4b7f52460 | 注销路由只匿名作者并删个人资料。封禁清会话仍是另一条路由 |
 | 安卓 libapp.so | 不存在 | |
 | 正式签名 APK | 不存在 | |
 
 ## 缺口（不改分，不冒称验收）
 
 1. 正式验收 0/8。本记录不是验收。
-2. `delete-social` 没有可调用的删好友/论坛资料接口。生产扫掠在 12 项齐之前不会把注销标成已执行。
+2. `delete-social` 已在仓库里，但默认不设 `QFEXT_SOCIAL_DELETE=1`，`executeDue` 仍整单不执行。好友 HTTP 依赖 MeshCentral 的 `revokeShare`，这次没有打通；部分共享回收成功、后面失败时，已成功的共享保持 revoked，好友图不拆。论坛只把作者改成 `deleted-account`，不删帖。聊天正文不在这项清单里，没有清。武装之后若社交步骤失败，前面已经跑过的清除步骤不会回滚。这不是注销验收。
 3. 改密找回邮件、注册 HTTP、邀请邮箱、支付没有跑。
 4. `QFRLEA.exe` 与 `QFSysHelper.exe` 没按新白名单重编。
 5. QFLockUI 与 updater 只做了 Linux 上的 Windows 交叉编译，未签名，也没有换进 `app/`。锁服务与 lockctl 没重编。

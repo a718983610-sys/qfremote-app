@@ -815,9 +815,9 @@ function accountSelfServiceDeps() {
   };
 }
 // 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用）。
-// 清单里缺任何 purge 适配器时，核心不会先删一部分（见 executeDue）。
-// delete-social 没有本进程可调用的删好友/论坛资料接口，故不在这里
-// 放一个假成功函数。
+// delete-social 的真实动作在好友服务和论坛服务。默认不武装
+// （QFEXT_SOCIAL_DELETE 未设为 1 时 available() 为 false），核心把
+// 它当成缺适配器，整单不执行，不会先删别的资料。
 function accountDeletionSteps() {
   const reclaim = async (u) => {
     const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
@@ -853,6 +853,11 @@ function accountDeletionSteps() {
       if (!fileStage || typeof fileStage.purgeAccount !== 'function') return { ok: false, code: 'NOT_RUN' };
       return fileStage.purgeAccount(u);
     },
+    'delete-social': require('./account-social-purge.cjs').createDeleteSocialStep({
+      enabled: () => process.env.QFEXT_SOCIAL_DELETE === '1',
+      postFriends: (u) => postInternalJsonSafe(SOCIAL_INTERNAL_BASE, '/internal/account-delete-social', { username: u }, 'friends-account-delete'),
+      postForum: (u) => postInternalJsonSafe(FORUM_INTERNAL_BASE, '/api/forum/internal/account-delete-social', { username: u }, 'forum-account-delete'),
+    }),
     'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
   };
 }

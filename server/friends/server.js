@@ -1011,6 +1011,33 @@ function main() {
         log({ ev: 'ban-purge', user: target, source: String(body.source || ''), frd, chat, lock });
         res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, cleared: { frd, chat, lock } }));
       }
+      // 注销处置：先回收仍在生效的共享（MeshCentral 回收失败则整单失败，
+      // 关系先留着），再从本服务状态里去掉这个账号的好友、申请和会话。
+      if (req.method === 'POST' && p === '/internal/account-delete-social') {
+        let secret = ''; try { secret = fs.readFileSync(process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret', 'utf8').trim(); } catch (e) {}
+        if (!secret || req.headers['x-qf-internal-secret'] !== secret) { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'INTERNAL_AUTH' })); }
+        const body = await readBody(req);
+        const target = String(body.username || '').trim().toLowerCase();
+        if (!target) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'VALIDATION' })); }
+        const active = state.shares.filter((s) => s && s.status === 'active' && (s.owner === target || s.grantee === target));
+        let failed = 0;
+        for (const share of active) {
+          const revoked = await revokeShare(share, 'account-delete');
+          if (!revoked || revoked.ok !== true) failed += 1;
+        }
+        if (failed) {
+          saveState();
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'SHARE_REVOKE', failed }));
+        }
+        const social = require('../ext/account-social-purge.cjs');
+        const out = social.purgeFriendState(state, target);
+        saveState();
+        writeFriendsGateFile();
+        log({ ev: 'account-delete-social', user: target, friends: out.friends, requests: out.requests });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(out));
+      }
       // 封禁缓存失效（P5-010 DEV-18，DS 门二 Q2 附带项）：ext 在 lift 清位后调用，只清 banLink 缓存、不动会话
       if (req.method === 'POST' && p === '/internal/ban-cache-flush') {
         let secret = ''; try { secret = fs.readFileSync(process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret', 'utf8').trim(); } catch (e) {}
