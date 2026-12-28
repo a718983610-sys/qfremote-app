@@ -1,0 +1,65 @@
+name: Video session regressions
+on:
+  pull_request:
+    branches: ['3.0']
+    paths:
+      - 'server/assistbridge/**'
+      - 'server/product-session/**'
+      - 'server/webapp/**'
+      - 'android-app/**'
+      - '.github/workflows/bridge-video-regressions.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24', package-manager-cache: false}
+      - name: Exercise local streams across the 120 second ticket deadline
+        env:
+          QFR_SOAK_MS: '135000'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/bridge" --ignore-scripts --no-fund --no-audit --package-lock=false jpeg-js@0.4.4
+          export NODE_PATH="$RUNNER_TEMP/bridge/node_modules"
+          node --test --test-concurrency=2 server/assistbridge/tests/*.test.cjs server/assistbridge/tests/poller.test.js
+          cd server/assistbridge
+          MG09_REAL_DEPS=1 node tests/test-mg09-wiring.cjs
+          node tests/test-u6-abort.cjs
+          node tests/test-mg09-rework4.cjs
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with: {node-version: '24', package-manager-cache: false}
+      - name: Check asset hashes, stream recovery and touch behavior in Chromium
+        working-directory: server/webapp/tests
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          chrome="$(command -v google-chrome)"
+          export QF_CHROMIUM="$chrome" CHROME_BIN="$chrome"
+          node lint-versioned-assets.mjs
+          node --test --test-concurrency=1 unit/view-pipeline.test.mjs touch5-client.test.cjs view-recovery-browser.test.cjs touch-scroll-browser.cjs
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with: {persist-credentials: false}
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+      - name: Exercise full-frame display, session stages and touch cancellation
+        working-directory: android-app
+        run: |
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub --reporter expanded test/video_continuity_test.dart test/session_perf_test.dart test/session_stage_test.dart test/product_directory_timeout_test.dart test/product_gateway_retry_test.dart test/qf_native_touch5_test.dart test/qfr_native_touch_surface_scope_test.dart
+          node --test test/*mjs
