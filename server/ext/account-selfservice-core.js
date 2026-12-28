@@ -481,7 +481,15 @@ function createAccountSelfService(opts) {
       return { ok: false, code: 'DELETION_CHANGED', msg: '注销状态已变化，请重新查询。' };
     }
     const requestedAt = nowFn();
-    const rec = { requestedAt, executeAfter: requestedAt + coolingMs, status: 'pending', ip };
+    // 截止时刻只认本次服务端时钟。调用方带上的 clientNow / executeAfter 不参与计算。
+    const rec = {
+      requestedAt,
+      executeAfter: requestedAt + coolingMs,
+      status: 'pending',
+      ip,
+      authorityAt: requestedAt,
+      authoritySource: 'server-clock',
+    };
     state.deletions[username] = rec;
     try { save(); } catch (e) {
       if (existing) state.deletions[username] = existing;
@@ -494,8 +502,8 @@ function createAccountSelfService(opts) {
       try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
     }
     const coolingDays = Math.max(1, Math.round(coolingMs / 86400000));
-    audit({ ev: 'account-delete-request', username, ok: true, ip, executeAfter: rec.executeAfter });
-    return { ok: true, msg: '注销申请已提交，冷静期 ' + coolingDays + ' 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, sessions };
+    audit({ ev: 'account-delete-request', username, ok: true, ip, executeAfter: rec.executeAfter, authorityAt: rec.authorityAt });
+    return { ok: true, msg: '注销申请已提交，冷静期 ' + coolingDays + ' 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, authorityAt: rec.authorityAt, authoritySource: rec.authoritySource, sessions };
   }
 
   // ---- 冷静期内撤销 ----
@@ -531,7 +539,7 @@ function createAccountSelfService(opts) {
     const u = String(username || '').trim().toLowerCase();
     const rec = state.deletions[u];
     if (!rec) return { pending: false };
-    return { pending: rec.status === 'pending', status: rec.status, requestedAt: rec.requestedAt, executeAfter: rec.executeAfter };
+    return { pending: rec.status === 'pending', status: rec.status, requestedAt: rec.requestedAt, executeAfter: rec.executeAfter, authorityAt: rec.authorityAt || rec.requestedAt, authoritySource: rec.authoritySource || 'server-clock' };
   }
   // 登录门钩子：冷静期内供 login-check 附加标记（不直接拦登录，
   // 撤销入口须可达；是否限制功能由调用方按标记处置）
@@ -541,7 +549,12 @@ function createAccountSelfService(opts) {
   function deletionGate(username) {
     const st = deletionStatus(username);
     if (st.ok === false) return { deletionPending: null, deletionStatusUnavailable: true };
-    return st.pending ? { deletionPending: true, deletionExecuteAfter: st.executeAfter } : { deletionPending: false };
+    return st.pending ? {
+      deletionPending: true,
+      deletionExecuteAfter: st.executeAfter,
+      deletionAuthorityAt: st.authorityAt,
+      deletionAuthoritySource: st.authoritySource || 'server-clock',
+    } : { deletionPending: false };
   }
 
   // ---- 到期执行（逐项清单；deps.steps[id](username)->{ok}）----

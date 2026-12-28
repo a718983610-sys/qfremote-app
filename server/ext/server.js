@@ -2761,7 +2761,11 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const deletionScope = (accountSelfService && typeof accountSelfService.deletionScope === 'function')
           ? accountSelfService.deletionScope()
           : [];
-        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate, { deletionScope }));
+        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate, {
+          deletionScope,
+          authorityAt: now,
+          authoritySource: 'server',
+        }));
       }
       if (req.method === 'POST' && p === '/internal/license/ban-event') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -3126,13 +3130,29 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const auth = await resolveAuth(req).catch(() => null);
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
+        const signApiManualReceipt = (input) => {
+          const secret = process.env.QFR_HOST_RECEIPT_SECRET || '';
+          if (secret.length < 16) return null;
+          try {
+            const hr = loadProductSession('host-receipt.cjs', __filename);
+            const signed = hr.signManualDelivery(input, secret);
+            return signed && typeof signed.sig === 'string' && signed.sig ? signed : null;
+          } catch (e) { return null; }
+        };
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
           const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
-          return sendJson(res, 200, {
+          const hostReceipt = signApiManualReceipt({
+            account: out.account,
+            deviceId: out.deviceId,
+            manual: out.manual,
+            shownOnce: true,
+            containsSecret: typeof out.secret === 'string' && String(out.manual || '').includes(out.secret),
+          });
+          const payload = {
             ok: true,
             id: out.id,
             secret: out.secret,
@@ -3142,14 +3162,25 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             manual: out.manual,
             guide: guide.guide,
             fast: guide.fast === true,
-          });
+          };
+          if (hostReceipt) payload.hostReceipt = hostReceipt;
+          return sendJson(res, 200, payload);
         }
         if (req.method === 'GET' && p === '/license/api/self-api-key/manual') {
           const out = apiKeyDesk.downloadManual(me, u.searchParams.get('id') || '');
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
-          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
+          const hostReceipt = signApiManualReceipt({
+            account: me,
+            deviceId: out.deviceId,
+            manual: out.manual,
+            shownOnce: false,
+            containsSecret: out.containsSecret === true,
+          });
+          const payload = { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false };
+          if (hostReceipt) payload.hostReceipt = hostReceipt;
+          return sendJson(res, 200, payload);
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
           const body = await readJsonBody(req);
@@ -3186,7 +3217,11 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           const status = accountSelfService.deletionStatus(me);
           if (status.ok === false) return sendJson(res, 503, status);
           const deletionScope = typeof accountSelfService.deletionScope === 'function' ? accountSelfService.deletionScope() : [];
-          return sendJson(res, 200, Object.assign({ ok: true }, status, { deletionScope }));
+          return sendJson(res, 200, Object.assign({ ok: true }, status, {
+            deletionScope,
+            authorityAt: now,
+            authoritySource: 'server',
+          }));
         }
         if (req.method === 'POST' && p === '/license/api/account/change-password') {
           const body = await readJsonBody(req);

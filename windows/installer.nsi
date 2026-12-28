@@ -1,4 +1,4 @@
-; QFRemote v2.4.4 hand-built NSIS installer (payload = 7z archive, extracted with Nsis7z plugin,
+; QFRemote v3.0.0 NSIS installer (payload = 7z archive, extracted with Nsis7z plugin,
 ; same mechanism electron-builder uses). Compiled on Linux with native makensis;
 ; all large inputs staged on tmpfs because this VM's disk-backed mmap faults on big files.
 Unicode true

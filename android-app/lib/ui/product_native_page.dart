@@ -567,15 +567,17 @@ final class _ProductSurfaceState extends State<_ProductSurface>
           id.access != open.device.access) {
         return null;
       }
-      final gate = QfrTouchGate(
-        id,
-        trust.port,
-        () =>
+      final gate = bindProductionTouch(
+        releaseBuild: kReleaseMode,
+        scope: id,
+        port: trust.port,
+        alive: () =>
             _front &&
             identical(_view, open) &&
             identical(_lease, lease) &&
             _mayView(open),
       );
+      if (gate == null) return null;
       final watch = watchQfrTouchRevocation(trust.port, id, () {
         if (identical(_view, open) && identical(_lease, lease)) {
           _end(open);

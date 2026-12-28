@@ -1,0 +1,149 @@
+TAP version 13
+# Subtest: remote entry, channel, feedback, manual, clock, touch
+ok 1 - remote entry, channel, feedback, manual, clock, touch
+  ---
+  duration_ms: 2.196805
+  type: 'test'
+  ...
+# Subtest: api desk delivers secret once inside the manual
+ok 2 - api desk delivers secret once inside the manual
+  ---
+  duration_ms: 1.660379
+  type: 'test'
+  ...
+# Subtest: host receipt signature and non-blocking pipe
+ok 3 - host receipt signature and non-blocking pipe
+  ---
+  duration_ms: 4.883961
+  type: 'test'
+  ...
+# Subtest: feedback is stored on the caller account only
+ok 4 - feedback is stored on the caller account only
+  ---
+  duration_ms: 1.069479
+  type: 'test'
+  ...
+# Subtest: deletion scope is 12 and execute stays fail-closed without every adapter
+ok 5 - deletion scope is 12 and execute stays fail-closed without every adapter
+  ---
+  duration_ms: 2.700823
+  type: 'test'
+  ...
+# Subtest: password rules reject a weak password and accept a mixed one
+ok 6 - password rules reject a weak password and accept a mixed one
+  ---
+  duration_ms: 0.270756
+  type: 'test'
+  ...
+# Subtest: permissions stay default-on with no deny list
+ok 7 - permissions stay default-on with no deny list
+  ---
+  duration_ms: 0.221138
+  type: 'test'
+  ...
+# Subtest: windows package loads companion, rollback is isolation-only, installer text
+ok 8 - windows package loads companion, rollback is isolation-only, installer text
+  ---
+  duration_ms: 1.125815
+  type: 'test'
+  ...
+# Subtest: main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+ok 9 - main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+  ---
+  duration_ms: 21.592442
+  type: 'test'
+  ...
+# Subtest: file-manifest repairs 76 bad lines to a reparse with zero bad lines
+ok 10 - file-manifest repairs 76 bad lines to a reparse with zero bad lines
+  ---
+  duration_ms: 66.070668
+  type: 'test'
+  ...
+# Subtest: USH whitelist header matches the shipped helper bytes
+ok 11 - USH whitelist header matches the shipped helper bytes
+  ---
+  duration_ms: 2.135442
+  type: 'test'
+  ...
+# Subtest: 521 ledger is not in this tree and scores are not rewritten
+ok 12 - 521 ledger is not in this tree and scores are not rewritten
+  ---
+  duration_ms: 6.103637
+  type: 'test'
+  ...
+# Subtest: expired remote spec stays snapshot on the same key
+ok 13 - expired remote spec stays snapshot on the same key
+  ---
+  duration_ms: 1.096117
+  type: 'test'
+  ...
+# Subtest: api manual is signed as a server receipt and the second copy has no secret
+ok 14 - api manual is signed as a server receipt and the second copy has no secret
+  ---
+  duration_ms: 2.404152
+  type: 'test'
+  ...
+# Subtest: video tiles are consumed per session and snapshot refuses them
+ok 15 - video tiles are consumed per session and snapshot refuses them
+  ---
+  duration_ms: 4.045966
+  type: 'test'
+  ...
+# Subtest: deletion stamps the server clock and ignores the client clock
+ok 16 - deletion stamps the server clock and ignores the client clock
+  ---
+  duration_ms: 4.583746
+  type: 'test'
+  ...
+# Subtest: windows version strings agree and the live boot path is 3.0.0
+ok 17 - windows version strings agree and the live boot path is 3.0.0
+  ---
+  duration_ms: 1.77241
+  type: 'test'
+  ...
+# Subtest: input enqueue stays non-blocking for a burst
+ok 18 - input enqueue stays non-blocking for a burst
+  ---
+  duration_ms: 5.562711
+  type: 'test'
+  ...
+# Subtest: touch production binding is the compose path and refuses fixtures
+ok 19 - touch production binding is the compose path and refuses fixtures
+  ---
+  duration_ms: 0.794494
+  type: 'test'
+  ...
+# Subtest: web surface still has no MeshCentral and no brand blue
+ok 20 - web surface still has no MeshCentral and no brand blue
+  ---
+  duration_ms: 6.354855
+  type: 'test'
+  ...
+# Subtest: stranger chain records every step without claiming acceptance
+ok 21 - stranger chain records every step without claiming acceptance
+  ---
+  duration_ms: 20.636249
+  type: 'test'
+  ...
+# Subtest: lea admit and rtt joint companion prints an isolation report
+ok 22 - lea admit and rtt joint companion prints an isolation report
+  ---
+  duration_ms: 50.368184
+  type: 'test'
+  ...
+# Subtest: 521 item register is still absent and license core was not tagged
+ok 23 - 521 item register is still absent and license core was not tagged
+  ---
+  duration_ms: 7.589521
+  type: 'test'
+  ...
+1..23
+# tests 23
+# suites 0
+# pass 23
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 354.162549
+NODE_EXIT:0

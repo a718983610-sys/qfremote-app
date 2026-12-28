@@ -1,0 +1,2 @@
+ok  	qfremote/qflock/internal/core	9.165s
+GO_TEST_EXIT:0

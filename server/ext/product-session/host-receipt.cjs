@@ -88,4 +88,36 @@ function createPipeBridge() {
   };
 }
 
-module.exports = { admit, issueSessionKey, signReceipt, parseHostReceipt, createPipeBridge, canonical };
+function issueAfterLeaAdmit(leaAdmit, identity, secret) {
+  if (!leaAdmit || leaAdmit.ok !== true) return { ok: false, code: 'LEA_DENY' };
+  const account = String((identity && identity.account) || '').trim().toLowerCase();
+  const deviceId = String((identity && identity.deviceId) || '').trim();
+  if (!account || !deviceId) return { ok: false, code: 'ADMISSION' };
+  return issueSessionKey({ ok: true, account, deviceId }, secret);
+}
+
+function signManualDelivery(input, secret) {
+  input = input || {};
+  const account = String(input.account || '').trim().toLowerCase();
+  const deviceId = String(input.deviceId || '').trim();
+  const manual = String(input.manual || '');
+  if (!account || !deviceId || !manual) return { ok: false, code: 'VALIDATION' };
+  const shownOnce = input.shownOnce === true;
+  const containsSecret = input.containsSecret === true;
+  if (shownOnce && !containsSecret) return { ok: false, code: 'SECRET_ONCE' };
+  if (!shownOnce && containsSecret) return { ok: false, code: 'SECRET_LEAK' };
+  const manualSha256 = crypto.createHash('sha256').update(manual).digest('hex');
+  return signReceipt({
+    ok: true,
+    account,
+    deviceId,
+    manualSha256,
+    shownOnce: shownOnce ? '1' : '0',
+    op: 'api-manual',
+  }, secret);
+}
+
+module.exports = {
+  admit, issueSessionKey, issueAfterLeaAdmit, signReceipt, parseHostReceipt,
+  signManualDelivery, createPipeBridge, canonical,
+};

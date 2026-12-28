@@ -2634,6 +2634,9 @@ function openSession(kind, ctx) {
   const name = ctx.name || '';
   const nodeid = bareNodeId(ctx.nodeid || '') || nodeIdFor(name);
   QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid, channel: ctx.viewChoice || 'snapshot', sameKey: ctx.sameKey === true };
+  try {
+    if (typeof QFTiles !== 'undefined' && QFTiles.attachSession) window.__qfTileAttach = QFTiles.attachSession(QF_SESS_CTX);
+  } catch (e) { /* 瓦片面缺失时画面入口仍按原路径打开，不改通道判定 */ }
   try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {}
   if (!name && !nodeid) { navigate('devices'); return; }
   /* 已在会话中再开会话（换设备/邀请打开等）：原地切换，不走 hash 导航——引擎框是

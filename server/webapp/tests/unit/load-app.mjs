@@ -15,6 +15,8 @@ export function loadApp(t, overrides = {}) {
   const context = dom.getInternalVMContext();
   const entry = fs.readFileSync(new URL('entry-contract.js', root), 'utf8');
   vm.runInContext(entry, context, { filename: 'entry-contract.js' });
+  const tiles = fs.readFileSync(new URL('tile-plane.js', root), 'utf8');
+  vm.runInContext(tiles, context, { filename: 'tile-plane.js' });
   const src = fs.readFileSync(new URL('app.js', root), 'utf8');
   vm.runInContext(src.slice(0, src.indexOf('(function boot()')), context, { filename: 'app.js' });
   return { w, run: (code) => vm.runInContext(code, context) };

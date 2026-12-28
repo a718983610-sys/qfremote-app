@@ -3846,10 +3846,8 @@ app.whenReady().then(async () => {
   // 软件内更新：启动后自动查一次（失败安静无提示，见 update.js 文件头；
   // W-26：自动检查用 5s 超时）
   setTimeout(() => { runUpdateCheck(5000).catch(() => {}); }, 2000);
-  // 本机 agent 自愈兜底（2.4.4）：启动后异步自检 .msh，发现地址过期
-  // 即提权修复（弹一次 UAC），不拦启动、不影响更新检查。
-  // 延迟 5 秒（原 3 秒）：给安装器刚拉完的自愈留出写入日志的时间，
-  // 让进行中守卫（120 秒）能看到启动行，避免双弹 UAC。
+  // 3.0.0：启动不再按 2.4.4 的旧地址去改本机配置。同名入口立即返回，不阻塞窗口。
+  // 版本以 package.json、build-info.json 和安装器 VIProductVersion 为准。
   setTimeout(() => { runStartupAgentHeal().catch(() => {}); }, 5000);
   } catch (e) {
     // W-02④：whenReady 任何一步抛错都记日志后兜底建主窗；建不出则干净退出，

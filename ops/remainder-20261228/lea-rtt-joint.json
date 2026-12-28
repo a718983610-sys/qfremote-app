@@ -1,0 +1,187 @@
+{
+  "formal": "0/8",
+  "machine": false,
+  "admitEntry": "lea-core.admit",
+  "checks": [
+    {
+      "name": "key-active",
+      "ok": true,
+      "code": null,
+      "status": null
+    },
+    {
+      "name": "unknown-command",
+      "ok": false,
+      "code": "VALIDATION",
+      "status": 400
+    },
+    {
+      "name": "missing-key",
+      "ok": false,
+      "code": "QFR_API_KEY_REVOKED",
+      "status": 401
+    },
+    {
+      "name": "whitelist",
+      "ok": false,
+      "code": "QFR_DEVICE_NOT_WHITELISTED",
+      "status": 403
+    },
+    {
+      "name": "device-scope",
+      "ok": false,
+      "code": "QFR_SCOPE_DENIED",
+      "status": 403
+    },
+    {
+      "name": "dangerous-scope",
+      "ok": false,
+      "code": "QFR_SCOPE_DENIED",
+      "status": 403
+    },
+    {
+      "name": "revoked-key",
+      "ok": false,
+      "code": "QFR_API_KEY_REVOKED",
+      "status": 401
+    }
+  ],
+  "sessionKeyAfterAdmit": true,
+  "sessionKeyWithoutAdmit": true,
+  "receiptOk": true,
+  "thresholdsMatch": true,
+  "rtt": [
+    {
+      "rttMs": 0,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 30,
+      "table": {
+        "fps": 30,
+        "reason": "fast"
+      }
+    },
+    {
+      "rttMs": 39,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 30,
+      "table": {
+        "fps": 30,
+        "reason": "fast"
+      }
+    },
+    {
+      "rttMs": 40,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 20,
+      "table": {
+        "fps": 20,
+        "reason": "ok"
+      }
+    },
+    {
+      "rttMs": 79,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 20,
+      "table": {
+        "fps": 20,
+        "reason": "ok"
+      }
+    },
+    {
+      "rttMs": 80,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 12,
+      "table": {
+        "fps": 12,
+        "reason": "slow"
+      }
+    },
+    {
+      "rttMs": 149,
+      "ok": true,
+      "code": "HEALTHY",
+      "grade": "healthy",
+      "fps": 12,
+      "table": {
+        "fps": 12,
+        "reason": "slow"
+      }
+    },
+    {
+      "rttMs": 150,
+      "ok": true,
+      "code": "OK",
+      "grade": "ok",
+      "fps": 8,
+      "table": {
+        "fps": 8,
+        "reason": "congested"
+      }
+    },
+    {
+      "rttMs": 299,
+      "ok": true,
+      "code": "OK",
+      "grade": "ok",
+      "fps": 8,
+      "table": {
+        "fps": 8,
+        "reason": "congested"
+      }
+    },
+    {
+      "rttMs": 300,
+      "ok": true,
+      "code": "OK",
+      "grade": "ok",
+      "fps": 4,
+      "table": {
+        "fps": 4,
+        "reason": "very-congested"
+      }
+    },
+    {
+      "rttMs": 301,
+      "ok": false,
+      "code": "BAD",
+      "grade": "bad",
+      "fps": 4,
+      "table": {
+        "fps": 4,
+        "reason": "very-congested"
+      }
+    },
+    {
+      "rttMs": 800,
+      "ok": false,
+      "code": "BAD",
+      "grade": "bad",
+      "fps": 4,
+      "table": {
+        "fps": 4,
+        "reason": "very-congested"
+      }
+    },
+    {
+      "rttMs": 801,
+      "ok": false,
+      "code": "SEVERE",
+      "grade": "severe",
+      "fps": 4,
+      "table": {
+        "fps": 4,
+        "reason": "very-congested"
+      }
+    }
+  ]
+}

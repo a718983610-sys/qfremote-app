@@ -91,6 +91,38 @@ void Function()? watchQfrTouchRevocation(
 
 final _operationId = RegExp(r'^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$');
 
+/// Production composition only. Direct [QfrTouchGate] construction stays
+/// available for unit tests. Release builds refuse fixture and test sessions.
+QfrTouchGate? bindProductionTouch({
+  required bool releaseBuild,
+  required QfrTouchScope scope,
+  required QfrTouchPort port,
+  required bool Function() alive,
+}) {
+  if (!releaseBuild) return null;
+  final session = scope.session;
+  if (session.isEmpty || session.length > 256) return null;
+  if (session.startsWith('fixture-') || session.startsWith('test-')) return null;
+  return QfrTouchGate(scope, port, alive);
+}
+
+({bool ok, String kind, bool fullScreen}) qfrFullScreenTouchpad({
+  required double x,
+  required double y,
+  required double w,
+  required double h,
+  int pointers = 1,
+}) {
+  if (w <= 0 || h <= 0 || x < 0 || y < 0 || x > w || y > h) {
+    return (ok: false, kind: 'reject', fullScreen: false);
+  }
+  return (
+    ok: true,
+    kind: pointers >= 2 ? 'scroll' : 'move',
+    fullScreen: true,
+  );
+}
+
 final class QfrTouchGate {
   QfrTouchGate(this.scope, this.port, this.alive);
   final QfrTouchScope scope;
