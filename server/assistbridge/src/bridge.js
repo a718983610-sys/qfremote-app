@@ -1714,6 +1714,20 @@ class Bridge {
         res.end(resp.jpeg);
     }
 
+    // input-latency candidate 2026-12-28: change observation must not block
+    // the input response (593ms median was change-wait, not host latency).
+    // waitMs<=0 (default): return null immediately, observe async for audit.
+    // waitMs>0: synchronous bounded wait, cap 2000 (same as _routeBatch).
+    async _changedWait(body, changeP, onAsync) {
+        const raw = body && Number(body.waitMs);
+        const waitMs = Number.isFinite(raw) ? Math.min(2000, Math.max(0, raw)) : 0;
+        if (waitMs <= 0) {
+            Promise.resolve(changeP).then((ch) => { try { if (onAsync) onAsync(ch); } catch {} }).catch(() => {});
+            return null;
+        }
+        return Promise.race([changeP, sleep(waitMs)]);
+    }
+
     async _routeMouse(req, res, id) {
         const a = this._auth(req, ['assistant']);
         if (!a.ok) return this._err(res, a.code, a.error);
@@ -1795,7 +1809,7 @@ class Bridge {
         // awaited the full 3 s whenever the screen did not change, so
         // every no-visible-effect action cost 3 s. `changed` now means
         // "changed within 800 ms of the action" (relay RTT median 230-285 ms).
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await this._changedWait(body, changeP, (ch) => this.audit.append('mouse-changed-async', { sessionId: id, changed: !!ch }));
         const after = kvm.snapshot();
         this._touch(sess);
         sess.counters.mouse++;
@@ -1808,7 +1822,7 @@ class Bridge {
         // 故三路由均不再由此分支产生 EFFECT_VERIFIED）。`changed` 保留
         // 为观测字段，随响应返回。
         const outcome = INPUT_OUTCOMES.SENT_UNCONFIRMED;
-        this._json(res, 200, { ok: true, outcome, changed: !!changed, frameComplete: after.frameComplete, at: changed ? { x: changed.x, y: changed.y } : null, sendStats: result.sendStats || null });
+        this._json(res, 200, { ok: true, outcome, changed: !!changed, changedPending: changed === null, frameComplete: after.frameComplete, at: changed ? { x: changed.x, y: changed.y } : null, sendStats: result.sendStats || null });
     }
 
 
@@ -1844,12 +1858,12 @@ class Bridge {
         if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
         if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
         const changeP = kvm.waitChange(null, 3000);
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await this._changedWait(body, changeP, (ch) => this.audit.append('drag-changed-async', { sessionId: id, changed: !!ch }));
         this._touch(sess);
         sess.counters.drag = (sess.counters.drag || 0) + 1;
         this.audit.append('drag', { sessionId: id, button: built.button, steps: built.steps, changed: !!changed });
         if (sess.replay) sess.replay.recordAction('drag', { button: built.button, steps: built.steps, changed: !!changed });
-        this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, changed: !!changed, steps: built.steps, emitted: result.emitted, sendStats: result.sendStats || null });
+        this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, changed: !!changed, changedPending: changed === null, steps: built.steps, emitted: result.emitted, sendStats: result.sendStats || null });
     }
 
     // 补改线3：双向纯文本剪贴板。POST=本端推送（origin local/remote 均经
@@ -2000,7 +2014,7 @@ class Bridge {
         // the action is sent (see _routeMouse).
         const changeP = kvm.waitChange(null, 3000);
         // Bounded change wait (latency fix 2026-11-09): see _routeMouse.
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await this._changedWait(body, changeP, (ch) => this.audit.append('key-changed-async', { sessionId: id, changed: !!ch }));
         const after = kvm.snapshot();
         this._touch(sess);
         sess.counters.key++;
@@ -2013,7 +2027,7 @@ class Bridge {
         // GAP-C (UG-F05 / 合同 §6.3)：见 _routeMouse——`changed` 不产生
         // EFFECT_VERIFIED；无独立效果证明时恒为 SENT_UNCONFIRMED。
         const outcome = INPUT_OUTCOMES.SENT_UNCONFIRMED;
-        this._json(res, 200, { ok: true, outcome, changed: !!changed, frameComplete: after.frameComplete, sendStats: result.sendStats || null });
+        this._json(res, 200, { ok: true, outcome, changed: !!changed, changedPending: changed === null, frameComplete: after.frameComplete, sendStats: result.sendStats || null });
     }
 
     // Batch input (latency fix 2026-11-09): one bridge call executes a
@@ -2809,7 +2823,7 @@ class Bridge {
         if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
         if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
         sess.textStream = state;
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await this._changedWait(body, changeP, (ch) => this.audit.append('text-changed-async', { sessionId: id, changed: !!ch }));
         const textDoneFine=Number(process.hrtime.bigint())/1e6;
         const tm=sess.textMetrics||(sess.textMetrics={ops:0,changed:0,totalMs:[],queueMs:[],echoMs:[],last:null});
         tm.ops++;
@@ -2832,7 +2846,7 @@ class Bridge {
         sess.counters.text += scalars.length;
         this.audit.append('text', { sessionId: id, ...textDetail(text) });
         if (sess.replay) sess.replay.recordAction('text', { scalars: scalars.length, changed: !!changed });
-        return this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, scalars: scalars.length, changed: !!changed, sendStats: result.sendStats || null, bodyIncluded: false });
+        return this._json(res, 200, { ok: true, outcome: INPUT_OUTCOMES.SENT_UNCONFIRMED, scalars: scalars.length, changed: !!changed, changedPending: changed === null, sendStats: result.sendStats || null, bodyIncluded: false });
     }
 
     async _routeFile(req, res, id) {
