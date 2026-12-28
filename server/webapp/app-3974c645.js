@@ -186,16 +186,29 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
   const validProof=typeof proof==='string'&&/^[a-f0-9]{64}$/.test(proof)?proof:null;
   if(requestedProof&&!validProof){await res.body.cancel().catch(()=>{});return 'unavailable';}
   const reader=res.body.getReader();
-  let rest=new Uint8Array(0),last=0n;
+  // A fetch chunk can end anywhere or hold several records. The synchronous
+  // canvas paint consumes a borrowed view. Only fragmented frames need a copy.
+  const headerBytes=new Uint8Array(20);
+  let rest=new Uint8Array(0),scratch=new Uint8Array(0),last=0n;
   async function take(size,allowEof=false){
-    const target=new Uint8Array(size);
+    if(size>QF_VIEW_MAX)throw Error('bad view record');
+    let target=allowEof?headerBytes:null;
     for(let off=0;off<size;){
       if(signal.aborted)throw Error('view closed');
       if(!rest.length){
         const {value,done}=await reader.read();
         if(done){if(allowEof&&off===0)return null;throw Error('partial view record');}
-        if(!(value instanceof Uint8Array)||value.length>QF_VIEW_MAX+20)throw Error('bad view record');
-        rest=value;continue;
+        if(!(value instanceof Uint8Array)||!value.length)throw Error('bad view record');
+        rest=value;
+      }
+      if(!target){
+        if(rest.length>=size){
+          const pixels=rest.subarray(0,size);
+          rest=rest.subarray(size);
+          return pixels;
+        }
+        if(scratch.length<size)scratch=new Uint8Array(size);
+        target=scratch.subarray(0,size);
       }
       const n=Math.min(size-off,rest.length);
       target.set(rest.subarray(0,n),off);off+=n;rest=rest.subarray(n);
@@ -225,26 +238,37 @@ function qfTouchClient(binding, port, alive) {
   const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['click','input'],['doubleClick','input'],['rightClick','input'],['leftDown','input'],['leftUp','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
   const bound=binding&&Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
   const spent=new Set();
-  let busy=false;
+  let idle=null;
   const available=action=>!!(alive()&&bound&&keys.every(k=>typeof bound[k]==='string'&&bound[k])&&
     scopes.has(action)&&typeof port?.begin==='function'&&typeof port?.finish==='function'&&port?.permits?.(scopes.get(action),bound)===true);
-  return {available,canStart:action=>!busy&&spent.size<4096&&available(action),async perform(action,payload){
-    if(busy||spent.size>=4096)return null;
-    busy=true;
-    try{
+  return {available,whenIdle:()=>idle,canStart:action=>!idle&&spent.size<4096&&available(action),async perform(action,payload){
+    if(idle||spent.size>=4096)return null;
+    let releaseIdle,timer,expired=false,confirmed=false;
+    idle=new Promise(resolve=>{releaseIdle=resolve;});
+    const end=performance.now()+4000;
+    const execute=async()=>{
       if(!available(action))return null;
-      const end=performance.now()+4000;
       const id=await port.begin(action,bound);
-      if(!available(action)||performance.now()>=end||typeof id!=='string'||
+      if(expired||!available(action)||performance.now()>=end||typeof id!=='string'||
          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||spent.has(id))return null;
       spent.add(id);
       const reply=await port.finish(action,id,bound,payload);
-      if(!available(action)||performance.now()>=end||!reply||reply.id!==id||reply.action!==action||
+      if(expired||!available(action)||performance.now()>=end||!reply||reply.id!==id||reply.action!==action||
          reply.state!=='applied'||!keys.every(k=>reply[k]===bound[k]))return null;
       return {state:'applied',openKeyboard:action==='tap'&&reply.openKeyboard===true,
         ...(action==='copy'&&typeof reply.text==='string'&&reply.text.length<=65536?{text:reply.text}:{}),
         ...(['scroll','move'].includes(action)&&reply.timing&&typeof reply.timing==='object'?{timing:reply.timing}:{})};
-    } catch {return null;} finally {busy=false;}
+    };
+    // One deadline covers both stages. Never finish a late begin or replay an
+    // unconfirmed command. The session broker also serializes host execution.
+    try{
+      const timeout=new Promise(resolve=>{
+        timer=setTimeout(()=>{expired=true;resolve(null);},4000);
+      });
+      const result=await Promise.race([execute(),timeout]);
+      confirmed=!!result;
+      return result;
+    } catch {return null;} finally {clearTimeout(timer);idle=null;releaseIdle(confirmed);}
   }};
 }
 
@@ -417,7 +441,6 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const stopScroll=(g,reason)=>{
     if(!g)return;
     g.cancelled=true;cancelInertia(g);
-    if(g.retryTimer){clearTimeout(g.retryTimer);g.retryTimer=null;}
     if(scrollG===g)scrollG=null;
     finishRec(g,reason);
   };
@@ -443,7 +466,18 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const delta=Math.round(g.desired)-g.emitted;
     if(delta===0){idleFinish(g);return;}
     if(typeof touch.canStart==='function'&&!touch.canStart('scroll')){
-      if(!g.retryTimer)g.retryTimer=setTimeout(()=>{g.retryTimer=null;if(!g.cancelled)pump(g);},16);
+      // A single wake-up per gesture, immediately after the current receipt.
+      // Never poll an expired permission or exhausted operation budget.
+      const idle=touch.whenIdle?.();
+      if(!idle||!touch.available('scroll')){stopScroll(g,'unavailable');return;}
+      if(!g.waiting){
+        g.waiting=true;
+        idle.then(confirmed=>{
+          g.waiting=false;
+          if(!confirmed)stopScroll(g,'unconfirmed');
+          else if(!g.cancelled)pump(g);
+        });
+      }
       return;
     }
     const step=Math.max(-1200,Math.min(1200,delta));
@@ -516,7 +550,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const rec=makeRec(e.clientX,e.clientY,t);
     pointerG={rec,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,startT:t,lastX:e.clientX,lastY:e.clientY,
       mode:'undecided',axis:null,desired:0,emitted:0,samples:[{x:e.clientX,y:e.clientY,t}],
-      inflight:false,cancelled:false,failed:false,released:false,inertiaActive:false,inertiaRaf:0,retryTimer:null};
+      inflight:false,cancelled:false,failed:false,released:false,inertiaActive:false,inertiaRaf:0,waiting:false};
     start={x:e.clientX,y:e.clientY,t,id:e.pointerId};
     if(e.cancelable)e.preventDefault();
     try{canvas.setPointerCapture(e.pointerId);}catch{}
@@ -592,12 +626,24 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const g=pad;if(g)g.rec.actions.push(name);
     void Promise.resolve().then(()=>touch.perform(name,{})).then(r=>{if(g&&r){g.rec.actionsConfirmed=(g.rec.actionsConfirmed||0)+1;report(true);}else if(g&&!r)report(false);},()=>report(false));
   };
+  const waitForPad=(g,action,resume)=>{
+    const idle=touch.whenIdle?.();
+    if(!idle||!touch.available(action)){padCancel();report(false);return;}
+    if(g.waiting)return;
+    g.waiting=true;
+    idle.then(confirmed=>{
+      g.waiting=false;
+      if(g!==pad||!touchpadMode||abort.signal.aborted||!alive())return;
+      if(!confirmed){padCancel();return;}
+      resume();
+    });
+  };
   const padPump=()=>{
     if(!touchpadMode)return;
-    const g=pad;if(!g||padSending||padDragStarting)return;
+    const g=pad;if(!g||padSending||padDragStarting||padDragRequested)return;
     const rec=g.rec;
     if(Math.trunc(padPendingX)!==0||Math.trunc(padPendingY)!==0){
-      if(!touch.canStart('move'))return;
+      if(!touch.canStart('move'))return waitForPad(g,'move',padPump);
       let dx=Math.max(-1200,Math.min(1200,Math.trunc(padPendingX))),dy=Math.max(-1200,Math.min(1200,Math.trunc(padPendingY)));
       if(dx===0&&dy===0)return;
       padPendingX-=dx;padPendingY-=dy;padSending=true;
@@ -607,24 +653,25 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       Promise.resolve().then(()=>touch.perform('move',{dx,dy})).then(r=>{
         padSending=false;
         if(r){rec.moveAcks++;rec.ackedDx+=dx;rec.ackedDy+=dy;if(rec.firstMoveReplyAt===null){rec.firstMoveReplyAt=performance.now();padStage(rec,'firstMoveRoundTripMs',rec.firstMoveReplyAt-rec.firstMoveEmitAt);}if(r.timing&&typeof r.timing==='object'&&rec.lastTiming===null){rec.lastTiming=r.timing;if(Number.isFinite(r.timing.serverReceivedAtMs))padStage(rec,'serverReceiveAtFirstMoveMs',r.timing.serverReceivedAtMs-(performance.timeOrigin+rec.firstMoveEmitAt));if(Number.isFinite(r.timing.hostPerformMs))padStage(rec,'hostPerformMs',r.timing.hostPerformMs);}}
-        else{rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);}
+        else{rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padCancel();return;}
         padPump();
-      },()=>{padSending=false;rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padPump();});
+      },()=>{padSending=false;rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padCancel();});
       return;
     }
     if(Math.trunc(padScroll)!==0){
-      if(!touch.canStart('scroll'))return;
+      if(!touch.canStart('scroll'))return waitForPad(g,'scroll',padPump);
       const d=Math.max(-1200,Math.min(1200,Math.trunc(padScroll)));if(d===0)return;
       padScroll-=d;padSending=true;
       if(rec.firstScrollEmitAt===null){rec.firstScrollEmitAt=performance.now();rec.firstScrollDelta=d;padStage(rec,'downToFirstScrollEmitMs',rec.firstScrollEmitAt-rec.downAt);}
       rec.scrollRequests++;rec.sentScroll+=Math.abs(d);
       const payload=padScrollAxis==='x'?{x:.5,y:.5,delta:d,axis:'x'}:{x:.5,y:.5,delta:d};
-      Promise.resolve().then(()=>touch.perform('scroll',payload)).then(r=>{padSending=false;if(r){rec.scrollAcks++;rec.ackedScroll+=Math.abs(d);}else{rec.scrollFails++;report(false);}padPump();},()=>{padSending=false;rec.scrollFails++;report(false);padPump();});
+      Promise.resolve().then(()=>touch.perform('scroll',payload)).then(r=>{padSending=false;if(r){rec.scrollAcks++;rec.ackedScroll+=Math.abs(d);}else{rec.scrollFails++;report(false);padCancel();return;}padPump();},()=>{padSending=false;rec.scrollFails++;report(false);padCancel();});
       return;
     }
     if(padDragRelease&&(padDragReady||padDragStarting)){
       if(padDragStarting)return;
-      padDragRelease=false;padSending=true;
+      if(!touch.canStart('leftUp'))return waitForPad(g,'leftUp',padPump);
+      padDragRelease=false;padDragReady=false;padSending=true;
       Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();},()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();});
       return;
     }
@@ -632,17 +679,27 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   };
   const beginPadDrag=()=>{
     if(!padDragRequested||!pad||!touchpadMode)return;
-    if(!touch.canStart('leftDown')){setTimeout(beginPadDrag,16);return;}
+    if(pad.released){padCancel();return;}
+    if(!touch.canStart('leftDown'))return waitForPad(pad,'leftDown',beginPadDrag);
+    const drag=pad;
     padDragStarting=true;padUpdateUI();
     Promise.resolve().then(()=>touch.perform('leftDown',{})).then(r=>{
+      if(drag!==pad||!touchpadMode){
+        if(r&&touch.canStart('leftUp'))void touch.perform('leftUp',{});
+        return;
+      }
       padDragStarting=false;padDragRequested=false;padDragReady=!!r;
-      if(!r){padDragArmed=false;padDragRelease=false;report(false);}
+      if(!r){padCancel();report(false);}
       padUpdateUI();padPump();
-    },()=>{padDragStarting=false;padDragRequested=false;padDragReady=false;padDragArmed=false;padDragRelease=false;report(false);padUpdateUI();padPump();});
+    },()=>{if(drag===pad){padCancel();report(false);padUpdateUI();}});
   };
   const padCancel=()=>{
     if(pad){if(pad.holdTimer){clearTimeout(pad.holdTimer);pad.holdTimer=null;}if(pad.rec.finishedAt===undefined)padFinish(pad,'cancelled');}
-    if(padDragReady||padDragRequested||padDragStarting){if(touch.canStart('leftUp'))void Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padDragReady=false;padDragStarting=false;padDragRequested=false;padDragRelease=false;padUpdateUI();});}
+    if(padDragReady){
+      const release=()=>{if(touch.canStart('leftUp'))void touch.perform('leftUp',{});};
+      const idle=touch.whenIdle?.();
+      if(idle)idle.then(release);else release();
+    }
     for(const p of padPointers.values()){try{canvas.releasePointerCapture(p.id);}catch{}}
     padPointers.clear();pad=null;padPendingX=0;padPendingY=0;padScroll=0;padSending=false;padDragRelease=false;padDragReady=false;padDragStarting=false;padDragRequested=false;
     if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
@@ -657,7 +714,8 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   };
   const padAvailable=()=>['move','click','doubleClick','rightClick','leftDown','leftUp','scroll'].every(a=>{try{return touch.available(a);}catch{return false;}});
   canvas.addEventListener('pointerdown',e=>{
-    if(!touchpadMode||!padAvailable()||e.button!==0||padPointers.size>=2)return;
+    if(!touchpadMode||!padAvailable()||e.button!==0||padPointers.size>=2||
+       (!padPointers.size&&(padDragRequested||padDragReady||padDragStarting||padDragRelease)))return;
     padPointers.set(e.pointerId,{id:e.pointerId,x:e.clientX,y:e.clientY});
     if(e.cancelable)e.preventDefault();try{canvas.setPointerCapture(e.pointerId);}catch{}
     if(padPointers.size===1){
@@ -666,6 +724,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       pad={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY,startT:t,mode:'pending',rec,moved:false,long:false,released:false,sens:padSensitivity,dragGesture:padDragArmed,holdTimer:null};
       if(pad.dragGesture){padDragArmed=false;padDragRequested=true;padDragRelease=false;beginPadDrag();}
       const g=pad;
+      if(!g||g.dragGesture)return;
       g.holdTimer=setTimeout(()=>{if(pad!==g||g.released||g.mode!=='pending'||padPointers.size!==1)return;g.long=true;g.mode='right';g.rec.mode='right';padFire('rightClick');},500);
     }else if(padPointers.size===2){
       const g=pad;if(!g||g.long)return;
@@ -925,14 +984,22 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   const HELD_RESUME_MAX_ATTEMPTS=5;
   const HELD_RESUME_BACKOFF_MS=[2000,4000,8000,16000,32000];
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
-  function dropResume(){heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();}
+  function dropResume(){
+    heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();
+    if(!active){stopView.hidden=true;stopView.style.display='none';}
+  }
+  function showResumeStop(){
+    stopView.textContent=stopLabel;stopView.hidden=false;stopView.style.display='';
+  }
   function captureLiveView(){
-    if(active?.kind==='view'&&active.id&&active.proof) return {id:active.id,proof:active.proof,trigger:active.trigger||null};
-    if(pending?.id&&pending.proof) return {id:pending.id,proof:pending.proof,trigger:pending.trigger||null};
-    return null;
+    // Only a previously painted read-only stream may resume automatically.
+    if(!stopTouchWatch&&active?.kind==='view'&&active.frame&&active.proof){
+      return {id:active.id,proof:active.proof,trigger:active.trigger,after:displayAfter,at:performance.now()};
+    }
+    return pending||heldResume;
   }
   let expired = false, waitingForNetwork = false, offlineRestoreFocus = false;
-  let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
+  let disposed = false, active = null, cursor = null, displayAfter = null, devices = new Map(), buttons = [];
   let backgroundDirectoryRetryFocus = false;
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
@@ -954,7 +1021,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     showOutageHelp(false);
   };
   function clearRows() {
-    cursor = null;
+    cursor = displayAfter = null;
     devices = new Map();
     buttons = [];
     list.replaceChildren();
@@ -974,7 +1041,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
     const canStopDirectory = on && active?.kind === 'directory';
-    if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null ? stopFirstLabel : stopNextLabel;
+    if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null || active.networkRecovery ? stopFirstLabel : stopNextLabel;
     stopDirectoryWait.hidden = !canStopDirectory;
     pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
     pageTop.hidden = on || expired || waitingForNetwork ||
@@ -1063,10 +1130,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         if(resumeTimer!==null){clearTimeout(resumeTimer);resumeTimer=null;}
         return;
       }
-      const old=active;
-      const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now(),trigger:old.trigger}:null;
+      const recover=alive()?captureLiveView():null;
       closeView('画面已暂停。','The view is paused.',{describeReturn:false});
-      if(recover){pending=recover;heldResume=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
+      if(recover){pending=recover;heldResume=recover;setBusy(true);showResumeStop();}
       return;
     }
     if(backgroundDirectoryRetryFocus){
@@ -1075,28 +1141,21 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
          !active && !refresh.disabled && (document.activeElement === document.body ||
            document.activeElement === status)) refresh.focus();
     }
-    if(!pending||resumeTimer!==null)return;
+    if(!pending||resumeTimer!==null||active||waitingForNetwork||navigator.onLine===false)return;
     message('正在恢复到刚才的设备…','Restoring the view on the same device…');
     const current=pending;
     resumeTimer=setTimeout(()=>{
       if(pending!==current)return;
       clearRecovery();
       if(!alive()){dropResume();return;}
-      if(document.visibilityState!=='visible'||!devices.has(current.id)){
-        if(heldResume&&document.visibilityState==='visible'&&navigator.onLine!==false){
-          resumeAfterDirectory=true;
-          message('正在核对目录，准备接回原来的设备。不会改连其他设备。','Checking the directory to reconnect the same device. Another device will not be opened.');
-          void start('directory', null, null, true, false);
-          return;
-        }
-        if(!devices.has(current.id)){
-          dropResume();
-          stopRequest();setBusy(false);message('原设备已不在目录，已停止并回到设备列表。不会改连其他设备。','The previous device is not in the directory. Stopped and returned to the device list. Another device will not be opened.');
-        }
+      if(document.visibilityState!=='visible'||waitingForNetwork||navigator.onLine===false){pending=current;return;}
+      if(devices.get(current.id)?.online!==true){
+        resumeAfterDirectory=true;
+        void start('directory', current.after, null, true, false);
         return;
       }
       startView(current.id,current.proof,current.trigger);
-    },Math.max(0,1300-(performance.now()-current.at)));
+    },Math.max(0,(current.retryAt??(current.at+1300))-performance.now()));
   }
   let cachedDirectoryRetryFocus = false;
   function openFresh(event) {
@@ -1127,7 +1186,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const remembered = (event?.type === 'offline' || event?.type === 'pagehide') ? captureLiveView() : null;
     stopRequest();
     clearRows();
-    if (remembered) { heldResume = remembered; pending = remembered; }
+    if (remembered) { heldResume = remembered; pending = remembered; showResumeStop(); }
     if (!alive()) return;
     setBusy(false);
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
@@ -1158,6 +1217,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       'Network or page state changed. Refresh the directory. No remote session was established.');
   }
   function restoreCachedDirectoryFocus(event) {
+    if(event.persisted&&pending)stopHiddenView();
     const retry = cachedDirectoryRetryFocus;
     cachedDirectoryRetryFocus = false;
     if (!event.persisted || !retry || expired || !alive() || active ||
@@ -1182,7 +1242,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (heldResume) {
       resumeAfterDirectory = true;
       if (document.visibilityState !== 'visible') message('网络已恢复。回到此页后会自动接回原来这台设备。不会改连其他设备，也不会重新登录。', 'Network restored. Returning to this page reconnects the same device. Another device will not be opened and you do not sign in again.');
-      if (!active) void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
+      if (!active) void start('directory', heldResume.after, restoreFocus ? refresh : null, true, restoreFocus);
       return;
     }
     if (document.visibilityState === 'visible' && !active) {
@@ -1217,6 +1277,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function paintPage(page, after) {
     clearRows();
+    displayAfter = after;
     pageCount.textContent = words(
       `本页已核对 ${page.devices.length} 台，不是账号设备总数，也不代表套餐名额。`,
       `Devices verified on this page: ${page.devices.length}. This is neither your account total nor your plan allowance.`);
@@ -1364,9 +1425,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
 
   function maybeResumeSameDevice(op, result) {
-    if (!resumeAfterDirectory || result.kind !== 'page' || op.kind !== 'directory' || op.selector !== null) return;
+    if (!resumeAfterDirectory || result.kind !== 'page' || op.kind !== 'directory') return;
     const target = heldResume;
-    if (!target) { resumeAfterDirectory = false; return; }
+    if (!target || target.after !== op.selector) { dropResume(); return; }
     if (!alive()) { dropResume(); return; }
     const dev = devices.get(target.id);
     if (!dev) {
@@ -1385,23 +1446,25 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       const delay = HELD_RESUME_BACKOFF_MS[Math.min(heldResumeAttempts - 1, HELD_RESUME_BACKOFF_MS.length - 1)];
       message('原设备暂时不在线，将在 ' + (delay / 1000) + ' 秒后重试（第 ' + heldResumeAttempts + ' 次，最多 5 次）。不会改连其他设备。这一页仍是只读。', 'The previous device is offline. Retry ' + heldResumeAttempts + ' of 5 starts in ' + (delay / 1000) + ' seconds. Another device will not be opened. This page stays read-only.');
       if (resumeTimer !== null) clearTimeout(resumeTimer);
+      target.retryAt = performance.now() + delay;
+      showResumeStop();
       resumeTimer = setTimeout(() => {
         resumeTimer = null;
         if (!heldResume || !alive() || document.visibilityState !== 'visible' || navigator.onLine === false) return;
         resumeAfterDirectory = true;
-        if (!active) void start('directory', null, null, true, false);
+        if (!active) void start('directory', target.after, null, true, false);
       }, delay);
       return;
     }
+    delete target.retryAt;
     if (document.visibilityState !== 'visible') {
-      pending = target;
+      pending = target;showResumeStop();
       message('目录已核对。回到此页后会自动接回原来这台设备，不会改连其他设备。', 'The directory is checked. Returning to this page reconnects the same device. Another device will not be opened.');
       return;
     }
     resumeAfterDirectory = false;
     heldResume = null;
     heldResumeAttempts = 0;
-    qfSpeedMark('reconnectRecovery','same-device');
     startView(target.id, target.proof, target.trigger);
   }
 
@@ -1419,6 +1482,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.', op.restoreFocus);
       return;
     }
+    if (result.kind === 'denied' || result.kind === 'stopped-first' || result.kind === 'stopped-next')dropResume();
     if (result.kind === 'page') paintPage(result.page, op.selector);
     else if (result.kind === 'stopped-next') {
       if (devices.size > 0) {
@@ -1483,15 +1547,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         `Could not verify the device directory. No device list is shown. Select ${retryDirectoryLabel.en}.`);
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
-    const firstPageUnconfirmed = op.kind === 'directory' && op.selector === null &&
+    const firstPageUnconfirmed = op.kind === 'directory' && (op.selector === null || op.networkRecovery) &&
       (result.kind === 'unavailable' || result.kind === 'timeout');
     if (firstPageUnconfirmed) {
       refresh.textContent = words(retryDirectoryLabel.zh, retryDirectoryLabel.en);
       refresh.setAttribute('aria-describedby', status.id);
     }
     showOutageHelp(firstPageUnconfirmed);
-    maybeResumeSameDevice(op, result);
+    if(firstPageUnconfirmed&&heldResume){pending=heldResume;showResumeStop();}
     setBusy(false);
+    maybeResumeSameDevice(op, result);
+    if(active?.kind==='view')return;
     const focused = document.activeElement;
     const ownsRequestFocus = focused === document.body || focused === op.trigger || focused === stopDirectoryWait ||
       (op.restoreFromStatus && focused === status);
@@ -1510,8 +1576,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function start(kind, selector, trigger, networkRecovery = false, restoreNetworkFocus = false) {
     if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
+    if (!networkRecovery) dropResume();
     stopRequest();
-    if (kind === 'directory' && selector === null) clearRows();
+    if (kind === 'directory' && (selector === null || (networkRecovery&&heldResume))) clearRows();
     else if (kind === 'directory') {
       next.removeAttribute('aria-describedby');
       refresh.removeAttribute('aria-describedby');
@@ -1522,7 +1589,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       restoreFocus: !!trigger && (restoreNetworkFocus || document.activeElement === trigger) };
     active = op;
     setBusy(true);
-    if (kind === 'directory' && selector !== null) message(
+    if (kind === 'directory' && networkRecovery && heldResume) message('正在核对目录，准备接回原来的设备。不会改连其他设备。','Checking the directory to reconnect the same device. Another device will not be opened.');
+    else if (kind === 'directory' && selector !== null) message(
       '正在核对下一页，核对完成前暂不可查看设备。',
       'Checking the next page. Device actions are temporarily unavailable until the check finishes.');
     if (kind === 'directory' && selector !== null && trigger === next && op.restoreFocus &&
@@ -1532,7 +1600,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       status.focus();
       op.restoreFromStatus = document.activeElement === status;
     }
-    if (kind === 'directory' && selector === null) message('正在核对设备目录…', 'Checking the device directory…');
+    if (kind === 'directory' && selector === null && !(networkRecovery&&heldResume)) message('正在核对设备目录…', 'Checking the device directory…');
     else if (kind !== 'directory') message('正在核对会话服务；尚未连接。', 'Checking the session service. Not connected.');
     op.timer = setTimeout(() => {
       op.ctrl.abort();
@@ -1542,8 +1610,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   function startView(id,requestedProof=null,trigger=null){
     if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
-    heldResume=null;
-    resumeAfterDirectory=false;
+    dropResume();
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
@@ -1552,6 +1619,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(moveFocus)stopView.focus();
     message('正在核对授权并等待首帧…','Checking authorization and waiting for the first frame…');
     op.timer=setTimeout(()=>{
+      if(active!==op)return;
       if(op.frame)closeView('本次只读查看已结束。如需继续，请重新选择设备。',
         'This read-only view ended. Select the device again to continue.');
       else closeView('等待首帧超时，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。',
@@ -1562,14 +1630,15 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       const ctx=canvas.getContext('2d');
       if(!ctx)return false;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength),w,h),0,0);
       if(typeof canvas._qfTouchFrameHook==='function'){try{canvas._qfTouchFrameHook();}catch{}}
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
         qfSpeedMark('firstFrame','rgba');
+        if(requestedProof)qfSpeedMark('reconnectRecovery','same-device');
         waitNote.hidden=true;describeStop();
         // Only a verified, separately injected control session may mount these handlers.
-        if (typeof resolveTouchPort === 'function') {
+        if (!requestedProof && typeof resolveTouchPort === 'function') {
           const current=()=>active===op&&alive()&&!op.ctrl.signal.aborted&&document.visibilityState==='visible';
           const injected=resolveTouchPort(id,op.ctrl.signal);
           if(injected?.binding?.device===id){
@@ -1599,7 +1668,11 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     });
   }
   refresh.addEventListener('click', () => {
-    if (active?.kind !== 'directory') start('directory', null, refresh);
+    if (active?.kind === 'directory')return;
+    if(heldResume){
+      resumeAfterDirectory=true;
+      start('directory', heldResume.after, refresh, true);
+    }else start('directory', null, refresh);
   });
   pageJump.addEventListener('click', () => {
     if (alive() && !pageJump.hidden && !next.hidden && !next.disabled) next.focus();
@@ -1609,7 +1682,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const op = active;
     if (stopDirectoryWait.hidden || op?.kind !== 'directory' || !alive()) return;
     op.ctrl.abort();
-    finish(op, { kind: op.selector === null ? 'stopped-first' : 'stopped-next' });
+    finish(op, { kind: op.selector === null || op.networkRecovery ? 'stopped-first' : 'stopped-next' });
   });
   const stopDirectoryByEscape = event => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
