@@ -91,3 +91,60 @@ test('abort before the first tile cancels the proactive refresh and every waiter
     assert.equal(kvm._openingWaiters.size, 0);
     assert.equal(kvm._refreshWaiters.length, 0);
 });
+
+function tileMessage(height = 100) {
+    const header = Buffer.from([0,3,0,22,0,0,0,0]);
+    return Buffer.concat([header,Buffer.from([255,216,255,192,0,8,8,0,height,0,100,1,255,217])]);
+}
+
+test('a complete refresh overtaking socket drain verifies only once the write succeeds', async () => {
+    const kvm = new KvmSession({ nodeid });
+    kvm.screenW = kvm.screenH = 100;
+    let finish;
+    kvm.relay = { sendBinary: () => new Promise(resolve => { finish = resolve; }) };
+    const attempt = kvm.refresh({ verifyTimeoutMs: 500, settleLimitMs: 0 });
+    kvm._feedBinary(tileMessage());
+    assert.equal(kvm._refreshWaiters.length, 0);
+    assert.equal(kvm.snapshot().lastRefreshVerifiedAt, null);
+    finish({ status: 'SENT_ACCEPTED' });
+    assert.equal((await attempt).seq, 0);
+    assert.equal(kvm._refreshWaiters.length, 0);
+    assert.ok(kvm.snapshot().lastRefreshVerifiedAt);
+});
+
+test('failed send, dirty frame and pre-request frame cannot verify a deferred refresh', async () => {
+    const kvm = new KvmSession({ nodeid });
+    kvm.screenW = kvm.screenH = 100;
+    let finish;
+    kvm.relay = { sendBinary: () => new Promise(resolve => { finish = resolve; }) };
+    const options = { verifyTimeoutMs: 40, settleLimitMs: 0 };
+    const first = kvm.refresh(options);
+    kvm._feedBinary(tileMessage());
+    finish({ status: 'BACKPRESSURED' });
+    await assert.rejects(first, { code: 'REFRESH_TRANSPORT_UNKNOWN' });
+    for (const dirty of [false, true]) {
+        const next = kvm.refresh(options);
+        if (dirty) {
+            kvm._feedBinary(tileMessage());
+            kvm._feedBinary(tileMessage(25));
+        }
+        finish({ status: 'SENT_ACCEPTED' });
+        await assert.rejects(next, { code: 'FRAME_REFRESH_TIMEOUT' });
+    }
+    assert.equal(kvm.snapshot().lastRefreshVerifiedAt, null);
+});
+
+test('fragmented jumbo and coalesced command retain independent buffers', () => {
+    const tiles = [];
+    const kvm = new KvmSession({ nodeid, onTile: t => tiles.push(t.jpeg) });
+    kvm.screenW = kvm.screenH = 100;
+    const inner = Buffer.concat([tileMessage(), Buffer.alloc(130000, 11)]);
+    const jumbo = Buffer.from([0,27,0,8,0,0,0,0]);
+    jumbo.writeUInt32BE(inner.length, 4);
+    const bytes = Buffer.concat([jumbo, inner, tileMessage().subarray(0, 3)]);
+    for (let i = 0; i < bytes.length; i += 257) kvm._feedBinary(bytes.subarray(i, i + 257));
+    kvm._feedBinary(tileMessage(25).subarray(3));
+    assert.deepEqual(tiles, [inner.subarray(8), tileMessage(25).subarray(8)]);
+    assert.equal(kvm._partialCommand, null);
+    assert.equal(kvm.carry.buffer.byteLength, 0);
+});

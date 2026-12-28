@@ -768,6 +768,7 @@ class KvmSession {
         this.changeWaiters = [];
         this._openingWaiters = new Set();
         this.input = null;
+        this._partialCommand = null;
         this.carry = Buffer.alloc(0); // binary reassembly buffer (also usable pre-connect, e.g. in tests)
     }
     _log(ev, extra = {}) { if (this.onEvent) this.onEvent({ t: Date.now(), ev, ...extra }); }
@@ -979,6 +980,7 @@ class KvmSession {
             this.relay = await mc.connectRelay(this.cookieHeader, this.nodeid, tunnelid, this.authCookie, { ...wsOpts(), connectTimeoutMs: stageBudget(15000) });
             throwIfAborted();
             const rurl = '*/meshrelay.ashx?p=2&nodeid=' + this.nodeid + '&id=' + tunnelid + (this.relayCookie ? ('&rauth=' + this.relayCookie) : '');
+            this._partialCommand = null;
             this.carry = Buffer.alloc(0);
             this.relay.onclose = () => {
                 if (this._connectSeq !== connectSeq || this._connectDead) return;
@@ -1267,14 +1269,32 @@ class KvmSession {
     }
 
     _feedBinary(data) {
-        this.carry = Buffer.concat([this.carry, data]);
+        // WS hands off immutable payloads. Keep the usual single-message
+        // command zero-copy. For a split jumbo, grow only the unfinished
+        // command geometrically instead of copying its prefix every read.
+        if (!this.carry.length) this.carry = data;
+        else {
+            const bytes = this.carry.length + data.length;
+            if (!this._partialCommand || this._partialCommand.length < bytes) {
+                const capacity = Math.max(bytes, Math.min(0xffffff + 8, this.carry.length * 2));
+                this._partialCommand = Buffer.allocUnsafe(capacity);
+                this.carry.copy(this._partialCommand);
+            }
+            data.copy(this._partialCommand, this.carry.length);
+            this.carry = this._partialCommand.subarray(0, bytes);
+        }
         for (;;) {
+            if (!this.carry.length) {
+                this.carry = Buffer.alloc(0); // release even an empty slice of a large payload
+                return;
+            }
             if (this.carry.length < 4) return;
             const cmd = (this.carry[0] << 8) + this.carry[1], size = (this.carry[2] << 8) + this.carry[3];
             if (cmd === 27 && size === 8) { // jumbo wrapper
                 if (this.carry.length < 12) return;
                 const realSize = (this.carry[5] << 16) + (this.carry[6] << 8) + this.carry[7];
                 if (this.carry.length < realSize + 8) return;
+                this._partialCommand = null;
                 const inner = this.carry.slice(8, 8 + realSize);
                 const icmd = (this.carry[8] << 8) + this.carry[9];
                 this._handleCommand(inner, icmd, realSize);
@@ -1282,8 +1302,10 @@ class KvmSession {
             }
             if (size < 4 || size > this.carry.length) {
                 if (size > this.carry.length && size < 8 * 1024 * 1024) return; // wait for more (fragmented command)
+                this._partialCommand = null;
                 this.carry = Buffer.alloc(0); return; // padding/garbage: drop
             }
+            this._partialCommand = null;
             const view = this.carry.slice(0, size);
             this._handleCommand(view, cmd, size);
             this.carry = this.carry.slice(size);
@@ -1499,8 +1521,15 @@ class KvmSession {
             // GAP-B（UG-F03／合同 V2 §七 7.3）：必须等 sendBinary 的 Promise
             // 结算后再进刷新等待；同步 throw／拒绝／非接受状态均按归因表映射，
             // 不得把“已调用 socket.write”当作“已发送”。
+            const relay = this.relay;
+            const generation = this.sessionGeneration;
+            let seqAfter;
             try {
-                const sendResult = this.relay.sendBinary(this.enc.refresh());
+                const sendResult = relay.sendBinary(this.enc.refresh());
+                // socket.write has been called, but waiting for the write
+                // callback / low water mark can outlast the round trip.
+                // Capture the boundary now. No verification before acceptance.
+                seqAfter = this.tileSeq;
                 if (sendResult && typeof sendResult.then === 'function') {
                     const settled = await waitOpeningSignal(sendResult, signal);
                     const sendStatus = settled && settled.status;
@@ -1533,12 +1562,8 @@ class KvmSession {
                 err.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
                 throw err;
             }
-            // Record AFTER the send: single-threaded, so no tile handler
-            // can run between send and record; any later (0,0) frame is
-            // therefore post-request by sequence.
             this.lastFullRefreshAt = requestedWall; // legacy alias (compat)
             this._lastRefreshRequestedMono = requestedMono; this._lastRefreshRequestedWall = requestedWall;
-            const seqAfter = this.tileSeq;
             const verified = await new Promise((resolve, reject) => {
                 let done = false;
                 const finish = (fn, arg) => { if (done) return; done = true; clearTimeout(timer); clearInterval(closedPoll); if (signal) signal.removeEventListener('abort', onSignalAbort); fn(arg); };
@@ -1592,7 +1617,18 @@ class KvmSession {
                 // _refreshWaiters forever. The same guard covers the
                 // abort-vs-registration race (RF04): an abort landing
                 // between the listener and this line sets done first.
-                if (!done) this._refreshWaiters.push(w);
+                if (done) return;
+                this._refreshWaiters.push(w);
+                // Only reuse a full-size keyframe still valid at acceptance.
+                // A strip, resize, changed delta, aborted attempt or old
+                // transport must never turn a pending write into a success.
+                if (this._lastFullFrameSeq != null && this._lastFullFrameSeq >= seqAfter &&
+                    this.relay === relay && this.sessionGeneration === generation &&
+                    !this.closed && !this.ctrlClosed && !this._snapshotDeltaDirty &&
+                    this.fullFrame && tileRole(this.fullFrame.jpeg, this.screenW, this.screenH).role === 'keyframe') {
+                    this._resolveRefreshWaiters(this._lastFullFrameSeq, this._lastFullFrameMono,
+                        this._lastFullFrameWall, this.fullFrame.hash, this.contentChangedAt === this._lastFullFrameWall);
+                }
             });
             this.consecutiveRefreshFailures = 0; this.lastRefreshError = null;
             // Post-verification settle (stability nicety, NOT the criterion):
