@@ -20,7 +20,8 @@ function feed(k,w,h,x=0,y=0) {
     m.writeUInt16BE(3,0);m.writeUInt16BE(m.length,2);m.writeUInt16BE(x,4);m.writeUInt16BE(y,6);b.copy(m,8);k._feedBinary(m);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeout:80000}, async()=>{
+const duration=Number(process.env.QFR_SOAK_MS)||2000;
+test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeout:Math.max(80000,duration+20000)}, async()=>{
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-video-soak-'));
     const bridge=new Bridge({tokensPath:path.join(dir,'tokens.json'),auditDir:path.join(dir,'audit'),outboxPath:path.join(dir,'out'),acksPath:path.join(dir,'acks'),coolingPath:path.join(dir,'cooling'),entitlementSecret:SECRET});
     const issued=TokenStore.generate('assistant',{boundNodeId:NODE,expiresAt:Date.now()+3600000});bridge.tokens.add(issued.record);
@@ -70,7 +71,6 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         const op=await request('/fast/input',pro,{opId:'pro1',kind:'click',x:2,y:2});assert.equal(op.status,200);
         assert.equal((await op.json()).hostReceipt,true);
         const proAck=performance.now()-ackStart;
-        const duration=Number(process.env.QFR_SOAK_MS)||2000;
         const runStart=performance.now();
         producer=setInterval(()=>feed(kvm,100,100),100);
         await sleep(duration);
@@ -92,8 +92,12 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         assert.equal((await request('/fast/open',pro,{channel:'video'})).status,403);
         const recoveryStart=performance.now();
         valid=true;
-        assert.equal((await request('/fast/open',pro,{channel:'video'})).status,200);
-        assert.equal((await request('/fast/close',pro,{})).status,200);
+        // Reopening after actual revocation requires a current ticket,
+        // even if the pinned stream crossed its original ticket deadline.
+        const renewed={...ordinary,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},Date.now(),{account:'acct',deviceId:'dev',keyId:'key1',ttlMs:120000}),SECRET)};
+        if (duration>=120000) assert.equal((await request('/fast/open',pro,{channel:'video'})).status,403);
+        assert.equal((await request('/fast/open',renewed,{channel:'video'})).status,200);
+        assert.equal((await request('/fast/close',renewed,{})).status,200);
         const recovery=performance.now()-recoveryStart;
         console.log(JSON.stringify({fixture:true,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count,metrics},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));
     } finally {

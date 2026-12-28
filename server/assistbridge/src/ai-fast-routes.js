@@ -46,6 +46,9 @@ function ensurePlane(sess, bridge) {
     });
     sess.framePlane = plane;
     if (kvm && kvm._planeHooked !== true) {
+        // Invalidate immediately on cmd 7, before a replacement stream
+        // or /frame/latest can observe the old-size baseline.
+        kvm.onScreenSize = (w, h) => plane.setScreen(w, h);
         const prev = kvm.onTile;
         kvm.onTile = (tile) => {
             try {
@@ -497,7 +500,11 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // A foreign/invalid ticket must only be refused for this request. It
         // must not knock out another account's already-authorized fast lane.
         const affectsCurrent = sameFastIdentity(checked.claim, sess.fastClaim);
-        const releasedKeys = affectsCurrent ? dropFast(sess) : [];
+        // A repeated open still needs a fresh ticket. Refusing that request
+        // must not disconnect a separately authorized active stream.
+        const staleRetry = checked.code === 'ENTITLEMENT_EXPIRED' &&
+            path.endsWith('/fast/open') && canContinuePinned(bridge, sess, checked.claim);
+        const releasedKeys = affectsCurrent && !staleRetry ? dropFast(sess) : [];
         const status = checked.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 403;
         return bridge._json(res, status, {
             ok: false, code: checked.code, fallback: 'snapshot', fast: false, video: false, releasedKeys,
@@ -889,6 +896,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const cancel=()=>cancellation.abort();
         req.once('aborted',cancel);
         if (typeof res.once==='function') res.once('close',cancel);
+        if (req.aborted || res.destroyed) cancel();
         let result;
         try {
             result=await session.batch(actions,{timeoutMs:body?.timeoutMs===undefined?1000:Number(body.timeoutMs),signal:cancellation.signal,includeFrame:body?.includeFrame});

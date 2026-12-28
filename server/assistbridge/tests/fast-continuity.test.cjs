@@ -248,3 +248,56 @@ test('opt-in input and batch responses retain receipt and frame sequence without
     const metrics=await request('GET','metrics');
     assert.equal(metrics.body.input.queueMs.samples,2);
 });
+
+test('cmd7 invalidates a seeded picture before any replacement tile arrives', t => {
+    const {bridge,sess,kvm}=fixture(t);
+    feed(kvm);
+    const plane=ensurePlane(sess,bridge);
+    const first=plane.latest();
+    assert.equal(first.ok,true);
+    kvm.initSent=true;
+    kvm._feedBinary(Buffer.from([0,7,0,8,0,128,0,224]));
+    assert.equal(plane.latest().ok,false);
+    assert.equal(plane.bySeq(first.frame.seq).ok,false);
+    assert.deepEqual(plane.screen(),{w:128,h:224});
+});
+
+test('expired open retry is refused but does not evict the authorized stream', async t => {
+    let clock=Date.now();
+    t.mock.method(Date,'now',()=>clock);
+    const {sess,open,request}=fixture(t);
+    await open();
+    clock+=120001;
+    assert.equal((await open()).status,403);
+    assert.equal(sess.fastOpened,true);
+    assert.equal((await request('POST','input',click('still-live'))).status,200);
+});
+
+test('uncertain press is released once, a known unsent press is never released', async () => {
+    const releases=[];
+    const session=createFastSession({claim:claimFromProState({permanent:true},Date.now()),
+        sendInput:op=>({ok:false,reason:'send-failed',uncertain:op.opId!=='not-sent'}),
+        hostReceipt:()=>null,releaseInput:op=>releases.push(op)});
+    session.open();
+    for(const op of [{opId:'a',kind:'key-down',code:65},{opId:'not-sent',kind:'key-down',code:66},
+        {...click('b'),kind:'down'}]) {
+        assert.equal((await session.runOp(op)).hostAck,false);
+    }
+    session.disconnect();
+    assert.deepEqual(releases.map(op=>[op.kind,op.code]),[['key-up',65],['up',undefined]]);
+});
+
+test('an expired release batch cleans up held inputs without sending its other actions', async () => {
+    const releases=[], sent=[];
+    const session=createFastSession({claim:claimFromProState({permanent:true},Date.now()),
+        sendInput:op=>sent.push(op.opId),hostReceipt:ok,releaseInput:op=>releases.push(op.kind)});
+    session.open();
+    await session.runOp({opId:'key',kind:'key-down',code:65});
+    await session.runOp({...click('mouse'),kind:'down'});
+    const result=await session.batch([click('discard'),{opId:'key-up',kind:'key-up',code:65},
+        {...click('mouse-up'),kind:'up'}],{signal:AbortSignal.abort()});
+    assert.equal(result.code,'CANCELLED');
+    session.disconnect();
+    assert.deepEqual(releases,['key-up','up']);
+    assert.deepEqual(sent,['key','mouse']);
+});

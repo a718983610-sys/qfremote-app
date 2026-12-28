@@ -3283,11 +3283,12 @@ class Bridge {
                 return {ok:false,status:'rejected',reason:'host-transport-unavailable',transport:null};
             }
             this._markHostOpSent(opId);
+            const delivery = { uncertain: true };
             try {
-                if (await kvm.requestHostOp(op) !== true) throw new Error('numbered-send-failed');
+                if (await kvm.requestHostOp(op, delivery) !== true) throw new Error('numbered-send-failed');
             } catch {
                 this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
-                return {ok:false,status:'rejected',reason:'send-failed',transport:null};
+                return {ok:false,status:'rejected',reason:'send-failed',transport:null,uncertain:delivery.uncertain};
             }
             return {ok:true,status:'SENT_UNCONFIRMED',transport:'SENT_UNCONFIRMED'};
         }

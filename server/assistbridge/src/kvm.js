@@ -1163,7 +1163,8 @@ class KvmSession {
     // Ask the host module to execute and answer. The send itself is not a
     // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
     // loaded on that computer and its injector returns executed:true.
-    async requestHostOp(op) {
+    async requestHostOp(op, delivery = {}) {
+        delivery.uncertain = false;
         if (!op || !op.opId || !this.relay) return false;
         const payload = {
             type: 'qfHostOp',
@@ -1182,13 +1183,17 @@ class KvmSession {
         const text = JSON.stringify(payload);
         try {
             let sent;
-            if (typeof this.relay.sendText === 'function') sent = this.relay.sendText(text);
+            if (typeof this.relay.sendText === 'function') {
+                delivery.uncertain = true;
+                sent = this.relay.sendText(text);
+            }
             else if (typeof this.relay.sendBinary === 'function') {
                 const body = Buffer.from(text, 'utf8');
                 const frame = Buffer.alloc(4 + body.length);
                 frame.writeUInt16BE(17, 0);
                 frame.writeUInt16BE(frame.length, 2);
                 body.copy(frame, 4);
+                delivery.uncertain = true;
                 sent = this.relay.sendBinary(frame);
             }
             else return false;
@@ -1196,6 +1201,7 @@ class KvmSession {
             // numbered host op left this process; NOT_SENT/UNKNOWN/backpressure
             // must not be reported as "sent, awaiting timeout".
             const result = await sent;
+            delivery.uncertain = !result || !['NOT_SENT_CLOSED', 'SENT_ACCEPTED'].includes(result.status);
             return !!result && result.status === 'SENT_ACCEPTED';
         } catch (e) { return false; }
     }
@@ -1359,6 +1365,7 @@ class KvmSession {
                 // wait for a real keyframe of the new size.
                 const hadFrame = !!(this.fullFrame || this._lastFullFrameMono != null || this._snapshotDeltaDirty || this.lastRegion);
                 this.screenW = nextW; this.screenH = nextH;
+                if (this.onScreenSize) this.onScreenSize(nextW, nextH);
                 if (this.input) { this.input.screenW = nextW; this.input.screenH = nextH; }
                 if (hadFrame) {
                     this.fullFrame = null;

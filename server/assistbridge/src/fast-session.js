@@ -106,6 +106,15 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         } catch {}
         return true;
     }
+    function cancelReleases(actions) {
+        for (const op of actions) {
+            if (op?.kind === 'key-up' && held.has(op.code)) {
+                held.up(op.code);
+                lift([op.code]);
+            }
+            if (op?.kind === 'up') liftPointer();
+        }
+    }
     function open() {
         const d = gate();
         if (!d.allow) return { ...d, opened: false, hostReceipt: false, video: false };
@@ -150,7 +159,10 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const d = gate();
         if (!d.allow) review(current);
         if (!opened || stopped || !d.allow) return closed(stopped ? 'USER_DISCONNECT' : (d.code || 'FAST_CLOSED'), { released: !d.allow });
-        if (op && op.expired === true) return closed('EXPIRED_ACTION', { replayed: false });
+        if (op && op.expired === true) {
+            cancelReleases([op]);
+            return closed('EXPIRED_ACTION', { replayed: false });
+        }
         const opId = op && op.opId ? String(op.opId) : '';
         if (paused) return closed('USER_TAKEOVER', {receiptStatus:'takeover'});
         if (!opId) return closed('BAD_OP');
@@ -184,7 +196,16 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             // The send path can fail after the waiter was installed. Never
             // consume an early success or wait for a missing receipt then.
             if (sent === false || sent?.ok === false) {
-                return closed('HOST_REJECTED', { opId, detail: 'send-failed', receiptStatus: 'rejected', hostAck: false });
+                // A write can reach the host even if its callback is lost.
+                // Only send a release, never another press. A local gate
+                // refusal or NOT_SENT_CLOSED has no remote effect to undo.
+                const uncertain = sent === false || sent.uncertain === true ||
+                    (sent.reason === 'send-failed' && sent.uncertain !== false);
+                if (uncertain && op.kind === 'key-down') lift([op.code]);
+                if (uncertain && op.kind === 'down') liftPointer(sentOp);
+                return closed('HOST_REJECTED', { opId, detail:'send-failed',
+                    reason: sent?.reason || 'send-failed', uncertain,
+                    receiptStatus: 'rejected', hostAck: false });
             }
         }
         const receipt = receiptPromise ? await receiptPromise : null;
@@ -222,11 +243,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             if (timings) timings.queueMs = queueMs;
             if (signal?.aborted || queueMs >= maxWait) {
                 // Expiring an up must not strand a previously accepted down.
-                if (op?.kind === 'key-up' && held.has(op.code)) {
-                    held.up(op.code);
-                    lift([op.code]);
-                }
-                if (op?.kind === 'up') liftPointer();
+                cancelReleases([op]);
                 return closed(signal?.aborted ? 'CANCELLED' : 'EXPIRED_ACTION', { replayed:false });
             }
             return performOp(op,auto,timings,includeFrame);
@@ -237,11 +254,14 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const done = [];
         const elapsed=()=>performance.now()-started;
         for (const action of actions || []) {
-            if (signal && signal.aborted) return { ok: false, code: 'CANCELLED', actions: done, hostReceipt: false, fast: true };
-            if (elapsed() >= timeoutMs) return { ok: false, code: 'TIMEOUT', actions: done, hostReceipt: false, fast: true };
+            if (signal?.aborted || elapsed() >= timeoutMs || (!done.length && elapsed() >= maxWait)) {
+                cancelReleases(actions.slice(done.length));
+                return { ok: false, code: signal?.aborted ? 'CANCELLED' : 'TIMEOUT', actions: done, hostReceipt: false, fast: true };
+            }
             if (action && action.preSeq != null && plane) {
                 const cur = plane.latest();
                 if (!cur.ok || !cur.frame || cur.frame.seq !== action.preSeq) {
+                    cancelReleases(actions.slice(done.length));
                     return { ok: false, code: 'PRECONDITION_FAILED', actions: done, hostReceipt: false, fast: true };
                 }
             }
@@ -251,7 +271,10 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                 const releasedKeys=held.releaseAll();lift(releasedKeys);liftPointer();
                 return {ok:false,code:signal?.aborted?"CANCELLED":"TIMEOUT",actions:done,stopped:true,hostReceipt:false,fast:true,releasedKeys};
             }
-            if (!result.ok) return { ok: false, code: result.code, actions: done, stopped: true, hostReceipt: false, fast: true };
+            if (!result.ok) {
+                cancelReleases(actions.slice(done.length));
+                return { ok: false, code: result.code, actions: done, stopped: true, hostReceipt: false, fast: true };
+            }
         }
         const frame = plane ? plane.latest() : null;
         return { ok: true, actions: done, frame: responseFrame(frame, includeFrame), hostReceipt: true, fast: true };
