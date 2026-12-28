@@ -1,0 +1,20 @@
+{
+  "formal": "0/8",
+  "checkedAt": "2026-12-28",
+  "pages": [
+    {"url": "https://qfremote.top/", "status": 200},
+    {"url": "https://qfremote.top/3.0/", "status": 200},
+    {"url": "https://qfremote.top/changelog/", "status": 200},
+    {"url": "https://qfremote.top/download/", "status": 200},
+    {"url": "https://qfremote.top/features/", "status": 200},
+    {"url": "https://qfremote.top/help/", "status": 200},
+    {"url": "https://qfremote.top/pricing/", "status": 200}
+  ],
+  "brandBlueInSampledBytes": false,
+  "download": {
+    "windows": {"url": "https://app.qfremote.top/dl/QFRemote-Setup-v2.4.4.exe", "status": 200, "bytes": 122133944},
+    "android": {"url": "https://app.qfremote.top/dl/QFRemote-v2.4.4.apk", "status": 200, "bytes": 54260943},
+    "note": "These are the live 2.4.4 files. No 3.0.0 installer or signed APK was built here, so the live links were not replaced."
+  },
+  "githubPagesIndex": "https://a718983610-sys.github.io/qfremote-website/ is a resolver stub, not the seven pages."
+}

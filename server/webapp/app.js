@@ -6643,24 +6643,47 @@ Views.apikeys = async function (view) {
     </div>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const deskBtn = $('#ak-desk-gen', view);
-  const renderKeyPerm = (id, settings) => {
+  const renderKeyPerm = (id, settings, meta) => {
     const host = $('#ak-key-perm', view);
     if (!host || !id) return;
     const st = settings && settings.items ? settings : { master: true, items: { screen: true, input: true, clipboard: true, files: true, audio: true, system: true } };
+    const info = meta || {};
+    const cap = info.quotaTotal == null ? '未设上限' : String(info.quotaTotal);
     const rows = [['master', '全开'], ['screen', '画面'], ['input', '键鼠'], ['clipboard', '剪贴板'], ['files', '文件'], ['audio', '音频'], ['system', '系统层级']];
     host.innerHTML = `<div style="margin-top:12px"><h3 style="font-size:15px">这把密钥上的权限</h3>
       <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">开关绑在密钥 ${esc(id)} 上，改完立即生效。默认全开。健康、过期、回执和名单不在这里拒绝键鼠或快照。</p>
-      <button class="btn sm" id="ak-open-all" type="button">一键全开</button>
-      <button class="btn sm" id="ak-replace" type="button" style="margin-left:8px">换新密钥并迁移</button>
+      <p style="font-size:13px;margin:0 0 8px">额度：已用 ${esc(String(info.quotaUsed || 0))} / ${esc(cap)}${info.stopped ? ' · 已停用，请换钥' : ''}</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <input id="ak-quota-in" type="number" min="0" placeholder="额度上限，空着表示不设" style="width:180px;height:34px;border:1px solid var(--btn-line);border-radius:10px;padding:0 10px;background:var(--card);color:var(--fg)">
+        <button class="btn sm" id="ak-quota-save" type="button">保存额度</button>
+        <button class="btn sm" id="ak-manual-dl" type="button">下载说明书</button>
+        <button class="btn sm" id="ak-open-all" type="button">一键全开</button>
+        <button class="btn sm" id="ak-replace" type="button">换新密钥并迁移</button>
+      </div>
       ${rows.map(([k, label]) => `<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-key-perm="${k}" ${((k === 'master' ? st.master : st.items[k]) ? 'checked' : '')}></label>`).join('')}
     </div>`;
     const postPerm = async (payload) => {
       const rr = await api('/license/api/self-api-key/settings', { method: 'POST', json: Object.assign({ id }, payload) });
-      if (rr.json && rr.json.ok) renderKeyPerm(id, rr.json.settings);
+      if (rr.json && rr.json.ok) renderKeyPerm(id, rr.json.settings, Object.assign({}, info, { quotaTotal: payload.quotaTotal != null ? payload.quotaTotal : info.quotaTotal }));
       else toast(apiErrText(rr, '权限没有写到这把密钥上。'), 'err');
     };
     const openBtn = $('#ak-open-all', view);
     if (openBtn) openBtn.onclick = () => postPerm({ openAll: true });
+    const quotaBtn = $('#ak-quota-save', view);
+    if (quotaBtn) quotaBtn.onclick = () => {
+      const raw = ($('#ak-quota-in', view) || {}).value;
+      if (raw === '' || raw == null) postPerm({ quotaTotal: null });
+      else postPerm({ quotaTotal: Number(raw) });
+    };
+    const dlBtn = $('#ak-manual-dl', view);
+    if (dlBtn) dlBtn.onclick = async () => {
+      const rr = await api('/license/api/self-api-key/manual?id=' + encodeURIComponent(id));
+      const manualEl = $('#ak-manual', view);
+      if (rr.json && rr.json.ok && rr.json.manual) {
+        if (manualEl) manualEl.textContent = rr.json.manual;
+        toast('说明书已下载。再次下载不含密钥。', 'ok');
+      } else toast(apiErrText(rr, '说明书没有下载到。'), 'err');
+    };
     host.querySelectorAll('[data-key-perm]').forEach((el) => {
       el.onchange = () => {
         const k = el.getAttribute('data-key-perm');
@@ -6676,7 +6699,7 @@ Views.apikeys = async function (view) {
         const manualEl = $('#ak-manual', view);
         if (manualEl) manualEl.textContent = rr.json.manual;
         toast('新密钥已生成。旧密钥立即失效。设置已迁过来，不用重新绑机。', 'ok');
-        renderKeyPerm(rr.json.id, rr.json.settings);
+        renderKeyPerm(rr.json.id, rr.json.settings, { quotaUsed: 0, quotaTotal: info.quotaTotal, stopped: '' });
       } else toast(apiErrText(rr, '没有换成新密钥。'), 'err');
     };
   };
@@ -6698,7 +6721,7 @@ Views.apikeys = async function (view) {
     }
     if (rr.json && rr.json.ok && rr.json.manual && rr.json.secret && String(rr.json.manual).indexOf(rr.json.secret) >= 0) {
       if (manualEl) manualEl.textContent = rr.json.manual;
-      renderKeyPerm(rr.json.id, rr.json.settings);
+      renderKeyPerm(rr.json.id, rr.json.settings, { quotaUsed: 0, quotaTotal: rr.json.quotaTotal, stopped: '' });
       toast('说明书已生成。密钥在说明书里，只显示这一次，必须和说明书一起交给 AI。', 'ok');
     } else {
       if (manualEl) manualEl.textContent = '';
@@ -6714,6 +6737,11 @@ Views.apikeys = async function (view) {
     showManual(rr);
   };
   if (deskBtn) deskBtn.onclick = () => runDesk('');
+  api('/license/api/self-api-key/status').then((rr) => {
+    if (!(rr.json && rr.json.ok && Array.isArray(rr.json.items))) return;
+    const live = rr.json.items.find((k) => k && k.revoked !== true);
+    if (live) renderKeyPerm(live.id, live.settings, live);
+  });
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
@@ -7037,7 +7065,7 @@ Views.profile = async function (view) {
       } }]),
     async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     () => doLogout(),
-    () => showModal('删除账户', `<p>注销进入冷静期，到期后按 12 项处置：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交步骤默认不武装，未武装时到期不会假报完成。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
+    () => showModal('删除账户', `<p>注销进入冷静期。到期后按 12 项结算：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交按本地账本清理；没有本地账本就记为空，不访问远端。把环境变量 QFEXT_ACCOUNT_DELETE_EXECUTE 写成 0 才停止扫掠。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
       [{ label: '取消' }, { label: '提交注销', primary: true, onClick: async () => {
         const r = await api('/license/api/account/delete-request', { method: 'POST', json: { password: $('#del-pw').value, confirmText: $('#del-cf').value } });
         toast((r.json && r.json.msg) || (r.json && r.json.ok ? '注销申请已提交。' : '注销未提交。'), r.json && r.json.ok ? 'ok' : 'err');

@@ -25,8 +25,7 @@ function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-'));
 const core = createLeaCore({ dir: tmpDir, enableSweeps: false, whitelist: ['node//test-device-1', 'node//test-device-2', 'node//test-device-3', 'node//never-bound', 'node//other'] });
-// 注：never-bound／other 须在白名单内，§3／§11 的断言才能走到绑定／scope
-// 分支（白名单检查在 ③⑥ 之前，否则先报 NOT_WHITELISTED）。
+// 白名单不再挡准入。下面这些 id 仍要能走到绑定和 scope。
 core.grantMuse('alice', 'owner'); // H06：生成 Key 须先有授权；§1 的生成依赖此授权
 const DEV = 'node//test-device-1';
 const USER = 'alice';
@@ -180,7 +179,7 @@ core.grantMuse(USER, 'owner'); // 恢复供路由测试
 
 // ---------- 6b) H04 白名单 + H06 Key 生成门 ----------
 adm = core.admit({ key: core.findKeyById(g5.record.key_id), deviceId: 'node//not-whitelisted', command: 'ui.click' });
-t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false && adm.status === 403 && adm.code === 'QFR_DEVICE_NOT_WHITELISTED');
+t('H04 不在名单上的设备按密钥设备域拒绝，不再报白名单', adm.ok === false && adm.status === 403 && adm.code !== 'QFR_DEVICE_NOT_WHITELISTED' && adm.code === 'QFR_SCOPE_DENIED');
 {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-'));
   fs.writeFileSync(path.join(dir2, 'whitelist.json'), JSON.stringify({ devices: [DEV] }));
@@ -191,7 +190,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
   const admWl = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: DEV, command: 'ui.click' });
   t('H04 whitelist.json 内设备准入通过', admWl.ok === true);
   const admWl2 = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: 'node//other', command: 'ui.click' });
-  t('H04 whitelist.json 外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', admWl2.ok === false && admWl2.code === 'QFR_DEVICE_NOT_WHITELISTED');
+  t('H04 名单外但密钥设备域不符 → 拒绝，且不是白名单', admWl2.ok === false && admWl2.code !== 'QFR_DEVICE_NOT_WHITELISTED' && admWl2.code === 'QFR_SCOPE_DENIED');
   const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl2-'));
   const coreNoWl = createLeaCore({ dir: dir3, enableSweeps: false });
   coreNoWl.grantMuse(USER, 'owner');

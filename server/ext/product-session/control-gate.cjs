@@ -10,7 +10,7 @@ const SITES = [
   { id: 'permission-expiry', file: 'server/ext/permission-settings.js', change: 'ctx.expired no longer refuses input' },
   { id: 'tile-health', file: 'server/webapp/tile-plane.js', change: 'severe RTT no longer drops a tile' },
   { id: 'receipt', file: 'server/ext/product-session/host-receipt.cjs', change: 'decideControl does not read the receipt' },
-  { id: 'whitelist', file: 'server/ext/lea/lea-core.js', change: 'decideControl does not call admit(); the USH hash pin stays' },
+  { id: 'whitelist', file: 'server/ext/lea/lea-core.js', change: 'admit no longer returns NOT_WHITELISTED; the key still has to belong to this login and this device' },
   { id: 'fast-lane', file: 'server/ext/product-session/fast-lane-gate.js', change: 'decideControl does not read the fast-lane ticket' },
   { id: 'keepalive-stale', file: 'server/ext/product-session/web-keepalive-policy.cjs', change: 'input queued before a drop is still not replayed; live control does not use that as a freshness deny' },
 ];

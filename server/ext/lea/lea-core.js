@@ -2913,16 +2913,8 @@ function createLeaCore(opts) {
     if (!k || keyStatus(k) !== 'active') {
       return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 已吊销或已过期。' };
     }
-    // ② 白名单（H04；DESIGN §6.2 第 ② 项）：设备须在白名单内。顺序上
-    // ⑤ 先于 ②是故意的——先验 Key 有效，避免用白名单有无给无效 Key
-    // 做存在性预言；② 仍在 ③④⑥ 之前。
-    if (!isWhitelisted(deviceId)) {
-      // 自助：设备确属 Key 账号且 ACTIVE 绑定则自动补白名单放行；
-      // 非本人／未绑定仍按白名单拒绝，不给他人设备开门。
-      const b0 = deviceId ? getBinding(deviceId) : null;
-      if (b0 && b0.state === 'ACTIVE' && b0.account_id === k.account_id) ensureWhitelisted(deviceId);
-      else return { ok: false, status: 403, code: ERR.NOT_WHITELISTED, msg: '设备不在 Muse 操作白名单内。' };
-    }
+    // 白名单判定已拆除。不因名单拒绝键鼠、快照或连接。
+    // 仍只认这把密钥所属账号，以及设备绑定是不是同一次登录。
     // ⑥ scope：device_id 必须与 Key 绑定一致，否则 403（归一后比对：
     // Key 的 device_scope 可能为全形——控制台生成时按原样存入）。
     if (k.device_scope && bareNodeId(k.device_scope) !== deviceId) {

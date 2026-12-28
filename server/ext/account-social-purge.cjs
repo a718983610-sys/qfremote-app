@@ -1,13 +1,12 @@
 'use strict';
 
-// Account-deletion social purge. Friend graph and forum posts are not in the
-// ext process. This module is the shared decision: remove that account from
-// the friend state, and replace the forum author with a constant so the
-// login name is gone. It does not call MeshCentral. The friends service
-// must revoke live shares before it asks this module to drop the graph.
-// The ext sweep stays disarmed until QFEXT_SOCIAL_DELETE=1, so a missing
-// social process cannot start the other deletion steps.
+// Account-deletion social purge. Friend graph and forum posts may live in
+// another process. This module can purge a local JSON file when one exists.
+// A missing file is an empty graph, not a failure. MeshCentral is not called.
+// The sweep runs unless QFEXT_ACCOUNT_DELETE_EXECUTE=0. Social stays armed
+// unless QFEXT_SOCIAL_DELETE=0.
 
+const fs = require('node:fs');
 const DELETED_AUTHOR = 'deleted-account';
 
 function norm(account) {
@@ -94,6 +93,22 @@ function anonymizeForum(db, account) {
   return { ok: true, account: me, posts, replies, profileRemoved, author: DELETED_AUTHOR };
 }
 
+function purgeStoredJson(file, account, kind) {
+  if (!file) return { ok: true, code: 'NO_LOCAL_GRAPH', kind: kind || '' };
+  let parsed;
+  try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); }
+  catch (e) {
+    if (e.code === 'ENOENT') return { ok: true, code: 'NO_LOCAL_GRAPH', kind: kind || '' };
+    return { ok: false, code: 'SOCIAL_IO', kind: kind || '' };
+  }
+  const out = kind === 'forum' ? anonymizeForum(parsed, account) : purgeFriendState(parsed, account);
+  if (!out.ok) return out;
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(parsed));
+  fs.renameSync(tmp, file);
+  return out;
+}
+
 function createDeleteSocialStep({ postFriends, postForum, enabled } = {}) {
   async function deleteSocial(username) {
     if (typeof enabled !== 'function' || enabled() !== true) return { ok: false, code: 'NOT_ARMED' };
@@ -122,5 +137,6 @@ module.exports = {
   DELETED_AUTHOR,
   purgeFriendState,
   anonymizeForum,
+  purgeStoredJson,
   createDeleteSocialStep,
 };

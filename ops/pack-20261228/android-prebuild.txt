@@ -1,0 +1,21 @@
+commit=local
+stage=prebuild_variable_gate
+signed=false (unsigned candidate)
+expected_fingerprint_manifest=android-app/config/expected-native-fingerprints.json
+sha256_compare=full
+simulate_missing_var=none
+simulate_wrong_var=none
+origin_constants_scanned_dart_files=109
+origin_constants_checked_count=29
+origin_constants_checked=constants.dart:kServerHost,constants.dart:kServerOrigin,constants.dart:kTrustedSvcOrigins,constants.dart:kSvcBaseOrigin,constants.dart:kProductJsonUrl,constants.dart:kWebsiteUrl,services_dart_excluded=proven-not-in-package,constants.dart:19=$kServerHost$,constants.dart:30=app.qfremote.top,constants.dart:42=app.qfremote.top,constants.dart:61=qfremote.top,constants.dart:65=qfremote.top,svc_urls.dart:65=-,product_native_page.dart:100=qfremote.top,product_session_unavailable.dart:22=qfremote.top,product_session_unavailable.dart:24=qfremote.top,product_session_unavailable.dart:26=qfremote.top,product_session_unavailable.dart:28=qfremote.top,product_session_unavailable.dart:30=qfremote.top,product_session_unavailable.dart:32=qfremote.top,product_session_unavailable.dart:34=qfremote.top,product_session_unavailable.dart:36=qfremote.top,product_session_unavailable.dart:38=qfremote.top,product_session_unavailable.dart:40=qfremote.top,product_session_unavailable.dart:42=qfremote.top,product_session_unavailable.dart:44=qfremote.top,product_session_unavailable.dart:46=qfremote.top,product_session_unavailable.dart:761=qfremote.top,product_session_unavailable.dart:762=qfremote.top
+services_dart_excluded=proven-not-in-package
+url_forms=assignment,uri_parse,concat,interpolation,multiline
+pinned_server_origin_ok=yes (expected=https://app.qfremote.top)
+var_QFR_NATIVE_GATEWAY=missing (sha256=none, sha256_prefix=none, expected=06c5d7655ad0710963d01cdb2009cebb49b0e054186ee77f602ad13514d806a6)
+var_QFR_NATIVE_AUTHORITY=missing (sha256=none, sha256_prefix=none, expected=83fe8267e78b660f12f9b53da57586340e8ec3dce8dc8b6de8b3d812fd83cd38)
+var_QFR_NATIVE_DEPLOYMENT=missing (sha256=none, sha256_prefix=none, expected=fe8bc66632f6dea3c1ed9db79e532da5064350aa37ddf0dca2a702494b672a5c)
+var_QFR_NATIVE_WEB_ASSET_SHA256=missing (sha256=none, sha256_prefix=none, expected=707f46d0347fa72da51d4ba15a0e4cedebd830e4aab955fbd58a9bfc4b8b36c3)
+var_QFR_NATIVE_MARKER_SHA256=missing (sha256=none, sha256_prefix=none, expected=f4a75e6ebb4859ce10a2809cbc73a8c5057378d98ba8b2b0e1edcd8f19595fb1)
+var_QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI=missing (sha256=none, sha256_prefix=none, expected=2840cd72c1f29bfa63b0eb55da512c847c78df083a5226f33d93c4c25234df8d)
+variables_provisioned=no
+apk_uploaded=no (blocked before native build; no placeholder APK generated)

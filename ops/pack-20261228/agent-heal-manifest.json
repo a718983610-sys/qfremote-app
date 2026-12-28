@@ -1,0 +1,241 @@
+{
+  "formal": "0/8",
+  "asar": false,
+  "files": [
+    {
+      "rel": "main.js",
+      "exists": true,
+      "sha256": "76366403d650fef77c29a63b63c86c00df6f6433d1094266bc8a48d66958d47c"
+    },
+    {
+      "rel": "installer-launch.js",
+      "exists": true,
+      "sha256": "5d39fb0475e7a70ba5a5253476f3b82ece126c8ac4edc19e5abcf915736eddd8"
+    },
+    {
+      "rel": "client-version.js",
+      "exists": true,
+      "sha256": "ce70fe1337dab03268fd59ac087688ab92cb8ae4629b8240037b23e028b32f79"
+    },
+    {
+      "rel": "svc-urls.js",
+      "exists": true,
+      "sha256": "daa1751433792d9d3e2028e8f38e18d5898f0a3a35c368bf8fffda51c0c0463d"
+    },
+    {
+      "rel": "views.js",
+      "exists": true,
+      "sha256": "0e7cd7966cb6e91102584a00d4dc8b14e4032686d63b28f1f2687a117e838670"
+    },
+    {
+      "rel": "update.js",
+      "exists": true,
+      "sha256": "7ba35433fc6005449263a3b5899565561be13e7d9b1915f074dab46788a56470"
+    },
+    {
+      "rel": "watchdog.js",
+      "exists": true,
+      "sha256": "18a6299d580401c8f566da1bf31bd65044117876498b2c3501ea2f10bb2fd7b8"
+    },
+    {
+      "rel": "lock.js",
+      "exists": true,
+      "sha256": "55ff42a07aba509b8f0225d6909aae32192e1faa658d3f0a626c2485e13bdba1"
+    },
+    {
+      "rel": "creds.js",
+      "exists": true,
+      "sha256": "fb37b060cd488834e2508ade6344239e3d3e79d4adddb1db8d6e320aaf519351"
+    },
+    {
+      "rel": "autologin.js",
+      "exists": true,
+      "sha256": "d85a9cca6e72bdd454ea7ea04e3dcaa87408a6e03414e0c30f2998aa198c8ad5"
+    },
+    {
+      "rel": "agent-heal.js",
+      "exists": true,
+      "sha256": "6d4f24da276db9ce46e5f4599377102f9093782c09841f3777312e5b382aaa6b"
+    },
+    {
+      "rel": "qfr-companion.js",
+      "exists": true,
+      "sha256": "6854e152d4fcca34637a2d184ab51ec8248de32f6ed45fbddb0ad35221b17dea"
+    },
+    {
+      "rel": "qfr-pipe-bridge.js",
+      "exists": true,
+      "sha256": "9a0766bca2ed4b1bc13ae885b94ca133553f84f21117988af0e061f936840add"
+    },
+    {
+      "rel": "reconnect-ticket.js",
+      "exists": true,
+      "sha256": "1fdcfe594ecb57cbfb782caea15b3efdae5d0fb3b2bb00437c67442fff9db163"
+    },
+    {
+      "rel": "reconnect-policy.js",
+      "exists": true,
+      "sha256": "0903613d86da5e07d84859716703d03d10fe8c845995ad5d0b49e75dbe135d9c"
+    },
+    {
+      "rel": "ext-retry.js",
+      "exists": true,
+      "sha256": "e21402181dd403f3cdde63c9fe16446f8e39a61c0842e1b379af0d6921f47981"
+    },
+    {
+      "rel": "device-key.js",
+      "exists": true,
+      "sha256": "4f215c359c96d4d93abb67cdc74145a05de245129f695eca048363bfb9dfb7d7"
+    },
+    {
+      "rel": "license.js",
+      "exists": true,
+      "sha256": "e36066a0ee455ab924f03df0da6ec76a861069c26113c6273430d46d20262ba5"
+    },
+    {
+      "rel": "device-code.js",
+      "exists": true,
+      "sha256": "052190e7574252a90f84d425985962b4cb9bb82534379d90fdebbace78483a94"
+    },
+    {
+      "rel": "license-gate.html",
+      "exists": true,
+      "sha256": "b23a17c0aea9ed2b977757807417b125bc5ed30fc0cd51ac994b8bd320e92fe9"
+    },
+    {
+      "rel": "license-gate-preload.js",
+      "exists": true,
+      "sha256": "69d123ff0f0426dffd525980f488c6ba6f1409bedd951060a2f6b49958ab794a"
+    },
+    {
+      "rel": "devices.js",
+      "exists": true,
+      "sha256": "aeaea9553455465f1a9ec50c26f55583c337d1e8b5585398a8079edf59a98b02"
+    },
+    {
+      "rel": "devices.html",
+      "exists": true,
+      "sha256": "e7c50c9133983af5ed3af7852ba31df976ca8088ae9040b2fe2395ec0375d2ee"
+    },
+    {
+      "rel": "devices-preload.js",
+      "exists": true,
+      "sha256": "f3c7bd96da14c7414bf347e497301a9ad810d8e34360905e8e01aaa6f5da3a3d"
+    },
+    {
+      "rel": "session-bar.html",
+      "exists": true,
+      "sha256": "d57ce983b1af61f42947103236c2dca6e397fac6d0067cb71145f28937a5a134"
+    },
+    {
+      "rel": "session-bar-preload.js",
+      "exists": true,
+      "sha256": "4bb8e41ecf8e143b4c0c454d1ee13317537268d1cf0b723dda9b9e6f6a5e4e0e"
+    },
+    {
+      "rel": "ext-bar.html",
+      "exists": true,
+      "sha256": "0e09e9c06fe15737575a7980865791b1fc9ea800484a63d2c2b1fe46f55c02ea"
+    },
+    {
+      "rel": "ext-bar-preload.js",
+      "exists": true,
+      "sha256": "7619811484f7e9a3f34195effa244d5312f9bfc64bc0b800769d72659009dfef"
+    },
+    {
+      "rel": "lock.html",
+      "exists": true,
+      "sha256": "8a5432ec4cebd91e15ac373195a5e0f0f9fedac3bf19754415e8d907bc607220"
+    },
+    {
+      "rel": "lock-preload.js",
+      "exists": true,
+      "sha256": "9b12546a856a35e1ceb10b86f7aa725fc57632a6b9ebd2d01e2220f49503c34f"
+    },
+    {
+      "rel": "toolbar.html",
+      "exists": true,
+      "sha256": "f4ef2a44ddd7a19dcb6325dab4c364da64381fea0b4941542b0a176ba9bfc2f9"
+    },
+    {
+      "rel": "toolbar-preload.js",
+      "exists": true,
+      "sha256": "7a0a5da0f49a38a07e1e11983825b940acd29c735bc02d0cf6fa9c340a70a5e6"
+    },
+    {
+      "rel": "about.html",
+      "exists": true,
+      "sha256": "1a703dfedbfd7c66b55fc62b63d7901a5a902c8372233ab8e34e80a8dd7ccf4e"
+    },
+    {
+      "rel": "about-preload.js",
+      "exists": true,
+      "sha256": "2f5aac95c9652b1c861fc4c09d4de1dfece36808a3bc8433a7cb3e378e82eba8"
+    },
+    {
+      "rel": "force-update.html",
+      "exists": true,
+      "sha256": "6027db0c544e211cac231f21d04117ae5e32d6e65e0d3efca0e974b5bb1f4a35"
+    },
+    {
+      "rel": "force-preload.js",
+      "exists": true,
+      "sha256": "35ea5ad3fa52440957601aa17469ee23d2c4530d15eeecbc9a16deee90a222a7"
+    },
+    {
+      "rel": "build-info.json",
+      "exists": true,
+      "sha256": "79570602d3ffa24c136752cddd0fcbbbd5a8157621cbeef1bc66baaf0c65428c"
+    },
+    {
+      "rel": "splash.html",
+      "exists": true,
+      "sha256": "efc8bae3a6984e9999c20cf4cf6011a50796592e2af416b6e9c81f494ef852f3"
+    },
+    {
+      "rel": "loading.html",
+      "exists": true,
+      "sha256": "a4a05406bb73b0e0ae21decae73acd66becc0b2e716fba493257dc0d692457ef"
+    },
+    {
+      "rel": "offline.html",
+      "exists": true,
+      "sha256": "edafe2c51cf71f371a596c6c40da4b376f8345e88b10c315b4d84c51fe2a04b7"
+    },
+    {
+      "rel": "build/icon.png",
+      "exists": true,
+      "sha256": "c924ab4d2f1b71aaa59c9d05fc836c36c9412cc41dcfc903238707f59f556eaf"
+    },
+    {
+      "rel": "package.json",
+      "exists": true,
+      "sha256": "9cf281a0643cfb6d419809c2fe866dbc42e6e6536dab872660b06c10feac4e1a"
+    },
+    {
+      "rel": "qf-agent-heal.ps1",
+      "exists": true,
+      "sha256": "9e02343ea5ccef8c7929f93f949c4e95430b7515a827f50d5583432869c3e7e5"
+    },
+    {
+      "rel": "sys-helper.js",
+      "exists": true,
+      "sha256": "b1b557ccceab7e31f6792e5fe30c6286ab614de8dd7edd3fa900530f5ee56ab4"
+    },
+    {
+      "rel": "install-system-services.ps1",
+      "exists": true,
+      "sha256": "f07d8a35ab171e144b74aefe9075e8e593fd13bde33136d6b8e8e1f1f7724855"
+    },
+    {
+      "rel": "syshelper/QFSysHelper.exe",
+      "exists": true,
+      "sha256": "6c9229883ea2f5d57287348f2a111403b5aabe67b860c700decc38687d4d46de"
+    },
+    {
+      "rel": "syshelper/whitelist.json",
+      "exists": true,
+      "sha256": "28532e698cd820a3776775cf5a32b65bcf5d97d319bec35a4a855e69df914d69"
+    }
+  ]
+}

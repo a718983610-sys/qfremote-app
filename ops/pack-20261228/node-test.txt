@@ -1,0 +1,257 @@
+TAP version 13
+# Subtest: remote entry, channel, feedback, manual, clock, touch
+ok 1 - remote entry, channel, feedback, manual, clock, touch
+  ---
+  duration_ms: 2.095337
+  type: 'test'
+  ...
+# Subtest: api desk delivers secret once inside the manual
+ok 2 - api desk delivers secret once inside the manual
+  ---
+  duration_ms: 1.849974
+  type: 'test'
+  ...
+# Subtest: host receipt signature and non-blocking pipe
+ok 3 - host receipt signature and non-blocking pipe
+  ---
+  duration_ms: 6.536017
+  type: 'test'
+  ...
+# Subtest: feedback is stored on the caller account only
+ok 4 - feedback is stored on the caller account only
+  ---
+  duration_ms: 1.236608
+  type: 'test'
+  ...
+# Subtest: deletion scope is 12 and execute stays fail-closed without every adapter
+ok 5 - deletion scope is 12 and execute stays fail-closed without every adapter
+  ---
+  duration_ms: 3.689137
+  type: 'test'
+  ...
+# Subtest: password rules reject a weak password and accept a mixed one
+ok 6 - password rules reject a weak password and accept a mixed one
+  ---
+  duration_ms: 0.267016
+  type: 'test'
+  ...
+# Subtest: permissions stay default-on with no deny list
+ok 7 - permissions stay default-on with no deny list
+  ---
+  duration_ms: 0.130373
+  type: 'test'
+  ...
+# Subtest: windows package loads companion, rollback is isolation-only, installer text
+ok 8 - windows package loads companion, rollback is isolation-only, installer text
+  ---
+  duration_ms: 2.938205
+  type: 'test'
+  ...
+# Subtest: main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+ok 9 - main.js has no agent-heal reference and the web surface has no MeshCentral or brand blue
+  ---
+  duration_ms: 24.070923
+  type: 'test'
+  ...
+# Subtest: file-manifest repairs 76 bad lines to a reparse with zero bad lines
+ok 10 - file-manifest repairs 76 bad lines to a reparse with zero bad lines
+  ---
+  duration_ms: 62.694468
+  type: 'test'
+  ...
+# Subtest: USH whitelist header matches the shipped helper bytes
+ok 11 - USH whitelist header matches the shipped helper bytes
+  ---
+  duration_ms: 2.265943
+  type: 'test'
+  ...
+# Subtest: 521 ledger is not in this tree and scores are not rewritten
+ok 12 - 521 ledger is not in this tree and scores are not rewritten
+  ---
+  duration_ms: 15.815976
+  type: 'test'
+  ...
+# Subtest: phone connect does not ask for a pair code, device code, port, or plugin
+ok 13 - phone connect does not ask for a pair code, device code, port, or plugin
+  ---
+  duration_ms: 8.086526
+  type: 'test'
+  ...
+# Subtest: a bound computer gets a manual without the user typing a device code
+ok 14 - a bound computer gets a manual without the user typing a device code
+  ---
+  duration_ms: 5.366873
+  type: 'test'
+  ...
+# Subtest: an accidental drop keeps reconnecting until the user disconnects
+ok 15 - an accidental drop keeps reconnecting until the user disconnects
+  ---
+  duration_ms: 0.58881
+  type: 'test'
+  ...
+# Subtest: install source turns autostart on and uninstall removes it
+ok 16 - install source turns autostart on and uninstall removes it
+  ---
+  duration_ms: 1.417496
+  type: 'test'
+  ...
+# Subtest: feedback list is the same account and the web asks for that list
+ok 17 - feedback list is the same account and the web asks for that list
+  ---
+  duration_ms: 5.514947
+  type: 'test'
+  ...
+# Subtest: web files still have no brand blue
+ok 18 - web files still have no brand blue
+  ---
+  duration_ms: 7.078089
+  type: 'test'
+  ...
+# Subtest: control keeps only session ownership
+ok 19 - control keeps only session ownership
+  ---
+  duration_ms: 13.330064
+  type: 'test'
+  ...
+# Subtest: a new key keeps the device, the settings, and resets the quota
+ok 20 - a new key keeps the device, the settings, and resets the quota
+  ---
+  duration_ms: 5.614596
+  type: 'test'
+  ...
+# Subtest: deletion settlement runs only when every purge adapter is armed
+ok 21 - deletion settlement runs only when every purge adapter is armed
+  ---
+  duration_ms: 12.144805
+  type: 'test'
+  ...
+# Subtest: lea admit ignores the device list and still requires this login
+ok 22 - lea admit ignores the device list and still requires this login
+  ---
+  duration_ms: 9.173698
+  type: 'test'
+  ...
+# Subtest: a 600 second timeline stays up and changes fps without dropping frames
+ok 23 - a 600 second timeline stays up and changes fps without dropping frames
+  ---
+  duration_ms: 2.072122
+  type: 'test'
+  ...
+# Subtest: api desk lists quota and the page exposes the switches
+ok 24 - api desk lists quota and the page exposes the switches
+  ---
+  duration_ms: 7.957746
+  type: 'test'
+  ...
+# Subtest: local social purge writes the file and a missing file is an empty graph
+ok 25 - local social purge writes the file and a missing file is an empty graph
+  ---
+  duration_ms: 5.496602
+  type: 'test'
+  ...
+# Subtest: installer source and agent-heal manifest stay in the windows package list
+ok 26 - installer source and agent-heal manifest stay in the windows package list
+  ---
+  duration_ms: 13.495067
+  type: 'test'
+  ...
+# Subtest: expired remote spec does not force snapshot or refuse the channel
+ok 27 - expired remote spec does not force snapshot or refuse the channel
+  ---
+  duration_ms: 0.987811
+  type: 'test'
+  ...
+# Subtest: api manual is signed as a server receipt and the second copy has no secret
+ok 28 - api manual is signed as a server receipt and the second copy has no secret
+  ---
+  duration_ms: 2.504631
+  type: 'test'
+  ...
+# Subtest: video tiles are consumed per session and snapshot refuses them
+ok 29 - video tiles are consumed per session and snapshot refuses them
+  ---
+  duration_ms: 4.716491
+  type: 'test'
+  ...
+# Subtest: deletion stamps the server clock and ignores the client clock
+ok 30 - deletion stamps the server clock and ignores the client clock
+  ---
+  duration_ms: 3.271695
+  type: 'test'
+  ...
+# Subtest: windows version strings agree and the live boot path is 3.0.0
+ok 31 - windows version strings agree and the live boot path is 3.0.0
+  ---
+  duration_ms: 1.802311
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":8}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":9}
+# Subtest: input enqueue stays non-blocking for a burst
+ok 32 - input enqueue stays non-blocking for a burst
+  ---
+  duration_ms: 5.677181
+  type: 'test'
+  ...
+# Subtest: touch production binding is the compose path and refuses fixtures
+ok 33 - touch production binding is the compose path and refuses fixtures
+  ---
+  duration_ms: 0.699948
+  type: 'test'
+  ...
+# Subtest: web surface still has no MeshCentral and no brand blue
+ok 34 - web surface still has no MeshCentral and no brand blue
+  ---
+  duration_ms: 6.425739
+  type: 'test'
+  ...
+# Subtest: stranger chain records every step without claiming acceptance
+ok 35 - stranger chain records every step without claiming acceptance
+  ---
+  duration_ms: 36.37973
+  type: 'test'
+  ...
+# Subtest: lea admit and rtt joint companion prints an isolation report
+ok 36 - lea admit and rtt joint companion prints an isolation report
+  ---
+  duration_ms: 57.788512
+  type: 'test'
+  ...
+# Subtest: social purge removes the friend graph and anonymizes forum posts, and stays disarmed by default
+ok 37 - social purge removes the friend graph and anonymizes forum posts, and stays disarmed by default
+  ---
+  duration_ms: 5.036658
+  type: 'test'
+  ...
+# Subtest: 521 item register is still absent and license core was not tagged
+ok 38 - 521 item register is still absent and license core was not tagged
+  ---
+  duration_ms: 7.539963
+  type: 'test'
+  ...
+1..38
+# tests 38
+# suites 0
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 693.84821
+NODE_EXIT:0

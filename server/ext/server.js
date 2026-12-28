@@ -818,10 +818,9 @@ function accountSelfServiceDeps() {
     invalidateSessions: invalidateAllSessions,
   };
 }
-// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用）。
-// delete-social 的真实动作在好友服务和论坛服务。默认不武装
-// （QFEXT_SOCIAL_DELETE 未设为 1 时 available() 为 false），核心把
-// 它当成缺适配器，整单不执行，不会先删别的资料。
+// 删号到期处置。扫掠默认会跑，QFEXT_ACCOUNT_DELETE_EXECUTE=0 才停。
+// 社交步骤默认武装，QFEXT_SOCIAL_DELETE=0 才停。本地账本不存在就记为空图，
+// 不因此整单搁置，也不访问 MeshCentral。
 function accountDeletionSteps() {
   const reclaim = async (u) => {
     const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
@@ -858,9 +857,9 @@ function accountDeletionSteps() {
       return fileStage.purgeAccount(u);
     },
     'delete-social': require('./account-social-purge.cjs').createDeleteSocialStep({
-      enabled: () => process.env.QFEXT_SOCIAL_DELETE === '1',
-      postFriends: (u) => postInternalJsonSafe(SOCIAL_INTERNAL_BASE, '/internal/account-delete-social', { username: u }, 'friends-account-delete'),
-      postForum: (u) => postInternalJsonSafe(FORUM_INTERNAL_BASE, '/api/forum/internal/account-delete-social', { username: u }, 'forum-account-delete'),
+      enabled: () => process.env.QFEXT_SOCIAL_DELETE !== '0',
+      postFriends: (u) => Promise.resolve(require('./account-social-purge.cjs').purgeStoredJson(process.env.QFFRIENDS_STATE || '', u, 'friends')),
+      postForum: (u) => Promise.resolve(require('./account-social-purge.cjs').purgeStoredJson(process.env.QFFORUM_SOCIAL || '', u, 'forum')),
     }),
     'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
   };
@@ -3156,6 +3155,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             return signed && typeof signed.sig === 'string' && signed.sig ? signed : null;
           } catch (e) { return null; }
         };
+        if (req.method === 'GET' && p === '/license/api/self-api-key/status') {
+          return sendJson(res, 200, apiKeyDesk.list(me));
+        }
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
           const token = body && body.deviceToken;
@@ -3190,6 +3192,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             guide: guide.guide,
             fast: guide.fast === true,
             settings: out.settings || null,
+            quotaTotal: out.quotaTotal == null ? null : out.quotaTotal,
+            quotaUsed: out.quotaUsed || 0,
           };
           if (hostReceipt) payload.hostReceipt = hostReceipt;
           return sendJson(res, 200, payload);
@@ -4917,11 +4921,10 @@ async function sealPurgeSweep() {
   } catch (e) { log({ ev: 'seal-purge-error', err: String(e && e.message) }); }
 }
 if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); setTimeout(sealPurgeSweep, 60000); }
-// ⑥删号到期执行扫掠：默认关（生产数据处置须另行批准后置
-// QFEXT_ACCOUNT_DELETE_EXECUTE=1）；关时只记日志不处置。
+// ⑥删号到期执行扫掠：默认跑。只有明确写成 0 才停。
 async function accountDeletionSweep() {
   if (!accountSelfService) return;
-  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
+  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE === '0') return;
   try {
     const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
     if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });

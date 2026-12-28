@@ -176,6 +176,25 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       if (!grant.ok) return { ok: false, code: grant.code, devices: grant.devices, reason: grant.reason };
       return issueRow(grant.account, grant.deviceId, opts);
     },
+    list(user) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const items = [];
+      for (const row of rows.values()) {
+        if (row.account !== account) continue;
+        items.push({
+          id: row.id,
+          deviceId: row.deviceId,
+          revoked: row.revoked === true,
+          stopped: row.stopped || '',
+          quotaUsed: row.quotaUsed || 0,
+          quotaTotal: row.quotaTotal,
+          settings: row.settings,
+          pro: row.pro,
+          at: row.at,
+        });
+      }
+      return { ok: true, account, items };
+    },
     downloadManual(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
       const row = rows.get(account + '\n' + id);
@@ -227,6 +246,11 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
         }
       }
       row.settings = next;
+      if (patch && Object.prototype.hasOwnProperty.call(patch, 'quotaTotal')) {
+        if (patch.quotaTotal === null) row.quotaTotal = null;
+        else if (Number.isFinite(Number(patch.quotaTotal)) && Number(patch.quotaTotal) >= 0) row.quotaTotal = Number(patch.quotaTotal);
+        if (row.stopped === 'quota' && (row.quotaTotal == null || row.quotaUsed < row.quotaTotal)) row.stopped = '';
+      }
       persist();
       return { ok: true, id: row.id, settings: row.settings, boundTo: 'key' };
     },

@@ -311,7 +311,8 @@ test('social purge removes the friend graph and anonymizes forum posts, and stay
   assert.match(friendsSrc, /purgeFriendState/);
   assert.match(forumSrc, /sub === '\/internal\/account-delete-social'/);
   assert.match(forumSrc, /anonymizeForum/);
-  assert.match(extSrc, /QFEXT_SOCIAL_DELETE === '1'/);
+  assert.match(extSrc, /QFEXT_SOCIAL_DELETE !== '0'/);
+  assert.match(extSrc, /QFEXT_ACCOUNT_DELETE_EXECUTE === '0'/);
   assert.equal(forumSrc.includes("accountStatus = 'banned'") && friendsSrc.includes("p === '/internal/ban-purge'"), true);
 
   const prev = process.env.QFEXT_SOCIAL_DELETE;
