@@ -27,9 +27,10 @@ class PointsInfo {
   });
 
   /// 纯解析（供自测）：字段缺失/类型不对一律给 null，调用方显示「—」。
-  static PointsInfo parse(String body) {
+  static PointsInfo parse(String body, {bool requireSuccess = false}) {
     final root = jsonDecode(body);
-    if (root is! Map<String, dynamic>) {
+    if (root is! Map<String, dynamic> ||
+        ((requireSuccess || root.containsKey('ok')) && root['ok'] != true)) {
       throw const FormatException('积分信息格式不正确');
     }
     final dt = root['displayText'];
@@ -84,6 +85,65 @@ class ProfileInfo {
       hasAvatar: root['hasAvatar'] == true,
       avatarUpdatedAt: v is int ? v : (v is num ? v.toInt() : null),
     );
+  }
+}
+
+/// LEA API 密钥行（C1：自助链接密钥在「我的」页展示用）。
+/// 只含展示字段，永不含 Key 明文（服务端列表接口本身不返回明文）。
+class LeaKeyInfo {
+  final String keyId;
+  final String? prefix;
+  final String status;
+  final bool selfBind;
+  final String? deviceName;
+  final String? platform;
+  final int? expiresAt;
+  final int? createdAt;
+  final String? deviceScope;
+
+  const LeaKeyInfo({
+    required this.keyId,
+    this.prefix,
+    required this.status,
+    required this.selfBind,
+    this.deviceName,
+    this.platform,
+    this.expiresAt,
+    this.createdAt,
+    this.deviceScope,
+  });
+
+  /// 纯解析（供自测）：key_id 缺失/非法即整行丢弃，其他字段缺失给 null。
+  static LeaKeyInfo? parse(Map<String, dynamic> m) {
+    final id = m['key_id'];
+    if (id is! String || id.isEmpty) return null;
+    int? asMs(dynamic v) => v is num ? v.toInt() : null;
+    return LeaKeyInfo(
+      keyId: id,
+      prefix: m['prefix'] is String ? m['prefix'] as String : null,
+      status: m['status'] is String ? m['status'] as String : '',
+      selfBind: m['self_bind'] == true,
+      deviceName: m['device_name'] is String ? m['device_name'] as String : null,
+      platform: m['platform'] is String ? m['platform'] as String : null,
+      expiresAt: asMs(m['expires_at']),
+      createdAt: asMs(m['created_at']),
+      deviceScope:
+          m['device_scope'] is String ? m['device_scope'] as String : null,
+    );
+  }
+
+  static List<LeaKeyInfo> parseList(String body) {
+    final d = jsonDecode(body);
+    if (d is! Map<String, dynamic> || d['ok'] != true || d['keys'] is! List) {
+      throw const FormatException('设备列表未确认');
+    }
+    return (d['keys'] as List).map((row) {
+      final key = row is Map<String, dynamic> ? parse(row) : null;
+      if (key == null || key.keyId.trim().isEmpty) {
+        throw const FormatException('设备记录不完整');
+      }
+      return key;
+    }).toList();
   }
 }
 
@@ -211,9 +271,35 @@ class ExtService {
     }
     if (r.$1 != 200) return (info: null, authDead: false);
     try {
-      return (info: PointsInfo.parse(r.$2), authDead: false);
+      return (info: PointsInfo.parse(r.$2, requireSuccess: true), authDead: false);
     } catch (_) {
       return (info: null, authDead: false);
+    }
+  }
+
+  /// C1：LEA API 密钥列表（控制台会话 cookie 鉴权；失败返回 null，
+  /// 调用方显示占位，不挡页面，与 fetchMe 同口径）。
+  Future<List<LeaKeyInfo>?> fetchLeaKeys() async {
+    final r = await _send('GET', '${urls.pointsApiBase}/api/lea/v1/keys');
+    if (r == null || r.$1 != 200) return null;
+    try {
+      return LeaKeyInfo.parseList(r.$2);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// C1：吊销一条自助链接密钥（无密码二次确认，只限 self_bind Key；
+  /// 控制台生成的 Key 调此接口会被服务端拒绝）。成功返回 true。
+  Future<bool> revokeLeaSelfBindKey(String keyId) async {
+    final r = await _send('POST',
+        '${urls.pointsApiBase}/api/lea/v1/self-bind/revoke/${Uri.encodeComponent(keyId)}');
+    if (r == null || r.$1 != 200) return false;
+    try {
+      final d = jsonDecode(r.$2);
+      return d is Map<String, dynamic> && d['ok'] == true;
+    } catch (_) {
+      return false;
     }
   }
 

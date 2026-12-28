@@ -12,10 +12,22 @@
 ///   直达，不再二次登录。
 library;
 
+import 'package:flutter/foundation.dart' show kDebugMode;
+
 const String kServerHost = 'app.qfremote.top';
 const int kServerPort = 443;
 const String kServerOrigin = 'https://$kServerHost';
 const String kConsoleUrl = '$kServerOrigin/';
+
+/// F-06 精确服务 origin 白名单（3.0.0）：只认这张写死表里的 origin，
+/// 不许子域通配、不许任意端口。线上 product.json 的 web.* 五字段现行
+/// 值（2026-11-09 v2.4.4 实测）全落在 `https://app.qfremote.top` 这
+/// 一个 origin 上；服务端若日后把某服务迁到新子域，须随应用发版同步
+/// 加表——旧版会把新地址判不信任并回落写死兜底，不会静默跟去新源。
+/// 比较一律走 [Uri.origin]：`https://app.qfremote.top:443` 的 origin
+/// 即 `https://app.qfremote.top`（默认端口归一），而 `:8443` 等非
+/// 默认端口的 origin 带端口后缀，不在表内。
+const Set<String> kTrustedSvcOrigins = {'https://app.qfremote.top'};
 
 /// 好友页（独立服务 qfremote-friends，经域名聚合路径到达）。
 const int kFriendsPort = 443;
@@ -63,7 +75,7 @@ const String kLockApiBase = '$kServerOrigin/lock';
 bool isTrustedWebViewHostPort(String host, int port) =>
     host == kServerHost && (port == kServerPort || port == kFriendsPort);
 
-/// 正式更新清单地址（服务器 meshcentral-web/public 覆盖目录）。
+/// 正式更新清单地址（服务端静态发布目录）。
 /// 测试覆盖（仅 debug/测试构建经 --dart-define 注入，生产恒为正式地址）：
 /// QF_RELEASE_URL 覆盖清单地址，同时该地址的 origin 成为本次运行的唯一
 /// 可信源（与 Windows 版 QFREMOTE_RELEASE_URL 同口径）。
@@ -83,9 +95,9 @@ String get kTrustedOrigin {
 
 /// 仅测试用：设置后 WebView 改为加载该地址（看护假页面实测用），
 /// 生产构建没有这个 define，恒为空、功能不生效。
-String get kTestUrl => _testUrlOverride;
+String get kTestUrl => kDebugMode ? _testUrlOverride : '';
 
-bool get kHasTestUrl => _testUrlOverride.isNotEmpty;
+bool get kHasTestUrl => kTestUrl.isNotEmpty;
 
 /// 官方 APK 包名（更新器装前验签的期望值，VM-02）。
 const String kExpectedApkPackageName = 'com.qfremote.android';

@@ -110,7 +110,10 @@ void main() {
     test('G1 带激活框与转赠指引，主按钮购买', () {
       final c = gateCopyFor(const LicenseDecision(allow: false, code: 'G1'))!;
       expect(c.title, '尚未激活');
-      expect(c.body, contains('尚未购买密钥激活'));
+      expect(c.body, startsWith('您尚未激活。'));
+      for (final tier in ['1 天 2 元', '7 天 6 元', '30 天 9.9 元', '永久套餐已下架']) {
+        expect(c.body, contains(tier));
+      }
       expect(c.hasClaimBox, isTrue);
       expect(c.hasTransferGuide, isTrue);
       expect(c.primary, GatePrimary.purchase);
@@ -123,6 +126,14 @@ void main() {
       expect(c.title, '试用已到期');
       expect(c.body, contains('3 天免费试用已于 2026 年 10 月 28 日 到期'));
       expect(c.hasClaimBox, isTrue);
+    });
+
+    test('G2 日期缺失时不留空（F3：不写“已于  到期”）', () {
+      final c = gateCopyFor(const LicenseDecision(allow: false, code: 'G2'))!;
+      expect(c.title, '试用已到期');
+      expect(c.body, contains('3 天免费试用已到期'));
+      expect(c.body, isNot(contains('已于  到期')));
+      expect(c.body, isNot(contains('已于 到期')));
     });
 
     test('G5 与 G2 严格区分：出现「密钥已过期」、不出现「试用」', () {
@@ -182,6 +193,23 @@ void main() {
       expect(c.title, '账号已被冻结');
       expect(c.body, contains('密钥绑定异常操作'));
       expect(c.body, contains('2026 年 11 月 1 日'));
+    });
+
+    test('BAN_UNTIL 的 B10 日期缺失时不留空（R-A1：不写“（至 ）”）', () {
+      final c = gateCopyFor(const LicenseDecision(
+          allow: false, code: 'BAN_UNTIL', banCode: 'B10'))!;
+      expect(c.title, '账号已被冻结');
+      expect(c.body, contains('该账户已被冻结。原因'));
+      expect(c.body, isNot(contains('（至 ）')));
+      expect(c.body, isNot(contains('至 。')));
+    });
+
+    test('BAN_UNTIL 非 B10 日期缺失时不留空（R-A1）', () {
+      final c = gateCopyFor(
+          const LicenseDecision(allow: false, code: 'BAN_UNTIL'))!;
+      expect(c.title, '账号已被冻结');
+      expect(c.body, contains('该账号已被冻结，暂时无法登录。'));
+      expect(c.body, isNot(contains('（至')));
     });
 
     test('DEVICE_REVIEW 显示「设备异常登录」，无申诉按钮、无封禁措辞', () {
@@ -301,25 +329,32 @@ void main() {
       expect(me.serverRemainText, '未激活（自激活起 24 小时有效）');
     });
 
-    test('新字段缺失时缺省：名额上限 2/1、其余 null', () {
+    test('新字段缺失时缺省：名额上限 2/2、其余 null', () {
       final me = LicenseMe.tryParse(
           '{"ok":true,"slots":{"pc":1,"mobile":0},"hasKey":true}');
       expect(me!.slotsPcMax, 2);
-      expect(me.slotsMobileMax, 1);
+      expect(me.slotsMobileMax, 2);
       expect(me.keyLifecycle, isNull);
       expect(me.keyPlan, isNull);
       expect(me.keyDurationHours, isNull);
       expect(me.serverRemainText, isNull);
     });
 
-    test('slots 整段缺失时上限仍缺省 2/1；服务端给了别的值以服务端为准', () {
+    test('slots 整段缺失时上限仍缺省 2/2；服务端给了别的值以服务端为准', () {
       final noSlots = LicenseMe.tryParse('{"ok":true,"hasKey":true}');
       expect(noSlots!.slotsPcMax, 2);
-      expect(noSlots.slotsMobileMax, 1);
+      expect(noSlots.slotsMobileMax, 2);
       final custom = LicenseMe.tryParse(
           '{"ok":true,"slots":{"pc":0,"mobile":0,"pcMax":3,"mobileMax":2}}');
       expect(custom!.slotsPcMax, 3);
       expect(custom.slotsMobileMax, 2);
+    });
+
+    test('Pro 显式 null 上限解析为不限（null），不回填 2', () {
+      final pro = LicenseMe.tryParse(
+          '{"ok":true,"slots":{"pc":5,"mobile":4,"pcMax":null,"mobileMax":null}}');
+      expect(pro!.slotsPcMax, isNull);
+      expect(pro.slotsMobileMax, isNull);
     });
   });
 
@@ -460,7 +495,7 @@ void main() {
   });
 
   group('登录页许可入口（16:37 定版注入脚本）', () {
-    test('桥脚本含购买黑底/查询蓝字与回传处理器', () {
+    test('桥脚本含购买黑底/查询主文字色＋下划线与回传处理器', () {
       final js = buildLoginBridgeJs(
         savedUsername: null,
         savedPassword: null,
@@ -471,9 +506,37 @@ void main() {
       expect(js, contains(kHandlerLicenseNav));
       expect(js, contains('购买密钥'));
       expect(js, contains('查询密钥'));
-      expect(js, contains('#111')); // 购买钮黑底
-      expect(js, contains('#2470E0')); // 查询链蓝字
+      expect(js, contains('#000000')); // 购买钮黑底（定夺：浅色纯黑）
+      expect(js, contains('#09090B')); // 查询链主文字色（定夺：不用蓝）
+      expect(js, contains('text-decoration:underline')); // 查询链始终下划线
+      expect(js, contains('2px solid #000000')); // A4 剩余-3：购买钮主色 2px 边框
+      expect(js, contains('#qfBuyKeyRowShell:focus-visible')); // A4 剩余-3：焦点白描边
+      expect(js, contains('outline:2px solid #FFFFFF;outline-offset:2px'));
       expect(js, contains('qfBuyKeyRow')); // 服务端已有行时接管点击
+      // 第 5 项（7 项定夺）：壳按钮外包 4px 白垫，边框仍品牌蓝
+      expect(js, contains('qfBuyKeyRowPad'));
+      expect(js,
+          contains('padding:4px;background:#FFFFFF;border-radius:12px'));
+    });
+
+    test('A4 剩余-3 深色：购买钮底 #111113＋主色白 2px 边框不变', () {
+      final js = buildLoginBridgeJs(
+        savedUsername: null,
+        savedPassword: null,
+        rememberPasswordChecked: false,
+        rememberDeviceChecked: false,
+        fillSaved: false,
+        isDark: true,
+      );
+      // 6 项定夺②灰阶审计合并：深色购买钮底由 surface3 #18181B 并入卡片色
+      // #111113（与原生 license_section 购买钮同值；对白垫 18.86:1）。
+      expect(js, contains('#111113')); // 深色购买钮底（定夺：卡片色）
+      expect(js, contains('2px solid #FFFFFF')); // 深色同款主色白边框
+      expect(js, contains('#FFFFFF')); // 深色查询链主文字色（定夺：不用蓝）
+      // 第 5/6 项（7 项定夺）：深色壳按钮同样有白垫；桥焦点描边在登录页深蓝渐变宿主上
+      // 白色清晰可见（6.00–12.61），深色保留白描边、浅色改色只动原生 license_section，不动此处
+      expect(js, contains('qfBuyKeyRowPad'));
+      expect(js, contains('outline:2px solid #FFFFFF;outline-offset:2px'));
     });
 
     test('A-009 桥脚本逐行接管＋逐行补缺：三行各自守卫齐备', () {
@@ -516,7 +579,7 @@ void main() {
       var rechecks = 0;
       await tester.pumpWidget(MaterialApp(
         home: LicenseGatePage(
-          palette: const QfPalette(QfThemeMode.blue),
+          palette: const QfPalette(QfThemeMode.light),
           username: 'qflic2510a',
           copy: gateCopyFor(
               const LicenseDecision(allow: false, code: 'G1', enforce: true))!,
@@ -551,7 +614,7 @@ void main() {
       for (final emptyUser in ['', '   ']) {
         await tester.pumpWidget(MaterialApp(
           home: LicenseGatePage(
-            palette: const QfPalette(QfThemeMode.blue),
+            palette: const QfPalette(QfThemeMode.light),
             username: emptyUser,
             copy: gateCopyFor(const LicenseDecision(
                 allow: false, code: 'G1', enforce: true))!,
@@ -572,7 +635,7 @@ void main() {
       var rebinds = 0;
       await tester.pumpWidget(MaterialApp(
         home: LicenseGatePage(
-          palette: const QfPalette(QfThemeMode.blue),
+          palette: const QfPalette(QfThemeMode.light),
           username: 'u1',
           copy: gateCopyFor(const LicenseDecision(
               allow: false, code: 'G3', enforce: true))!,
@@ -595,7 +658,7 @@ void main() {
     testWidgets('封禁态：申诉主按钮＋申诉入口可达、无激活框', (tester) async {
       await tester.pumpWidget(MaterialApp(
         home: LicenseGatePage(
-          palette: const QfPalette(QfThemeMode.blue),
+          palette: const QfPalette(QfThemeMode.light),
           username: 'u1',
           copy: gateCopyFor(const LicenseDecision(
               allow: false, code: 'BAN_PERM', enforce: true))!,
@@ -620,7 +683,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => LicenseMe(
                 planName: 'QFRemote 试用套餐',
                 maskedKey: 'QFR8K-•••••-•••••-•••••-V5YQZ',
@@ -642,7 +705,7 @@ void main() {
       await tester.pump();
       expect(find.text('免费试用中 · 剩余 1 天 2 小时'), findsOneWidget);
       expect(find.text('QFRemote 试用套餐'), findsOneWidget);
-      expect(find.text('电脑 1 / 2 · 手机 0 / 1'), findsOneWidget);
+      expect(find.text('电脑 1 / 2 · 手机 0 / 2'), findsOneWidget);
       // 「购买密钥」两处：试用条内钮＋付费区黑底钮（与网页正本同构）
       expect(find.text('购买密钥'), findsNWidgets(2));
       expect(find.text('查询密钥'), findsOneWidget);
@@ -655,7 +718,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => null,
               onBind: (_) async => null,
               onClaim: (_) async => null,
@@ -677,7 +740,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => const LicenseMe(
                 planName: 'QFRemote 永久套餐',
                 displayStatus: '正常',
@@ -697,7 +760,7 @@ void main() {
       ));
       await tester.pump();
       await tester.pump();
-      expect(find.text('电脑 1 / 2 · 手机 1 / 1'), findsOneWidget);
+      expect(find.text('电脑 1 / 2 · 手机 1 / 2'), findsOneWidget);
       expect(find.text('输入密钥激活'), findsNothing);
       expect(find.text('绑定本机'), findsNothing);
       expect(find.text('购买密钥'), findsNothing);
@@ -712,7 +775,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => LicenseMe(
                 planName: 'QFRemote 按天套餐',
                 displayStatus: '正常',
@@ -760,7 +823,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => LicenseMe(displayStatus: '未激活'),
               onBind: (_) async => null,
               onClaim: (_) async => null,
@@ -808,7 +871,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => LicenseMe(displayStatus: '未激活'),
               onBind: (_) async => null,
               onClaim: (_) async => null,
@@ -829,7 +892,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async => null,
               authDead: true,
               onRelogin: () => reloginTaps++,
@@ -855,7 +918,7 @@ void main() {
       var reloginTaps = 0;
       await tester.pumpWidget(MaterialApp(
         home: MePage(
-          palette: const QfPalette(QfThemeMode.blue),
+          palette: const QfPalette(QfThemeMode.light),
           currentVersion: '2.4.5',
           hasUpdate: false,
           updateVersion: null,
@@ -884,7 +947,7 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: LicenseSection(
-              palette: const QfPalette(QfThemeMode.blue),
+              palette: const QfPalette(QfThemeMode.light),
               fetchLicense: () async {
                 fetches++;
                 return null;

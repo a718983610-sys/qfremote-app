@@ -1,3 +1,7 @@
+// 【冻结注明 v6 冻结⑮】本文件在纯冻结树下跳过：
+// 它 import lib/core/manifest.dart，而 manifest.dart:4 import 未冻结的
+// 第二批文件 lib/core/release_signature.dart，纯冻结树下整个文件加载失败。
+// 第二批合入后恢复本文件。
 import 'dart:async';
 import 'dart:io';
 
@@ -22,7 +26,7 @@ ReleaseEntry _entry() => ReleaseEntry(
 
 AboutDeps _deps(Future<AboutUpdateResult> Function() detail) => AboutDeps(
       currentVersion: '2.3.2',
-      palette: QfPalette(QfThemeMode.blue),
+      palette: QfPalette(QfThemeMode.light),
       probeNow: () async => ProbeResult(
           ok: true, at: DateTime.now(), elapsedMs: 3, statusCode: 200),
       checkUpdate: () async => null,

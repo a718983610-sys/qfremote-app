@@ -1,3 +1,7 @@
+// 【冻结注明 v6 冻结⑮】本文件在纯冻结树下跳过：
+// 它 import lib/main.dart，而 main.dart import manifest.dart，
+// manifest.dart:4 import 未冻结的第二批文件 release_signature.dart，
+// 纯冻结树下整个文件加载失败。第二批合入后恢复本文件。
 // 冷启动组合四连测（SUP-P0-06 安卓冷启动白屏修复的验收骨架）。
 //
 // 通道口径（如实标注，不冒充真机）：
@@ -13,6 +17,7 @@
 // 四档与诊断 §6.5 的对应：新装首启＝场景 A；会话失效＝场景 B；
 // 断网启动＝场景 B 的状态面根层断言＋真机补；已登录回归＝纯裁决真值表
 // 登录侧＋真机补。
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -147,6 +152,82 @@ void _expectLoggedOutComposition() {
   );
 }
 
+class _PageController extends Fake implements InAppWebViewController {
+  int reloads = 0;
+  final requests = <URLRequest>[];
+  Future<void> Function()? response;
+
+  @override
+  Future<void> reload() {
+    reloads++;
+    return response?.call() ?? Future.value();
+  }
+
+  @override
+  Future<void> loadUrl({
+    required URLRequest urlRequest,
+    Uri? iosAllowingReadAccessTo,
+    WebUri? allowingReadAccessTo,
+  }) {
+    if (urlRequest.url.toString() == 'about:blank') return Future.value();
+    requests.add(urlRequest);
+    return response?.call() ?? Future.value();
+  }
+
+  // WebView 平台替身不运行脚本。只验证主壳如何处理原生错误和重试回执。
+  @override
+  void addJavaScriptHandler({
+    required String handlerName,
+    required JavaScriptHandlerCallback callback,
+  }) {}
+
+  @override
+  Future<dynamic> evaluateJavascript({
+    required String source,
+    ContentWorld? contentWorld,
+  }) async => null;
+}
+
+Future<PlatformInAppWebViewWidgetCreationParams> _mainPage(
+  WidgetTester t,
+) async {
+  SharedPreferences.setMockInitialValues({});
+  _mockSecureStorage(
+    TestWidgetsFlutterBinding.instance,
+    stored: {},
+    deleted: [],
+  );
+  _mockPlatformChannels(TestWidgetsFlutterBinding.instance);
+  await _coldStart(t);
+  return t
+      .widgetList<InAppWebView>(find.byType(InAppWebView, skipOffstage: false))
+      .singleWhere(
+        (w) =>
+            w.key is ValueKey<String> &&
+            (w.key! as ValueKey<String>).value.startsWith('devices-'),
+      )
+      .platform
+      .params;
+}
+
+void _notFound(
+  PlatformInAppWebViewWidgetCreationParams page,
+  _PageController controller, {
+  bool? main = true,
+}) {
+  page.onReceivedHttpError!(
+    controller,
+    WebResourceRequest(
+      url: WebUri(
+        page.initialUrlRequest!.url!.resolve('/missing?private=1').toString(),
+      ),
+      isForMainFrame: main,
+      method: 'POST',
+    ),
+    WebResourceResponse(statusCode: 404, reasonPhrase: 'raw-detail'),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -169,6 +250,117 @@ void main() {
   group('冷启动组合（通道 mock）', () {
     setUp(() {
       InAppWebViewPlatform.instance = _FakeInAppWebViewPlatform();
+    });
+
+    testWidgets('主框 404：控制器缺席不露原网页，窄分屏大字仍可重试', (t) async {
+      final page = await _mainPage(t);
+      final controller = _PageController();
+      try {
+        _notFound(page, controller, main: false);
+        _notFound(page, controller, main: null);
+        await t.pump();
+        expect(find.textContaining('HTTP 404'), findsNothing);
+        _notFound(page, controller);
+        page.onLoadStop!(controller, page.initialUrlRequest!.url);
+        await t.pump(const Duration(seconds: 1));
+        await t.pump();
+        expect(find.textContaining('raw-detail'), findsNothing);
+        t.view.physicalSize = const Size(288, 212);
+        t.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+        await t.pump();
+        expect(t.takeException(), isNull);
+        await t.ensureVisible(find.text('重试'));
+        await t.pump();
+        await t.tap(find.text('重试'));
+        await t.pump();
+        expect(find.textContaining('HTTP 404'), findsOneWidget);
+        expect(find.textContaining('暂未就绪'), findsOneWidget);
+        expect(controller.reloads, 0);
+        expect(controller.requests, isEmpty);
+        expect(t.takeException(), isNull);
+      } finally {
+        await _tearDownTree(t);
+        await t.pump(const Duration(seconds: 2));
+      }
+    });
+
+    testWidgets('主框 404：重载异常不撤卡，指令返回和异页回执不是本页成功', (t) async {
+      final page = await _mainPage(t);
+      final controller = _PageController();
+      final url = page.initialUrlRequest!.url!;
+      try {
+        _notFound(page, controller);
+        page.onLoadStop!(controller, url);
+        await t.pump(const Duration(seconds: 1));
+        await t.pump();
+        page.onWebViewCreated!(controller);
+        controller.response = () async => throw StateError('raw-detail');
+        await t.tap(find.text('重试'));
+        await t.pump();
+        expect(find.textContaining('未能重新加载'), findsOneWidget);
+        expect(find.textContaining('raw-detail'), findsNothing);
+
+        controller.response = null;
+        await t.tap(find.text('重试'));
+        await t.tap(find.text('重试'));
+        await t.pump();
+        expect(controller.reloads, 0);
+        expect(controller.requests, hasLength(2));
+        for (final request in controller.requests) {
+          expect(request.url.toString(), url.toString());
+          expect(request.method, 'GET');
+          expect(request.body, isNull);
+          expect(request.headers, anyOf(isNull, isEmpty));
+        }
+        expect(find.text('正在重试…'), findsOneWidget);
+        page.onLoadStart!(controller, url);
+        page.onLoadStop!(_PageController(), url);
+        page.onLoadStop!(controller, WebUri(url.resolve('/old').toString()));
+        await t.pump();
+        expect(find.textContaining('HTTP 404'), findsOneWidget);
+        page.onLoadStop!(controller, url);
+        await t.pump();
+        expect(find.textContaining('HTTP 404'), findsNothing);
+        _notFound(page, _PageController());
+        await t.pump();
+        expect(find.textContaining('HTTP 404'), findsNothing);
+        expect(t.takeException(), isNull);
+      } finally {
+        await _tearDownTree(t);
+        await t.pump(const Duration(seconds: 2));
+      }
+    });
+
+    testWidgets('主框 404：新一轮失败不继承旧重试，迟到异常不覆盖新卡', (t) async {
+      final page = await _mainPage(t);
+      final controller = _PageController();
+      final url = page.initialUrlRequest!.url!;
+      final late = Completer<void>();
+      try {
+        _notFound(page, controller);
+        page.onLoadStop!(controller, url);
+        await t.pump(const Duration(seconds: 1));
+        await t.pump();
+        page.onWebViewCreated!(controller);
+        controller.response = () => late.future;
+        await t.tap(find.text('重试'));
+        await t.pump();
+        expect(find.text('正在重试…'), findsOneWidget);
+        page.onLoadStart!(controller, url);
+        _notFound(page, controller);
+        page.onLoadStop!(controller, url);
+        await t.pump();
+        late.completeError(StateError('raw-detail'));
+        await t.pump();
+        expect(find.text('重试'), findsOneWidget);
+        expect(find.textContaining('HTTP 404'), findsOneWidget);
+        expect(find.textContaining('未能重新加载'), findsNothing);
+        expect(t.takeException(), isNull);
+      } finally {
+        await _tearDownTree(t);
+        await t.pump(const Duration(seconds: 2));
+      }
     });
 
     testWidgets('场景 A · 新装首启：无凭据无会话 → 前台设备槽、无标签栏',
@@ -240,7 +432,11 @@ void main() {
             'qf_session_snapshot',
           ]),
           reason: '置闸存量开机必须清凭据＋会话快照（删除调用实证）');
-      expect(stored, isEmpty, reason: '清完后 secure storage 应无残留');
+      // R-A8：clearAll 另持久化“已手动退出”闸——三件存档仍须删干净，
+      // 但底层会多一个闸 key；闸只拦读凭据／会话（已是本场景要的停手
+      // 状态），下次登录成功落盘新凭据时清掉。
+      expect(stored.keys.toSet(), {'qf_manual_logout'},
+          reason: '清完后 secure storage 只剩手动退出闸，无凭据／快照残留');
       _expectLoggedOutComposition();
       await _tearDownTree(tester);
     });

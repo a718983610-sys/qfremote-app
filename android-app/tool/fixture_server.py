@@ -14,12 +14,13 @@ import hashlib
 import json
 import os
 import sys
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 APK_PATH = sys.argv[1] if len(sys.argv) > 1 else ""
 PORT = 8791
-state = {"next": "/session.html", "fake": False}
+state = {"next": "/session.html", "fake": False, "session_clicks": 0, "login_clicks": 0}
 
 START_HTML = """<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>
 <script>
@@ -62,13 +63,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(state["next"])
         elif p == "/ctl/session":
             state["next"] = "/session.html"
+            state["session_clicks"] = 0
             self._send("ok")
         elif p == "/ctl/login":
-            state["next"] = "/login.html"
+            state["next"] = "/#loginpanel"
+            state["login_clicks"] = 0
             self._send("ok")
         elif p == "/ctl/dead":
-            state["next"] = "http://10.0.2.2:9/dead"
+            state["next"] = "/dead"
             self._send("ok")
+        elif p == "/dead":
+            self._send("fixture offline", code=503)
+        elif p == "/clicked":
+            kind = parse_qs(urlsplit(self.path).query).get("kind", [""])[0]
+            if kind not in ("session", "login"):
+                self._send("invalid fixture kind", code=400)
+                return
+            state[kind + "_clicks"] += 1
+            self._send("ok")
+        elif p == "/assertions":
+            self._send(json.dumps({k: state[k] for k in ("session_clicks", "login_clicks")}), "application/json")
         elif p == "/ctl/fake-on":
             state["fake"] = True
             self._send("ok")
@@ -96,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         elif p == "/QFRemote-v9.9.9.apk":
             with open(APK_PATH, "rb") as f:
                 self._send(f.read(), "application/vnd.android.package-archive")
-        elif p in ("/session.html", "/login.html"):
+        elif p in ("/session.html", "/login.html", "/"):
             fname = "fixture-session.html" if p == "/session.html" else "fixture-login.html"
             with open(os.path.join(HERE, "fixtures", fname), "rb") as f:
                 self._send(f.read(), "text/html; charset=utf-8")

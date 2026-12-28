@@ -101,6 +101,17 @@ class LicenseClient {
     return (me: LicenseMe.tryParse(r.$2), authDead: false);
   }
 
+  // 写操作必须同时收到成功 HTTP 状态及明确业务成功；保留 400 等业务错误。
+  LicenseOpResult? _operationResult((int, String)? response) {
+    if (response == null) return null;
+    final (status, body) = response;
+    final result = LicenseOpResult.tryParse(body);
+    if (result == null || (result.ok && (status < 200 || status >= 300))) {
+      return null;
+    }
+    return result;
+  }
+
   /// 绑定密钥到本机手机槽（契约 §3 bind；结果文案一律用服务端正式提示）。
   Future<LicenseOpResult?> bindKey(String key, String deviceCode) async {
     final r = await _send('POST', '${urls.licenseApiBase}/api/bind',
@@ -109,8 +120,7 @@ class LicenseClient {
           'deviceCode': deviceCode,
           'platform': 'mobile',
         });
-    if (r == null) return null;
-    return LicenseOpResult.tryParse(r.$2);
+    return _operationResult(r);
   }
 
   /// 本人密钥列表（决策 #24 待兑换列表；只含掩码串）。
@@ -127,16 +137,14 @@ class LicenseClient {
   Future<LicenseOpResult?> redeemKey(String key) async {
     final r = await _send('POST', '${urls.licenseApiBase}/api/redeem',
         jsonBody: {'key': key.trim()});
-    if (r == null) return null;
-    return LicenseOpResult.tryParse(r.$2);
+    return _operationResult(r);
   }
 
   /// 兑换KEY·待兑换列表一键兑换（凭 keyId，完整串不下发到列表）。
   Future<LicenseOpResult?> redeemKeyId(String keyId) async {
     final r = await _send('POST', '${urls.licenseApiBase}/api/redeem',
         jsonBody: {'keyId': keyId});
-    if (r == null) return null;
-    return LicenseOpResult.tryParse(r.$2);
+    return _operationResult(r);
   }
 
   /// 粘贴领取转赠密钥（契约 §7.5.3 唯一领取端点）。
@@ -157,7 +165,6 @@ class LicenseClient {
             withCookie: false)
         : await _send('POST', '${urls.licenseApiBase}/api/transfer/claim',
             jsonBody: {'key': key.trim()});
-    if (r == null) return null;
-    return LicenseOpResult.tryParse(r.$2);
+    return _operationResult(r);
   }
 }
