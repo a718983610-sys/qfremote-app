@@ -6589,6 +6589,10 @@ Views.apikeys = async function (view) {
   };
   const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
   box.innerHTML = `
+    <div class="card"><h3>权限开关</h3>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">所有用户默认全开，含系统层级；已授权直通不逐次审批，关掉立即停。说明书与此同步。</p>
+      ${[['master','全开'],['screen','画面'],['input','键鼠'],['clipboard','剪贴板'],['files','文件'],['audio','音频'],['system','系统层级']].map(([k,label])=>`<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-perm="${k}" checked></label>`).join('')}
+    </div>
     <div class="card"><h3>生成 API 密钥</h3>
       <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">点“生成”即手动授权 Muse 使用你的设备。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -6604,6 +6608,17 @@ Views.apikeys = async function (view) {
       <button class="btn red" id="ak-revoke-all">吊销全部密钥</button>
       <div id="ak-all-out" style="margin-top:10px"></div>
     </div>`;
+  // 权限开关绑定：读取服务端设置回填，变更即写入；刷新保留，关闭立即停旧会话。
+  const permEls = box.querySelectorAll('[data-perm]');
+  const applyPerm = (st) => { permEls.forEach(el => { const k = el.getAttribute('data-perm'); el.checked = k === 'master' ? !!st.master : !!(st.items && st.items[k]); }); };
+  api('/api/lea/v1/permissions').then(rr => { if (rr.json && rr.json.ok) applyPerm(rr.json.settings); });
+  permEls.forEach(el => { el.onchange = async () => {
+    const k = el.getAttribute('data-perm');
+    const payload = k === 'master' ? { master: el.checked } : { items: { [k]: el.checked } };
+    const rr = await api('/api/lea/v1/permissions', { method: 'POST', json: payload });
+    if (rr.json && rr.json.ok) { applyPerm(rr.json.settings); toast(rr.json.msg || '权限已保存。', 'ok'); }
+    else { el.checked = !el.checked; toast(apiErrText(rr, '权限保存失败。'), 'err'); }
+  }; });
   const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);

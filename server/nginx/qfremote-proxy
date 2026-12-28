@@ -32,6 +32,8 @@ map $http_x_forwarded_for $qf_xff_real_ip {
     "~^(?:127\.0\.0\.1,\s*)*([^,\s]+)" $1;
 }
 
+limit_req_zone $binary_remote_addr zone=bridge_gateway:10m rate=10r/s;
+
 server {
     listen 127.0.0.1:8080;
     server_name _;
@@ -476,4 +478,31 @@ server {
     }
 
     # 兜底透传 location / 已于 2.4.0 翻牌删除：未列明路径一律 404，不再直达引擎（G6 隔离面）。
+
+    # Dot backend-stream bridge gateway (2026-12-23): HTTPS -> loopback gateway 18083.
+    # Token auth + route/node whitelist enforced in gateway; audit logs carry no token.
+    location /bridge-gateway/ {
+        limit_req zone=bridge_gateway burst=20 nodelay;
+        client_max_body_size 256k;
+        proxy_pass http://127.0.0.1:18083/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+        proxy_buffering off; # 2026-12-27 NDJSON stream must flush heartbeats/frames
+    }
+
+    # Video trial (2026-12-24): station web UI, ticket injected server-side in 18084.
+    location /video-trial/ {
+        proxy_pass http://127.0.0.1:18084/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Cookie $http_cookie;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_buffering off;
+        proxy_read_timeout 86400s;
+        proxy_send_timeout 86400s;
+        client_max_body_size 64k;
+    }
 }

@@ -1,8 +1,8 @@
 'use strict';
 /*
  * QFRemote 站长管理页（自包含单页，内联 CSS/JS，无外部资源）。
- * 冻结令牌：底 #F4F7FB、卡片白底圆角 14 发丝边 #DFE7F2、平涂品牌蓝
- * #2470E0 按钮、深蓝 #0B2B5B 标题、危险操作红色描边、行高不小于 44px。
+ * 冻结令牌：底 #FFFFFF、卡片白底圆角 14 发丝边 #E4E4E7、平涂黑白主色（重做 2026-11-14 A §3.0：主文 #111113、次文 #4B4B55、分割线 #E4E4E7）
+ * #111113 按钮、#111113 标题、危险操作红色描边、行高不小于 44px。（2026-11-13 黑白化：品牌蓝 #2470E0 / 深蓝 #0B2B5B 退役；2026-11-14 按大肥鱼定夺 token 修订）
  * 注意：本文件是模板字符串，页内脚本一律用字符串拼接，不用模板字面量。
  */
 function adminPageHtml() {
@@ -14,80 +14,98 @@ function adminPageHtml() {
 <title>站长管理 · QFRemote</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F4F7FB;color:#1c2733}
+body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#FFFFFF;color:#111113}
 .wrap{max-width:860px;margin:0 auto;padding:22px 14px 48px}
-/* 底部留白（2026-11-21 滚动三次修复）：旧 100vh 写死留白使短栏目下方常年留一屏空白，
-   手动滚到底全是空白；改为 JS 按当前目标精确补足（见 applyView 内 fitBottomPad），
-   静态值恢复 48px。 */
-h1{font-size:21px;color:#0B2B5B;margin:6px 2px 2px}
-.sub{font-size:13px;color:#5b6b7d;margin:0 2px 16px;line-height:1.7}
-.card{background:#fff;border:1px solid #DFE7F2;border-radius:14px;padding:18px 16px;margin-bottom:16px}
-.card h2{font-size:16px;color:#0B2B5B;margin:0 0 6px}
-.card .hint{font-size:13px;color:#5b6b7d;line-height:1.7;margin:0 0 10px}
-.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:9px 0;border-top:1px solid #EDF1F7}
+h1{font-size:21px;color:#111113;margin:6px 2px 2px}
+.sub{font-size:13px;color:#4B4B55;margin:0 2px 16px;line-height:1.7}
+.card{background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:18px 16px;margin-bottom:16px}
+.card h2{font-size:16px;color:#111113;margin:0 0 6px}
+.card .hint{font-size:13px;color:#4B4B55;line-height:1.7;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-height:44px;padding:9px 0;border-top:1px solid #F0F0F2}
 .row:first-of-type{border-top:0}
 .who{flex:1 1 200px;min-width:170px}
-.login{font-size:15px;font-weight:600;color:#0B2B5B;word-break:break-all}
-.meta{font-size:12.5px;color:#5b6b7d;line-height:1.65;word-break:break-all}
-.tag{display:inline-block;font-size:11.5px;border:1px solid #DFE7F2;border-radius:6px;padding:1px 6px;margin-right:4px;color:#43536a;background:#F4F7FB}
-.tag.frozen{color:#a40000;border-color:#f0c4c4;background:#fdf3f3}
-.tag.banned{color:#a40000;border-color:#f0c4c4;background:#fdf3f3}
-.tag.owner{color:#0B2B5B;border-color:#bcd2f2;background:#eaf2fd}
-.tag.test{color:#0d6e2e;border-color:#9ed3ae;background:#e7f7ec}
-.btn{border:1px solid #2470E0;background:#2470E0;color:#fff;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 14px;cursor:pointer}
-.btn.ghost{background:#fff;color:#2470E0}
-.btn.danger{background:#fff;color:#c0271a;border-color:#d9534a}
+.login{font-size:15px;font-weight:600;color:#111113;word-break:break-all}
+.meta{font-size:12.5px;color:#4B4B55;line-height:1.65;word-break:break-all}
+.tag{display:inline-block;font-size:11.5px;border:1px solid #E4E4E7;border-radius:6px;padding:1px 6px;margin-right:4px;color:#111113;background:#F7F7F8}
+.tag.frozen{color:#DC2626;border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.06)}
+.tag.banned{color:#DC2626;border-color:rgba(220,38,38,.35);background:rgba(220,38,38,.06)}
+.tag.owner{color:#111113;border-color:#E4E4E7;background:#F0F0F2}
+.tag.test{color:#15803D;border-color:rgba(21,128,61,.35);background:rgba(21,128,61,.06)}
+.btn{border:1px solid #111113;background:#111113;color:#fff;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 14px;cursor:pointer}
+.btn.ghost{background:#fff;color:#111113}
+.btn.danger{background:#fff;color:#DC2626;border-color:#DC2626}
 .btn:disabled{opacity:.45;cursor:not-allowed}
 .owner-row{opacity:.55}
-.empty{font-size:14px;color:#5b6b7d;line-height:1.8;padding:8px 0}
-.appeal-desc{font-size:13.5px;color:#33465e;line-height:1.7;white-space:pre-wrap;word-break:break-all}
-.modal-mask{position:fixed;inset:0;background:rgba(8,18,38,.5);display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
+.empty{font-size:14px;color:#4B4B55;line-height:1.8;padding:8px 0}
+.appeal-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.appeal-heading h2{margin:0}
+.appeal-desc{font-size:13.5px;color:#111113;line-height:1.7;white-space:pre-wrap;word-break:break-all}
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.56);/* 六项②：遮罩与主站 token --overlay-scrim 对齐 */display:none;align-items:center;justify-content:center;z-index:99;padding:16px}
 .modal{background:#fff;border-radius:14px;max-width:92vw;width:440px;padding:22px 20px}
-.modal h3{margin:0 0 8px;font-size:16px;color:#0B2B5B}
-.modal p{font-size:14px;line-height:1.8;color:#33465e;margin:6px 0}
+.modal h3{margin:0 0 8px;font-size:16px;color:#111113}
+.modal p{font-size:14px;line-height:1.8;color:#111113;margin:6px 0}
 #m-text{white-space:pre-line}
-.modal input{box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:11px;font-size:15px;margin-top:8px;min-height:44px}
+.modal input{box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:11px;font-size:15px;margin-top:8px;min-height:44px}
 .modal .btns{display:flex;gap:8px;margin-top:16px}
 .modal .btns .btn{flex:1}
-.newpass{font-size:19px;font-weight:700;color:#0B2B5B;background:#F4F7FB;border:1px solid #DFE7F2;border-radius:9px;padding:12px;text-align:center;word-break:break-all;margin-top:10px}
-.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#0B2B5B;color:#fff;font-size:14px;border-radius:9px;padding:11px 18px;display:none;z-index:100;max-width:90vw;text-align:center;line-height:1.6}
-.stickyhead{position:sticky;top:0;z-index:60;background:#F4F7FB}
+.newpass{font-size:19px;font-weight:700;color:#111113;background:#F7F7F8;border:1px solid #E4E4E7;border-radius:9px;padding:12px;text-align:center;word-break:break-all;margin-top:10px}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#111113;color:#fff;font-size:14px;border-radius:9px;padding:11px 18px;display:none;z-index:100;max-width:90vw;text-align:center;line-height:1.6}
+.stickyhead{position:sticky;top:0;z-index:60;background:#FFFFFF}
 .stickyhead .in{max-width:860px;margin:0 auto;padding:10px 14px 2px}
 .topbar{display:flex;align-items:center;gap:8px;padding:0 2px 6px}
-.topbar .ttl{font-size:15px;font-weight:700;color:#0B2B5B}
+.topbar .ttl{font-size:15px;font-weight:700;color:#111113}
 .topbar .sp{flex:1}
 a.btn{display:inline-flex;align-items:center;text-decoration:none}
+.skip-view{position:fixed;left:12px;top:8px;transform:translateY(-150%);z-index:70}
+.skip-view:focus{transform:none;outline:2px solid #111113;outline-offset:2px}
+html{scroll-padding-bottom:12px}
+.view h2[tabindex="-1"]:focus-visible{outline:2px solid currentColor;outline-offset:3px;border-radius:3px}
 .adminnav{padding:8px 0 4px}
-.adminnav .nrow{display:flex;flex-wrap:wrap;gap:8px;overflow-x:visible;padding-bottom:4px}
-.adminnav a{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;border:1px solid #2470E0;background:#fff;color:#2470E0;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 13px;text-decoration:none}
-.adminnav a.on{background:#2470E0;color:#fff}
-.adminnav .cnt{min-width:20px;text-align:center;font-size:11.5px;line-height:1.6;border-radius:10px;padding:0 6px;background:#c0271a;color:#fff}
-.adminnav a.on .cnt{background:#fff;color:#c0271a}
+.adminnav a:focus-visible{outline:2px solid currentColor;outline-offset:-5px}
+.adminnav a[aria-current]{text-decoration:underline;text-underline-offset:3px}
+.adminnav .nrow{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.adminnav a{flex:0 0 auto;max-width:100%;min-width:0;overflow-wrap:anywhere;display:inline-flex;align-items:center;gap:6px;border:1px solid #E4E4E7;background:#fff;color:#111113;border-radius:9px;font-size:13.5px;min-height:44px;padding:8px 13px;text-decoration:none}
+.adminnav a.on{background:#111113;color:#fff}
+.adminnav .cnt{min-width:20px;text-align:center;font-size:11.5px;line-height:1.6;border-radius:10px;padding:0 6px;background:#DC2626;color:#fff}
+.adminnav a.on .cnt{background:#fff;color:#DC2626}
+.profile-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.profile-head h2{margin:0}
+#profileAppeals .who{min-width:0;flex-basis:260px}
+#profileAppeals .meta{margin-top:4px}
+#profileAppeals .appeal-desc{margin-top:4px}
+#profileAppeals .preview{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-underline-offset:3px}
 .view{display:none}
+[data-view="growth"]{overflow-wrap:anywhere}
 .view.on{display:block}
-/* 滚动落点留出吸顶导航高度（2026-11-21 滚动修复）：scrollIntoView 到元素顶部时不被吸顶栏盖住。
-   2026-11-21 三次修复：导航换两行后吸顶栏更高，兜底值改为 190px；精确落点由 JS
-   实测吸顶栏高度计算（见 applyView 内 stickyH），此处只保冷入口原生锚点跳转不被盖住。 */
-.view,#users-card,#payorders-card,#genkey-card,#create-card,#lic-devices-h{scroll-margin-top:190px}
-.foldhead{cursor:pointer}
-.foldhead .foldchev{float:right;font-size:13px;font-weight:400;color:#2470E0}
+.fold-toggle{display:flex;width:100%;min-height:44px;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;scroll-margin-top:148px}
+.fold-toggle:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.fold-toggle .fold-title{min-width:0;overflow-wrap:anywhere}
+.fold-toggle .foldchev{flex:none;font-size:13px;font-weight:400;color:#4B4B55}
 .foldbody{display:none}
 .foldbody.open{display:block}
+#lic-devices-h{scroll-margin-top:148px}
+#lic-devices .hint{margin:10px 0}
+#lic-devices .row>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+#lic-devices .row .btn{white-space:normal}
 </style>
 </head>
 <body>
+<button type="button" class="btn skip-view" id="skipView">跳到当前内容</button>
 <div class="stickyhead"><div class="in">
   <div class="topbar"><a class="btn ghost" id="btnAdminBack" href="/">← 返回</a><span class="ttl">站长管理</span><span class="sp"></span><button class="btn ghost" id="btnExtLogout" type="button">退出站长管理</button></div>
-  <nav class="adminnav"><div class="nrow">
+  <nav class="adminnav" aria-label="站长管理"><div class="nrow">
     <a href="#users" data-nav="users">账号列表</a>
     <a href="#license" data-nav="license">密钥发放</a>
     <a href="#genkey" data-nav="genkey">生成密钥（不绑账号）</a>
     <a href="#orders" data-nav="orders">付款订单审核<span class="cnt" id="cnt-orders" style="display:none"></span></a>
+    <a href="#profileAppeals" data-nav="profileAppeals">资料申诉<span class="cnt" id="cnt-profileAppeals" style="display:none"></span></a>
     <a href="#appeals" data-nav="appeals">登录申诉<span class="cnt" id="cnt-appeals" style="display:none"></span></a>
     <a href="#rebind" data-nav="rebind">换绑申诉<span class="cnt" id="cnt-rebind" style="display:none"></span></a>
     <a href="#bans" data-nav="bans">封禁台账</a>
     <a href="#devices" data-nav="devices">设备异常<span class="cnt" id="cnt-devices" style="display:none"></span></a>
     <a href="#support" data-nav="support">客服收件箱<span class="cnt" id="cnt-support" style="display:none"></span></a>
+    <a href="#forum" data-nav="forum">论坛禁言<span class="cnt" id="cnt-forum" style="display:none"></span></a>
+    <a href="#growth" data-nav="growth">邀请活动</a>
     <a href="#api" data-nav="api">站长 API</a>
   </div></nav>
   </div></div>
@@ -100,15 +118,16 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   <section class="view" data-view="users">
   <div class="card" id="create-card">
     <h2>创建账号</h2>
-    <p class="hint">站长手动开户：创建即发放 3 天试用（与自助注册同待遇，试用期内网页版可登录使用）；设备与权限请按分发规矩另行分配。站长创建不占注册名额、不计注册失败次数。账号须为字母与数字的组合、至少 8 位；密码至少 8 位。</p>
-    <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="create-user" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qfnew2510a"></div></div>
-    <div class="row"><div class="who"><div class="meta">初始密码</div><input id="create-pass" type="password" autocomplete="new-password" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="至少 8 位，创建后交付对方"></div></div>
+    <p class="hint">站长手动开户：3 天试用以发放回执为准，仅限 Windows 和 Android 客户端。试用不含网页版远程控制，网页版远控须真实付费并具备有效授权。设备与权限请按分发规矩另行分配。站长创建不占注册名额、不计注册失败次数。账号须为字母与数字的组合、至少 8 位；密码至少 8 位。</p>
+    <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="create-user" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qfnew2510a"></div></div>
+    <div class="row"><div class="who"><div class="meta">初始密码</div><input id="create-pass" type="password" autocomplete="new-password" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="至少 8 位，创建后交付对方"></div></div>
     <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="create-show"> 显示密码（交付前核对）</label>
-    <div class="row"><div class="who"><div class="meta">显示名（可选）</div><input id="create-name" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="不填则只显示账号名"></div></div>
-    <button class="btn" id="create-btn" type="button">创建账号</button></div>
-  <div class="card" id="users-card">
+    <div class="row"><div class="who"><div class="meta">显示名（可选）</div><input id="create-name" type="text" autocomplete="off" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="不填则只显示账号名"></div></div>
+    <button class="btn" id="create-btn" type="button">创建账号</button>
+  </div>
+  <div class="card">
     <h2>账号列表</h2>
-    <p class="hint">冻结后对方暂时无法登录，账号与数据保留，可随时解封。封禁将禁用账号、保留数据，对方可以申诉（2.3.1 起不再删号）。</p>
+    <p class="hint">冻结或封禁会限制账号使用，保留数据和申诉入口，不代表账号已删除。站长不能冻结或封禁自己的账号。</p>
     <div id="users"><p class="empty">正在加载…</p></div>
   </div>
   </section>
@@ -116,39 +135,41 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
   <section class="view" data-view="license">
   <div class="card">
     <h2>密钥发放</h2>
-    <p class="hint">给账号发放密钥（入许可台账）。来源必须选：付费购买入账＝真实付费，开通网页版；免费发放＝赠送、活动发放、积分兑换类，不开通网页版（注册自动发放的试用密钥不在此面，试用期内网页版可登录使用）。此处不设默认，选错会影响对方网页权益。</p>
-    <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="lic-user" type="text" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qflic2510a"></div></div>
-    <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
+    <p class="hint">给账号发放密钥（入许可台账）。请按实际来源选择付费购买或免费发放。网页版远程控制须真实付费并具备有效授权；试用、赠送、活动发放和积分兑换不自动开通网页版远控。此处不设默认，选错会影响对方网页权益。</p>
+    <div class="row"><div class="who"><div class="meta">账号（登录名）</div><input id="lic-user" type="text" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px" placeholder="如 qflic2510a"></div></div>
+    <div class="row"><div class="who"><div class="meta">套餐</div><select id="lic-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（开通网页版）</label>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不开通网页版）</label></div>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="lic-source" value="free"> 免费发放（不自动开通网页版远控）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="checkbox" id="lic-activate-now" checked> 发放并立即激活（默认勾选，发放即开始计时；取消则未激活、用户兑换后起算）</label></div>
     <button class="btn" id="lic-issue-btn" type="button">发放密钥</button></div>
     <div id="lic-keys"><p class="empty">正在加载许可概览…</p></div>
   </div>
   <div class="card" id="genkey-card">
     <h2>生成密钥（不绑账号）</h2>
-    <p class="hint">生成一把不绑定任何账号的密钥串：选套餐、选来源后点「生成密钥」，把完整串复制给对方即可。对方在「我的账户 · 兑换 KEY」处粘贴，或在登录拦截页粘贴提交，首个兑换的账号即为归属，兑换当时开始计时。来源口径与上方发放一致，必须选：付费购买入账＝开通网页版；免费发放＝不开通网页版。此处不设默认，选错会影响对方网页权益。</p>
-    <div class="row"><div class="who"><div class="meta">套餐</div><select id="gen-plan" style="box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="permanent">QFRemote 永久套餐（18 元）</option><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
+    <p class="hint">生成一把不绑定任何账号的密钥串：选套餐、选来源后点「生成密钥」，把完整串复制给对方即可。对方在「我的账户 · 兑换 KEY」处粘贴，或在登录拦截页粘贴提交，首个兑换的账号即为归属，兑换当时开始计时。请选择实际来源。生成密钥不等于开通网页版远控，须真实付费并具备有效授权。此处不设默认，选错会影响对方网页权益。</p>
+    <div class="row"><div class="who"><div class="meta">套餐</div><select id="gen-plan" style="box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:8px;padding:10px;font-size:15px;min-height:44px"><option value="d30">QFRemote 30日套餐（9.9 元）</option><option value="d7">QFRemote 7日套餐（6 元）</option><option value="d1">QFRemote 1日套餐（2 元）</option></select></div></div>
     <div class="row"><div class="who"><div class="meta">来源（必选）</div>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="paid"> 付费购买入账（开通网页版）</label>
-      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="free"> 免费发放（不开通网页版）</label></div>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="paid"> 付费购买入账（网页版远控须有有效授权）</label>
+      <label style="display:block;font-size:14px;line-height:2"><input type="radio" name="gen-source" value="free"> 免费发放（不自动开通网页版远控）</label></div>
     <button class="btn" id="gen-btn" type="button">生成密钥</button></div>
     <div id="gen-result" style="display:none">
       <div class="meta" style="margin-top:12px">新生成的密钥串（完整串请复制后交付对方；下方生成记录中可再次查看）：</div>
       <div class="newpass" id="gen-str"></div>
       <div style="margin-top:10px"><button class="btn ghost" id="gen-copy" type="button">复制密钥串</button></div>
     </div>
-    <h2 class="foldhead" id="gen-fold-head" style="margin-top:18px">生成记录<span id="gen-count"></span><span class="foldchev">展开 ▾</span></h2>
-    <div id="gen-list" class="foldbody"><p class="empty">正在加载…</p></div>
+    <h2 class="foldhead" id="gen-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="gen-list"><span class="fold-title">生成记录<span id="gen-count"></span></span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2>
+    <div id="gen-list" class="foldbody" hidden><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
   <section class="view" data-view="bans">
   <div class="card">
     <h2>封禁台账</h2>
-    <div id="lic-bans"></div>
+    <div id="lic-bans"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px" id="lic-devices-h">设备异常待审（B6 新规）</h2>
-    <div id="lic-devices"></div>
+    <button class="btn ghost" id="deviceReviewRefresh" type="button" disabled>刷新台账与队列</button>
+    <div id="lic-devices" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -162,35 +183,63 @@ a.btn{display:inline-flex;align-items:center;text-decoration:none}
 
   <section class="view" data-view="appeals">
   <div class="card">
-    <h2>登录申诉待审</h2>
+    <div class="appeal-heading"><h2>登录申诉待审</h2><button id="appealsRefresh" class="btn ghost" type="button" disabled>刷新申诉</button></div>
     <p class="hint">通过后，对方可在申诉进度页自行设置新密码；驳回须写明原因，对方可见。</p>
-    <div id="appeals"><p class="empty">正在加载…</p></div>
+    <div id="appeals" aria-busy="true"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px">近期已处理</h2>
-    <div id="appeals-done"><p class="empty">正在加载…</p></div>
+    <div id="appeals-done" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
   <section class="view" data-view="rebind">
   <div class="card">
-    <h2>换绑申诉</h2>
+    <div class="appeal-heading"><h2>换绑申诉</h2><button id="rebindRefresh" class="btn ghost" type="button" disabled>刷新申诉</button></div>
     <p class="hint">带「换绑设备」标记的为换绑申诉：通过后立即执行换绑（同类旧设备解绑、新设备绑入）。驳回须写明原因，对方可见。</p>
-    <div id="rebind-list"><p class="empty">正在加载…</p></div>
+    <div id="rebind-list" aria-busy="true"><p class="empty">正在加载…</p></div>
     <h2 style="margin-top:18px">近期已处理</h2>
-    <div id="rebind-done"><p class="empty">正在加载…</p></div>
+    <div id="rebind-done" aria-busy="true"><p class="empty">正在加载…</p></div>
+  </div>
+  </section>
+
+  <section class="view" data-view="profileAppeals">
+  <div class="card">
+    <div class="profile-head">
+      <h2>资料申诉待审</h2>
+      <button class="btn ghost" type="button" id="profileRefresh" aria-controls="profileAppeals">刷新列表</button>
+    </div>
+    <p class="hint">昵称或头像被自动审核驳回后，用户可申诉一次。请先核对原文或原图，驳回理由会向用户展示。</p>
+    <p class="hint" id="profileState" role="status">正在读取资料申诉…</p>
+    <div id="profileAppeals"></div>
   </div>
   </section>
 
   <section class="view" data-view="orders">
   <div class="card">
-    <h2>资料申诉待审</h2>
-    <p class="hint">昵称或头像被自动审核驳回后，用户可申诉一次。通过后原内容立即生效；驳回须写明原因，用户可见。头像申诉可点「看原图」核验。</p>
-    <div id="profileAppeals"><p class="empty">正在加载…</p></div>
-  </div>
-
-  <div class="card" id="payorders-card">
     <h2>付款订单审核</h2>
-    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即记预审通过（资料核对通过，等待到账确认），确认到账后才发钥；二审由站长对账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
+    <p class="hint">截图审核付款：一审（助手或此处）核对收款人、金额与套餐、订单号齐全，通过即发钥；二审由站长核对实际到账，通过结案；确认假图点「判假封禁」将封禁该账号并回收密钥。订单号一号一钥，台账永久保留。</p>
     <div id="payOrders"><p class="empty">正在加载…</p></div>
+  </div>
+  </section>
+
+  <section class="view" data-view="forum">
+  <div class="card">
+    <h2>论坛禁言管理</h2>
+    <p class="hint">与论坛同一队列同一数据源。解除禁言只清禁言状态，30 天内驳回计数保留，再被驳回梯度会重新禁言；账号解封不自动清除论坛禁言。待审帖子与评论请在论坛审核队列处理。</p>
+    <div class="row" style="border:0">
+      <span class="who meta" id="forumMuteState" role="status" aria-live="polite" aria-atomic="true"></span>
+      <button id="forumMuteRefresh" type="button" class="btn ghost" aria-controls="forumMute">刷新名单</button>
+    </div>
+    <div id="forumMute" aria-busy="true"></div>
+  </div>
+  </section>
+
+  <section class="view" data-view="growth">
+  <div class="card">
+    <h2>邀请活动（只读总览）</h2>
+    <p class="hint">活动状态、邀请关系、待审与官方邀请码的只读总览，数据来自既有站长接口 /admin/api/growth/overview。关系判定、终审、处罚与官方码创建/停用不在本页操作，避免误触；须走既有裁决通道并留痕。</p>
+    <button type="button" id="growthRefresh" class="btn ghost" aria-controls="growthAdmin">刷新活动总览</button>
+    <p id="growthReadState" class="meta" role="status" aria-atomic="true" tabindex="-1"></p>
+    <div id="growthAdmin" aria-busy="true"><p class="empty">正在加载…</p></div>
   </div>
   </section>
 
@@ -222,30 +271,46 @@ var $ = function(id){ return document.getElementById(id); };
 function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
 var toastTimer = null;
 function toast(msg){ var t = $('toast'); t.textContent = msg; t.style.display = 'block'; if (toastTimer) clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.style.display = 'none'; }, 4200); }
-var API_TIMEOUT_MS = 15000; /* 站长管理页接口超时：15 秒无响应即报错并可重试，不再无限“正在加载…” */
+/* 站长管理加载超时（2026-11-13 修）：原 api() 无超时、无重试——fetch 一旦
+   挂起（弱网、服务端校验抖动），全部「正在加载…」占位符永久残留，无报错
+   无重试入口，站长真机 iPhone 实证卡死即此状。现 30 秒超时（与控制台
+   app.js API_TIMEOUT_MS 同值；服务端无本站会话时 MC 校验最长约 2×8 秒，
+   30 秒可覆盖），超时按 {ok:false} 回落到各加载器的失败分支显示并可重试。 */
+var API_TIMEOUT_MS = 30000;
 function api(path, body){
-  var opt = { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } };
+  var opt = { method: body ? 'POST' : 'GET', cache: 'no-store', headers: { 'Content-Type': 'application/json' } };
   if (body) opt.body = JSON.stringify(body);
-  var ctrl = null, timer = null;
-  if (typeof AbortController !== 'undefined') {
-    ctrl = new AbortController();
-    opt.signal = ctrl.signal;
-    timer = setTimeout(function(){ try { ctrl.abort(); } catch (e) {} }, API_TIMEOUT_MS);
+  var timer;
+  if (typeof AbortController === 'function') {
+    var ctl = new AbortController();
+    opt.signal = ctl.signal;
+    timer = setTimeout(function(){ ctl.abort(); }, API_TIMEOUT_MS);
   }
-  function clearTimer(){ if (timer) { clearTimeout(timer); timer = null; } }
+  function unconfirmed(){
+    return { ok:false, msg:body ? '未收到有效操作回执，请先核对最新状态，不要重复提交。' : '数据暂时无法确认，请重新加载。' };
+  }
+  // 内容读完才结束计时。失败 HTTP 不能靠正文 ok:true 翻成成功；
+  // 也不把字符串 "false" 或缺失的 ok 当成可信的空列表。
   return fetch(path, opt).then(function(r){
-    return r.json().then(function(j){ clearTimer(); return j; }, function(){
-      clearTimer();
-      if (ctrl && ctrl.signal.aborted) throw new Error('请求超时，请重试。');
-      return { ok:false, msg:'服务器没有返回内容，请稍后再试。' };
+    return r.json().then(function(data){
+      if (r.redirected || !data || typeof data.ok !== 'boolean') return unconfirmed();
+      if (r.status === 200 || (!data.ok && r.status >= 400 && r.status < 500)) return data;
+      return unconfirmed();
     });
-  }, function(e){ clearTimer(); throw e; });
+  }).catch(function(e){
+    if (e && e.name === 'AbortError') return { ok:false, timeout:true, msg:body ? '操作超时，请先核对结果，不要重复提交。' : '请求超时（30 秒无响应），请检查网络后重试。' };
+    return unconfirmed();
+  }).then(function(result){ clearTimeout(timer); return result; });
 }
-function loadErr(boxId, msg, retryFn){
-  var el = $(boxId); if (!el) return;
-  el.innerHTML = '<p class="empty">' + esc(msg) + ' <button class="btn ghost" data-load-retry="1">重试</button></p>';
-  var b = el.querySelector('[data-load-retry]');
-  if (b && retryFn) b.onclick = function(){ el.innerHTML = '<p class="empty">正在加载…</p>'; retryFn(); };
+function isCount(n){ return Number.isSafeInteger(n) && n >= 0; }
+/* 失败盒：替换占位符为错误文案＋「重新加载」按钮（点按重跑对应加载器）。
+   凡一处接口带多个显示区，失败时须全部写掉，不许留兄弟区继续「正在加载…」。 */
+function failBox(id, msg, retryFn){
+  var box = $(id);
+  if (!box) return;
+  box.innerHTML = '<p class="empty">' + esc(msg) + '</p><button class="btn ghost" type="button">重新加载</button>';
+  var b = box.querySelector('button');
+  if (b) b.onclick = retryFn;
 }
 var modalCb = null;
 var modalValidate = null;
@@ -283,7 +348,7 @@ function userRow(u){
   if (u.testMark) tags += '<span class="tag test">测试</span>';
   if (u.frozen || u.licFrozen) tags += '<span class="tag frozen">已冻结</span>';
   if (u.banned || u.licBanned) tags += '<span class="tag banned">已封禁</span>';
-  if (!u.exists) tags += '<span class="tag">账号已删除</span>';
+  if (!u.exists) tags += '<span class="tag">仅有台账记录，删除状态未确认</span>';
   var meta = [];
   if (u.nickname) meta.push('昵称：' + esc(u.nickname));
   var thumb = u.hasAvatar ? '<img alt=\"\" src=\"/profile/' + encodeURIComponent(u.login) + '/avatar?v=' + (u.avatarUpdatedAt || 0) + '\" style=\"width:30px;height:30px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px\" onerror=\"this.style.display=\\'none\\'\">' : '';
@@ -303,8 +368,7 @@ function userRow(u){
       btns = '<button class="btn ghost" disabled>不可操作</button>';
     }
   } else {
-    // #38：站长本人行同样可操作（后台预检 adminGuardCheck 已放行站长账号，
-    // mcdb 侧 --admin-override 同口径；仅两个服务账号在服务端继续拒绝）。
+    // 对齐 W-058：后台明确拒绝自封、自冻，其他既有操作仍由服务端逐项判定。
     // 解封与封禁同排同位（2026-10-26 站长亲令）：有生效封禁（许可口径
     // licBanned，或 mcdb 旧旗 banned 残留）→行首位「解封账号」；有冻结
     // （MC bit 或许可冻结类）→「解冻」；两者都有→两个都在；干净账号
@@ -315,7 +379,7 @@ function userRow(u){
       if (frozenAny) btns += '<button class="btn ghost" data-act="unfreeze" data-u="' + esc(u.login) + '">解冻</button>';
     } else if (frozenAny) {
       btns += '<button class="btn" data-act="unfreeze" data-u="' + esc(u.login) + '">解冻</button>';
-    } else {
+    } else if (!u.isOwner) {
       btns += '<button class="btn ghost" data-act="freeze" data-u="' + esc(u.login) + '">冻结</button>';
     }
     btns += '<button class="btn ghost" data-act="resetpass" data-u="' + esc(u.login) + '">重置密码</button>';
@@ -325,20 +389,29 @@ function userRow(u){
     // P6-GK3：收回密钥（不可恢复，危险钮）；名下无在效钥时置灰（服务端 liveKeyCount）
     if (u.liveKeyCount > 0) btns += '<button class="btn danger" data-act="reclaim" data-u="' + esc(u.login) + '">收回密钥</button>';
     else btns += '<button class="btn ghost" disabled>收回密钥</button>';
-    if (!bannedAny) btns += '<button class="btn danger" data-act="ban" data-u="' + esc(u.login) + '">封禁</button>';
+    if (!u.isOwner && !bannedAny) btns += '<button class="btn danger" data-act="ban" data-u="' + esc(u.login) + '">封禁</button>';
   }
   return '<div class="row' + (u.isOwner ? ' owner-row' : '') + '"><div class="who">' + thumb + '<div class="login">' + esc(u.login) + '</div>'
     + '<div class="meta">' + tags + (meta.length ? '<br>' + meta.join(' · ') : '') + '</div></div>' + btns + '</div>';
 }
 
+var usersRequest = 0;
 function loadUsers(){
+  var request = ++usersRequest;
+  $('users').innerHTML = '<p class="empty" role="status">正在核对账号列表…</p>';
   api('/admin/api/users').then(function(r){
-    if (!r.ok) { $('users').innerHTML = '<p class="empty">' + esc(r.msg || '加载失败。') + '</p>'; return; }
+    if (request !== usersRequest) return;
+    if (!r.ok) { failBox('users', r.msg || '加载失败。', loadUsers); return; }
+    if (!Array.isArray(r.users) || !r.users.every(function(u){
+      return u && typeof u.login === 'string' && u.login.trim() && typeof u.exists === 'boolean'
+        && typeof u.isOwner === 'boolean' && typeof u.banned === 'boolean' && typeof u.frozen === 'boolean'
+        && typeof u.licBanned === 'boolean' && typeof u.licFrozen === 'boolean';
+    })) { failBox('users', '账号列表返回的数据格式不正确，请重新加载。', loadUsers); return; }
     if (!r.users.length) { $('users').innerHTML = '<p class="empty">暂时没有账号。</p>'; return; }
     $('users').innerHTML = r.users.map(userRow).join('');
     var btns = document.querySelectorAll('#users button[data-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onUserAction;
-  }).catch(function(){ loadErr('users', '加载失败，请重试。', loadUsers); });
+  }).catch(function(){ if (request === usersRequest) failBox('users', '加载失败，请刷新页面重试。', loadUsers); });
 }
 
 function onUserAction(){
@@ -400,10 +473,10 @@ function onUserAction(){
   }
   var titles = { freeze: '冻结账号', unfreeze: '解冻账号', resetpass: '重置密码', ban: '封禁账号' };
   var texts = {
-    freeze: '确定要冻结「' + u + '」吗？冻结后对方立即无法登录，账号与数据保留。' + RESTART_NOTE_MAY,
+    freeze: '确定要冻结「' + u + '」吗？冻结后账号使用受限，数据和申诉入口保留。' + RESTART_NOTE_MAY,
     unfreeze: '确定要解冻「' + u + '」吗？解冻后对方可正常登录；若该账号还有生效中的封禁，将一并解除。' + RESTART_NOTE_MAY,
     resetpass: '确定要给「' + u + '」重置密码吗？会生成一个新密码，只显示一次，请转发给对方。' + RESTART_NOTE,
-    ban: '封禁将禁用「' + u + '」的账号，数据保留，对方可以申诉；不再删除账号。确定要封禁吗？' + RESTART_NOTE_MAY
+    ban: '封禁将限制「' + u + '」的账号使用，保留数据和申诉入口，不会删除账号。确定要封禁吗？' + RESTART_NOTE_MAY
   };
   showModal(titles[act], texts[act], { okText: '确定', onOk: function(){ doOp('/admin/api/' + act, { username: u }); } });
 }
@@ -425,12 +498,6 @@ function fmtTime(ts){
   if (!ts) return '';
   try { return new Date(ts).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); } catch (e) { return ''; }
 }
-// V2 §5.2：datetime-local 输入框的值（本地时间 YYYY-MM-DDTHH:mm），到账时间默认
-// 买家提交截图的时间（付款在提交前，服务端在 24 小时窗口内校验），站长可改。
-function fmtLocalInput(ts){
-  if (!ts) return '';
-  try { var d = new Date(ts); function p(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; }
-}
 // ===== 状态代码 → 中文展示（P11-08，DeepSeek 成稿；仅显示层，查不到原样兜底） =====
 var TXT_LIFE = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
 var TXT_LINK = { normal: '正常', frozen: '已冻结', banned: '已封禁' };
@@ -451,7 +518,9 @@ function appealRow(a, pending){
   var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username || '') + (a.type === 'rebind' ? ' <span class="tag owner">换绑设备</span>' : '') + '</div>'
     + '<div class="meta">' + (a.email ? '联系邮箱：' + esc(a.email) + '<br>' : '') + '提交时间：' + esc(fmtTime(a.createdAt)) + '</div>'
     + (a.type === 'rebind' ? '<div class="meta">换绑槽位：' + (a.platform === 'mobile' ? '手机' : '电脑') + ' · 提交通道：' + esc(adminLabel(TXT_CHANNEL, a.channel || '')) + '<br>旧设备码（哈希前 12 位）：' + esc(String(a.oldDeviceCode || '').slice(0, 12)) + '<br>新设备码（哈希前 12 位）：' + esc(String(a.newDeviceCodeHash || '').slice(0, 12)) + '</div>' : '')
-    + (a.executionNote ? '<div class="meta" style="color:#a40000">审核备注：' + esc(a.executionNote) + '</div>' : '')
+    + (pending ? '' : '<div class="meta">' + (a.decidedAt ? '处理时间：' + esc(fmtTime(a.decidedAt)) :
+        a.doneAt ? '完成时间：' + esc(fmtTime(a.doneAt)) + '（未记录裁定时间）' : '处理时间未记录，按提交时间排序。') + '</div>')
+    + (a.executionNote ? '<div class="meta" style="color:#DC2626">审核备注：' + esc(a.executionNote) + '</div>' : '')
     + (a.desc ? '<div class="appeal-desc">' + esc(a.desc) + '</div>' : '')
     + (a.reasonCode ? '<div class="meta">事由：' + esc(a.reasonCode) + ' · 申诉编号：' + esc(a.id || '') + '</div>' : '') + '</div>';
   if (pending) {
@@ -467,25 +536,81 @@ function appealRow(a, pending){
   }
   return h + '</div>';
 }
+// pendingAppeals 返回 nickname / category；详情接口才另有 snapshotText。
+// 快照缺失不等于一条空昵称，也不能把未知类型归作昵称。
 function profileAppealRow(a){
-  var kind = a.kind === 'avatar' ? '头像' : '昵称';
-  var content = a.kind === 'avatar'
-    ? '<a href="/admin/api/profile-mod/' + encodeURIComponent(a.id) + '/snapshot" target="_blank" rel="noopener">看原图</a>'
-    : '「' + esc(a.snapshotText || '') + '」';
-  var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username) + ' · ' + kind + '申诉</div>'
-    + '<div class="meta">提交内容：' + content + '<br>驳回原因：' + esc(a.message || '') + (a.appealNote ? '<br>申诉说明：' + esc(a.appealNote) : '') + '</div></div>'
-    + '<button class="btn" data-pmappeal-act="approve" data-id="' + esc(a.id) + '">通过</button>'
+  var avatar = a.kind === 'avatar';
+  var nick = a.nickname == null ? a.snapshotText : a.nickname;
+  var readable = avatar ? a.hasSnapshot === true :
+    typeof nick === 'string' && nick.trim() && (a.snapshotText == null || a.snapshotText === nick);
+  var content = !readable ? (avatar ? '头像原图暂不可用' : '昵称原文暂无法确认') :
+    avatar ? '<a class="preview" href="/admin/api/profile-mod/' + encodeURIComponent(a.id) + '/snapshot" target="_blank" rel="noopener">看原图</a>'
+      : '「' + esc(nick) + '」';
+  var h = '<div class="row"><div class="who"><div class="login">' + esc(a.username) + ' · ' + (avatar ? '头像' : '昵称') + '申诉</div>'
+    + '<div class="meta">' + esc(a.id) + ' · 申诉时间：' + esc(fmtTime(a.appealedAt) || '未提供') + '</div>'
+    + '<div class="appeal-desc">提交内容：' + content + '</div>'
+    + '<div class="meta">驳回类别：' + esc(a.category || '未提供') + '</div>'
+    + (a.appealNote ? '<div class="appeal-desc">申诉说明：' + esc(a.appealNote) + '</div>' : '') + '</div>';
+  if (!readable) return h + '<span class="tag">请刷新后核对原件</span></div>';
+  return h + '<button class="btn" data-pmappeal-act="approve" data-id="' + esc(a.id) + '">通过</button>'
     + '<button class="btn danger" data-pmappeal-act="reject" data-id="' + esc(a.id) + '">驳回</button></div>';
-  return h;
 }
-function loadProfileAppeals(){
-  api('/admin/api/profile-appeals').then(function(r){
-    if (!r.ok) { $('profileAppeals').innerHTML = '<p class="empty">' + esc(r.msg || '加载失败。') + '</p>'; return; }
-    $('profileAppeals').innerHTML = r.appeals.length ? r.appeals.map(profileAppealRow).join('') : '<p class="empty">现在没有待审的资料申诉。</p>';
-    var btns = document.querySelectorAll('#profileAppeals button[data-pmappeal-act]');
+function validProfileAppeals(list){
+  var seen = new Set();
+  return Array.isArray(list) && list.length <= 50 && list.every(function(a){
+    if (!a || typeof a.id !== 'string' || !a.id.trim() || seen.has(a.id)
+        || typeof a.username !== 'string' || !a.username.trim()
+        || (a.kind !== 'nickname' && a.kind !== 'avatar')
+        || a.status !== 'rejected' || a.appealStatus !== 'pending'
+        || (a.category != null && typeof a.category !== 'string')
+        || (a.appealNote != null && typeof a.appealNote !== 'string')
+        || (a.appealedAt != null && (!Number.isSafeInteger(a.appealedAt) || a.appealedAt <= 0 || a.appealedAt > 8640000000000000))) return false;
+    seen.add(a.id);
+    return true;
+  });
+}
+var profileRead = 0;
+var profileController;
+async function loadProfileAppeals(){
+  var request = ++profileRead;
+  if (profileController) profileController.abort();
+  var ctl = profileController = typeof AbortController === 'function' ? new AbortController() : null;
+  var box = $('profileAppeals'), state = $('profileState'), refresh = $('profileRefresh');
+  setPill('profileAppeals', 0);
+  box.textContent = '';
+  state.textContent = '正在读取资料申诉…';
+  refresh.textContent = '刷新列表';
+  // 超时覆盖正文读取；旧请求即使延迟返回也不替换新列表。
+  var timer;
+  try {
+    var deadline = new Promise(function(_, reject){
+      timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); }, API_TIMEOUT_MS);
+    });
+    var result = fetch('/admin/api/profile-appeals', { cache: 'no-store', signal: ctl ? ctl.signal : undefined }).then(function(res){
+      if (res.status !== 200 || res.redirected) throw new Error('unconfirmed');
+      return res.json();
+    });
+    var r = await Promise.race([result, deadline]);
+    if (request !== profileRead) return;
+    if (!r || r.ok !== true || !validProfileAppeals(r.appeals)) throw new Error('unconfirmed');
+    var n = r.appeals.length;
+    box.innerHTML = r.appeals.map(profileAppealRow).join('');
+    var btns = box.querySelectorAll('button[data-pmappeal-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onProfileAppealDecide;
-  }).catch(function(){ loadErr('profileAppeals', '加载失败，请重试。', loadProfileAppeals); });
+    state.textContent = !n ? '现在没有待审的资料申诉。' : n === 50 ? '按申诉时间显示前 50 条，处理后请刷新。' : '待审 ' + n + ' 条，最早的申诉排在前面。';
+    setPill('profileAppeals', n);
+    if (n === 50) $('cnt-profileAppeals').textContent = '50+';
+  } catch (e) {
+    if (request !== profileRead) return;
+    box.textContent = '';
+    state.textContent = e.message === 'timeout' ? '资料申诉读取超时，请重试。' : '资料申诉列表暂时无法确认，请重新加载。';
+    refresh.textContent = '重新加载';
+  } finally {
+    clearTimeout(timer);
+    if (request === profileRead) profileController = null;
+  }
 }
+$('profileRefresh').onclick = loadProfileAppeals;
 function onProfileAppealDecide(){
   var act = this.getAttribute('data-pmappeal-act'), id = this.getAttribute('data-id');
   if (act === 'approve') {
@@ -501,24 +626,88 @@ function onProfileAppealDecide(){
   } });
 }
 
+// 四个列表来自同一快照。刷新时撤下旧行，任一栏都可以直接重试。
+var appealReadId = 0;
+function appealState(busy, message){
+  ['appeals','appeals-done','rebind-list','rebind-done'].forEach(function(id){
+    var box = $(id);
+    box.setAttribute('aria-busy', String(busy));
+    if (message) box.innerHTML = '<p role="status" class="empty">' + esc(message) + '</p>';
+  });
+  ['appeals','rebind'].forEach(function(tab){
+    var button = $(tab + 'Refresh');
+    button.disabled = busy;
+    button.textContent = busy ? '正在加载…' : message ? '重新加载' : '刷新申诉';
+    if (message) setPill(tab,0);
+  });
+}
+function appealsFail(msg){ appealState(false,msg); }
+function validAppealHistory(r){
+  if (!r.history || !r.history.login || !r.history.rebind) return false;
+  var seen = new Set();
+  function stamp(t){ return Number.isSafeInteger(t) && t > 0 && t <= 8640000000000000; }
+  function rows(list,pending){
+    return list.every(function(a){
+      if (!a || typeof a.username !== 'string' || !a.username.trim() ||
+          typeof a.id !== 'string' || typeof a.reasonCode !== 'string' || typeof a.type !== 'string' ||
+          (a.reasonCode && !a.id.trim()) || (a.id && seen.has(a.id)) || !stamp(a.createdAt) ||
+          (a.decidedAt !== null && !stamp(a.decidedAt)) || (a.doneAt !== null && !stamp(a.doneAt)) ||
+          (pending && a.decidedAt) || (a.doneAt && a.status !== 'done') ||
+          (a.type === 'rebind') !== (a.reasonCode === 'REBIND') ||
+          (a.type === 'rebind' && ['pc','mobile'].indexOf(a.platform) < 0)) return false;
+      if (a.id) seen.add(a.id);
+      return pending ? a.status === 'pending' : ['approved','rejected','done'].indexOf(a.status) >= 0;
+    });
+  }
+  return rows(r.pending,true) && rows(r.recent,false);
+}
+function appealHistory(rows,info,count,empty){
+  if (!Number.isSafeInteger(info.closed) || info.closed < 0 || info.pending !== count ||
+      rows.length !== Math.min(20,info.closed)) throw new Error('history');
+  if (!rows.length) return '<p class="empty">' + empty + '</p>';
+  return '<p class="hint" role="status">已处理 ' + info.closed + ' 条 · 最近显示 ' + rows.length + ' 条</p>' +
+    rows.map(function(a){ return appealRow(a,false); }).join('');
+}
+$('appealsRefresh').onclick = $('rebindRefresh').onclick = loadAppeals;
+window.addEventListener('pagehide',function(){ ++appealReadId; appealState(true,'正在加载…'); });
+window.addEventListener('pageshow',function(e){ if (e.persisted) loadAppeals(); });
 function loadAppeals(){
-  api('/admin/api/appeals').then(function(r){
-    if (!r.ok) { $('appeals').innerHTML = '<p class="empty">' + esc(r.msg || '加载失败。') + '</p>'; setPill('appeals', 0); setPill('rebind', 0); return; }
+  var request = ++appealReadId, timer;
+  appealState(true,'正在加载…');
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var deadline = new Promise(function(_,reject){
+    timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); },API_TIMEOUT_MS);
+  });
+  var read = fetch('/admin/api/appeals?history=split',{cache:'no-store',signal:ctl ? ctl.signal : undefined}).then(function(res){
+    if (res.status !== 200 || res.redirected) throw new Error('http');
+    return res.json();
+  });
+  return Promise.race([read,deadline]).then(function(r){
+    if (request !== appealReadId) return;
+    if (!r || r.ok !== true) r = { ok:false, msg:'申诉列表暂时无法确认，请重新加载。' };
+    if (!r.ok) { appealsFail(r.msg || '加载失败。'); return; }
+    if (!Array.isArray(r.pending) || !Array.isArray(r.recent)
+        || !r.pending.every(function(a){ return a && a.status === 'pending' && typeof a.username === 'string' && a.username.trim(); })
+        || !r.recent.every(function(a){ return a && ['approved','rejected','done'].indexOf(a.status) >= 0 && typeof a.username === 'string' && a.username.trim(); })) { appealsFail('申诉返回的数据格式不正确，请重新加载。'); return; }
     var pendLogin = r.pending.filter(function(a){ return a.type !== 'rebind'; });
     var pendRebind = r.pending.filter(function(a){ return a.type === 'rebind'; });
     var doneLogin = r.recent.filter(function(a){ return a.type !== 'rebind'; });
     var doneRebind = r.recent.filter(function(a){ return a.type === 'rebind'; });
+    if (!validAppealHistory(r)) throw new Error('unconfirmed');
     $('appeals').innerHTML = pendLogin.length ? pendLogin.map(function(a){ return appealRow(a, true); }).join('') : '<p class="empty">现在没有待审的申诉。</p>';
-    $('appeals-done').innerHTML = doneLogin.length ? doneLogin.map(function(a){ return appealRow(a, false); }).join('') : '<p class="empty">暂时没有已处理的申诉。</p>';
+    $('appeals-done').innerHTML = appealHistory(doneLogin,r.history.login,pendLogin.length,'暂时没有已处理的申诉。');
     $('rebind-list').innerHTML = pendRebind.length ? pendRebind.map(function(a){ return appealRow(a, true); }).join('') : '<p class="empty">现在没有待审的换绑申诉。</p>';
-    $('rebind-done').innerHTML = doneRebind.length ? doneRebind.map(function(a){ return appealRow(a, false); }).join('') : '<p class="empty">暂时没有已处理的换绑申诉。</p>';
+    $('rebind-done').innerHTML = appealHistory(doneRebind,r.history.rebind,pendRebind.length,'暂时没有已处理的换绑申诉。');
+    appealState(false);
     setPill('appeals', pendLogin.length);
     setPill('rebind', pendRebind.length);
     var btns = document.querySelectorAll('button[data-appeal-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onAppealAction;
     var obtns = document.querySelectorAll('button[data-appeal-override]');
     for (var j = 0; j < obtns.length; j++) obtns[j].onclick = onAppealOverride;
-  }).catch(function(){ loadErr('appeals', '加载失败，请重试。', loadAppeals); $('rebind-list').innerHTML = '<p class="empty">加载失败，请在上方重试。</p>'; $('rebind-done').innerHTML = ''; setPill('appeals', 0); setPill('rebind', 0); });
+  }).catch(function(e){
+    if (request === appealReadId) appealsFail(e.message === 'timeout' ? '申诉读取超时，请重试。' : '申诉列表暂时无法确认，请重新加载。');
+  }).finally(function(){ clearTimeout(timer); });
 }
 function onAppealAction(){
   var act = this.getAttribute('data-appeal-act'), u = this.getAttribute('data-u');
@@ -553,16 +742,71 @@ function onAppealOverride(){
   }
 }
 
+// The legacy 20-row sample is never a complete queue, even when it has
+// zero pending rows. Check this projection independently from keys and bans.
+function verifiedDeviceQueue(r){
+  var q = r.deviceReviewQueue, info = r.deviceReviewSummary;
+  if (!info || !Array.isArray(q) || !Number.isSafeInteger(info.pending) || info.pending < 0 ||
+      !Number.isSafeInteger(info.closed) || info.closed < 0 || info.shownClosed !== Math.min(20, info.closed) ||
+      q.length !== info.pending + info.shownClosed) return false;
+  var seen = new Set();
+  function text(v){ return typeof v === 'string' && v.trim().length > 0; }
+  return q.every(function(row,i){
+    if (!row || !text(row.id) || seen.has(row.id) || !text(row.deviceHashShort) || row.deviceHashShort.length > 12 ||
+        typeof row.escalated !== 'boolean' || !Array.isArray(row.accounts) || row.accounts.length < 2 ||
+        !row.accounts.every(text) || new Set(row.accounts).size !== row.accounts.length) return false;
+    seen.add(row.id);
+    return i < info.pending ? row.status === 'pending' && row.decision == null :
+      row.status === 'closed' && (row.decision === 'violation' || row.decision === 'dismissed');
+  });
+}
+var licenseGeneration = 0;
+function clearLicenseView(){
+  setPill('devices', 0);
+  ['lic-keys','lic-bans','lic-devices'].forEach(function(id){ $(id).textContent = '正在加载…'; });
+  $('lic-devices').setAttribute('aria-busy','true');
+  $('deviceReviewRefresh').disabled = true;
+}
+$('deviceReviewRefresh').onclick = loadLicense;
+window.addEventListener('pagehide', function(){ ++licenseGeneration; clearLicenseView(); });
+window.addEventListener('pageshow', function(event){ if (event.persisted) loadLicense(); });
+function licenseRead(){
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null, timer;
+  var timeout = new Promise(function(_,reject){
+    timer = setTimeout(function(){ reject(new Error('timeout')); if (ctl) ctl.abort(); }, API_TIMEOUT_MS);
+  });
+  var request = fetch('/admin/api/license/overview?deviceQueue=1', { cache:'no-store', signal:ctl ? ctl.signal : undefined }).then(function(response){
+    if (response.status !== 200 || response.redirected) throw new Error('http');
+    return response.json();
+  });
+  return Promise.race([request,timeout]).then(function(r){
+    if (!r || r.ok !== true || !Array.isArray(r.bans) || !Array.isArray(r.deviceReviews)) throw new Error('unconfirmed');
+    return r;
+  }).finally(function(){ clearTimeout(timer); });
+}
+
+/* 许可失败须三区同写（2026-11-13 修）：原 !r.ok 把 #lic-bans / #lic-devices
+   置空无文案、catch 只写 #lic-keys，封禁台账遇失败即空白卡片。 */
+function licenseFail(msg){
+  failBox('lic-keys', msg, loadLicense);
+  $('lic-bans').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
+  $('lic-devices').innerHTML = '<p class="empty">' + esc(msg) + '</p>';
+  setPill('devices', 0);
+}
 function loadLicense(){
-  api('/admin/api/license/overview').then(function(r){
-    if (!r.ok) { $('lic-keys').innerHTML = '<p class="empty">许可概览加载失败。</p>'; $('lic-bans').innerHTML = ''; $('lic-devices').innerHTML = ''; return; }
+  var current = ++licenseGeneration;
+  clearLicenseView();
+  return licenseRead().then(function(r){
+    if (current !== licenseGeneration) return;
+    if (!r.ok) { licenseFail(r.msg || '许可概览加载失败。'); return; }
+    if (!Array.isArray(r.keys) || !Array.isArray(r.bans) || !Array.isArray(r.deviceReviews)) { licenseFail('许可概览返回的数据格式不正确，请重新加载。'); return; }
     var shownKeys = r.keys.slice(-20).reverse();
     var kh = '';
     if (!shownKeys.length) kh = '<p class="empty">暂无密钥记录。</p>';
     shownKeys.forEach(function(k){
       kh += '<div class="row"><div class="who"><div class="login">' + (k.unbound ? '生成密钥（未绑账号）' : esc(k.username)) + '</div><div class="meta">' + esc(k.planName) + ' · 来源：' + (k.source === 'paid' ? '付费' : ((k.source === 'points' || (k.source === 'free' && k.sourceNote === '积分兑换（免费）')) ? '积分兑换' : '免费发放')) + ' · ' + esc(k.masked) + '<br>状态：' + esc(adminLabel(TXT_LIFE, k.lifecycle)) + ' · 账号：' + esc(adminLabel(TXT_LINK, k.link)) + ' · 计时：' + esc(adminLabel(TXT_TIMING, k.timing)) + (k.everBanned ? ' · 曾被封禁' : '') + '</div></div></div>';
     });
-    $('lic-keys').innerHTML = '<h2 class="foldhead" id="keys-fold-head" style="margin-top:18px">已发放密钥（' + shownKeys.length + ' 条' + (r.keys.length > shownKeys.length ? '，共 ' + r.keys.length + ' 条' : '') + '）<span class="foldchev">展开 ▾</span></h2><div class="foldbody" id="keys-fold-body">' + kh + '</div>';
+    $('lic-keys').innerHTML = '<h2 class="foldhead" id="keys-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="keys-fold-body"><span class="fold-title">已发放密钥（' + shownKeys.length + ' 条' + (r.keys.length > shownKeys.length ? '，共 ' + r.keys.length + ' 条' : '') + '）</span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2><div class="foldbody" id="keys-fold-body" hidden>' + kh + '</div>';
     bindFold('keys-fold-head', 'keys-fold-body');
     var hb = '';
     if (r.bans && r.bans.length) {
@@ -587,7 +831,7 @@ function loadLicense(){
       if (bansHistory.length) {
         var bansHistoryHtml = '';
         for (var historyIdx = 0; historyIdx < bansHistory.length; historyIdx++) { bansHistoryHtml += banRowHtml(bansHistory[historyIdx]); }
-        hb += '<h2 class="foldhead" id="bans-fold-head" style="margin-top:18px">历史记录（' + bansHistory.length + ' 条）<span class="foldchev">展开 ▾</span></h2><div class="foldbody" id="bans-fold-body">' + bansHistoryHtml + '</div>';
+        hb += '<h2 class="foldhead" id="bans-fold-head" style="margin-top:18px"><button type="button" class="fold-toggle" aria-expanded="false" aria-controls="bans-fold-body"><span class="fold-title">历史记录（' + bansHistory.length + ' 条）</span><span class="foldchev" aria-hidden="true">展开 ▾</span></button></h2><div class="foldbody" id="bans-fold-body" hidden>' + bansHistoryHtml + '</div>';
       }
     } else {
       hb += '<p class="empty">暂无封禁记录。</p>';
@@ -596,8 +840,11 @@ function loadLicense(){
     bindFold('bans-fold-head', 'bans-fold-body');
     var hd = '';
     var pendDevices = 0;
-    if (r.deviceReviews && r.deviceReviews.length) {
-      r.deviceReviews.slice().reverse().forEach(function(rv){
+    if (verifiedDeviceQueue(r)) {
+      var info = r.deviceReviewSummary;
+      hd = '<p class="hint" role="status">待审 ' + info.pending + ' 条（全部） · 已处理 ' + info.closed + ' 条（最近显示 ' + info.shownClosed + ' 条）</p>';
+      if (!info.pending) hd += '<p class="empty">当前没有待审的设备异常。</p>';
+      r.deviceReviewQueue.forEach(function(rv){
         if (rv.status === 'pending') pendDevices++;
         hd += '<div class="row"><div class="who"><div class="login">' + esc(rv.id) + '</div><div class="meta">涉事账号：' + esc((rv.accounts || []).join('、')) + ' · 设备（前 12 位）：' + esc(rv.deviceHashShort || String(rv.deviceHash || '').slice(0, 12)) + ' · 状态：' + esc(adminLabel(TXT_RV_STATUS, rv.status)) + (rv.escalated ? ' · 已标转站长' : '') + (rv.decision ? ' · 结论：' + esc(adminLabel(TXT_RV_DECISION, rv.decision)) : '') + '</div></div>';
         if (rv.status === 'pending') {
@@ -611,6 +858,8 @@ function loadLicense(){
         }
         hd += '</div>';
       });
+    } else {
+      hd = '<p class="empty" role="status">设备待审总数未确认，请刷新台账与队列。近期摘要不能代替全部待审。</p>';
     }
     $('lic-devices').innerHTML = hd;
     setPill('devices', pendDevices);
@@ -639,7 +888,14 @@ function loadLicense(){
         api('/admin/api/license/unban', { banId: bid }).then(function(r){ toast(r.msg || (r.ok ? '已解封。' : '解封未成功。')); loadLicense(); loadUsers(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
       }});
     };
-  }).catch(function(){ loadErr('lic-keys', '许可概览加载失败，请重试。', loadLicense); $('lic-bans').innerHTML = ''; $('lic-devices').innerHTML = ''; });
+  }).catch(function(){
+    if (current === licenseGeneration) licenseFail('无法确认许可台账与设备待审队列，请重新加载。');
+  }).finally(function(){
+    if (current === licenseGeneration) {
+      $('lic-devices').setAttribute('aria-busy','false');
+      $('deviceReviewRefresh').disabled = false;
+    }
+  });
 }
 $('create-show').onclick = function(){ $('create-pass').type = this.checked ? 'text' : 'password'; };
 $('create-btn').onclick = function(){
@@ -651,17 +907,22 @@ $('create-btn').onclick = function(){
   var btn = $('create-btn'); btn.disabled = true;
   api('/admin/api/users/create', { username: un, password: pw, displayName: dn }).then(function(r){
     btn.disabled = false;
-    if (!r.ok) { showModal('创建未成功', r.msg || '创建未成功，请稍后再试。', { okText: '知道了', cancelText: '关闭' }); return; }
+    if (!r || r.ok !== true || !r.username) {
+      if (r && r.ok === false && r.code && r.msg) showModal('创建未成功', r.msg, { okText: '知道了', cancelText: '关闭' });
+      else showModal('创建结果待核对', (r && r.ok === false && r.msg || '未收到明确回执。') + '请先核对账号列表，不要重复提交。', { okText: '知道了', cancelText: '关闭' });
+      return;
+    }
     $('create-user').value = ''; $('create-pass').value = ''; $('create-name').value = '';
     $('create-pass').type = 'password'; $('create-show').checked = false;
-    if (r.trialOk === false) {
-      showModal('账号已创建', '账号「' + r.username + '」已创建，但试用发放未成功，请先到账号列表核对处理后再交付对方。', { okText: '知道了', cancelText: '关闭' });
+    if (r.trialOk !== true) {
+      var trialMsg = r.trialOk === false ? '试用发放未成功' : '尚未确认试用发放';
+      showModal('账号已创建', '账号「' + r.username + '」已创建，' + trialMsg + '。请先核对试用权益，不要重复创建账号。', { okText: '知道了', cancelText: '关闭' });
     } else {
       var exp = r.trialExpiresMs ? fmtTime(r.trialExpiresMs) : '';
-      showModal('已创建', '账号「' + r.username + '」已创建，3 天试用已发放' + (exp ? '（试用到期：' + exp + '）' : '') + '。请把账号和初始密码交付对方，对方登录后可自行修改密码。设备与权限请按分发规矩另行分配。', { okText: '知道了', cancelText: '关闭' });
+      showModal('已创建', '账号「' + r.username + '」已创建，3 天试用已发放（仅限 Windows 和 Android 客户端）' + (exp ? '（试用到期：' + exp + '）' : '') + '。请把账号和初始密码交付对方，对方登录后可自行修改密码。设备与权限请按分发规矩另行分配。', { okText: '知道了', cancelText: '关闭' });
     }
     loadUsers();
-  }).catch(function(){ btn.disabled = false; showModal('创建未成功', '网络连接异常，请稍后再试。', { okText: '知道了', cancelText: '关闭' }); });
+  }).catch(function(){ btn.disabled = false; showModal('创建结果待核对', '网络连接异常，请先核对账号列表，不要重复提交。', { okText: '知道了', cancelText: '关闭' }); });
 };
 $('lic-issue-btn').onclick = function(){
   var u = String($('lic-user').value || '').trim();
@@ -672,8 +933,9 @@ $('lic-issue-btn').onclick = function(){
   var licSel = $('lic-plan');
   var licPlanLabel = plan;
   if (licSel && licSel.selectedIndex > -1 && licSel.options[licSel.selectedIndex]) licPlanLabel = licSel.options[licSel.selectedIndex].textContent;
-  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。', { okText: '确认发放', onOk: function(){
-    api('/admin/api/license/issue', { username: u, plan: plan, source: src.value }).then(function(r){ toast(r.msg || (r.ok ? '已发放。' : '发放未成功。')); if (r.ok) loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+  var actNow = $('lic-activate-now') ? $('lic-activate-now').checked : true;
+  showModal('发放密钥', '确定给「' + u + '」发放 ' + licPlanLabel + ' 密钥吗？来源：' + (src.value === 'paid' ? '付费购买入账（网页版远控须有有效授权）' : '免费发放（不自动开通网页版远控）') + '。' + (actNow ? '发放并立即激活，发放即开始计时。' : '不立即激活，用户兑换后起算。'), { okText: '确认发放', onOk: function(){
+    api('/admin/api/license/issue', { username: u, plan: plan, source: src.value, activateNow: actNow }).then(function(r){ toast(r.msg || (r.ok ? '已发放。' : '发放未成功。')); if (r.ok) loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
   }});
 };
 
@@ -697,7 +959,7 @@ $('gen-btn').onclick = function(){
   var planLabel = $('gen-plan').options[$('gen-plan').selectedIndex].textContent;
   var src = document.querySelector('input[name="gen-source"]:checked');
   if (!src) { toast('必须选择密钥来源（付费购买入账 / 免费发放）。'); return; }
-  showModal('生成密钥', '确定生成一把「' + planLabel + '」密钥串吗？不绑任何账号，首个兑换的账号即归属。来源：' + (src.value === 'paid' ? '付费购买入账（开通网页版）' : '免费发放（不开通网页版）') + '。', { okText: '确认生成', onOk: function(){
+  showModal('生成密钥', '确定生成一把「' + planLabel + '」密钥串吗？不绑任何账号，首个兑换的账号即归属。来源：' + (src.value === 'paid' ? '付费购买入账（网页版远控须有有效授权）' : '免费发放（不自动开通网页版远控）') + '。', { okText: '确认生成', onOk: function(){
     api('/admin/api/license/generate', { plan: plan, source: src.value }).then(function(r){
       if (!r.ok) { toast(r.msg || '生成未成功。'); return; }
       $('gen-result').style.display = 'block';
@@ -712,13 +974,30 @@ $('gen-copy').onclick = function(){ var s = $('gen-str').textContent; if (s) cop
 /* 长列表默认折叠（站长 2026-10-26 15:38 令）：已发放密钥概览与生成记录只显标题行（含条数），
    点标题展开/收起；每次进入密钥发放视图都回到折叠态，不记忆上次展开。 */
 function foldSet(head, body, open){
-  if (body) { if (open) body.classList.add('open'); else body.classList.remove('open'); }
-  if (head) { var c = head.querySelector('.foldchev'); if (c) c.textContent = open ? '收起 ▴' : '展开 ▾'; }
+  if (!head || !body) return;
+  var button = head.querySelector('.fold-toggle');
+  if (!open && body.contains(document.activeElement) && button.getClientRects().length) button.focus();
+  button.setAttribute('aria-expanded', String(open));
+  button.querySelector('.foldchev').textContent = open ? '收起 ▴' : '展开 ▾';
+  body.hidden = !open;
+  body.classList.toggle('open', open);
 }
 function bindFold(headId, bodyId){
   var head = $(headId), body = $(bodyId);
   if (!head || !body) return;
-  head.onclick = function(){ foldSet(head, body, !body.classList.contains('open')); };
+  var button = head.querySelector('.fold-toggle');
+  // Enter 和空格交给原生按钮，只处理关闭，避免同一按键切换两次。
+  button.onclick = function(){ foldSet(head, body, body.hidden); };
+  button.onkeydown = body.onkeydown = function(e){
+    if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || body.hidden) return;
+    e.preventDefault();
+    foldSet(head, body, false);
+  };
+  button.onfocus = function(){
+    var top = document.querySelector('.stickyhead').getBoundingClientRect().bottom + 6;
+    var y = button.getBoundingClientRect().top;
+    if (y < top) window.scrollBy(0, y - top);
+  };
 }
 function resetFolds(){
   foldSet($('keys-fold-head'), $('keys-fold-body'), false);
@@ -726,9 +1005,13 @@ function resetFolds(){
   foldSet($('bans-fold-head'), $('bans-fold-body'), false);
 }
 bindFold('gen-fold-head', 'gen-list');
+window.addEventListener('pagehide', resetFolds);
 function loadGenerated(){
+  // 重新加载时原重试按钮会被替换，先把焦点交还给该组入口。
+  if ($('gen-list').contains(document.activeElement)) $('gen-fold-head').querySelector('.fold-toggle').focus();
   api('/admin/api/license/generated').then(function(r){
-    if (!r.ok) { $('gen-list').innerHTML = '<p class="empty">生成记录加载失败。</p>'; return; }
+    if (!r.ok) { failBox('gen-list', r.msg || '生成记录加载失败。', loadGenerated); return; }
+    if (!Array.isArray(r.records)) { failBox('gen-list', '生成记录返回的数据格式不正确，请重新加载。', loadGenerated); return; }
     $('gen-count').textContent = '（' + r.records.length + ' 条）';
     if (!r.records.length) { $('gen-list').innerHTML = '<p class="empty">还没有生成记录。</p>'; return; }
     var label = { unclaimed: '未认领', claimed: '已认领', voided: '已作废', 'claimed-revoked': '已认领（已回收）', revoked: '已回收' };
@@ -755,7 +1038,7 @@ function loadGenerated(){
         }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
       }});
     };
-  }).catch(function(){ loadErr('gen-list', '生成记录加载失败，请重试。', loadGenerated); });
+  }).catch(function(){ failBox('gen-list', '生成记录加载失败，请重新加载。', loadGenerated); });
 }
 
 function supportTicketRow(t){
@@ -773,9 +1056,21 @@ function supportTicketRow(t){
   }
   return h + '</div>';
 }
+var supportInboxRead = 0;
 function loadSupportInbox(){
-  api('/support/api/admin/tickets').then(function(r){
-    if (!r.ok) { $('supportInbox').innerHTML = '<p class="empty">' + esc(r.msg || '收件箱暂时无法打开。请确认已在同一浏览器中登录站长账号后刷新。') + '</p>'; return; }
+  var read = ++supportInboxRead;
+  setPill('support', 0);
+  $('supportInbox').innerHTML = '<p class="empty" role="status">正在读取工单…</p>';
+  return api('/support/api/admin/tickets').then(function(r){
+    if (read !== supportInboxRead) return;
+    if (r.ok !== true) { failBox('supportInbox', r.msg || '收件箱暂时无法打开。请确认已在同一浏览器中登录站长账号后刷新。', loadSupportInbox); setPill('support', 0); return; }
+    var seen = new Set();
+    if (!Array.isArray(r.tickets) || !r.tickets.every(function(t){
+      if (!t || typeof t.id !== 'string' || !t.id.trim() || seen.has(t.id) ||
+          (t.status !== 'open' && t.status !== 'closed') || !Array.isArray(t.messages)) return false;
+      seen.add(t.id);
+      return t.messages.every(function(m){ return m && (m.role === 'agent' || m.role === 'user') && typeof m.text === 'string'; });
+    })) { failBox('supportInbox', '收件箱返回的数据格式不正确，请重新加载。', loadSupportInbox); setPill('support', 0); return; }
     var open = r.tickets.filter(function(t){ return t.status === 'open'; });
     setPill('support', open.length);
     var closed = r.tickets.filter(function(t){ return t.status !== 'open'; }).slice(0, 10);
@@ -784,20 +1079,20 @@ function loadSupportInbox(){
     $('supportInbox').innerHTML = h;
     var btns = document.querySelectorAll('#supportInbox button[data-support-act]');
     for (var i = 0; i < btns.length; i++) btns[i].onclick = onSupportAction;
-  }).catch(function(){ loadErr('supportInbox', '收件箱加载失败，请重试。', loadSupportInbox); });
+  }).catch(function(){ if (read !== supportInboxRead) return; failBox('supportInbox', '收件箱加载失败，请重新加载。', loadSupportInbox); setPill('support', 0); });
 }
 function onSupportAction(){
   var act = this.getAttribute('data-support-act'), tid = this.getAttribute('data-t');
   if (act === 'close') {
     showModal('关闭工单', '确定关闭这张工单吗？关闭后，该会话结束转人工状态，用户可重新发起咨询。', { okText: '确认关闭', onOk: function(){
-      api('/support/api/admin/close', { ticketId: tid }).then(function(r){ toast(r.msg || (r.ok ? '工单已关闭。' : '关闭没有成功。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+      api('/support/api/admin/close', { ticketId: tid }).then(function(r){ toast(r.ok === true && r.ticketId === tid && r.action === 'close' ? '工单已关闭。' : (r.ok === false && r.msg || '未收到对应工单的有效回执，请先核对，勿重复提交。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
     }});
     return;
   }
   showModal('回复工单', '回复内容将以「人工客服」的名义显示在用户的客服会话中。', { input: true, inputPlaceholder: '请输入回复内容', okText: '发送回复', validate: function(v){ if (!String(v || '').trim()) return '回复内容不能为空。'; }, onOk: function(v){
     var text = String(v || '').trim();
     if (!text) { toast('回复内容不能为空。'); return; }
-    api('/support/api/admin/reply', { ticketId: tid, text: text }).then(function(r){ toast(r.msg || (r.ok ? '回复已发送。' : '回复没有成功。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+    api('/support/api/admin/reply', { ticketId: tid, text: text }).then(function(r){ toast(r.ok === true && r.ticketId === tid && r.action === 'reply' ? '回复已发送。' : (r.ok === false && r.msg || '未收到对应工单的有效回执，请先核对，勿重复提交。')); loadSupportInbox(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
   }});
 }
 
@@ -806,211 +1101,450 @@ $('btnExtLogout').onclick = function(){
   api('/admin/api/logout', {}).then(function(){ location.href = '/admin/logout'; }).catch(function(){ location.href = '/admin/logout'; });
 };
 
+var adminOrderRead = 0;
+function confirmedAdminOrders(rows){
+  if (!Array.isArray(rows)) return false;
+  var ids = new Set();
+  return rows.every(function(o){
+    if (!o || typeof o.id !== 'string' || !o.id.trim() || o.id !== o.id.trim() || ids.has(o.id) ||
+        ['pending_pay','reviewing','completed','rejected','cancelled','expired'].indexOf(o.status) < 0) return false;
+    if (o.status === 'reviewing' &&
+        ((o.stage !== 1 && o.stage !== 2) || !Number.isFinite(o.amount) || o.amount <= 0)) return false;
+    ids.add(o.id);
+    return true;
+  });
+}
 function loadPayOrders(){
-  api('/admin/api/orders').then(function(r){
-    var box = $('payOrders');
-    if (!r.ok) { box.innerHTML = '<p class="empty">订单加载失败。</p>'; return; }
+  var read = ++adminOrderRead, box = $('payOrders');
+  var keepFocus = box.contains(document.activeElement);
+  setPill('orders', 0);
+  box.innerHTML = '<p class="empty" role="status" tabindex="-1">正在读取付款订单…</p>';
+  var loading = box.firstElementChild;
+  if (keepFocus) loading.focus({preventScroll:true});
+  function failed(message){
+    var refocus = document.activeElement === loading;
+    failBox('payOrders', message, loadPayOrders);
+    if (refocus) box.querySelector('button')?.focus({preventScroll:true});
+  }
+  return api('/admin/api/orders').then(function(r){
+    if (read !== adminOrderRead) return;
+    if (r?.ok !== true) { failed(r?.msg || '订单加载失败。'); return; }
+    if (typeof r.enabled !== 'boolean' || !confirmedAdminOrders(r.orders)) { failed('订单列表尚未确认，请重新加载。'); return; }
     var list = (r.orders || []).filter(function(o){ return o.status === 'reviewing' || o.status === 'pending_pay'; });
     var done = (r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
     setPill('orders', list.filter(function(o){ return o.status === 'reviewing'; }).length);
-    var h = '<p class="hint">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
-    // V2 §5.3：官方账单 CSV 导入（辅路径）＋截图保留清理（180 天）手动触发
-    h += '<div class="row"><div class="who"><div class="meta">官方账单导入：从微信收款小账本 / 支付宝商家服务导出 CSV 后上传；服务端按渠道＋收款主体＋平台交易单号去重入库，导入后未确认订单自动重跑匹配。文件不长期存明文流水。</div></div>'
-      + '<label class="btn ghost">选择账单 CSV<input type="file" id="billCsvFile" accept=".csv,text/csv" style="display:none"></label>'
-      + '<button class="btn" id="btnImportBill">导入账单</button>'
-      + '<button class="btn ghost" id="btnRetentionSweep">清理过期截图</button></div>'
-      + '<p class="meta" id="billResult"></p>';
+    var h = '<p class="hint" id="payOrdersReadState" tabindex="-1">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
     if (!list.length) h += '<p class="empty">暂无待处理订单。</p>';
     list.forEach(function(o){
-      h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + o.amount + ' 元 · ' + (o.method === 'wechat' ? '微信' : '支付宝') + ' · ' + esc(o.statusText || '') + (o.stage ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
-        + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + fmtTime(o.createdAt) + '</div></div>';
+      /* 金额/渠道缺字段时不许原样印出 undefined（2026-11-13 修）：缺金额显 —，
+         非微信/支付宝的渠道原样显示、不再默认写成「支付宝」。 */
+      var amt = Number.isFinite(o.amount) && o.amount > 0 ? String(o.amount) : '—';
+      var meth = o.method === 'wechat' ? '微信' : (o.method === 'alipay' ? '支付宝' : (o.method ? esc(o.method) : '—'));
+      h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + amt + ' 元 · ' + meth + ' · ' + esc(o.statusText || '') + (o.status === 'reviewing' ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
+        + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + (Number.isSafeInteger(o.createdAt) && o.createdAt > 0 && o.createdAt <= 8640000000000000 ? fmtTime(o.createdAt) : '时间待确认') + '</div></div>';
       if (o.status === 'reviewing') {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
-          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（预审）') + '</button>'
-          + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '">驳回</button>';
-        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '">判假封禁</button>';
-        // V2 §5.2 到账核对区（未发钥的审核单）：站长在官方 App 看到到账后点
-        // 「确认到账」，服务端写可信台账、worker 随即匹配并发钥；到账时间默认
-        // 买家提交截图的时间，可改。预审未过时先确认到账亦可，仍须等预审通过才发钥。
-        if (!o.keyId) {
-          h += '<div class="meta" style="margin-top:8px">到账核对：' + esc(o.statusText || '') + ' · 金额 ' + o.amount + ' 元 · 交易单号 ' + esc(o.orderNo || '—') + ' · 提交 ' + fmtTime(o.submittedAt || o.createdAt) + '</div>'
-            + '<label class="meta" style="margin-top:4px">到账时间 <input type="datetime-local" id="paidat-' + esc(o.id) + '" value="' + fmtLocalInput(o.submittedAt || o.createdAt) + '"></label>'
-            + ' <button class="btn" data-po-confirm="1" data-id="' + esc(o.id) + '" data-channel="' + esc(o.method || '') + '" data-amount="' + (o.amountCents || '') + '" data-txid="' + esc(o.orderNo || '') + '">确认到账</button>';
-        }
+          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（发钥）') + '</button>'
+          + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">驳回</button>';
+        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '" data-stage="2">判假封禁</button>';
       }
       h += '</div>';
     });
     if (done.length) {
       h += '<h2 style="margin-top:14px">近期已结束</h2>';
-      done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + o.amount + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
+      done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + (Number.isFinite(o.amount) && o.amount > 0 ? String(o.amount) : '—') + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
     }
+    var refocus = document.activeElement === loading;
     box.innerHTML = h;
+    if (refocus) $('payOrdersReadState').focus({preventScroll:true});
     box.querySelectorAll('[data-po-act]').forEach(function(el){
       el.onclick = function(){
+        if (el.disabled) return;
         var act = el.getAttribute('data-po-act'), id = el.getAttribute('data-id');
+        var st = parseInt(el.getAttribute('data-stage') || '0', 10);
         var label = act === 'approve' ? '确认裁定通过？' : (act === 'fake' ? '确认判假？将封禁该账号并回收其密钥。' : '确认驳回该订单？');
         if (!confirm(label)) return;
-        api('/admin/api/orders/decide', { orderId: id, decision: act }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+        // 阶段随请求同发（服务端 expectStage 强制核对：重复点「一审通过」
+        // 不得越级走到二审结案）；请求在途禁用本钮，防双击重复裁决。
+        el.disabled = true;
+        api('/admin/api/orders/decide', { orderId: id, decision: act, stage: st }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ el.disabled = false; toast('网络连接异常，请稍后再试。'); })
       };
     });
-    // V2 §5.2：确认到账（主路径）。金额/单号/渠道取订单自身值，到账时间默认
-    // 提交时间、可改；服务端逐项核对，对不上回 409、不写台账。
-    box.querySelectorAll('[data-po-confirm]').forEach(function(el){
-      el.onclick = function(){
-        var id = el.getAttribute('data-id');
-        var channel = el.getAttribute('data-channel');
-        var amountCents = parseInt(el.getAttribute('data-amount'), 10);
-        var txid = el.getAttribute('data-txid');
-        var input = document.getElementById('paidat-' + id);
-        var paidAt = input && input.value ? new Date(input.value).getTime() : null;
-        if (!channel || !amountCents || !txid || !paidAt) { toast('到账信息不完整，无法确认。'); return; }
-        if (!confirm('确认该笔 ' + (channel === 'wechat' ? '微信' : '支付宝') + ' 收款 ' + (amountCents / 100) + ' 元已到账？确认后将写入可信台账并自动发钥（交易单号 ' + txid + '）。')) return;
-        api('/admin/api/orders/confirm-receipt', { orderId: id, channel: channel, amountCents: amountCents, providerTxId: txid, paidAt: paidAt }).then(function(rr){
-          toast(rr.ok ? (rr.keyId ? '已确认到账，密钥已发放。' : '已确认到账，正在发钥。') : (rr.msg || '确认未成功。'));
-          loadPayOrders(); loadLicense();
-        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
-      };
-    });
-    // V2 §5.3：官方账单 CSV 导入（辅路径）——读 dataURL 去前缀后发 base64，
-    // 服务端按 UTF-8/GBK 解码、去重入库、导入后自动重跑未确认队列。
-    var billBtn = $('btnImportBill');
-    if (billBtn) billBtn.onclick = function(){
-      var f = $('billCsvFile'); var file = f && f.files && f.files[0];
-      if (!file) { toast('请先选择官方账单 CSV 文件。'); return; }
-      var rd = new FileReader();
-      rd.onload = function(){
-        var b64 = String(rd.result || '').replace(/^data:[^,]*,/, '');
-        api('/admin/api/orders/import-bill', { csvBase64: b64, fileName: file.name }).then(function(rr){
-          var msg = rr.ok ? ('已导入 ' + (rr.imported || 0) + ' 条，跳过 ' + (rr.skipped || 0) + ' 条。') : (rr.msg || '导入未成功。');
-          if (rr.errors && rr.errors.length) msg += ' 首条错误：' + rr.errors[0];
-          toast(msg); var br = $('billResult'); if (br) br.textContent = msg; loadPayOrders();
-        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
-      };
-      rd.onerror = function(){ toast('读取文件失败，请重试。'); };
-      rd.readAsDataURL(file);
-    };
-    // V2 §7：截图保留清理（180 天）手动触发；另有每日定时自动跑。
-    var swBtn = $('btnRetentionSweep');
-    if (swBtn) swBtn.onclick = function(){
-      if (!confirm('清理 180 天前已终态订单的付款截图？台账与订单号登记不动。')) return;
-      api('/admin/api/orders/retention-sweep', {}).then(function(rr){ toast(rr.ok ? ('已清理 ' + (rr.deleted || 0) + ' 张过期截图（扫描 ' + (rr.scanned || 0) + ' 单）。') : (rr.msg || '清理未成功。')); }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
-    };
-  }).catch(function(){ loadErr('payOrders', '订单加载失败，请重试。', loadPayOrders); });
+  }).catch(function(){ if (read === adminOrderRead) failed('订单加载失败，请重新加载。'); });
 }
+// A history row is evidence of a completed review, not merely a row in a response.
+function assistantHistory(rows, names){
+  var seen = new Set();
+  if (!Array.isArray(rows) || !rows.every(function(e){
+    if (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || seen.has(e.id) ||
+        e.status !== 'done' || typeof e.type !== 'string' || !e.type.trim() ||
+        typeof e.refId !== 'string' || !e.refId.trim() || !Number.isSafeInteger(e.handledAt) ||
+        e.handledAt <= 0 || e.handledAt > 8640000000000000 ||
+        (e.handledBy != null && typeof e.handledBy !== 'string') ||
+        (e.result != null && typeof e.result !== 'string')) return false;
+    seen.add(e.id);
+    return true;
+  })) return '<p class="empty" role="status">最近已处理记录尚未确认。 <button type="button" class="btn" id="assistantHistoryRetry">重新加载</button></p>';
+  if (!rows.length) return '<p class="empty" role="status">暂无已处理记录。</p>';
+  return rows.map(function(e){
+    var type = Object.prototype.hasOwnProperty.call(names, e.type) ? names[e.type] : '其他事项';
+    return '<div class="row"><div class="who"><div class="meta">' + esc(type) + ' · ' + esc(e.refId) +
+      ' · ' + esc(e.handledBy || '处理人未记录') + ' · ' + esc(adminLabel(TXT_RESULT, e.result || '')) +
+      ' · ' + fmtTime(e.handledAt) + '</div></div></div>';
+  }).join('');
+}
+var assistantApiRead = 0;
 function loadAssistantApi(){
-  api('/admin/api/assistant').then(function(r){
-    var box = $('assistantApi');
-    if (!r.ok) { box.innerHTML = '<p class="empty">加载失败。</p>'; return; }
-    var names = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料审核' };
-    var h = '<div class="row"><div class="who"><div class="meta">待处理计数</div><div>' + Object.keys(names).map(function(k){ return names[k] + ' ' + (r.counts[k] || 0); }).join(' · ') + '</div></div></div>';
+  var read = ++assistantApiRead, box = $('assistantApi');
+  var keepFocus = box.contains(document.activeElement);
+  box.innerHTML = '<p class="empty" role="status" tabindex="-1">正在读取助手队列…</p>';
+  var loading = box.firstElementChild;
+  if (keepFocus) loading.focus({preventScroll:true});
+  function fail(message){
+    var refocus = document.activeElement === loading;
+    failBox('assistantApi', message, loadAssistantApi);
+    if (refocus) box.querySelector('button')?.focus({preventScroll:true});
+  }
+  return api('/admin/api/assistant').then(function(r){
+    if (read !== assistantApiRead) return;
+    if (r?.ok !== true) { fail(r?.msg || '加载失败。'); return; }
+    var names = { order: '付款订单', appeal: '申诉', rebind: '换绑申请', device_review: '设备异常', forum: '论坛待审', support: '客服工单', profile_mod: '资料申诉', growth: '邀请活动', owner_notice: '站长通知' };
+    if (!r.counts || !Object.keys(names).every(function(k){ return isCount(r.counts[k]); })
+        || !r.token || ['active','revoked','none'].indexOf(r.token.status) < 0 || !Array.isArray(r.recentDone)) {
+      fail('助手队列或令牌状态未确认。'); return;
+    }
+    var h = '<div class="row"><div class="who"><div class="meta">待处理计数</div><div>' + Object.keys(names).map(function(k){ return names[k] + ' ' + r.counts[k]; }).join(' · ') + '</div></div></div>';
     var t = r.token || {};
     h += '<div class="row"><div class="who"><div class="meta">助手令牌</div><div>状态：' + esc(t.status === 'active' ? '已启用' : (t.status === 'revoked' ? '已吊销' : '未生成'))
       + (t.createdAt ? ' · 生成于 ' + fmtTime(t.createdAt) : '')
-      + (t.lastUsedAt ? ' · 最近调用 ' + fmtTime(t.lastUsedAt) : ' · 尚无调用')
+      + (t.lastUsedAt ? ' · 最近调用 ' + fmtTime(t.lastUsedAt) : (t.lastUsedAt === null ? ' · 尚无调用' : ''))
       + '<br>明文文件：' + esc(t.plainFile || '') + '（600 权限，助手经 SSH 自取）</div></div>'
       + '<button class="btn" id="tokGen" type="button">' + (t.status === 'active' ? '重置令牌' : '生成令牌') + '</button>'
       + (t.status === 'active' ? '<button class="btn danger" id="tokRev" type="button">吊销</button>' : '') + '</div>';
-    if (r.recentDone && r.recentDone.length) {
-      h += '<h2 style="margin-top:14px">最近已处理</h2>';
-      r.recentDone.forEach(function(e){ h += '<div class="row"><div class="who"><div class="meta">' + esc(names[e.type] || e.type) + ' · ' + esc(e.refId) + ' · ' + esc(e.handledBy || '') + ' · ' + esc(adminLabel(TXT_RESULT, e.result || '')) + ' · ' + (e.handledAt ? fmtTime(e.handledAt) : '') + '</div></div></div>'; });
-    }
+    h += '<h2 id="assistantHistoryHeading" tabindex="-1" style="margin-top:14px">最近已处理</h2>' + assistantHistory(r.recentDone, names);
+    var refocus = document.activeElement === loading;
     box.innerHTML = h;
-    var g = $('tokGen'); if (g) g.onclick = function(){ if (!confirm('生成/重置令牌后，旧令牌立即失效，助手需重新经 SSH 领取新令牌。继续？')) return; api('/admin/api/assistant/token', { action: 'generate' }).then(function(rr){ toast(rr.ok ? '令牌已生成，明文已写入服务器文件。' : '生成失败。'); loadAssistantApi(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); }) };
-    var v = $('tokRev'); if (v) v.onclick = function(){ if (!confirm('吊销后助手接口立即不可用。继续？')) return; api('/admin/api/assistant/token', { action: 'revoke' }).then(function(rr){ toast(rr.ok ? '已吊销。' : '吊销失败。'); loadAssistantApi(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); }) };
-  }).catch(function(){ loadErr('assistantApi', '加载失败，请重试。', loadAssistantApi); });
+    var retry = $('assistantHistoryRetry');
+    if (retry) retry.onclick = loadAssistantApi;
+    if (refocus) (retry || $('assistantHistoryHeading')).focus({preventScroll:true});
+    var g = $('tokGen'); if (g) g.onclick = function(){ if (g.disabled) return; if (!confirm('生成/重置令牌后，旧令牌立即失效，助手需重新经 SSH 领取新令牌。继续？')) return; g.disabled = true; api('/admin/api/assistant/token', { action: 'generate' }).then(function(rr){ toast(rr.ok ? '令牌已生成，明文已写入服务器文件。' : '生成失败。'); loadAssistantApi(); }).catch(function(){ g.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
+    var v = $('tokRev'); if (v) v.onclick = function(){ if (v.disabled) return; if (!confirm('吊销后助手接口立即不可用。继续？')) return; v.disabled = true; api('/admin/api/assistant/token', { action: 'revoke' }).then(function(rr){ toast(rr.ok ? '已吊销。' : '吊销失败。'); loadAssistantApi(); }).catch(function(){ v.disabled = false; toast('网络连接异常，请稍后再试。'); }) };
+  }).catch(function(){ if (read === assistantApiRead) fail('加载失败，请重新加载。'); });
 }
+
+/* 邀请活动只读总览（PDF 专项07）：后台此前有 /admin/api/growth/* 接口
+   却无页面入口，站长在后台看不到活动/官方码/待审概况。本视图只读
+   GET overview，不新增任何写操作、不扩大角色（仍在 isAdmin 门内）。 */
+// 资格登记不等于终审待办。仅按当前领取和终审状态计数，不另判可领期限或权益。
+function growthReviews(rows){
+  var seen = new Set(), counts = {pending:0, approved:0, revoked:0, other:0};
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i];
+    if (!row || typeof row.username !== 'string' || !row.username.trim() || seen.has(row.username.trim())) return null;
+    seen.add(row.username.trim());
+    var review = row.finalReview, claimed = Number.isSafeInteger(row.claimedAt) && row.claimedAt > 0 && row.claimedAt <= 8640000000000000;
+    if (row.status === 'claimed' && claimed && (review === 'pending' || review === 'approved')) counts[review]++;
+    else if (row.status === 'revoked' && claimed && review === 'revoked') counts.revoked++;
+    else if (['eligible','eligible-extended','expired'].indexOf(row.status) >= 0 && review === null && row.claimedAt === null) counts.other++;
+    // 售后恢复资格可能保留之前的领取时间和终审结论，不能重复计为当前终审。
+    else if ((row.status === 'eligible-extended' || row.status === 'expired') && claimed &&
+             (review === 'approved' || review === 'revoked')) counts.other++;
+    else return null;
+  }
+  return counts;
+}
+
+var growthRead = 0, growthController, growthTimer;
+function stopGrowthRead(){
+  growthRead++;
+  clearTimeout(growthTimer);
+  if (growthController) growthController.abort();
+  growthController = null;
+}
+function loadGrowthAdmin(){
+  stopGrowthRead();
+  var read = growthRead, refresh = $('growthRefresh'), state = $('growthReadState'), target = $('growthAdmin');
+  if (refresh === document.activeElement || target.contains(document.activeElement)) state.focus({preventScroll:true});
+  refresh.hidden = false;
+  refresh.disabled = true;
+  state.textContent = '正在核对活动总览…';
+  target.setAttribute('aria-busy','true');
+  target.textContent = '';
+  var options = {cache:'no-store'};
+  if (typeof AbortController === 'function') {
+    growthController = new AbortController();
+    options.signal = growthController.signal;
+  }
+  function finish(message){
+    clearTimeout(growthTimer);
+    growthController = null;
+    target.setAttribute('aria-busy','false');
+    state.textContent = message || '活动总览未确认，请重新加载。';
+    var retry = target.querySelector('button');
+    refresh.hidden = !!retry;
+    refresh.disabled = false;
+    if (state === document.activeElement) (retry || refresh).focus();
+  }
+  function failed(){
+    if (growthRead !== read) return;
+    stopGrowthRead();
+    failBox('growthAdmin', '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin);
+    finish();
+  }
+  growthTimer = setTimeout(failed, API_TIMEOUT_MS);
+  fetch('/admin/api/growth/overview',options).then(function(response){
+    if (response.status !== 200 || response.redirected) throw Error('overview');
+    return response.json();
+  }).then(function(r){
+    if (read !== growthRead) return;
+    if (!r || r.ok !== true || !Array.isArray(r.eligibility)) return failed();
+    var box = $('growthAdmin');
+    var rel = r.relations;
+    var st = r.activity;
+    if (!r.ok || !st || ['open','ended','not_launched'].indexOf(st.state) < 0 || typeof r.launched !== 'boolean'
+        || st.entranceVisible !== (st.state === 'open') || (st.state !== 'ended' && r.launched !== st.entranceVisible)
+        || !isCount(r.codes) || !rel || !['total','bound','pendingReview','effective','invalid'].every(function(k){ return isCount(rel[k]); })
+        || rel.total !== rel.bound + rel.pendingReview + rel.effective + rel.invalid
+        || !Array.isArray(r.pendingReviewRelations) || r.pendingReviewRelations.length !== rel.pendingReview
+        || !Array.isArray(r.pendingCases) || !Array.isArray(r.eligibility)
+        || !Array.isArray(r.officialCodes) || r.officialCodes.length > r.codes
+        || !r.officialCodes.every(function(c){ return c && c.official === true && typeof c.code === 'string' && c.code.trim(); })) {
+      failBox('growthAdmin', r.msg || '活动总览加载失败，请重试，不要当作无活动数据。', loadGrowthAdmin); return;
+    }
+    var pendRel = r.pendingReviewRelations.length;
+    var pendCase = r.pendingCases.length;
+    var elig = r.eligibility.length;
+    var h = '<div class="row"><div class="who"><div class="meta">活动状态</div><div>'
+      + esc(st.state === 'ended' ? '活动已结束' : st.state === 'open' ? '活动进行中' : '活动暂未开放')
+      + ' · 邀请码总数 ' + esc(r.codes || 0)
+      + '</div></div></div>';
+    h += '<div class="row"><div class="who"><div class="meta">邀请关系</div><div>总计 ' + esc(rel.total || 0)
+      + ' · 已绑定 ' + esc(rel.bound || 0) + ' · 有效 ' + esc(rel.effective || 0)
+      + ' · 待审 ' + esc(rel.pendingReview || 0) + ' · 无效 ' + esc(rel.invalid || 0)
+      + '</div></div></div>';
+    var review = growthReviews(r.eligibility);
+    h += '<div class="row"><div class="who"><div class="meta">待处理</div><div>关系待审 ' + esc(pendRel)
+      + ' · 售后待处理 ' + esc(pendCase) + ' · 永久 Pro 待终审 ' + (review ? review.pending : '未确认')
+      + '</div></div></div>';
+    h += '<div class="row"><div class="who"><div class="meta">永久 Pro 登记概况</div><div>'
+      + (review ? '资格登记 ' + esc(elig) + ' · 终审已通过 ' + review.approved + ' · 已撤销 ' + review.revoked
+        + ' · 其他登记 ' + review.other + '<div class="meta">总数包含待终审；其他登记含未领取、延期或过期记录，不代表可领取。</div>'
+        : '资格记录不完整或状态不一致，请刷新核对。')
+      + '</div></div></div>';
+    var codes = r.officialCodes;
+    h += '<h2 style="margin-top:14px">官方邀请码（' + esc(codes.length) + '）</h2>';
+    if (!codes.length) h += '<p class="empty">暂无官方邀请码。</p>';
+    codes.forEach(function(c){
+      var codeStatus = c.disabledAt ? '已停用' : (c.expiresAt ? '到期时间 ' + fmtTime(c.expiresAt) : '未设置到期时间');
+      h += '<div class="row"><div class="who"><div class="name">' + esc(c.code) + '</div><div class="meta">' + esc(codeStatus) + '</div></div></div>';
+    });
+    box.innerHTML = h;
+    return review ? '本次读取：永久 Pro 待终审 ' + review.pending + '。' : '永久 Pro 终审统计未确认。';
+  }).then(function(message){ if (read === growthRead) finish(message); }).catch(failed);
+}
+$('growthRefresh').onclick = loadGrowthAdmin;
+window.addEventListener('pagehide',function(){
+  stopGrowthRead();
+  $('growthAdmin').textContent = '';
+  $('growthReadState').textContent = '';
+});
+window.addEventListener('pageshow',function(event){ if (event.persisted) loadGrowthAdmin(); });
 
 loadUsers();
 loadAppeals();
 loadProfileAppeals();
 loadSupportInbox();
+/* 论坛禁言原生入口（2026-12-13 补改线5）：先经 SSO 建立论坛站长会话，
+   再读同一队列 /api/forum/admin/queue 的 muted，解封调同一 /admin/mute。 */
+var forumMuteRead = 0, forumMuteTimer = null, forumMuteTick = null;
+function forumMuteUnavailable(text){
+  clearTimeout(forumMuteTimer);
+  forumMuteTick = null;
+  setPill('forum', 0);
+  $('forumMute').textContent = '';
+  $('forumMute').setAttribute('aria-busy', 'false');
+  $('forumMuteState').textContent = text;
+  $('forumMuteRefresh').textContent = '重新加载';
+  $('forumMuteRefresh').disabled = false;
+}
+// 该只读投影需要 HTTP 状态和旧版服务的 Date 响应头；不改通用 api 或写入回执。
+async function readForumMute(){
+  var ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  var timeout, deadline = new Promise(function(resolve, reject){
+    timeout = setTimeout(function(){
+      reject(new Error('timeout'));
+      if (ctl) ctl.abort();
+    }, API_TIMEOUT_MS);
+  });
+  var previousTick = performance.now(), previousWall = Date.now();
+  try {
+    var request = fetch('/api/forum/admin/queue', { cache:'no-store', signal:ctl ? ctl.signal : undefined });
+    var res = await Promise.race([request, deadline]);
+    if (res.status === 401 || res.status === 403) throw new Error('reopen');
+    if (res.status !== 200 || res.redirected) throw new Error('queue');
+    var r = await Promise.race([res.json(), deadline]);
+    if (!r || r.ok !== true || !Array.isArray(r.muted)) throw new Error('queue');
+    // 旧服务只有秒级 HTTP Date；取该秒末尾作保守上界。不以本机绝对时钟替代。
+    var asOf = r.mutedAsOf;
+    if (asOf === undefined) {
+      var header = res.headers.get('Date'), parsed = Date.parse(header);
+      if (Number.isFinite(parsed) && new Date(parsed).toUTCString() === header) asOf = parsed + 999;
+    }
+    function millis(n){ return Number.isSafeInteger(n) && n > 0 && n <= 8640000000000000; }
+    if (r.mutedAsOf !== undefined && !millis(asOf)) throw new Error('clock');
+    var seen = new Set(), next = Infinity;
+    r.muted.forEach(function(m){
+      if (!m || typeof m.user !== 'string' || !m.user || m.user.trim() !== m.user || seen.has(m.user.toLowerCase()) ||
+          typeof m.permanent !== 'boolean' || !Number.isSafeInteger(m.rejects30d) || m.rejects30d < 0 ||
+          (m.until !== null && !millis(m.until))) throw new Error('row');
+      seen.add(m.user.toLowerCase());
+      if (!m.permanent) {
+        if (!millis(m.until)) throw new Error('deadline');
+        if (!millis(asOf)) throw new Error('clock');
+        next = Math.min(next, m.until - asOf);
+      }
+    });
+    // 从发起查询开始逐段扣时。休眠/时钟前跳只会提前要求核对，回拨不能延寿。
+    return { rows:r.muted, remaining:function(){
+      var tick = performance.now(), wall = Date.now();
+      next -= Math.max(tick - previousTick, wall - previousWall, 0);
+      previousTick = tick; previousWall = wall;
+      return next;
+    } };
+  } finally { clearTimeout(timeout); }
+}
+$('forumMuteRefresh').onclick = function(){ loadForumMute(true); };
+document.addEventListener('visibilitychange', function(){ if (!document.hidden && forumMuteTick) forumMuteTick(); });
+window.addEventListener('pageshow', function(){ if (forumMuteTick) forumMuteTick(); });
+function loadForumMute(readOnly){
+  var seq = ++forumMuteRead;
+  clearTimeout(forumMuteTimer);
+  forumMuteTick = null;
+  setPill('forum', 0);
+  $('forumMute').textContent = '';
+  $('forumMute').setAttribute('aria-busy','true');
+  $('forumMuteState').textContent = '正在核对禁言名单…';
+  $('forumMuteRefresh').disabled = true;
+  var ready = readOnly === true ? Promise.resolve() : api('/api/forum/sso-token', {}).then(function(so){
+    return (so && so.loginPath) ? api(so.loginPath) : null;
+  });
+  return ready.then(function(){ if (seq === forumMuteRead) return readForumMute(); }).then(function(snapshot){
+    if (seq !== forumMuteRead) return;
+    forumMuteTick = function(){
+      if (seq !== forumMuteRead) return;
+      clearTimeout(forumMuteTimer);
+      var ms = snapshot.remaining();
+      if (ms <= 0) { forumMuteUnavailable('禁言期限可能已到，请刷新核对最新状态。'); return; }
+      if (isFinite(ms)) forumMuteTimer = setTimeout(forumMuteTick, Math.min(2147483647, Math.ceil(ms)));
+    };
+    forumMuteTick();
+    if (!forumMuteTick) return;
+    var rows = snapshot.rows;
+    $('forumMuteRefresh').disabled = false;
+    $('forumMuteRefresh').textContent = '刷新名单';
+    $('forumMuteState').textContent = rows.length ? '查询时共 ' + rows.length + ' 人被禁言' : '查询时无人被禁言。';
+    $('forumMute').setAttribute('aria-busy', 'false');
+    setPill('forum', rows.length);
+    $('forumMute').innerHTML = rows.map(function(m){
+      var until = m.permanent ? '永久禁言' : ('禁言到 ' + fmtTime(m.until) + '（北京时间）');
+      return '<div class="row"><div class="who" style="min-width:0;overflow-wrap:anywhere"><div class="name">' + esc(m.user) + '</div><div class="meta">30 天驳回 ' + esc(m.rejects30d) + ' 次 · ' + esc(until) + '</div></div><button class="btn" data-unmute="' + esc(m.user) + '">解除禁言</button></div>';
+    }).join('');
+    var btns = $('forumMute').querySelectorAll('[data-unmute]');
+    for (var i = 0; i < btns.length; i++) btns[i].onclick = function(){
+      var u = this.getAttribute('data-unmute');
+      showModal('解除论坛禁言', '确定解除账号 ' + u + ' 的论坛禁言吗？只清禁言状态，30 天内驳回计数保留。', { okText: '解除禁言', onOk: function(){
+        api('/api/forum/admin/mute', { username: u, mode: 'clear' }).then(function(r2){
+          if (r2 && r2.ok && r2.mute && r2.mute.permanent === false && r2.mute.until === null) { toast('已解除禁言：' + u); loadForumMute(); }
+          else toast('未确认解除结果，请先刷新名单核对。');
+        }).catch(function(){ toast('解除未成功，请稍后再试。'); });
+      }});
+    };
+  }).catch(function(e){
+    if (seq !== forumMuteRead) return;
+    if (e && e.message === 'timeout') forumMuteUnavailable('读取禁言名单超时，请重新加载。');
+    else if (e && e.message === 'clock') forumMuteUnavailable('缺少有效的服务端时间，暂时无法确认禁言名单。');
+    else if (e && e.message === 'reopen') forumMuteUnavailable('请重新打开站长管理页，核对论坛登录状态。');
+    else forumMuteUnavailable('暂时无法确认禁言名单，请重新加载。');
+  });
+}
+loadForumMute();
 loadLicense();
 loadGenerated();
 loadPayOrders();
 loadAssistantApi();
+loadGrowthAdmin();
+
+/* 只滚动横向菜单：待办数字迟到、窗口变窄或历史恢复时，不打断正文阅读。
+   在菜单内逐项 Tab 时优先显示焦点，不把人拉回已选项。 */
+function revealNav(link){
+  if (!link) return;
+  var row = link.parentElement, box = row.getBoundingClientRect(), item = link.getBoundingClientRect();
+  if (item.left < box.left) row.scrollLeft += item.left - box.left;
+  else if (item.right > box.right) row.scrollLeft += item.right - box.right;
+}
+var navRow = document.querySelector('.adminnav .nrow');
+function fitNav(){
+  revealNav(navRow.contains(document.activeElement) ? document.activeElement : navRow.querySelector('a.on'));
+}
+navRow.addEventListener('focusin', fitNav);
+window.addEventListener('pageshow', fitNav);
+window.addEventListener('resize', fitNav);
+if (window.ResizeObserver) {
+  var navSize = new ResizeObserver(fitNav);
+  navSize.observe(navRow);
+  for (var n = 0; n < navRow.children.length; n++) navSize.observe(navRow.children[n]);
+}
+
+var viewScroll, focusedRoute;
+function goToContent(focus){
+  clearTimeout(viewScroll);
+  var h = location.hash.slice(1), section = document.querySelector('.view.on');
+  if (!section) return;
+  var view = section.getAttribute('data-view'), heading;
+  if (h === 'devices' || h === 'lic-devices') heading = $('lic-devices-h');
+  else if (h === 'genkey') heading = $('genkey-card').querySelector('h2');
+  else if (h === 'create') heading = $('create-card').querySelector('h2');
+  else if (h === 'appeals-done') heading = $('appeals-done').previousElementSibling;
+  else if (view === 'users' || view === 'orders') heading = $(view === 'users' ? 'users' : 'payOrders').parentElement.querySelector('h2');
+  else heading = section.querySelector('h2');
+  if (!heading || !section.contains(heading)) return;
+  heading.style.scrollMarginTop = document.querySelector('.stickyhead').offsetHeight + 12 + 'px';
+  if (focus) {
+    focusedRoute = h;
+    heading.tabIndex = -1;
+    heading.focus({preventScroll:true});
+  }
+  heading.scrollIntoView({block:'start'});
+}
+$('skipView').onclick = function(){ goToContent(true); };
 
 /* 分视图路由（站长 2026-10-26 13:25 令：功能拆开，一个页面只放一个功能）：
    hash 决定当前视图，刷新与直达都落在本视图；兼容旧锚点——控制台内嵌站长页
    跳转所用的 #users / #lic-user / #lic-overview / #payOrders / #appeals 在此映射。 */
-var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'api': 'api', 'assistantApi': 'api' };
+var VIEW_ALIAS = { 'users': 'users', 'create': 'users', 'license': 'license', 'lic-user': 'license', 'lic-plan': 'license', 'genkey': 'license', 'orders': 'orders', 'payOrders': 'orders', 'profileAppeals': 'profileAppeals', 'profile-appeals': 'profileAppeals', 'appeals': 'appeals', 'appeals-done': 'appeals', 'rebind': 'rebind', 'bans': 'bans', 'lic-overview': 'bans', 'devices': 'bans', 'lic-devices': 'bans', 'support': 'support', 'supportInbox': 'support', 'forum': 'forum', 'forumMute': 'forum', 'growth': 'growth', 'growthAdmin': 'growth', 'api': 'api', 'assistantApi': 'api' };
 function applyView(){
   var h = (location.hash || '').replace(/^#/, '');
   var v = VIEW_ALIAS[h] || 'users';
   var secs = document.querySelectorAll('.view');
   for (var i = 0; i < secs.length; i++) secs[i].className = 'view' + (secs[i].getAttribute('data-view') === v ? ' on' : '');
   var links = document.querySelectorAll('.adminnav a[data-nav]');
-  var primary = null, k;
-  for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === h) primary = links[k];
+  var primary = null, k, key = h === 'lic-devices' ? 'devices' : h;
+  for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === key) primary = links[k];
   if (!primary) for (k = 0; k < links.length; k++) if (links[k].getAttribute('data-nav') === v) primary = links[k];
   for (k = 0; k < links.length; k++) links[k].className = (links[k] === primary ? 'on' : '');
-  /* 导航横向露出（2026-11-21 滚动二次修复）：导航栏一行横向滚动时，当前项可能被挤到
-     右边缘外；只调 nrow 的 scrollLeft（纯横向，不碰纵向视口），把当前项完整露出来。 */
-  if (primary) {
-    var navRow = document.querySelector('.adminnav .nrow');
-    if (navRow) {
-      var nr = navRow.getBoundingClientRect(), pr = primary.getBoundingClientRect();
-      if (pr.left < nr.left) navRow.scrollLeft -= (nr.left - pr.left);
-      else if (pr.right > nr.right) navRow.scrollLeft += (pr.right - nr.right);
-    }
-  }
+  if (primary && v === 'profileAppeals') primary.scrollIntoView({block:'nearest',inline:'nearest'});
   if (v === 'license' || v === 'bans') resetFolds();
-  /* 滚动口径（2026-11-21 滚动修复，三次修复改）：点导航/带 hash 直达后，视口必须落到该栏目
-     对应卡片上，而非文档顶部。旧代码对多数视图直接 window.scrollTo(0,0)，只落
-     到 H1/副标题处；而账号列表是 users 视图第二卡、付款订单审核是 orders 视图
-     第二卡，须手动下滚才看得到；且 setTimeout(0) 时异步数据未到、目标位置未
-     定。改为滚到目标元素，布局稳定后与数据到达后各补滚一次。
-     三次修复：弃用 scrollIntoView + 写死 scroll-margin（真机实测吸顶栏 122px，
-     写死 120px 少 2px，裸 h2 目标如设备异常标题顶部会被盖住；且导航换两行后
-     吸顶栏更高，写死值无法自适应），改为实测吸顶栏高度精确计算落点。 */
-  var scrollTarget = null;
-  if (v === 'bans' && (h === 'devices' || h === 'lic-devices')) scrollTarget = $('lic-devices-h');
-  else if (v === 'license' && h === 'genkey') scrollTarget = $('genkey-card');
-  else if (v === 'users' && h === 'create') scrollTarget = $('create-card');
-  else if (v === 'users') scrollTarget = $('users-card');
-  else if (v === 'orders') scrollTarget = $('payorders-card');
-  else scrollTarget = document.querySelector('.view[data-view="' + v + '"]');
-  var scrollHash = h;
-  var scrollYAfter = null;
-  /* 吸顶栏实测高度（2026-11-21 滚动三次修复）：导航换行后吸顶栏高度随视口宽度变化，
-     写死值无法自适应；本地实测 122px，真机字体/滚动条下只会更高。每次滚动前实测。 */
-  function stickyH(){
-    var s = document.querySelector('.stickyhead');
-    return s ? s.getBoundingClientRect().height : 0;
+  for (k = 0; k < links.length; k++) {
+    if (links[k] === primary) links[k].setAttribute('aria-current','page');
+    else links[k].removeAttribute('aria-current');
   }
-  /* 底部留白按需补（2026-11-21 滚动三次修复）：只补到“当前目标能顶到吸顶栏下方”
-     所需的最小值，不够 48px 时保持 48px；目标高大时不补。替代旧 100vh 写死留白。 */
-  function fitBottomPad(){
-    var wrap = document.querySelector('.wrap');
-    if (!wrap || !scrollTarget) return;
-    /* 注意：documentElement.scrollHeight 在内容不足一屏时会被钳制到视口高，
-       用它算会少补、须多次补滚才收敛（实测 api 栏：初滚后须等 2500ms 才到位）；
-       改用 body.scrollHeight（真实内容高），一次算准。 */
-    var curPad = parseFloat(window.getComputedStyle(wrap).paddingBottom) || 0;
-    var docH0 = document.body.scrollHeight - curPad;
-    var targetTop = scrollTarget.getBoundingClientRect().top + window.scrollY;
-    var need = (targetTop - stickyH() - 8) + window.innerHeight - docH0;
-    wrap.style.paddingBottom = Math.max(48, Math.ceil(need)) + 'px';
-  }
-  function doScroll(){
-    if (scrollTarget) {
-      fitBottomPad();
-      var y = scrollTarget.getBoundingClientRect().top + window.scrollY - stickyH() - 8;
-      window.scrollTo(0, Math.max(0, y));
-    } else window.scrollTo(0, 0);
-    scrollYAfter = window.scrollY;
-  }
-  function scrollSoon(fn){ if (window.requestAnimationFrame) requestAnimationFrame(function(){ requestAnimationFrame(fn); }); else setTimeout(fn, 0); }
-  scrollSoon(doScroll);
-  /* 异步数据到达后栏目高度会变，目标可能移位；数据到达前用户未动过视口时
-     再补滚（400ms、1200ms、2500ms、4000ms 与 6000ms 各一次；6000ms 覆盖慢网下数据迟到，
-     hash 已变或用户已手动滚动则不补）。 */
-  [400, 1200, 2500, 4000, 6000].forEach(function(ms){
-    setTimeout(function(){
-      if ((location.hash || '').replace(/^#/, '') !== scrollHash) return;
-      if (scrollYAfter !== null && window.scrollY !== scrollYAfter) return;
-      doScroll();
-    }, ms);
-  });
+  revealNav(primary);
+  clearTimeout(viewScroll);
+  viewScroll = setTimeout(function(){
+    if (focusedRoute === h && document.querySelector('.view.on h2[tabindex="-1"]:focus')) return;
+    if (h === 'devices' || h === 'lic-devices' || h === 'genkey' || h === 'create' || h === 'appeals-done') goToContent(false);
+    else window.scrollTo(0, 0);
+  }, 0);
 }
 /* 返回与历史口径（P2-028，站长 2026-10-26 13:50 亲报「返回按钮呢」）：切视图只替换
    当前历史条目、不新增——浏览器后退一次即离开本页，不在各功能页之间打转；
@@ -1027,8 +1561,15 @@ var navAs = document.querySelectorAll('.adminnav a[data-nav]');
 for (var ni = 0; ni < navAs.length; ni++) navAs[ni].addEventListener('click', function(e){
   e.preventDefault();
   var nv = this.getAttribute('data-nav');
-  if (location.hash !== '#' + nv) history.replaceState(null, '', '#' + nv);
+  /* replaceState 在受限 webview/沙箱里可抛异常（2026-11-13 修）：一旦抛在
+     applyView() 之前，页签点击即死（preventDefault 已拦住默认跳转）。
+     失败时改走 location.hash（触发 hashchange 同样切视图），视图切换本身不死。 */
+  if (location.hash !== '#' + nv) {
+    try { history.replaceState(null, '', '#' + nv); }
+    catch (err) { try { location.hash = '#' + nv; } catch (err2) {} }
+  }
   applyView();
+  if (e.detail === 0) goToContent(true);
 });
 window.addEventListener('hashchange', applyView);
 applyView();
