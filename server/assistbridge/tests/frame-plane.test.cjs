@@ -329,6 +329,9 @@ function bootBridge() {
         lease: null,
     };
     bridge.fastAuthority = ({account,deviceId,nodeId}) => account === "acct" && deviceId === "devhash" && nodeId === NODE;
+    // Keep the simulated host receipt and transport paired. An explicit
+    // failure from the real input gate must never accept a simulated ACK.
+    bridge.fastSendInput = async () => ({ ok:true, transport:'FIXTURE' });
     bridge.hostReceiptFor = (op) => ({ host: true, accepted: true, opId: op.opId, status: 'executed' });
     bridge.lastSnapshotAt = Date.now();
     return { bridge, token: issued.plaintext, kvm };
@@ -496,6 +499,7 @@ function cmd17(text) {
 test('production host receipt is not a transport accept', async () => {
     const { bridge, token, kvm } = bootBridge();
     delete bridge.hostReceiptFor;
+    delete bridge.fastSendInput;
     bridge._hostReceiptDeadlineMs = 50;
     const auth = { authorization: 'Bearer ' + token };
     const t0 = performance.now();
@@ -508,6 +512,7 @@ test('production host receipt is not a transport accept', async () => {
     assert.equal(ordinary.body.fast, false);
     assert.equal(ordinary.body.receiptStatus, 'rejected');
     assert.equal(ordinary.body.code, 'HOST_REJECTED');
+    assert.equal(ordinary.body.hostAck, false);
     const now = Date.now();
     const ticket = mintTicket(claimFromProState({ permanent: true }, now, { account: 'acct', deviceId: 'devhash', keyId: 'key1' }), SECRET);
     const opened = mockRes();
@@ -521,6 +526,7 @@ test('production host receipt is not a transport accept', async () => {
     assert.ok(performance.now() - t1 < 80, 'gate refuse waited ' + (performance.now() - t1));
     assert.equal(blocked.body.receiptStatus, 'rejected');
     assert.equal(blocked.body.code, 'HOST_REJECTED');
+    assert.equal(blocked.body.hostAck, false);
     assert.notEqual(blocked.body.receiptStatus, 'executed');
     assert.equal((await bridge.hostReceiptFor({ opId: 'wait-1', tier: 'fast' })).status, 'timeout');
     const forged = bridge.hostReceiptFor({ opId: 'forge-1', tier: 'fast' });

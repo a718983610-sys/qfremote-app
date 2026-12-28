@@ -82,6 +82,7 @@ function bootBridge() {
         lease: null,
     };
     bridge.fastAuthority = ({ account, deviceId, nodeId }) => account === 'acct' && deviceId === 'devhash' && nodeId === NODE;
+    bridge.fastSendInput = async () => ({ ok:true, transport:'FIXTURE' });
     bridge.hostReceiptFor = (op) => ({ host: true, accepted: true, opId: op.opId, status: 'executed' });
     bridge.lastSnapshotAt = Date.now();
     return { bridge, token: issued.plaintext, kvm };

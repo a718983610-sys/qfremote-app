@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const path = require('node:path');
-const { verifyTicket, inspectFastAuthority } = require('./fast-lane-gate');
+const { verifyTicket, inspectFastAuthority, decideFastLane } = require('./fast-lane-gate');
 const fs=require('node:fs');
 const { createFramePlane } = require('./frame-plane');
 const { createFastSession } = require('./fast-session');
@@ -68,6 +68,23 @@ function ensurePlane(sess, bridge) {
             if (typeof prev === 'function') prev(tile);
         };
         kvm._planeHooked = true;
+        // KVM normally verified the first full desktop during connect,
+        // before a viewer attached. Reuse it only as a first, live base
+        // with its original source sequence, age and arrival timestamp.
+        if (typeof kvm.snapshot === 'function' && !kvm.closed && !sess.cancelled &&
+            Number.isSafeInteger(sess.generation) && sess.generation > 0 &&
+            Number.isSafeInteger(kvm._lastFullFrameSeq) && kvm._lastFullFrameSeq === kvm.tileSeq - 1) {
+            try {
+                const snap=kvm.snapshot({ quietMs:0 });
+                if (snap && snap.sessionGeneration === sess.generation && snap.frameComplete === true &&
+                    snap.frameFresh === true && snap.stale === false && snap.desktopHealth === 'HEALTHY' &&
+                    snap.width === kvm.screenW && snap.height === kvm.screenH && !kvm._snapshotDeltaDirty &&
+                    snap.lastTileAt === kvm._lastFullFrameWall) {
+                    plane.seedFullFrame({ jpeg:snap.jpeg, sourceSeq:kvm._lastFullFrameSeq,
+                        ageMs:snap.frameAgeMs, arrivedAt:snap.lastTileAt });
+                }
+            } catch { /* Live tiles and normal shared refresh remain available. */ }
+        }
     }
     return plane;
 }
@@ -85,6 +102,12 @@ function fastOf(bridge, sess, claim) {
         transport: 'frames',
         operationId: () => crypto.randomUUID(),
         liveAuthority: () => bridge.session === sess && sess.state === 'live' && authorityAllows(bridge,sess,sess.fastClaim),
+        continuePinned: (current) => canContinuePinned(bridge, sess, current),
+        queueWaitMs: bridge._hostReceiptDeadlineMs,
+        onExecuted: () => {
+            if (bridge.session === sess && sess.state === 'live' && !sess.cancelled && !sess.inputCancelled &&
+                typeof bridge._touch === 'function') bridge._touch(sess, 'effective-input');
+        },
         releaseInput: (op) => {
             // Only release keys previously recorded on this exact transport.
             if (op.kind==="up" && sess.kvm?.input && Number.isFinite(op.x) && Number.isFinite(op.y)) return sess.kvm.input.up(0x04,op.x,op.y);
@@ -92,19 +115,8 @@ function fastOf(bridge, sess, claim) {
             if (Number.isInteger(code) && code >= 1 && code <= 255 && sess.kvm && sess.kvm.input)
                 return sess.kvm.input.key(code===91||code===92?3:1,code);
         },
-        hostReceipt: (op) => {
-            if (typeof bridge.hostReceiptFor !== 'function') return null;
-            const started=nowMono();
-            return Promise.resolve(bridge.hostReceiptFor(op)).then((receipt) => {
-                sess._lastFastHostReceiptMs=nowMono()-started;
-                return receipt;
-            }, (e) => { sess._lastFastHostReceiptMs=nowMono()-started; throw e; });
-        },
-        sendInput: async (op) => {
-            const started=nowMono();
-            try { return await bridge.fastSendInput(op); }
-            finally { sess._lastFastSendMs=nowMono()-started; }
-        },
+        hostReceipt: (op) => typeof bridge.hostReceiptFor === 'function' ? bridge.hostReceiptFor(op) : null,
+        sendInput: (op) => bridge.fastSendInput(op),
     });
     sess.fastSession = session;
     return session;
@@ -133,7 +145,7 @@ function fastMetrics(sess) {
             streamEnds: {}, lastStreamEndMono: null, lastStreamEndCode: null,
             recoveryMs: [], lastRecoveryMs: null,
             inputOps: 0, inputOk: 0, inputFrameChanged: 0, inputReceiptMs: [],
-            inputSendMs: [], inputHostReceiptWaitMs: [], inputTotalMs: [],
+            inputQueueMs: [], inputSendMs: [], inputHostReceiptWaitMs: [], inputTotalMs: [],
             lastInputPhases: null,
             gateCount: 0, gateMs: [], lastGateMs: null,
             openBodyMs: [], openExecMs: [], openTotalMs: [], lastOpenPhases: null,
@@ -220,7 +232,7 @@ function fastMetricsView(sess) {
         input: {
             ops: m.inputOps, ok: m.inputOk, frameChanged: m.inputFrameChanged,
             receiptMs: { samples: m.inputReceiptMs.length, meanMs: meanOf(m.inputReceiptMs), p95Ms: pctOf(m.inputReceiptMs, 0.95), maxMs: m.inputReceiptMs.length ? Math.max(...m.inputReceiptMs) : null },
-            sendMs: statOf(m.inputSendMs), hostReceiptWaitMs: statOf(m.inputHostReceiptWaitMs),
+            queueMs: statOf(m.inputQueueMs), sendMs: statOf(m.inputSendMs), hostReceiptWaitMs: statOf(m.inputHostReceiptWaitMs),
             totalMs: statOf(m.inputTotalMs), lastPhases: m.lastInputPhases,
         },
         batch: {
@@ -364,6 +376,19 @@ function sameFastIdentity(a, b) {
     return !!(a && b && a.account === b.account && a.deviceId === b.deviceId && a.keyId === b.keyId);
 }
 
+// Ticket lifetime is the admission limit. A lane that actually opened can
+// continue only under the very same live session, an unexpired Pro plan
+// and fresh, exact authority. Never extend the ticket or reuse grace after
+// a close, a revocation, a missing publisher or an identity change.
+function canContinuePinned(bridge, sess, claim) {
+    return bridge.session === sess && sess.state === 'live' && !sess.cancelled &&
+        (sess.fastOpened === true || sess.fastLaneResumable === true) &&
+        sess.fastSession != null && sameFastIdentity(claim, sess.fastClaim) &&
+        Number.isFinite(claim.exp) && claim.exp <= Date.now() &&
+        decideFastLane(claim).allow && decideFastLane(sess.fastClaim).allow &&
+        authorityState(bridge, sess, sess.fastClaim).state === 'allow';
+}
+
 function dropFast(sess, endCode) {
     let releasedKeys = [];
     if (sess.fastSession && typeof sess.fastSession.review === 'function') {
@@ -436,7 +461,6 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     }
     const ticket = req.headers && (req.headers['x-qfr-entitlement'] || '');
     let checked = verifyTicket(ticket, secretOf(bridge), Date.now());
-    let expiredTicketGrace = false;
     if (!checked.ok) {
         // 2026-12-26 field fix (continuous stream ended after ~120 s and every
         // follow-up returned 409 FAST_CLOSED): the signed bearer ticket is
@@ -446,10 +470,9 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // alive while current signed authority still allows that identity.
         // A different identity, bad signature or authority refusal below is
         // still refused exactly as before.
-        if (checked.code === 'ENTITLEMENT_EXPIRED' && checked.claim && sess.fastClaim &&
-            sameFastIdentity(checked.claim, sess.fastClaim) && authorityAllows(bridge, sess, sess.fastClaim)) {
+        if (checked.code === 'ENTITLEMENT_EXPIRED' && !path.endsWith('/fast/open') &&
+            canContinuePinned(bridge, sess, checked.claim)) {
             checked = { ok: true, code: 'pro', claim: sess.fastClaim, expiredTicket: true };
-            expiredTicketGrace = true;
         }
     }
     if (!checked.ok) {
@@ -614,16 +637,32 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const streamStartedMono = nowMono();
         let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0,firstFrameAtMono=null,lastDeliveredMono=null;
+        const onDrain=()=>{
+            if (ended || sess.fastStreamEnd !== end || !blocked) return;
+            blocked=false;
+            sess.fastStreamBlocked=false;
+            if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
+            const latest=plane.latest();
+            if (latest.ok) emit(latest.frame);
+        };
+        const onClose=()=>end('CLIENT_CLOSE');
+        const onRequestClose=()=>{ if (!req.complete) onClose(); };
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
+            res.removeListener?.('drain', onDrain);
+            res.removeListener?.('close', onClose);
+            req.removeListener?.('aborted', onClose);
+            req.removeListener?.('close', onRequestClose);
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
             m.streamEnds[code] = (m.streamEnds[code] || 0) + 1;
             if (code === 'BACKPRESSURE_RESET') m.backpressureResets++;
             m.lastStreamEndCode = code;
             m.lastStreamEndMono = nowMono();
-            if (sess.fastStreamEnd===end) sess.fastStreamEnd=null;
-            sess.fastStreamBlocked = false;
+            if (sess.fastStreamEnd===end) {
+                sess.fastStreamEnd=null;
+                sess.fastStreamBlocked=false;
+            }
             if (code==='CLIENT_CLOSE' || code==='WRITE_FAILED' || code==='BACKPRESSURE_RESET') {
                 sess.fastOpened=false;
                 sess.fastLaneResumable=true;
@@ -640,7 +679,23 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             }
             try { if (!blocked) res.write(JSON.stringify({type:'end',code,complete:false})+'\n'); res.end(); } catch {}
         };
+        // State lines can fill the socket just as frame lines can. A blocked
+        // state with no subsequent frame must also be recoverable.
+        const writeLine=(line)=>{
+            const accepted=res.write(line);
+            if (ended || sess.fastStreamEnd !== end) return false;
+            blocked = !accepted;
+            sess.fastStreamBlocked = blocked;
+            if (blocked && !bpTimer) {
+                const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
+                    ? bridge.cfg.fastBackpressureResetMs : 1500;
+                bpTimer = setTimeout(() => { bpTimer=null; if (blocked) end('BACKPRESSURE_RESET'); }, bpMs);
+                if (bpTimer.unref) bpTimer.unref();
+            }
+            return true;
+        };
         sess.fastStreamEnd=end;
+        sess.lastStreamState=null;
         sess.fastStreamBlocked=false;
         const valid=()=> {
             if (bridge.session!==sess || sess.state!=='live' || !sess.fastOpened) {
@@ -661,8 +716,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 }
                 const tv=verifyTicket(ticket,secretOf(bridge),nowWall);
                 if (!tv.ok) {
-                    const graceClaim=tv.code==='ENTITLEMENT_EXPIRED' && tv.claim && sess.fastClaim && sameFastIdentity(tv.claim,sess.fastClaim);
-                    if (!graceClaim || !authorityAllows(bridge,sess,sess.fastClaim)) { dropFast(sess); end('FAST_LANE_REVOKED'); return false; }
+                    if (tv.code!=='ENTITLEMENT_EXPIRED' || !canContinuePinned(bridge,sess,tv.claim)) { dropFast(sess); end('FAST_LANE_REVOKED'); return false; }
                 }
             }
             return true;
@@ -670,7 +724,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const emit=(frame)=>{
             // While the client is backpressured, keep only the latest frame
             // in the plane and skip JSON.stringify/base64 work per tile.
-            if (blocked || !frame || frame.seq===sentSeq) return;
+            if (ended || blocked || !frame || frame.seq===sentSeq) return;
             if (!valid()) return;
             // Each message carries an ordered, self-contained repaint recipe.
             // No polling or cached screenshot is emitted as video.
@@ -679,8 +733,8 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             const line=JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n';
             pushMetricSample(m.frameEncodeMs,nowMono()-encodeStartedMono);
             try {
-                blocked=!res.write(line);
-                sess.fastStreamBlocked=blocked; sentSeq=frame.seq; sess.lastStreamState=null;
+                if (!writeLine(line)) return;
+                sentSeq=frame.seq; sess.lastStreamState=null;
                 const deliveredAtMono=nowMono();
                 if (firstFrameAtMono === null) {
                     firstFrameAtMono=deliveredAtMono;
@@ -698,22 +752,17 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 if(Number.isFinite(frame._ingressMono)) pushMetricSample(m.deliveryFromIngestMs,deliveredAtMono-frame._ingressMono);
                 m.frameCount++;
                 m.lastFrameSeq=frame.seq;
-                if (blocked && !bpTimer) {
-                    const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
-                        ? bridge.cfg.fastBackpressureResetMs : 1500;
-                    bpTimer = setTimeout(() => { bpTimer=null; if (blocked) end('BACKPRESSURE_RESET'); }, bpMs);
-                    if (bpTimer.unref) bpTimer.unref();
-                }
             } catch {end('WRITE_FAILED');}
         };
         res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
         if (typeof res.flushHeaders==='function') res.flushHeaders();
         const subscription=session.subscribe(emit);
         unsubscribe=subscription.unsubscribe;
-        res.on('drain',()=>{blocked=false;sess.fastStreamBlocked=false;if(bpTimer){clearTimeout(bpTimer);bpTimer=null;}const latest=plane.latest();if(latest.ok)emit(latest.frame);});
-        res.on('close',()=>end('CLIENT_CLOSE'));
-        req.on('aborted',()=>end('CLIENT_CLOSE'));
-        req.on('close',()=>{ if (!req.complete) end('CLIENT_CLOSE'); });
+        if (!subscription.ok) { dropFast(sess); return; }
+        res.on('drain',onDrain);
+        res.on('close',onClose);
+        req.on('aborted',onClose);
+        req.on('close',onRequestClose);
         const current=plane.latest();
         if (current.ok) emit(current.frame);
         else if (typeof bridge._requestSharedRefresh==='function') {
@@ -729,12 +778,18 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // frame is delivered instead of sitting silent for seconds.
             if (firstFrameAtMono === null && typeof bridge._requestSharedRefresh==='function' && Date.now()-lastRefreshAt>=500) {
                 lastRefreshAt=Date.now();
-                try { if (plane && typeof plane.requestKeyframe==='function') plane.requestKeyframe(); } catch (e) {}
+                // Keep tiles already received: a slow refresh can span several
+                // timer ticks. Only explicit invalidation starts a new base.
                 Promise.resolve(bridge._requestSharedRefresh(sess,'fast-first-frame')).catch(()=>{});
             }
             const watched=plane.watchdog();
             if (watched) {
-                if (!blocked && sess.lastStreamState!==watched) {try {blocked=!res.write(JSON.stringify({type:'state',code:watched,complete:false})+'\n'); sess.lastStreamState=watched;} catch {end('WRITE_FAILED');}}
+                if (!blocked && sess.lastStreamState!==watched) {
+                    try {
+                        if (!writeLine(JSON.stringify({type:'state',code:watched,complete:false})+'\n')) return;
+                        sess.lastStreamState=watched;
+                    } catch { end('WRITE_FAILED'); return; }
+                }
                 if (typeof bridge._requestSharedRefresh==='function' && Date.now()-lastRefreshAt>=1000) {
                     lastRefreshAt=Date.now();
                     Promise.resolve(bridge._requestSharedRefresh(sess,'fast-watchdog')).catch(()=>{});
@@ -778,34 +833,46 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     const bodyDoneMono=nowMono();
     if (req.method === 'POST' && path.endsWith('/fast/input')) {
         const inputStartedMono = nowMono();
-        sess._lastFastSendMs=null;
-        sess._lastFastHostReceiptMs=null;
-        const result = await session.runOp({
-            opId: body && body.opId, kind: body && body.kind, code: body && body.code,
-            x: body && body.x, y: body && body.y, space: body && body.space,
-            clientW: body && body.clientW, clientH: body && body.clientH,
-            screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
-            deltaY: body && body.deltaY, dy: body && body.dy, delta: body && body.delta,
-            notches: body && body.notches, amount: body && body.amount, wheel: body && body.wheel,
-            deltaX: body && body.deltaX, dx: body && body.dx, scrollY: body && body.scrollY,
-            display: body && body.display, expired: body && body.expired === true, auto: body && body.auto === true,
-        }, body && body.auto === true);
+        const timings = {};
+        const cancellation = new AbortController();
+        const cancel = () => cancellation.abort();
+        req.once?.('aborted',cancel);
+        res.once?.('close',cancel);
+        if (req.aborted || res.destroyed) cancel();
+        let result;
+        try {
+            result = await session.runOp({
+                opId: body && body.opId, kind: body && body.kind, code: body && body.code,
+                x: body && body.x, y: body && body.y, space: body && body.space,
+                clientW: body && body.clientW, clientH: body && body.clientH,
+                screenW: sess.kvm && sess.kvm.screenW, screenH: sess.kvm && sess.kvm.screenH,
+                deltaY: body && body.deltaY, dy: body && body.dy, delta: body && body.delta,
+                notches: body && body.notches, amount: body && body.amount, wheel: body && body.wheel,
+                deltaX: body && body.deltaX, dx: body && body.dx, scrollY: body && body.scrollY,
+                display: body && body.display, expired: body && body.expired === true, auto: body && body.auto === true,
+            }, body && body.auto === true, { timings, signal:cancellation.signal, includeFrame:body?.includeFrame });
+        } finally {
+            req.removeListener?.('aborted',cancel);
+            res.removeListener?.('close',cancel);
+        }
         const runDoneMono=nowMono();
         const m = fastMetrics(sess);
         m.inputOps++;
         if (result && result.ok) m.inputOk++;
         if (result && result.frameChanged === true) m.inputFrameChanged++;
         pushMetricSample(m.inputReceiptMs, runDoneMono - inputStartedMono);
-        if (Number.isFinite(sess._lastFastSendMs)) pushMetricSample(m.inputSendMs, sess._lastFastSendMs);
-        if (Number.isFinite(sess._lastFastHostReceiptMs)) pushMetricSample(m.inputHostReceiptWaitMs, sess._lastFastHostReceiptMs);
+        pushMetricSample(m.inputQueueMs, timings.queueMs);
+        if (Number.isFinite(timings.sendMs)) pushMetricSample(m.inputSendMs, timings.sendMs);
+        if (Number.isFinite(timings.hostReceiptWaitMs)) pushMetricSample(m.inputHostReceiptWaitMs, timings.hostReceiptWaitMs);
         const inputDoneMono=nowMono();
         pushMetricSample(m.inputTotalMs, inputDoneMono-requestStartedMono);
         m.lastInputPhases={
             gateMs:Math.round((gateDoneMono-requestStartedMono)*1000)/1000,
             bodyMs:Math.round((bodyDoneMono-gateDoneMono)*1000)/1000,
             runMs:Math.round((runDoneMono-inputStartedMono)*1000)/1000,
-            sendMs:Number.isFinite(sess._lastFastSendMs)?Math.round(sess._lastFastSendMs*1000)/1000:null,
-            hostReceiptWaitMs:Number.isFinite(sess._lastFastHostReceiptMs)?Math.round(sess._lastFastHostReceiptMs*1000)/1000:null,
+            queueMs:Number.isFinite(timings.queueMs)?Math.round(timings.queueMs*1000)/1000:null,
+            sendMs:Number.isFinite(timings.sendMs)?Math.round(timings.sendMs*1000)/1000:null,
+            hostReceiptWaitMs:Number.isFinite(timings.hostReceiptWaitMs)?Math.round(timings.hostReceiptWaitMs*1000)/1000:null,
             totalMs:Math.round((inputDoneMono-requestStartedMono)*1000)/1000,
         };
         return bridge._json(res, result.ok ? 200 : 409, result);
@@ -824,7 +891,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         if (typeof res.once==='function') res.once('close',cancel);
         let result;
         try {
-            result=await session.batch(actions,{timeoutMs:body?.timeoutMs===undefined?1000:Number(body.timeoutMs),signal:cancellation.signal});
+            result=await session.batch(actions,{timeoutMs:body?.timeoutMs===undefined?1000:Number(body.timeoutMs),signal:cancellation.signal,includeFrame:body?.includeFrame});
         } finally {
             req.removeListener('aborted',cancel);
             if (typeof res.removeListener==='function')res.removeListener('close',cancel);

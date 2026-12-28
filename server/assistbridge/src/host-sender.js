@@ -10,7 +10,7 @@
 // the sender saw pressed, but the sender cannot read physical hardware state and
 // therefore never claims a verified physical release.
 
-const { signReceipt, signAck } = require('./host-receipt');
+const { signReceipt, signAck, createOperationWindow } = require('./host-receipt');
 
 const MAX_KEYS = 32;
 const CACHE_LIMIT = 512;
@@ -31,6 +31,9 @@ function createHostSender(options = {}) {
     if (!Number.isSafeInteger(generation) || generation < 1) throw new TypeError('generation required');
 
     const receipts = new Map();
+    const running = new Map();
+    const reserve = createOperationWindow();
+    let closed = false;
     const pressed = new Set();
     let installed = false;
     let unsubscribe = null;
@@ -49,8 +52,8 @@ function createHostSender(options = {}) {
         try { onEvent(Object.freeze({ kind, ...payload })); } catch { /* observer only */ }
     }
 
-    function remember(opId, receipt) {
-        receipts.set(opId, receipt);
+    function remember(opId, receipt, ack = null) {
+        receipts.set(opId, { receipt, ack });
         while (receipts.size > CACHE_LIMIT) {
             const oldest = receipts.keys().next().value;
             receipts.delete(oldest);
@@ -102,14 +105,34 @@ function createHostSender(options = {}) {
     async function handleOp(op) {
         if (!op || typeof op !== 'object') return { accepted: false, reason: 'invalid-op' };
         if (op.sessionId !== sessionId || op.generation !== generation) return { accepted: false, reason: 'wrong-binding' };
-        if (typeof op.opId !== 'string' || typeof op.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(op.nonce)) return { accepted: false, reason: 'malformed-op' };
+        if (typeof op.opId !== 'string' || !op.opId.length || op.opId.length > 128 || typeof op.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(op.nonce)) return { accepted: false, reason: 'malformed-op' };
+        if (closed) return { accepted:false, reason:'transport-down' };
         const cached = receipts.get(op.opId);
-        if (cached) {
-            await send('qfHostReceipt', cached);
-            return { accepted: true, duplicate: true, receipt: cached };
+        const active = running.get(op.opId);
+        if (cached || active) {
+            const nonce = cached ? cached.receipt.nonce : active.nonce;
+            if (op.nonce !== nonce) return { accepted:false, reason:'nonce-mismatch' };
+            // Replay original evidence only. Never run the injector twice,
+            // including while the original native call is still outstanding.
+            const evidence = cached || await active.result;
+            if (!evidence.receipt || closed) return { accepted:false, reason:'transport-down' };
+            if (evidence.ack) void send('qfHostAck', evidence.ack);
+            await send('qfHostReceipt', evidence.receipt);
+            return { accepted:true, duplicate:true, receipt:evidence.receipt };
         }
+        if (running.size >= CACHE_LIMIT) return { accepted:false, reason:'host-busy' };
         const receivedAt = now();
-        if (op.expiresAtMs !== undefined && (!Number.isSafeInteger(op.expiresAtMs) || op.expiresAtMs <= receivedAt)) {
+        const refusal = reserve(op.opId, receivedAt);
+        if (refusal) return { accepted:false, reason:refusal === 'DUPLICATE_OP_ID' ? 'duplicate-op' : 'host-busy' };
+        const result = Promise.resolve().then(() => execute(op, receivedAt));
+        running.set(op.opId, { nonce:op.nonce, result });
+        try { return await result; }
+        finally { running.delete(op.opId); }
+    }
+
+    async function execute(op, receivedAt) {
+        if (closed) return { accepted:false, reason:'transport-down' };
+        if (op.expiresAtMs !== undefined && (!Number.isSafeInteger(op.expiresAtMs) || op.expiresAtMs <= now())) {
             const receipt = buildReceipt(op, { executed: false, resultCode: 'ACTION_EXPIRED' });
             remember(op.opId, receipt);
             refused += 1;
@@ -123,8 +146,11 @@ function createHostSender(options = {}) {
             nonce: op.nonce,
             ackedAtMs: now(),
         };
-        await send('qfHostAck', Object.freeze({ ...ack, hmac: signAck(key, ack) }));
-
+        const signedAck = Object.freeze({ ...ack, hmac: signAck(key, ack) });
+        // Start delivery before injection, but don't wait for a socket flush.
+        // The bridge requires both signed messages, in either arrival order.
+        void send('qfHostAck', signedAck);
+        if (closed) return { accepted:false, reason:'transport-down' };
         let outcome;
         try {
             const raw = await injectInput({ ...op, receivedAtMs: receivedAt });
@@ -147,13 +173,23 @@ function createHostSender(options = {}) {
             refused += 1;
         }
         const receipt = buildReceipt(op, outcome);
-        remember(op.opId, receipt);
-        await send('qfHostReceipt', receipt);
+        remember(op.opId, receipt, signedAck);
+        // Close may race an in-flight native key-down. Release after it
+        // completes as well, without claiming the hardware state is known.
+        if (closed && pressed.size) await releasePressed('transport-down');
+        if (!closed) await send('qfHostReceipt', receipt);
         emit(outcome.executed === true ? 'executed' : 'refused', { opId: op.opId, resultCode: receipt.resultCode });
-        return { accepted: true, executed: outcome.executed === true, receipt };
+        return { accepted: true, executed: outcome.executed === true, receipt, ack:signedAck };
     }
 
-    async function releasePressed(reason = 'transport-down') {
+    let releaseTail = Promise.resolve();
+    function releasePressed(reason = 'transport-down') {
+        const release = () => releaseNow(reason);
+        releaseTail = releaseTail.then(release,release);
+        return releaseTail;
+    }
+
+    async function releaseNow(reason) {
         const released = [];
         const failed = [];
         for (const entry of [...pressed]) {
@@ -191,7 +227,10 @@ function createHostSender(options = {}) {
         unsubscribe = typeof off === 'function' ? off : null;
         installed = true;
         if (typeof transport.onClose === 'function') {
-            transport.onClose(() => { releasePressed('transport-down'); });
+            transport.onClose(() => {
+                closed = true;
+                return releasePressed('transport-down');
+            });
         }
         return true;
     }

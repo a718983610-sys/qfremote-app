@@ -1,5 +1,6 @@
 'use strict';
 
+const { performance } = require('node:perf_hooks');
 const { decideFastLane } = require('./fast-lane-gate');
 const { mapPointer } = require('./frame-assembler');
 
@@ -19,11 +20,12 @@ function judgeReceipt(receipt, opId) {
     if (receipt.status !== 'executed') {
         return {
             ok: false, code: receiptCode(receipt.status), receiptStatus: receipt.status,
-            hostAck: receipt.status === 'rejected', effectVerified: false,
+            hostAck: receipt.status === 'rejected' && receipt.host === true && receipt.opId === opId && receipt.local !== true,
+            effectVerified: false,
             transport: 'SENT_UNCONFIRMED', retryable: false,
         };
     }
-    if (receipt.host !== true || receipt.accepted !== true || receipt.opId !== opId) {
+    if (receipt.host !== true || receipt.local === true || receipt.accepted !== true || receipt.opId !== opId) {
         return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid', hostAck: false, effectVerified: false };
     }
     return { ok: true, code: 'executed', receiptStatus: 'executed', hostAck: true, effectVerified: true };
@@ -34,12 +36,13 @@ function createHeldKeys() {
     return {
         down(code) { if (code) down.add(String(code)); },
         up(code) { down.delete(String(code)); },
+        has(code) { return down.has(String(code)); },
         releaseAll() { const keys = [...down]; down.clear(); return keys; },
         size() { return down.size; },
     };
 }
 
-function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, operationId, plane, transport, tier = 'fast' } = {}) {
+function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, continuePinned, queueWaitMs, onExecuted, operationId, plane, transport, tier = 'fast' } = {}) {
     const held = createHeldKeys();
     const listeners = [];
     let opened = false;
@@ -54,21 +57,31 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     let queueTail=Promise.resolve();
     let pendingWork=0;
     const MAX_PENDING_WORK=128;
-    function enqueueWork(work){
+    const maxWait = Number.isFinite(queueWaitMs) && queueWaitMs > 0 ? queueWaitMs : 1200;
+    let inputEpoch = 0;
+    function enqueueWork(work) {
         if (pendingWork>=MAX_PENDING_WORK) return Promise.resolve(closed('INPUT_BUSY'));
         pendingWork++;
-        const run=queueTail.then(work,work);
+        // An old queue must not resume on a new socket or after a re-open.
+        const epoch = inputEpoch;
+        const start = () => epoch === inputEpoch ? work() :
+            closed(paused ? 'USER_TAKEOVER' : 'USER_DISCONNECT', { replayed:false });
+        const run = queueTail.then(start, start);
         queueTail=run.then(()=>{},()=>{});
         return run.finally(()=>{ pendingWork--; });
     }
     let heldPointer=null;
     let lane = transport === 'snapshot' ? 'snapshot' : 'frames';
     function gate() {
-        if (tier === 'fast' && typeof liveAuthority === 'function' && liveAuthority() !== true)
-            return {allow:false,code:'FAST_LANE_REVOKED',fast:false,fallback:'snapshot'};
         if (tier !== 'fast') return { allow: true, code: 'snapshot', mode: 'snapshot', fast: false, fallback: 'snapshot' };
-        if (current && Number.isFinite(current.exp) && now() >= current.exp) return {allow:false,code:"ENTITLEMENT_EXPIRED",fast:false,fallback:"snapshot"};
-        return decideFastLane(current, now());
+        const at = now();
+        if (current && Number.isFinite(current.exp) && at >= current.exp) {
+            if (typeof continuePinned !== 'function' || continuePinned(current) !== true)
+                return {allow:false,code:'ENTITLEMENT_EXPIRED',fast:false,fallback:'snapshot'};
+        } else if (typeof liveAuthority === 'function' && liveAuthority() !== true) {
+            return {allow:false,code:'FAST_LANE_REVOKED',fast:false,fallback:'snapshot'};
+        }
+        return decideFastLane(current, at);
     }
     function closed(code, extra) {
         return { ok: false, code, fast: false, fallback: 'snapshot', hostReceipt: false, video: false, effectVerified: false, ...extra };
@@ -124,7 +137,16 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         for (const listener of listeners) { try { listener(frame); } catch {} }
         return { ok: true, delivered: listeners.length };
     }
-    async function performOp(op, auto) {
+    function responseFrame(view, includeFrame) {
+        if (!view?.ok || !view.frame) return null;
+        if (includeFrame !== false) return view.frame;
+        // A controller already receiving frames can request a sequence
+        // reference instead of serializing the image a second time.
+        const { seq, at, width, height } = view.frame;
+        return { seq, at, width, height, metadataOnly:true };
+    }
+    async function performOp(op, auto, timings, includeFrame) {
+        const epoch = inputEpoch;
         const d = gate();
         if (!d.allow) review(current);
         if (!opened || stopped || !d.allow) return closed(stopped ? 'USER_DISCONNECT' : (d.code || 'FAST_CLOSED'), { released: !d.allow });
@@ -148,20 +170,21 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const before = plane ? plane.latest() : null;
         let receiptPromise = null;
         if (typeof hostReceipt === 'function') {
-            try { receiptPromise = Promise.resolve(hostReceipt({ opId:hostOpId, kind: op.kind, x: sentOp.x, y: sentOp.y, tier })); }
+            const started = performance.now();
+            try { receiptPromise = Promise.resolve(hostReceipt({ opId:hostOpId, kind: op.kind, x: sentOp.x, y: sentOp.y, tier })).catch(() => null); }
             catch (e) { receiptPromise = Promise.resolve(null); }
+            if (timings) receiptPromise = receiptPromise.finally(() => { timings.hostReceiptWaitMs = performance.now() - started; });
         }
         if (typeof sendInput === 'function') {
-            try { await sendInput(sentOp); }
-            catch (e) {
-                const failedSend = receiptPromise ? await receiptPromise : null;
-                const judgedSend = judgeReceipt(failedSend, hostOpId);
-                if (!judgedSend.ok && judgedSend.receiptStatus !== 'invalid') {
-                    if (op.kind === 'key-down') lift([op.code]);
-                    if (op.kind === 'down') liftPointer(sentOp);
-                    return closed(judgedSend.code, { opId, receiptStatus: judgedSend.receiptStatus, hostAck: judgedSend.hostAck === true, transport: 'SENT_UNCONFIRMED' });
-                }
-                return closed('RECEIPT_NOT_HOST', { opId, detail: 'send-failed', receiptStatus: 'invalid' });
+            let sent;
+            const started = performance.now();
+            try { sent = await sendInput(sentOp); }
+            catch { sent = false; }
+            if (timings) timings.sendMs = performance.now() - started;
+            // The send path can fail after the waiter was installed. Never
+            // consume an early success or wait for a missing receipt then.
+            if (sent === false || sent?.ok === false) {
+                return closed('HOST_REJECTED', { opId, detail: 'send-failed', receiptStatus: 'rejected', hostAck: false });
             }
         }
         const receipt = receiptPromise ? await receiptPromise : null;
@@ -174,7 +197,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                 ...(judged.receiptStatus === 'invalid' ? {} : { transport: 'SENT_UNCONFIRMED' }),
             });
         }
-        if (!gate().allow || stopped || paused || !opened) {
+        if (epoch !== inputEpoch || !gate().allow || stopped || paused || !opened) {
             if (op.kind === "key-down") lift([op.code]);
             if (op.kind === "down") liftPointer(sentOp);
             review(current);
@@ -185,18 +208,34 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (op.kind === 'down') heldPointer={x:sentOp.x,y:sentOp.y};
         if (op.kind === 'up') heldPointer=null;
         if (op.kind === 'move' && heldPointer) heldPointer={x:sentOp.x,y:sentOp.y};
+        if (typeof onExecuted === 'function') onExecuted();
         const after = plane ? plane.latest() : null;
         const frameChanged = !!(before && before.frame && after && after.frame && after.frame.seq !== before.frame.seq);
-        return { ok: true, opId, hostReceipt: true, receiptStatus: 'executed', frameChanged, frame: after && after.ok ? after.frame : null, fast: tier === 'fast' };
+        return { ok: true, opId, hostReceipt: true, receiptStatus: 'executed', frameChanged, frame: responseFrame(after, includeFrame), fast: tier === 'fast' };
     }
-    async function runOp(op,auto) {
-        return enqueueWork(()=>performOp(op,auto));
+    async function runOp(op, auto, { signal, timings, includeFrame } = {}) {
+        const queuedAt = performance.now();
+        return enqueueWork(() => {
+            // Time waiting for a previous host ACK is part of input latency.
+            // Never inject a backlog of stale clicks after the link recovers.
+            const queueMs = performance.now() - queuedAt;
+            if (timings) timings.queueMs = queueMs;
+            if (signal?.aborted || queueMs >= maxWait) {
+                // Expiring an up must not strand a previously accepted down.
+                if (op?.kind === 'key-up' && held.has(op.code)) {
+                    held.up(op.code);
+                    lift([op.code]);
+                }
+                if (op?.kind === 'up') liftPointer();
+                return closed(signal?.aborted ? 'CANCELLED' : 'EXPIRED_ACTION', { replayed:false });
+            }
+            return performOp(op,auto,timings,includeFrame);
+        });
     }
-    async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false } = {}) {
+    async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false, includeFrame } = {}, started) {
         if (tier !== 'fast') return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot', fast: false, hostReceipt: false };
         const done = [];
-        const started = require("node:perf_hooks").performance.now();
-        const elapsed=()=>require("node:perf_hooks").performance.now()-started;
+        const elapsed=()=>performance.now()-started;
         for (const action of actions || []) {
             if (signal && signal.aborted) return { ok: false, code: 'CANCELLED', actions: done, hostReceipt: false, fast: true };
             if (elapsed() >= timeoutMs) return { ok: false, code: 'TIMEOUT', actions: done, hostReceipt: false, fast: true };
@@ -206,7 +245,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                     return { ok: false, code: 'PRECONDITION_FAILED', actions: done, hostReceipt: false, fast: true };
                 }
             }
-            const result = await performOp(action, auto || action.auto === true);
+            const result = await performOp(action, auto || action.auto === true, null, includeFrame);
             done.push(result);
             if (elapsed()>=timeoutMs || (signal && signal.aborted)) {
                 const releasedKeys=held.releaseAll();lift(releasedKeys);liftPointer();
@@ -215,14 +254,16 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             if (!result.ok) return { ok: false, code: result.code, actions: done, stopped: true, hostReceipt: false, fast: true };
         }
         const frame = plane ? plane.latest() : null;
-        return { ok: true, actions: done, frame: frame && frame.ok ? frame.frame : null, hostReceipt: true, fast: true };
+        return { ok: true, actions: done, frame: responseFrame(frame, includeFrame), hostReceipt: true, fast: true };
     }
     async function batch(actions,options) {
         if (!Array.isArray(actions) || !actions.length || actions.length>100 || actions.some(a=>!a||typeof a!=="object")) return closed('BAD_BATCH');
         if (options?.timeoutMs!==undefined && (!Number.isFinite(options.timeoutMs)||options.timeoutMs<=0||options.timeoutMs>30000)) return closed("BAD_TIMEOUT");
-        return enqueueWork(()=>executeBatch(actions,options));
+        const started = performance.now();
+        return enqueueWork(()=>executeBatch(actions,options,started));
     }
     function userTakeover() {
+        inputEpoch++;
         paused = true;
         const releasedKeys = held.releaseAll();
         lift(releasedKeys);
@@ -230,6 +271,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         return { ok: true, releasedKeys,releasedPointer, code: 'USER_TAKEOVER', paused: true, fast: opened };
     }
     function disconnect() {
+        inputEpoch++;
         const releasedKeys = held.releaseAll();
         lift(releasedKeys);
         const releasedPointer=liftPointer();
@@ -243,6 +285,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         current = next;
         const d = gate();
         if (!d.allow) {
+            if (opened) inputEpoch++;
             const releasedKeys = held.releaseAll();
             lift(releasedKeys);
             liftPointer();
