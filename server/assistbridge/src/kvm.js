@@ -944,6 +944,18 @@ class KvmSession {
                 let m; try { m = JSON.parse(data); } catch (e) { return; }
                 if (!m || typeof m !== 'object') return;
                 if (m.action === 'ping') { this.ctrl.sendText(JSON.stringify({ action: 'pong' })); return; }
+                // The host module's SendCommand fallback returns over the
+                // account control channel. Never accept a console message
+                // for a different device or without the full node identity.
+                if (!opening && m.action === 'msg' && m.type === 'console' &&
+                    m.nodeid === this.nodeid && typeof m.value === 'string' &&
+                    m.value.length <= 4096 && typeof this.onAgentText === 'function') {
+                    try {
+                        const receipt = JSON.parse(m.value);
+                        if (receipt && receipt.qfHostReceipt === true) this.onAgentText(m.value);
+                    } catch { /* unrelated console traffic */ }
+                    return;
+                }
                 if (this.ctrlWaiters.length) notify('ctrl', m);
             };
             this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000);
@@ -1168,26 +1180,23 @@ class KvmSession {
             if (w.ok) { payload.deltaY = op.deltaY; payload.steps = w.steps; payload.delta = w.delta; }
         }
         const text = JSON.stringify(payload);
-        const body = Buffer.from(text, 'utf8');
-        const frame = Buffer.alloc(4 + body.length);
-        frame.writeUInt16BE(17, 0);
-        frame.writeUInt16BE(frame.length, 2);
-        body.copy(frame, 4);
         try {
             let sent;
             if (typeof this.relay.sendText === 'function') sent = this.relay.sendText(text);
-            else if (typeof this.relay.sendBinary === 'function') sent = this.relay.sendBinary(frame);
+            else if (typeof this.relay.sendBinary === 'function') {
+                const body = Buffer.from(text, 'utf8');
+                const frame = Buffer.alloc(4 + body.length);
+                frame.writeUInt16BE(17, 0);
+                frame.writeUInt16BE(frame.length, 2);
+                body.copy(frame, 4);
+                sent = this.relay.sendBinary(frame);
+            }
             else return false;
             // ws-client resolves SendResult. Only SENT_ACCEPTED means the
             // numbered host op left this process; NOT_SENT/UNKNOWN/backpressure
             // must not be reported as "sent, awaiting timeout".
-            if (sent && typeof sent.then === 'function') {
-                const result = await sent;
-                if (result && typeof result === 'object' && 'status' in result) return result.status === 'SENT_ACCEPTED';
-                return result !== false;
-            }
-            if (sent && typeof sent === 'object' && 'status' in sent) return sent.status === 'SENT_ACCEPTED';
-            return sent !== false;
+            const result = await sent;
+            return !!result && result.status === 'SENT_ACCEPTED';
         } catch (e) { return false; }
     }
 
@@ -1212,6 +1221,7 @@ class KvmSession {
                     }
                     return;
                 }
+                if (m.type === 'console' && typeof m.value === 'string' && m.msg == null) m.msg = m.value;
                 if (m.type === 'console' && typeof m.msg === 'string') {
                     this._log('console', { msg: String(m.msg).slice(0, 160) });
                     if (m.msg.trim().startsWith('{') && typeof this.onAgentText === 'function') {

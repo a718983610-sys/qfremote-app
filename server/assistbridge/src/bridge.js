@@ -319,7 +319,6 @@ class Bridge {
         this._openQueue = createSessionQueue({ ttlMs: 15000 });
         this._lastOpenFailure = null;
         this._hostReceipts = new Map();
-        this._earlyReceipts = new Map();
         this._hostSent = new Set();
         // 2026-12-26 field fix: a real host round trip (relay + injectInput)
         // regularly exceeds 200 ms, so every fast op ended as a 409 TIMEOUT.
@@ -3206,14 +3205,6 @@ class Bridge {
     hostReceiptFor(op) {
         const opId = op && op.opId ? String(op.opId) : '';
         if (!opId) return null;
-        if (this._earlyReceipts && this._earlyReceipts.has(opId)) {
-            const early = this._earlyReceipts.get(opId);
-            this._earlyReceipts.delete(opId);
-            if (early && early.status === 'executed' && !(this._hostSent && this._hostSent.has(opId))) {
-                return { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false };
-            }
-            return early;
-        }
         if (this._hostReceipts && this._hostReceipts.has(opId)) return this._hostReceipts.get(opId).promise;
         let resolve;
         const promise = new Promise((res) => { resolve = res; });
@@ -3226,7 +3217,7 @@ class Bridge {
         if (tier === 'fast') {
             const ms = Number.isFinite(this._hostReceiptDeadlineMs) ? this._hostReceiptDeadlineMs : 200;
             waiter.timer = setTimeout(() => {
-                this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'timeout', host: true, accepted: false });
+                this._finishHostReceipt(opId, { opId, status: 'timeout', local: true, host: false, accepted: false });
             }, ms);
         }
         return promise;
@@ -3236,21 +3227,11 @@ class Bridge {
         const parsed = parseHostReceipt(raw);
         if (!parsed) return { ok: false, code: 'RECEIPT_NOT_HOST' };
         const waiter = this._hostReceipts.get(parsed.opId);
-        if (!waiter) {
-            this._rememberEarlyReceipt(parsed);
-            return { ok: true, queued: true };
-        }
-        if (parsed.status === 'executed' && waiter.sent !== true) return { ok: false, code: 'NOT_SENT' };
+        // The production path registers a waiter BEFORE sending. Late
+        // packets, echoes and stale replies cannot seed a future request.
+        if (!waiter || !waiter.sent) return { ok: false, code: 'NOT_SENT' };
         this._finishHostReceipt(parsed.opId, parsed);
         return { ok: true };
-    }
-
-    _rememberEarlyReceipt(parsed) {
-        this._earlyReceipts.set(parsed.opId, parsed);
-        while (this._earlyReceipts.size > 32) {
-            const first = this._earlyReceipts.keys().next().value;
-            this._earlyReceipts.delete(first);
-        }
     }
 
     _markHostOpSent(opId) {
@@ -3271,14 +3252,16 @@ class Bridge {
         waiter.timer = null;
         waiter.noted = true;
         this._hostReceipts.delete(opId);
+        this._hostSent.delete(opId);
         waiter.resolve(receipt);
         return true;
     }
 
     settleHostReceipts(status) {
         if (status === 'executed' || !HOST_RECEIPT_STATUSES.has(status)) return;
+        this._hostSent.clear();
         for (const opId of [...this._hostReceipts.keys()]) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status, host: true, accepted: false });
+            this._finishHostReceipt(opId, { opId, status, local: true, host: false, accepted: false });
         }
     }
 
@@ -3289,21 +3272,21 @@ class Bridge {
         const kvm = sess && sess.kvm;
         const gate = sess ? this._inputGateCheck(sess, sess.inputEpoch, kvm) : { ok: false, reason: 'session-replaced' };
         if (!gate.ok || !kvm || !kvm.input) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
+            this._finishHostReceipt(opId, { opId, status: 'rejected', local: true, host: false, accepted: false });
             return { ok: false, status: 'rejected', reason: (gate && gate.reason) || 'no-input', transport: null };
         }
         if (op.tier === 'fast') {
             // Numbered command is the execution request, not a receipt
             // query. Sending the legacy input first would inject twice.
             if (typeof kvm.requestHostOp !== 'function') {
-                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
+                this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
                 return {ok:false,status:'rejected',reason:'host-transport-unavailable',transport:null};
             }
             this._markHostOpSent(opId);
             try {
                 if (await kvm.requestHostOp(op) !== true) throw new Error('numbered-send-failed');
             } catch {
-                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
+                this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
                 return {ok:false,status:'rejected',reason:'send-failed',transport:null};
             }
             return {ok:true,status:'SENT_UNCONFIRMED',transport:'SENT_UNCONFIRMED'};
@@ -3312,7 +3295,7 @@ class Bridge {
         try {
             await this._emitFastAction(kvm, op);
         } catch (e) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
+            this._finishHostReceipt(opId, { opId, status: 'rejected', local: true, host: false, accepted: false });
             return { ok: false, status: 'rejected', reason: 'send-failed', transport: null };
         }
         if (!op || op.tier !== 'fast') {

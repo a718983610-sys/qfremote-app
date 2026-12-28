@@ -6,12 +6,18 @@
 // execution. executed is sent only when injectInput returns executed:true.
 
 function asObject(raw) {
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
-    let text = raw;
-    if (typeof text !== 'string') {
-        if (typeof Buffer !== 'undefined' && Buffer.isBuffer(text)) text = text.toString('utf8');
-        else return null;
+    // Buffer is an object too. Decode the relay's JSON bytes or its
+    // exact cmd-17 fallback before treating plain objects as parsed ops.
+    if (typeof Buffer !== 'undefined' && Buffer.isBuffer(raw)) {
+        if (raw.length >= 4 && raw.readUInt16BE(0) === 17) {
+            if (raw.readUInt16BE(2) !== raw.length) return null;
+            raw = raw.subarray(4);
+        }
+        raw = raw.toString('utf8');
     }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw;
+    if (typeof raw !== 'string') return null;
+    let text = raw;
     text = String(text).trim();
     if (!text.startsWith('{')) return null;
     try { return JSON.parse(text); } catch (e) { return null; }
@@ -56,6 +62,16 @@ function handleHostOp(op, injectInput) {
         try { result = injectInput(parsed); }
         catch (e) { result = { executed: false, reason: 'inject-threw' }; }
     }
+    if (result && typeof result.then === 'function') {
+        return Promise.resolve(result).then(
+            value => report(opId, value),
+            () => report(opId, null),
+        );
+    }
+    return report(opId, result);
+}
+
+function report(opId, result) {
     const executed = !!(result && result.executed === true);
     const body = receipt(opId, executed ? 'executed' : 'rejected', executed);
     return { receipt: body, cmd17: encodeCmd17(body), consoleText: consoleFrame(body) };
@@ -81,14 +97,40 @@ function onHostFrame(raw, injectInput, mesh) {
     if (!op) return null;
     const out = handleHostOp(op, injectInput);
     if (!out) return null;
-    return Object.assign({}, out, { sent: meshSend(mesh, out) });
+    return out && typeof out.then === 'function' ? out.then(value => sendReport(mesh, value)) : sendReport(mesh, out);
+}
+
+function sendReport(mesh, out) {
+    let sent;
+    try { sent = meshSend(mesh, out); }
+    catch { sent = false; }
+    return Object.assign({}, out, { sent });
 }
 
 function tryInstall(mesh, injectInput) {
     if (!mesh || (typeof mesh.SendCommand !== 'function' && typeof mesh.sendBinary !== 'function')) {
         return { installed: false, hooked: false };
     }
-    const deliver = (raw) => onHostFrame(raw, injectInput, mesh);
+    // Per-hook duplicate suppression. Never repeat the OS action when a
+    // receipt was lost. Keep only the reply and its operation ID.
+    const recent = new Map();
+    const pending = new Set();
+    const deliver = raw => {
+        const op = opFrom(raw);
+        if (!op || op.opId.length > 256) return null;
+        if (pending.has(op.opId)) return null;
+        if (recent.has(op.opId)) return sendReport(mesh, recent.get(op.opId));
+        if (pending.size >= 128) return sendReport(mesh, report(op.opId, null));
+        pending.add(op.opId);
+        const finish = out => {
+            pending.delete(op.opId);
+            recent.set(op.opId, out);
+            if (recent.size > 512) recent.delete(recent.keys().next().value);
+            return sendReport(mesh, out);
+        };
+        const out = handleHostOp(op, injectInput);
+        return out && typeof out.then === 'function' ? out.then(finish) : finish(out);
+    };
     let hooked = false;
     if (typeof mesh.addEventListener === 'function') {
         mesh.addEventListener('desktop-text', deliver);
