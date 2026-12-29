@@ -249,6 +249,7 @@ function createPayLedger(opts) {
     const cPayee = colIdx(headers, ['交易对方']);
     const cDir = colIdx(headers, ['收/支']);
     const cStatus = colIdx(headers, channel === 'wechat' ? ['当前状态'] : ['交易状态']);
+    if ([cTx,cAmt,cTime,cDir,cStatus].some(index => index < 0)) return {ok:false,code:'CSV_REQUIRED_COLUMNS',msg:'账单缺少交易、金额、时间、收支或状态列，未导入。',imported:0,skipped:0,errors:[{row:headerIdx+1,reason:'missing_required_columns'}]};
     let imported = 0, skipped = 0;
     const errors = [];
     const pushErr = (rowNo, reason) => { if (errors.length < 100) errors.push({ row: rowNo, reason }); };
@@ -267,9 +268,9 @@ function createPayLedger(opts) {
         pushErr(rowNo, !providerTxId ? 'missing_tx_id' : (amountCents == null ? 'bad_amount' : 'bad_time'));
         continue;
       }
-      if (dirVal && dirVal.indexOf('支') >= 0 && dirVal.indexOf('收') < 0) { skipped++; continue; } // 支出行不入库
+      if (dirVal !== '收入') { skipped++; pushErr(rowNo, 'not_confirmed_income'); continue; } // 支出行不入库
       if (dirVal && dirVal.indexOf('收') < 0) { skipped++; pushErr(rowNo, 'bad_direction'); continue; }
-      if (statusVal && statusVal.indexOf('成功') < 0) { skipped++; continue; } // 非成功状态不入库
+      if (!['交易成功','支付成功','收款成功','已收款','交易完成'].includes(statusVal)) { skipped++; pushErr(rowNo, 'not_settled_success'); continue; } // 非成功状态不入库
       if (findByKey(channel, payee, providerTxId)) { skipped++; continue; } // 去重：已入库
       const rec = {
         id: recordIdFor(channel, payee, providerTxId),
