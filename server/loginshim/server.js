@@ -189,6 +189,7 @@ function todayKey() {
 const {createJsonStore, record} = require('./json-store');
 const freezeStore = createJsonStore(FREEZE_FILE, () => ({accounts:{}}), v => record(v.accounts));
 const appealStore = createJsonStore(APPEALS_FILE, () => ({appeals:[]}), v => Array.isArray(v.appeals) && v.appeals.every(record));
+const resetProgress = require('./reset-progress').createResetProgress(appealStore);
 let freezeState = freezeStore.read();
 function accountState(key) {
   const t = todayKey();
@@ -1050,28 +1051,35 @@ function handleResetPost(req, res, p) {
   if (pw.length < 8) return sendHtml(res, 200, resetFormPage(token, '新密码至少为 8 位。'));
   if (pw !== pw2) return sendHtml(res, 200, resetFormPage(token, '两次输入的新密码不一致，请重新输入。'));
   if (!passmod) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
+  let claimed;
+  try { claimed = resetProgress.claim(token); }
+  catch (e) { return sendHtml(res, 409, resetFormPage(token, '该改密请求正在处理或等待核对，请勿重复提交。')); }
+  const releaseClaim = () => { try { resetProgress.finish(claimed, 'not-executed'); } catch (e) {} };
   passmod.hash(pw, (err, salt, hash) => {
-    if (err) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
+    if (err) { releaseClaim(); return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。')); }
     let spoolFile;
     try {
       fs.mkdirSync(SPOOL_DIR, { recursive: true });
       spoolFile = path.join(SPOOL_DIR, token + '.json');
       fs.writeFileSync(spoolFile, JSON.stringify({ username: a.username, salt, hash }), { mode: 0o600 });
     } catch (e) {
+      releaseClaim();
       return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
     }
     execFile('sudo', ['-n', SETPASS_CMD, token], { timeout: 90000 }, (e2) => {
       if (e2) {
         try { fs.unlinkSync(spoolFile); } catch (e) {}
         console.error('申诉改密执行失败：', e2.message);
-        return sendHtml(res, 500, resetFormPage(token, '修改未成功，请稍后再试；如仍不成功，请联系站长。'));
+        try { resetProgress.finish(claimed, 'execution-unknown'); } catch (e) {}
+        return sendHtml(res, 500, resetFormPage(token, '修改结果未确认，请联系站长核对，勿重复执行。'));
       }
-      a.status = 'done';
-      delete a.token;
-      a.doneAt = Date.now();
-      try { saveAppeals(data); } catch (e) {}
-      const st = freezeState.accounts[a.key];
-      if (st) { st.fails = 0; st.frozen = false; saveFreeze(); }
+      try { resetProgress.finish(claimed, 'done'); }
+      catch (e) { return sendHtml(res, 500, resetFormPage(token, '密码操作已执行，申诉记录尚未保存，请联系站长核对，勿重复执行。')); }
+      const st = freezeState.accounts[claimed.key];
+      if (st) {
+        st.fails = 0; st.frozen = false;
+        if (!saveFreeze()) return sendHtml(res, 500, pageShell('修改密码', '<div class="err">密码已修改，解除冻结尚未确认，请联系站长处理。</div>'));
+      }
       return sendHtml(res, 200, pageShell('修改密码',
         '<div class="ok">密码已修改，冻结已解除。请用新密码登录。</div>'
         + '<a class="btn" href="/">去登录</a>'));
