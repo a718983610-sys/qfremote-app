@@ -476,15 +476,12 @@ function main() {
     authenticateAdmin: async (req) => !!req.qfSupportAdmin
   });
 
-  let state = newState();
-  try {
-    const loaded = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-    state = Object.assign(newState(), loaded);
-  } catch (e) { /* 首次运行 */ }
-  function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
-  }
+  const {createJsonStore, record} = require('./json-store');
+  const stateStore = createJsonStore(stateFile, newState, v =>
+    ['sessions','friends','blocks','onboarded','searchWindows','requestDays'].every(k => record(v[k])) &&
+    ['requests','shares'].every(k => Array.isArray(v[k])));
+  let state = stateStore.read();
+  function saveState() { stateStore.save(state); }
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
     try { fs.appendFileSync(logFile, line); } catch (e) { /* 日志写不了不拦正事 */ }

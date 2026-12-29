@@ -186,19 +186,10 @@ function esc(s) {
 function todayKey() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
-function atomicWriteJson(file, obj) {
-  const tmp = file + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1), { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
-function loadJson(file, fallback) {
-  try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v == null ? fallback : v; }
-  catch (e) { return fallback; }
-}
-
-// —— 冻结状态（垫片是唯一写者） ——
-let freezeState = loadJson(FREEZE_FILE, { accounts: {} });
-if (!freezeState.accounts) freezeState = { accounts: {} };
+const {createJsonStore, record} = require('./json-store');
+const freezeStore = createJsonStore(FREEZE_FILE, () => ({accounts:{}}), v => record(v.accounts));
+const appealStore = createJsonStore(APPEALS_FILE, () => ({appeals:[]}), v => Array.isArray(v.appeals) && v.appeals.every(record));
+let freezeState = freezeStore.read();
 function accountState(key) {
   const t = todayKey();
   let st = freezeState.accounts[key];
@@ -207,7 +198,7 @@ function accountState(key) {
 }
 // DS-R28：saveFreeze 返回是否落盘成功（原调用方不接返回值，行为不变）；
 // clear-freeze 端点据此如实回 500，不许内存已清、落盘失败却报成功。
-function saveFreeze() { try { atomicWriteJson(FREEZE_FILE, freezeState); return true; } catch (e) { console.error('freeze 落盘失败：', e.message); return false; } }
+function saveFreeze() { try { freezeStore.save(freezeState); return true; } catch (e) { console.error('freeze 落盘失败：', e.message); return false; } }
 
 // ===== 内网 clear-freeze 专用响应 =====
 function jsonReply(res, status, obj) {
@@ -800,13 +791,8 @@ server.on('upgrade', (req, socket, head) => {
 
 /* ================= 申诉 ================= */
 
-function loadAppeals() {
-  const v = loadJson(APPEALS_FILE, { appeals: [] });
-  if (!v || !Array.isArray(v.appeals)) return { appeals: [] };
-  v.appeals = v.appeals.filter((a) => a && typeof a === 'object'); // 历史文件曾混入 null，先过滤防崩
-  return v;
-}
-function saveAppeals(data) { atomicWriteJson(APPEALS_FILE, data); }
+function loadAppeals() { return appealStore.read(); }
+function saveAppeals(data) { appealStore.save(data); }
 function appealKey(username) { return String(username || '').trim().toLowerCase(); }
 function latestAppeal(data, key) {
   let best = null;

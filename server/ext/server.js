@@ -921,13 +921,10 @@ function isAdmin(auth) {
 }
 
 // ---------- 积分数据（data/points.json，原子写） ----------
-let pointsData = { users: {} };
-try { const v = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf8')); if (v && v.users) pointsData = v; } catch (e) {}
-function savePoints() {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(POINTS_FILE + '.tmp', JSON.stringify(pointsData, null, 1), { mode: 0o600 });
-  fs.renameSync(POINTS_FILE + '.tmp', POINTS_FILE);
-}
+const {createJsonStore, record: jsonRecord} = require('./json-store');
+const pointsStore = createJsonStore(POINTS_FILE, () => ({users:{}}), v => jsonRecord(v.users));
+let pointsData = pointsStore.read();
+function savePoints() { pointsStore.save(pointsData); }
 // X-17：心跳写盘 5 秒合并窗口——同一进程 5 秒内多次心跳只落盘一次，其余的
 // 记一次延时落盘（5 秒窗口一到即补写，不丢分）。只改落盘节奏，不改积分计算
 // 口径。写盘失败时调用方在响应里带 persisted:false，前端下次心跳重带一次。
