@@ -8,3 +8,11 @@ for(const page of ['device','files'])test('B06 '+page+' rejects old-account stat
  flight.resolve({status:200,json:{ok:true,devices:[{name:'PC-A'}]}});await run('window.pending');
  assert.equal(run('S.stats'),null);
 });
+test('B07 delayed continue cannot paint another account purchase instance',async t=>{
+ const {w,run}=loadApp(t),flight=deferred();w.fixtureApi=()=>flight.promise;
+ run("S.auth='in';S.user='a';api=window.fixtureApi;window.pending=Views.purchase(document.getElementById('view'),'old-order')");
+ run("S.user='b';S.sessGen++;Views.purchase(document.getElementById('view'))");
+ const before=w.document.getElementById('view').innerHTML;
+ flight.resolve({json:{ok:true,order:{id:'old-order',plan:'d1',status:'pending_pay',remainingSec:500,amount:2},pay:{remainingSec:500}}});await run('window.pending');
+ assert.equal(w.document.getElementById('view').innerHTML,before);
+});

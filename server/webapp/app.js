@@ -6068,6 +6068,9 @@ function orderPill(o) {
 }
 
 Views.purchase = async function (view, param, _s, opts) {
+  const owner = S.user, generation = S.sessGen, token = {};
+  view._purchaseToken = token;
+  const alive = () => view.isConnected && view._purchaseToken === token && S.user === owner && S.sessGen === generation && (_s == null || _s === 0 || _s === renderSeq);
   opts = opts || {};
   const guest = !!opts.guest || S.auth !== 'in';
   const hasPerm = !guest && S.license && /永久/.test(S.license.planName || '');
@@ -6116,7 +6119,7 @@ Views.purchase = async function (view, param, _s, opts) {
     if (!Number.isFinite(deadlineMs)) return; // B03：无效期限不建计时器
     const tick = () => {
       const el = view.querySelector('[data-cd="' + planId + '"]');
-      if (!el || !el.isConnected || expanded !== planId) { stopTimer(); return false; }
+      if (!alive() || !el || !el.isConnected || expanded !== planId) { stopTimer(); return false; }
       const left = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
       el.textContent = fmtSecText(left);
       if (left <= 0) {
@@ -6137,6 +6140,7 @@ Views.purchase = async function (view, param, _s, opts) {
   }
 
   function renderDrawer(planId) {
+    if (!alive()) return;
     const dr = drawerEl(planId); if (!dr) return;
     const plan = PLANS.find(x => x.id === planId);
     if (guest) {
@@ -6251,7 +6255,9 @@ Views.purchase = async function (view, param, _s, opts) {
         let j = null;
         try {
           const b64 = await readFileBase64(f);
+          if (!alive()) return;
           const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/recognize', { method: 'POST', json: { imageBase64: b64 } });
+          if (!alive()) return;
           j = r && r.json ? r.json : null;
         } catch (e) { j = null; }
         if (my !== ocrSeq) return; // 已重选图/已提交/已超时，旧响应作废
@@ -6297,6 +6303,7 @@ Views.purchase = async function (view, param, _s, opts) {
         const mySeq = (st._methodSeq = (st._methodSeq || 0) + 1);
         dr.querySelectorAll('[data-method]').forEach(t => { t.disabled = true; });
         const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/continue', { method: 'POST', json: { method: m } });
+        if (!alive()) return;
         if (mySeq !== st._methodSeq) return; // 旧响应作废，不覆盖新选择
         if (r.json && r.json.ok && r.json.pay) { st.pay = r.json.pay; st.order = Object.assign({}, st.order, { method: r.json.pay.method, remainingSec: r.json.pay.remainingSec, payDeadline: Date.now() + (Number(r.json.pay.remainingSec) || 0) * 1000 }); renderDrawer(planId); }
         else { dr.querySelectorAll('[data-method]').forEach(t => { t.disabled = false; }); toast(apiErrText(r, '切换支付方式失败，请稍后再试。'), 'err'); }
@@ -6336,7 +6343,9 @@ Views.purchase = async function (view, param, _s, opts) {
           const st = byPlan[planId]; if (st) st._submitting = true;
           try {
             const b64 = await readFileBase64(f);
+            if (!alive()) return;
             const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/submit', { method: 'POST', json: { orderNo: ono, imageBase64: b64 } });
+            if (!alive()) return;
             el.disabled = false; el.textContent = '提交审核'; if (st) st._submitting = false;
             if (r.json && r.json.ok) { st.order = r.json.order || Object.assign({}, st.order, { status: 'reviewing', statusText: '已提交，状态待确认（请在我的订单核对）' }); stopTimer(); renderDrawer(planId); toast('已提交，正在审核。', 'ok'); }
             else fail(apiErrText(r, '提交失败，请稍后再试。'));
@@ -6359,6 +6368,7 @@ Views.purchase = async function (view, param, _s, opts) {
     renderDrawer(planId); // 加载态（UX-52 flight 先置位，信息分支据此显创建中）
     try {
       const r = await api('/license/api/pay/orders', { method: 'POST', json: { plan: planId, method: 'wechat' } });
+      if (!alive()) return;
       if (r.json && r.json.ok && r.json.order) byPlan[planId] = { order: r.json.order, pay: r.json.pay || null };
       else if (r.status === 401 || r.status === 403) byPlan[planId] = { error: '登录状态已失效，请重新登录后再购买。' };
       else byPlan[planId] = { error: apiErrText(r, '订单创建未成功，请稍后再试。') };
@@ -6383,6 +6393,7 @@ Views.purchase = async function (view, param, _s, opts) {
   if (param && !guest) {
     const myGen = selectionGen; // B02：记录发起时代次
     const r = await api('/license/api/pay/orders/' + encodeURIComponent(param) + '/continue', { method: 'POST', json: {} });
+    if (!alive()) return;
     if (r.json && r.json.ok && r.json.pay) {
       const pay = r.json.pay;
       const planId = pay.plan;
