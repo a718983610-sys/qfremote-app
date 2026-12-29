@@ -127,7 +127,10 @@ function probeNodes(wsUrl, timeoutMs) {
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.responseid === 'qf-nodes-probe') {
         clearTimeout(timer);
-        finish({ nodes: msg.nodes || {}, meshes: msg.meshes || {} });
+        const valid = msg.result == null || msg.result === 'ok' || msg.result === 'OK';
+        const nodes = msg.nodes;
+        if (!valid || !nodes || typeof nodes !== 'object' || Array.isArray(nodes) || !Object.values(nodes).every(Array.isArray)) { finish(null); return; }
+        finish({ nodes, meshes: msg.meshes || {} });
       }
     };
     ws.onerror = () => { clearTimeout(timer); finish(null); };
