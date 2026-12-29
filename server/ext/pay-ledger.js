@@ -145,7 +145,7 @@ function createPayLedger(opts) {
       if (query.channel && r.channel !== query.channel) return false;
       if (query.amountCents != null && r.amountCents !== query.amountCents) return false;
       if (query.providerTxId && r.providerTxId !== query.providerTxId) return false;
-      if (query.payee && r.payee && r.payee !== query.payee) return false;
+      if (query.payee && r.payee !== query.payee) return false;
       if (!(r.paidAt >= afterTs && r.paidAt <= beforeTs)) return false;
       return true;
     });
@@ -260,7 +260,8 @@ function createPayLedger(opts) {
       const providerTxId = cell(row, cTx);
       const amountCents = parseAmountCents(cell(row, cAmt));
       const paidAt = parsePaidAt(cell(row, cTime));
-      const payee = cell(row, cPayee);
+      const counterparty = cell(row, cPayee);
+      const payee = String((o2.payees && o2.payees[channel]) || o2.payee || '');
       const dirVal = cell(row, cDir);
       const statusVal = cell(row, cStatus);
       if (!providerTxId || amountCents == null || paidAt == null) {
@@ -275,6 +276,7 @@ function createPayLedger(opts) {
       const rec = {
         id: recordIdFor(channel, payee, providerTxId),
         channel, payee, amountCents, providerTxId, paidAt,
+        counterparty,
         source: 'bill-import',
         sourceRef: fileSha256,
         confirmedBy: o2.importedBy != null ? String(o2.importedBy) : null,
