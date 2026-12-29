@@ -126,7 +126,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 // ---------------- protocol encoders (pure; offline-tested) ----------------
 function makeEnc(unicodeLE) {
     return {
-        compression: () => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(100)]), // JPEG q50 / scale 1024 / frame timer 100ms
+        compression: (intervalMs = 100) => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(intervalMs)]), // JPEG q50 / scale 1024
         unpause: () => B(0x00, 0x08, 0x00, 0x05, 0x00),
         inputLockQuery: () => B(0x00, 87, 0x00, 0x05, 0x02),
         getDisplays: () => B(0x00, 0x0E, 0x00, 0x04),
@@ -413,8 +413,8 @@ class InputChannel {
     // multi-frame actions: if the second frame fails after the first was
     // accepted, the error carries partial { framesAccepted, failedFrame }
     // so the caller can record PARTIAL instead of pretending zero sent.
-    async down(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('down', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
-    async up(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
+    async down(btn, x, y) { await this._flushOrThrow(); return this._emitOrThrow('down', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
+    async up(btn, x, y) { await this._flushOrThrow(); return this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
     async click(x, y, btn = 0x02, upBtn = 0x04) { // click = move + down + up serial
         // Field bug 2026-12-26: a click only moved the cursor because the
         // pointer-move packet was never emitted; MeshAgent applies a button
@@ -425,13 +425,13 @@ class InputChannel {
             await this._emitOrThrow('click-move', this.enc.mouse(0x00, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1)));
         } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'move' }); }
         try { await this.down(btn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'down' }); }
-        try { await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 2, framesAttempted: 3, failedFrame: 'up' }); }
+        try { return await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 2, framesAttempted: 3, failedFrame: 'up' }); }
     }
-    async wheel(x, y, delta) { await this._flushOrThrow(); await this._emitOrThrow('wheel', this.enc.mouseWheel(clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1), delta)); }
-    async key(up, kc) { await this._flushOrThrow(); await this._emitOrThrow('key', this.enc.key(up, kc)); }
+    async wheel(x, y, delta) { await this._flushOrThrow(); return this._emitOrThrow('wheel', this.enc.mouseWheel(clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1), delta)); }
+    async key(up, kc) { await this._flushOrThrow(); return this._emitOrThrow('key', this.enc.key(up, kc)); }
     async keyTap(kc, { extended = false } = {}) {
         try { await this.key(extended ? 4 : 0, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'key-down' }); }
-        try { await this.key(extended ? 3 : 1, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'key-up' }); }
+        try { return await this.key(extended ? 3 : 1, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'key-up' }); }
     }
     // MISC-1-R1：会话关闭/取消时中断在途 combo。只置标志位，不直接发帧；
     // keyCombo 在每个 await 之后检查标志，看到即走受控清理路径。
@@ -1035,6 +1035,19 @@ class KvmSession {
     // 探针发送仍用数值型 ctrlChannel: 102938（与 MeshCentral 自身 agent-redir-ws
     // 0.1.1 L91/L95 一致）；应答匹配接受数值型与字符串两种（见 _onRelay 注释）。
     // 期限一律用单调时钟；回显 time 字段用 Date.now() Epoch ms（agent 原样回显）。
+    _pollInputPermission(relay, attempt=0) {
+        clearTimeout(this._inputPermissionTimer);
+        this._inputPermissionTimer=null;
+        if (!relay || relay !== this.relay || relay.closed || this.closed ||
+            this.ctrlClosed || this.inputLocked !== null) return;
+        // Query only (cmd 87, mode 2). Missing replies are common during
+        // pairing. A late answer, transport change or close stops retries.
+        try { Promise.resolve(relay.sendBinary(this.enc.inputLockQuery())).catch(()=>{}); } catch {}
+        if (this.inputLocked !== null || this.closed) return;
+        this._inputPermissionTimer=setTimeout(()=>this._pollInputPermission(relay,attempt+1),
+            [200,500,1200,3000][attempt] || 10000);
+        this._inputPermissionTimer.unref?.();
+    }
     _startRtt() {
         this._stopRtt();
         this.rttWaiters = new Map();
@@ -1160,6 +1173,64 @@ class KvmSession {
             // GAP-B：RTT 协议能力资格（合同 V2 §二 2.3，14＋6 之外的独立字段）：
             rttQualification: this.rttQualification,
         };
+    }
+
+    // The caller owns the entitlement check. Command 5 requests a timer
+    // from the agent. Acceptance by our socket does not measure host FPS.
+    // Only one write and one replaceable target can be outstanding, so a
+    // downgrade cannot be overwritten later by a slow earlier upgrade.
+    setVideoRate(targetFps) {
+        const intervalMs = Math.round(1000 / targetFps);
+        const result = (ok, status) => ({ ok, targetFps, intervalMs, status });
+        if (!Number.isInteger(targetFps) || targetFps < 1 || targetFps > 60) {
+            return Promise.resolve({ ok: false, status: 'BAD_FPS' });
+        }
+        const relay = this.relay, generation = this.sessionGeneration;
+        const active = () => relay && this.relay === relay && !relay.closed && this.paired &&
+            !this.closed && !this.ctrlClosed && this.sessionGeneration === generation;
+        if (!active()) return Promise.resolve(result(false, 'NOT_SENT_CLOSED'));
+        const matches = job => job && job.relay === relay && job.generation === generation && job.targetFps === targetFps;
+        if (matches(this._nextRate)) return this._nextRate.promise;
+        if (this._nextRate) {
+            this._nextRate.supersede();
+            this._nextRate = null;
+        }
+        if (matches(this._changingRate)) return this._changingRate.promise;
+        let finish;
+        const promise = new Promise(resolve => { finish = resolve; });
+        const job = {
+            promise, targetFps, relay, generation,
+            supersede: () => finish(result(false, 'SUPERSEDED')),
+            start: async () => {
+                this._changingRate = job;
+                try {
+                    if (!active()) return finish(result(false, 'NOT_SENT_CLOSED'));
+                    if (this._rateRelay === relay && this._rateInterval === intervalMs) {
+                        return finish(result(true, 'UNCHANGED'));
+                    }
+                    // An uncertain write invalidates the cached timer.
+                    this._rateInterval = null;
+                    const sent = await relay.sendBinary(this.enc.compression(intervalMs));
+                    if (!active()) return finish(result(false, 'SESSION_CLOSED'));
+                    if (!sent || sent.status !== 'SENT_ACCEPTED') {
+                        return finish(result(false, sent && sent.status || 'UNKNOWN_OUTCOME'));
+                    }
+                    this._rateRelay = relay;
+                    this._rateInterval = intervalMs;
+                    finish(result(true, sent.status));
+                } catch {
+                    finish(result(false, 'SEND_FAILED'));
+                } finally {
+                    this._changingRate = null;
+                    const next = this._nextRate;
+                    this._nextRate = null;
+                    if (next) next.start();
+                }
+            },
+        };
+        if (this._changingRate) this._nextRate = job;
+        else job.start();
+        return promise;
     }
 
     // Ask the host module to execute and answer. The send itself is not a
@@ -1342,7 +1413,11 @@ class KvmSession {
                     if (changed) this._notifyChange(x, y, this.lastTileAt);
                     return;
                 }
-                if (role.role === 'keyframe') {this.lastRegion = null;this._snapshotDeltaDirty=false;}
+                if (role.role === 'keyframe') {
+                    this.lastRegion = null;
+                    this._snapshotDeltaDirty = false;
+                    this._keyframeSource = { seq, generation: this.sessionGeneration, relay: this.relay };
+                }
                 // P2 (BF-F02, ruling §4.2): the (0,0) tile is the agent's
                 // full-screen frame. Its ARRIVAL is recorded on EVERY
                 // receipt, whether or not the pixels changed — the old code
@@ -1405,7 +1480,7 @@ class KvmSession {
             if (!this.initSent) {
                 this.initSent = true;
                 const rk = this.relay;
-                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); rk.sendBinary(this.enc.inputLockQuery());
+                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); this._pollInputPermission(rk);
                 for (const kc of [16, 17, 18, 91, 92, 16]) rk.sendBinary(this.enc.key(kc === 91 || kc === 92 ? 3 : 1, kc)); // MISC-2（R1 核对保留）：初始化扫尾，Win 用扩展抬起 3
                 rk.sendBinary(this.enc.getDisplays());
             }
@@ -1423,6 +1498,8 @@ class KvmSession {
         if (cmd === 87) { // MNG_KVM_INPUT_LOCK — viewer-proven (agent-desktop-0.0.2.js:304-310):
             // reply is exactly 5 bytes; lock state is byte 4 (non-zero = locked).
             if (cmdsize === 5) {
+                clearTimeout(this._inputPermissionTimer);
+                this._inputPermissionTimer=null;
                 const locked = view[4] !== 0;
                 if (this.inputLocked !== locked) { this.inputLocked = locked; this._log('input-lock-changed', { locked }); }
             } else { this._log('input-lock-reply', { len: cmdsize }); }
@@ -1681,7 +1758,7 @@ class KvmSession {
     // if no (0,0) frame arrives in that window the promise REJECTS with
     // code 'NO_FRESH_FRAME' instead of silently returning a stale/absent
     // frame. timeoutMs override exists only for isolation tests.
-    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null, initialQuietMs = 2500, settleQuietMs = 1500 } = {}) {
+    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null, initialQuietMs = 2500, settleQuietMs = 1500, acceptInitialKeyframe = false } = {}) {
         // E01 (MG-09 rework 2, REV.2 supplement, P0): accept the
         // opening's AbortSignal so a cancelled opening aborts this wait
         // promptly instead of waiting out the verification window; the
@@ -1715,10 +1792,19 @@ class KvmSession {
         }
         throwIfAborted();
         if (!this.tiles.has('0,0') && (quiet !== 0 || nowMonoMs() >= dl)) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
-        // An active desktop may never go quiet. The cmd-6 verification
-        // remains mandatory. Bound only the extra post-verification delay.
+        // A complete keyframe delivered during this handshake already
+        // establishes the initial picture. Do not wait up to 12s for the
+        // host to resend an identical JPEG. Regions, legacy payloads and
+        // stale/replaced sources still require explicit verification.
+        const source = this._keyframeSource;
+        if (acceptInitialKeyframe && source && source.seq === this._lastFullFrameSeq &&
+            source.relay && source.relay === this.relay && !source.relay.closed && this.paired &&
+            Number.isInteger(source.generation) && source.generation === this.sessionGeneration &&
+            this._lastFullFrameMono != null && nowMonoMs() - this._lastFullFrameMono <= 1000 &&
+            this.snapshot({ quietMs: 0 }).frameComplete) return;
+        // An active desktop may never go quiet. Bound only the extra delay.
         const settleLimitMs = quiet === 0 && Number.isFinite(settleQuietMs) ? settleQuietMs : 2000;
-        await waitOpeningSignal(this.refresh({ signal, settleQuietMs, settleLimitMs }), signal);
+        await waitOpeningSignal(this.refresh({ signal, settleQuietMs, settleLimitMs, verifyTimeoutMs: Math.max(1, Math.min(P2_REFRESH_VERIFY_MS, dl - nowMonoMs())) }), signal);
         throwIfAborted();
     }
 
@@ -1819,6 +1905,8 @@ class KvmSession {
     }
 
     async close() {
+        clearTimeout(this._inputPermissionTimer);
+        this._inputPermissionTimer=null;
         // MISC-1-R1（关闭扫尾，第三处）：先中断在途 combo（置位后 keyCombo
         // 在下一个 await 边界走受控清理），再清输入节流定时器并丢弃待发
         // 延迟鼠标（P4：关闭时未发出的 move 不得事后发出、不得计入

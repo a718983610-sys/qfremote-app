@@ -213,6 +213,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 然后对这 19 个都跑 `node --check`。有一个失败就停，按回滚把这 19 个盖回去，不要重启。
 
+AI 接口新增依赖见 [3.0 视频控制部署补充](16-ai-control.md)。桥目录的 product-session 子目录中，server/product-session/lea-bridge-grant.cjs 须新增，channel-open.cjs 和 channel-choice.cjs 同步覆盖。扩展服务的 product-session 子目录也要包含同版授权模块。
+
 ### 3. 扩展服务
 
 单元是 `qfremote-ext.service`。工作目录 `/opt/qfremote-ext`。启动是 `/usr/bin/node /opt/qfremote-ext/server.js`。
@@ -259,7 +261,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/product-session/channel-choice.cjs | `/opt/qfremote-ext/product-session/channel-choice.cjs` | 新增（2026-12-26 双通道裁决）；`ai-fast-routes.js` 运行时硬依赖 |
 | server/product-session/channel-open.cjs | `/opt/qfremote-ext/product-session/channel-open.cjs` | 新增（2026-12-26 双通道 HTTP 结果）；`ai-fast-routes.js` 运行时硬依赖 |
 
-`ai-guide.cjs` 在同目录 `require('./fast-lane-gate.js')`。`loadProductSession` 的文件名只允许 `.cjs`，不要改 `server.js` 去用它加载这个 `.js`。两份 `fast-lane-gate.js`（桥目录和产品会话目录）必须是同一份字节。漏了 `.js`，扩展服务发指南或权益票时会崩。
+`ai-guide.cjs` 在同目录 `require('./fast-lane-gate.js')`。`loadProductSession` 的仅接受受限的 `.cjs` 文件名和明确列出的 `fast-lane-gate.js`。两份 `fast-lane-gate.js`（桥目录和产品会话目录）必须是同一份字节。漏了 `.js`，扩展服务发指南或权益票时会崩。
 
 `gateway.cjs` 直接要 `view-continuity.cjs`、`web-keepalive-policy.cjs`、`authority-boundary.cjs`。保活策略再要 `host-control-consent.cjs`，同意再要 `local-authority-wire.cjs`，线格式再要 `signed-authority-ports.cjs`，端口再要 `license-snapshot.cjs`。`authority-boundary.cjs` 也要 `license-snapshot.cjs`。`api-key-desk.cjs` 没有本地 require，但和这一套一起放。`session-admission.cjs` 不是网关启动时加载的，这一轮改过，仍然放进同一目录。
 

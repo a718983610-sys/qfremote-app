@@ -42,7 +42,7 @@ function createHeldKeys() {
     };
 }
 
-function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, continuePinned, queueWaitMs, onExecuted, operationId, plane, transport, tier = 'fast' } = {}) {
+function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId, hostReceipt, sendInput, releaseInput, liveAuthority, continuePinned, queueWaitMs, onExecuted, operationId, plane, transport, acceptTransportOnly = false, tier = 'fast' } = {}) {
     const held = createHeldKeys();
     const listeners = [];
     let opened = false;
@@ -98,6 +98,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     }
     function liftPointer(point=heldPointer) {
         heldPointer=null;
+        pointerSequence=null;
         const release=typeof releaseInput==='function'?releaseInput:sendInput;
         if (!point || typeof release!=='function') return false;
         try {
@@ -154,7 +155,45 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const { seq, at, width, height } = view.frame;
         return { seq, at, width, height, metadataOnly:true };
     }
-    async function performOp(op, auto, timings, includeFrame) {
+    // A fast client may ask for transport progress only. Keep wire writes
+    // ordered, then collect host replies off the write queue. Never use
+    // transport success as evidence of execution, or replay a timed-out op.
+    const recent = new Map();
+    const downSequence = new Map();
+    let pointerSequence = null;
+    function receiptFor(opId) {
+        const entry = recent.get(opId);
+        return entry && now() - entry.at < 60000 ? { ...entry.value } : null;
+    }
+    function followReceipt(op, hostOpId, promise, epoch) {
+        const opId = String(op.opId);
+        const value = {ok:true, opId, code:'SENT_UNCONFIRMED', transport:'SENT_UNCONFIRMED',
+            pending:true, receiptStatus:'pending', hostReceipt:false, hostAck:false,
+            effectVerified:false, replayed:false, fast:true};
+        const entry = { at:now(), value };
+        if (recent.size >= 1024) recent.delete(recent.keys().next().value);
+        recent.set(opId, entry);
+        promise.then(receipt => {
+            if (epoch !== inputEpoch || !opened || stopped || paused) {
+                entry.value = closed('SESSION_INVALID', { opId, pending:false, replayed:false });
+                return;
+            }
+            const judged = judgeReceipt(receipt, hostOpId);
+            entry.value = { ...judged, opId, fast:true, pending:false, hostReceipt:judged.ok, replayed:false };
+            if (!judged.ok) {
+                // Only release a down that is still outstanding. A delayed
+                // timeout must never lift the next press of the same key.
+                if (op.kind === 'key-down' && downSequence.get(String(op.code)) === hostOpId && held.has(op.code)) {
+                    held.up(op.code);
+                    downSequence.delete(String(op.code));
+                    lift([op.code]);
+                }
+                if (op.kind === 'down' && pointerSequence === hostOpId) liftPointer();
+            }
+        }).catch(() => { entry.value = closed('RECEIPT_NOT_HOST',{opId,pending:false}); });
+        return value;
+    }
+    async function performOp(op, auto, timings, includeFrame, deferReceipt) {
         const epoch = inputEpoch;
         const d = gate();
         if (!d.allow) review(current);
@@ -180,6 +219,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const hostOpId=typeof operationId === "function" ? operationId(opId) : opId;
         const sentOp = { ...op, opId:hostOpId, x: point ? point.x : op.x, y: point ? point.y : op.y, tier };
         const before = plane ? plane.latest() : null;
+        let unconfirmed = false;
         let receiptPromise = null;
         if (typeof hostReceipt === 'function') {
             const started = performance.now();
@@ -195,6 +235,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             if (timings) timings.sendMs = performance.now() - started;
             // The send path can fail after the waiter was installed. Never
             // consume an early success or wait for a missing receipt then.
+            unconfirmed = ((acceptTransportOnly && tier === 'snapshot') || (tier === 'fast' && deferReceipt && !!receiptPromise)) && sent?.ok === true && sent.status === 'SENT_UNCONFIRMED';
             if (sent === false || sent?.ok === false) {
                 // A write can reach the host even if its callback is lost.
                 // Only send a release, never another press. A local gate
@@ -208,9 +249,10 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                     receiptStatus: 'rejected', hostAck: false });
             }
         }
-        const receipt = receiptPromise ? await receiptPromise : null;
+        const defer = tier === 'fast' && deferReceipt && receiptPromise && unconfirmed;
+        const receipt = receiptPromise && !defer ? await receiptPromise : null;
         const judged = judgeReceipt(receipt, hostOpId);
-        if (!judged.ok) {
+        if (!judged.ok && !(unconfirmed && receipt == null)) {
             if (op.kind === 'key-down') lift([op.code]);
             if (op.kind === 'down') liftPointer(sentOp);
             return closed(judged.code, {
@@ -224,17 +266,32 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             review(current);
             return closed(paused ? "USER_TAKEOVER" : "SESSION_INVALID", {opId});
         }
-        if (op.kind === "key-down") held.down(op.code);
-        if (op.kind === 'key-up') held.up(op.code);
-        if (op.kind === 'down') heldPointer={x:sentOp.x,y:sentOp.y};
-        if (op.kind === 'up') heldPointer=null;
+        if (op.kind === 'key-down') { held.down(op.code); downSequence.set(String(op.code),hostOpId); }
+        if (op.kind === 'key-up') { held.up(op.code); downSequence.delete(String(op.code)); }
+        if (op.kind === 'down') { heldPointer={x:sentOp.x,y:sentOp.y}; pointerSequence=hostOpId; }
+        if (op.kind === 'up') { heldPointer=null; pointerSequence=null; }
         if (op.kind === 'move' && heldPointer) heldPointer={x:sentOp.x,y:sentOp.y};
+        if (defer) return followReceipt(op, hostOpId, receiptPromise, epoch);
+        if (unconfirmed && receipt == null) {
+            // Legacy KVM has no numbered ACK. Track held keys for disconnect
+            // even when we only have transport acceptance.
+            return {ok:true, opId, transport:'SENT_UNCONFIRMED', code:'SENT_UNCONFIRMED',
+                hostReceipt:false, hostAck:false, effectVerified:false, replayed:false, fast:false};
+        }
         if (typeof onExecuted === 'function') onExecuted();
         const after = plane ? plane.latest() : null;
         const frameChanged = !!(before && before.frame && after && after.frame && after.frame.seq !== before.frame.seq);
         return { ok: true, opId, hostReceipt: true, receiptStatus: 'executed', frameChanged, frame: responseFrame(after, includeFrame), fast: tier === 'fast' };
     }
-    async function runOp(op, auto, { signal, timings, includeFrame } = {}) {
+    function runCompanion(work) {
+        const started = performance.now();
+        return enqueueWork(() => {
+            if (!opened || paused || stopped || !gate().allow) return closed('SESSION_INVALID');
+            if (performance.now() - started >= maxWait) return closed('EXPIRED_ACTION', {replayed:false});
+            return work();
+        });
+    }
+    async function runOp(op, auto, { signal, timings, includeFrame, deferReceipt = false } = {}) {
         const queuedAt = performance.now();
         return enqueueWork(() => {
             // Time waiting for a previous host ACK is part of input latency.
@@ -246,7 +303,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                 cancelReleases([op]);
                 return closed(signal?.aborted ? 'CANCELLED' : 'EXPIRED_ACTION', { replayed:false });
             }
-            return performOp(op,auto,timings,includeFrame);
+            return performOp(op,auto,timings,includeFrame,deferReceipt);
         });
     }
     async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false, includeFrame } = {}, started) {
@@ -287,6 +344,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     }
     function userTakeover() {
         inputEpoch++;
+        downSequence.clear();
         paused = true;
         const releasedKeys = held.releaseAll();
         lift(releasedKeys);
@@ -295,6 +353,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     }
     function disconnect() {
         inputEpoch++;
+        downSequence.clear();
         const releasedKeys = held.releaseAll();
         lift(releasedKeys);
         const releasedPointer=liftPointer();
@@ -309,6 +368,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const d = gate();
         if (!d.allow) {
             if (opened) inputEpoch++;
+            downSequence.clear();
             const releasedKeys = held.releaseAll();
             lift(releasedKeys);
             liftPointer();
@@ -327,7 +387,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         return { ok: true, reused: true, handshake: false, replayed: 0, deviceId, fast: tier === 'fast' };
     }
     function recheck() { return review(current); }
-    return { open, subscribe, pushFrame, recheck, runOp, batch, userTakeover, disconnect, review, reconnect, held, setTransport, transportMode };
+    return { open, subscribe, pushFrame, recheck, receiptFor, runOp, runCompanion, batch, userTakeover, disconnect, review, reconnect, held, setTransport, transportMode };
 }
 
 module.exports = { createFastSession, createHeldKeys, judgeReceipt, receiptCode };

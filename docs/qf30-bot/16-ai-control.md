@@ -1,0 +1,43 @@
+# 3.0 AI 接入候选的配置和验证
+
+下文记录源码所需条件。没有部署、没有真实客户密钥，正式验收为 0/8。
+
+## 同机部署关系
+
+扩展服务负责登录、密钥、额度、设置和 Pro。桥接进程只接收经授权的本机操作。两个服务要能通过私有 Unix socket 连接，文件权限验证要求二者使用相同受控服务账户。不要开放公网桥端口。已部署版本先核对基线和备份，再整体换版本。禁止只覆盖 kvm.js。
+
+- 将 `server/assistbridge/src` 的运行依赖按 [部署清单](12-bridge-finish.md) 同步到桥进程目录。额外将 `server/product-session/{channel-open.cjs,channel-choice.cjs,lea-bridge-grant.cjs}` 放入该目录的 `product-session` 子目录。源码树的相对路径不能直接套到东京目录。静态方式不需要授予自动签发权限。
+- 扩展同步 `server/ext/lea` 下全部运行时 JS，特别是 bridge-link、control-session、key-plans、key-manual 和 job-payloads。同步 server.js、license-core.js、permission-settings.js、product-session-path.js 和父目录 registration-ip.cjs。产品模块依旧在扩展自身的 product-session 目录，包含同版 lea-bridge-grant.cjs、ai-guide.cjs 和 fast-lane-gate.js。两份 fast-lane-gate.js 内容必须相同。
+- 域名反向代理的 `/api/lea/` 仍指向扩展服务。保留 Bearer 和 X-QFR 请求头，尊重 `X-Accel-Buffering: no` 与 `Cache-Control: no-store`。逐行检验流转发。HTTP 入口只使用 HTTPS。
+- Windows 需要与服务端版本配套，使用安装包内的后台服务和登录钩子。登录回传当前 PC 槽位的摘要。服务端再次检查账号、可见节点和有效电脑槽位，移动端槽位不能代替电脑。升级前已有电脑按正常登录流程更新记录，无需手工录入设备码。
+
+## 本机授权
+
+部署者一次配置服务间信任，用户无需为每次生成或更换密钥发包。服务进程必须分别配置授权。没有配齐时普通 LEA 命令仍可用。
+
+| 变量 | 作用 |
+| --- | --- |
+| QFR_LEA_BRIDGE_SOCKET | 扩展使用的本机桥 socket，默认 /opt/qfremote-bridge/bridge.sock |
+| QFR_LEA_BRIDGE_GRANTS_FILE | 两端相同的私有运行时文件绝对路径。仅允许扩展服务写入，目录 0700，文件 0600，不能复用其他数据文件 |
+| QFR_LEA_BRIDGE_SECRET | 由密钥管理系统向两端注入同一独立随机秘密，至少 32 字符。不得与公开密钥、Pro 签名秘密或账号密码复用 |
+| QFR_FAST_AUTHORITY_FILE | 扩展发布当前 Pro 授权清单。桥配置 fastAuthorityFile 指向同一私有文件 |
+| QFR_ENTITLEMENT_SECRET | 两端的既有 Pro 签名秘密。不得写入源码、日志或发给用户 |
+
+已存在 `QFR_LEA_BRIDGE_BINDINGS_FILE` 时优先沿用该只读配置，禁用自动生成的本机授权。该文件是 0600 的 JSON，rows 每行由已核实的 account、nodeId、deviceId、token 和可选的 numberedInput 组成。nodeId 采用 node// 前缀，deviceId 为电脑槽位的 64 位十六进制摘要。只有真实宿主支持 qfHostOp 时才启用 numberedInput。自动路径保守使用普通发送，不冒称宿主已执行。
+
+自动授权只在有效控制期间刷新，独立签名，5 秒到期，磁盘只存随机令牌摘要和绑定字段。仅限指定 Unix socket 操作，无法用于管理桥。撤销或换钥后旧 API 请求立即失效，连接与画面回收需要异步完成。站点安全停控、本机拒绝、撤销和账号归属仍生效。不要把用户密钥配置成服务间凭据。
+
+## 订单与迁移
+
+- 默认沿用旧站点无按次上限的行为。生产方未提供每档次数，不能从价格推算。未配置时生成普通密钥不会虚构购买记录。已经按订单签发的密钥在订单源失效时不得通过换钥回到无限额。
+- `QFR_LEA_ORDER_QUOTAS` 使用 JSON 对象。字段为已启用的套餐标识 d1、d7、d30 或已有历史 permanent，值为正整数或 null。系统只读取同账号已完成、审核和发放一致、已激活且仍有效的订单。多笔可选订单由用户选一笔，按订单号仅用一次。已停售的套餐不会因为此配置重新上架。
+- 如使用独立履约导出，改用 `QFR_LEA_KEY_PLANS_FILE`。由可信支付进程独占写入，限制读取权限，根字段 orders 为数组。行字段包括 status=paid、account_id、device_id（裸节点编号）、order_id、quota_limit、expires_at（Unix 毫秒或 null）。换钥订单同时填 replace_key_id。每次签发必须唯一命中。与上一项互斥。
+- 本地 JSON 台账需单写者，不能多实例同时持有同一数据目录。升级与回滚整套备份密钥、权限、订单、绑定和任务目录，包括大结果独立存储。不得恢复已撤销凭据或已消费的订单。
+- 每个下发的命令或批量步骤、控制输入、成功的控制快照计一次。网络已提交但结果未知时按已提交计。状态查询、保活和视频帧不逐帧扣次。Pro 始终来自有效账号授权。
+
+## 上线前复验
+
+1. 先用独立测试账号在签名安装包完成干净安装、自启、登录、设备列表、移动网络下的网页和安卓点连。检查锁定、退出账号、主动停止后不会继续操作。
+2. 实测东京冷启动、复用和 35 分钟以上控制，覆盖切后台、切网络、无变化桌面和宿主重启。分开记录连接、首帧、提交、宿主确认、屏幕变化的时间。202 不能计入宿主执行成功。
+3. 用真实测试订单验证换钥操作、旧钥和旧票据、额度、Pro 到期与恢复。分别撤销密钥和关闭权限，确认没有遗留按键或旧画面。多设备用户不得串机。
+4. 测试发布的实际帧数、编码和 CPU。当前 AI 接口为 NDJSON 瓦片流。目标 60 帧，不能将请求帧率、本地注入率或心跳当作真实显示帧率。

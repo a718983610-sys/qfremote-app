@@ -28,7 +28,7 @@ function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = 
             '快速通道是 Pro 权益：持续画面订阅、键鼠独立并行、快速 batch、会话复用恢复。',
             '这份指南不写绕过办法。改请求头、改本地标记、拿旧令牌，都不能打开快速通道。',
             '取最新完整帧：GET /session/:id/frame/latest 。这是完整帧，不是实时视频。',
-            '单次操作：POST /session/:id/ai/op ，带操作编号。宿主回执之后才返回成功，并带上当时的实际画面。',
+            '单次操作：POST /session/:id/ai/op ，带操作编号。普通通道写入后返回 202 SENT_UNCONFIRMED。写入不代表主机执行，结果不明时请核对画面，不要自动重发。',
         );
         return { tier: 'snapshot', fast: false, guide: lines.join('\n') };
     }
@@ -43,6 +43,7 @@ function buildAiGuide({ account, deviceId, pro, now = Date.now(), base = '' } = 
         'GET /session/:id/frame/latest 最新完整帧。GET /session/:id/frame/region 指定区域。GET /session/:id/frame/seq/:n 按帧序号。',
         'POST /session/:id/frame/keyframe 请求关键帧。',
         'POST /session/:id/fast/input 和 POST /session/:id/fast/batch 走独立输入通道。batch 按顺序执行，可设前置画面、超时、取消，遇错停止。',
+        '支持编号回执的主机可在 fast/input 传 awaitReceipt=false 或 Prefer: respond-async。收到 202 时使用 GET /session/:id/fast/receipt?opId=原编号 查询，不要当成操作完成。',
         '快速输入支持 kind=click/move/down/up/key-down/key-up/key/wheel；同一会话的输入自动排队串行，不再因上一条等待宿主回执直接 409 INPUT_BUSY。',
         '权益票是短时凭证；已绑定同一账号/设备/密钥且联网核验仍为 Pro 的快速通道不会因票到期被踢；新请求仍需扩展服务签发的有效票，撤销或到期后立即停止。',
         'POST /session/:id/fast/pause 暂停远程操作。POST /session/:id/fast/close 断开并松开按键。断线后不重放过期动作。',

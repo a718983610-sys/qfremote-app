@@ -235,6 +235,15 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
             frame: publicFrame(state.complete, { awaitingKeyframe: state.awaitingKeyframe, current: !state.awaitingKeyframe }),
         };
     }
+    // An explicitly requested historical snapshot may still be useful
+    // while refreshing a static desktop. A resize clears the entire history.
+    // No stream, pointer mapping or input decision uses this as live data.
+    function available() {
+        const view = latest();
+        if (view.ok || !state.complete) return view;
+        return {ok:true, stale:true, reason:view.code, frame:publicFrame(state.complete,
+            {current:false,complete:false,historicalComplete:true,awaitingKeyframe:true})};
+    }
     function region(box) {
         const current = latest();
         if (!current.ok) return current;
@@ -257,7 +266,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         if (state.staticFrames >= 2) return { fps: 1, reason: 'static', bandwidth: 'hold' };
         return { fps: base.fps, reason: base.reason, bandwidth: 'live' };
     }
-    return { ingest, seedFullFrame, latest, region, bySeq, requestKeyframe, setScreen, adapt, screen, watchdog };
+    return { ingest, seedFullFrame, latest, available, region, bySeq, requestKeyframe, setScreen, adapt, screen, watchdog };
 }
 
 module.exports = { createFramePlane, unionCovers };
