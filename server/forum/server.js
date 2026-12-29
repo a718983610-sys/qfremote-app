@@ -1366,6 +1366,51 @@ function main() {
         modlog({ actor: 'system', action: 'ban-purge-sessions', author: target, detail: 'ses=' + nSes + ',sso=' + nSso });
         return sendJson(res, 200, { ok: true, cleared: { sessions: nSes, sso: nSso } });
       }
+      if (req.method === 'POST' && (sub === '/internal/account-delete-social' || sub === '/internal/account-delete-purge')) {
+        // 接收端只认基线双钥门；QFEXT_SOCIAL_DELETE 只由发送端 ext 判断（独立进程环境不一定相同）。
+        const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
+        if (!gate.ok) return sendJson(res, gate.status, { ok: false, code: gate.code });
+        const data = await readBody(req);
+        const target = String(data.username || '').trim().toLowerCase();
+        if (!target) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        // Read the actual four stores before purging. loadJson's startup fallback
+        // must not overwrite a damaged or subsequently repaired database with {}.
+        try {
+          const diskPosts = JSON.parse(fs.readFileSync(files.posts, 'utf8'));
+          const diskReplies = JSON.parse(fs.readFileSync(files.replies, 'utf8'));
+          const readOptionalMap = (file) => {
+            try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+            catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
+          };
+          const diskProfiles = readOptionalMap(files.profiles);
+          const diskSessions = readOptionalMap(files.sessions);
+          const map = (v) => v && typeof v === 'object' && !Array.isArray(v);
+          if (!map(diskPosts) || !map(diskPosts.items) || !map(diskReplies) || !map(diskReplies.items)
+              || !map(diskProfiles) || !map(diskSessions)) throw new Error('social-db-shape');
+          postsDb = diskPosts; repliesDb = diskReplies;
+          profiles = diskProfiles; sessions = diskSessions;
+        } catch (e) { return sendJson(res, 503, { ok: false, code: 'DB_NOT_READY' }); }
+        const social = require('../ext/account-social-purge.cjs');
+        const out = social.anonymizeForum({ posts: postsDb.items, replies: repliesDb.items, profiles, sessions }, target);
+        if (!out.ok) return sendJson(res, 400, out);
+        let nSso = 0;
+        for (const [k2, v2] of ssoTokens) {
+          if (v2 && String(v2.user || '').trim().toLowerCase() === target) { ssoTokens.delete(k2); nSso += 1; }
+        }
+        banLinkCacheF.delete(target);
+        try {
+          savePosts();
+          saveReplies();
+          saveProfiles();
+          // 每次都落盘：上次 saveSessions 失败后内存里已删掉，重试时 sessionsCleared 为 0，
+          // 若按计数决定是否写盘，已删会话会一直留在磁盘上。
+          saveSessions();
+        } catch (e) {
+          return sendJson(res, 409, { ok: false, code: 'FORUM_IO' });
+        }
+        modlog({ actor: 'system', action: 'account-delete-purge', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies + ',ses=' + out.sessionsCleared + ',sso=' + nSso });
+        return sendJson(res, 200, Object.assign({ idempotent: true, ssoCleared: nSso }, out));
+      }
       if (req.method === 'POST' && sub === '/internal/ban-cache-flush') {
         const secret = licInternalSecret();
         if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, msg: '内部鉴权失败。' });

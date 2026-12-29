@@ -498,7 +498,8 @@ function main() {
     try {
       fs.writeFileSync(friendsFile + '.tmp', JSON.stringify({ pairs: exportPairs(state) }, null, 2));
       fs.renameSync(friendsFile + '.tmp', friendsFile);
-    } catch (e) { log({ ev: 'gatefile-error', err: String(e && e.message) }); }
+      return true;
+    } catch (e) { log({ ev: 'gatefile-error', err: String(e && e.message) }); return false; }
   }
 
   // ---- 账号目录（经官方 users 命令，30 秒缓存）----
@@ -1010,6 +1011,64 @@ function main() {
         purgeBanLinkCache(target);
         log({ ev: 'ban-purge', user: target, source: String(body.source || ''), frd, chat, lock });
         res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: true, cleared: { frd, chat, lock } }));
+      }
+      if (req.method === 'POST' && (p === '/internal/account-delete-social' || p === '/internal/account-delete-purge')) {
+        // 接收端只认基线双钥门（两把密钥缺一 NOT_ARMED，不匹配 DUAL_KEY）。
+        // QFEXT_SOCIAL_DELETE 只在发送端 ext 的 delete-social.available() 上判断：
+        // 接收端是独立进程，环境变量不一定相同，在这里再查会让发送端已放行的整单被拒。
+        const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
+        if (!gate.ok) { res.writeHead(gate.status, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: gate.code })); }
+        const body = await readBody(req);
+        const target = String(body.username || '').trim().toLowerCase();
+        if (!target) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'VALIDATION' })); }
+        const active = (Array.isArray(state.shares) ? state.shares : []).filter((s) => s && s.status === 'active' && (String(s.owner || '').trim().toLowerCase() === target || String(s.grantee || '').trim().toLowerCase() === target));
+        let failed = 0;
+        for (const share of active) {
+          let revoked = null;
+          try { revoked = await revokeShare(share, 'account-delete'); } catch (e) { revoked = { ok: false }; }
+          if (!revoked || revoked.ok !== true) failed += 1;
+        }
+        if (failed) {
+          try { saveState(); } catch (e) {}
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'SHARE_REVOKE', failed }));
+        }
+        const social = require('../ext/account-social-purge.cjs');
+        const out = social.purgeFriendState(state, target);
+        if (!out.ok) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out)); }
+        // 注销清号：任何一步没落盘或没清掉都回 409，不把部分清理报成成功。重试是幂等的。
+        try {
+          saveState();
+        } catch (e) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'FRIENDS_IO' }));
+        }
+        if (writeFriendsGateFile() !== true) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'FRIENDS_GATE_IO' }));
+        }
+        let chat = 0;
+        try {
+          if (typeof chatHandler.purgeUserSessions !== 'function') throw new Error('chat-purge-unavailable');
+          chat = chatHandler.purgeUserSessions(target);
+        } catch (e) {
+          log({ ev: 'account-delete-purge-failed', user: target, step: 'chat', err: String(e && e.message) });
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'CHAT_PURGE' }));
+        }
+        let lock = 0;
+        try {
+          if (typeof lockBridge.purgeUser !== 'function') throw new Error('lock-purge-unavailable');
+          lock = lockBridge.purgeUser(target);
+        } catch (e) {
+          log({ ev: 'account-delete-purge-failed', user: target, step: 'lock', err: String(e && e.message) });
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'LOCK_PURGE' }));
+        }
+        purgeBanLinkCache(target);
+        log({ ev: 'account-delete-purge', user: target, friends: out.friends, requests: out.requests, chat, lock });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify(Object.assign({ idempotent: true, cleared: { chat, lock } }, out)));
       }
       // 封禁缓存失效（P5-010 DEV-18，DS 门二 Q2 附带项）：ext 在 lift 清位后调用，只清 banLink 缓存、不动会话
       if (req.method === 'POST' && p === '/internal/ban-cache-flush') {

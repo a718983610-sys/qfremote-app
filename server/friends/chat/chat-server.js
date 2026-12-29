@@ -880,7 +880,8 @@ function createChatHandler(configOverrides) {
       const rec = store.data.sessions[h];
       if (rec && String(rec.user || '').trim().toLowerCase() === target) { delete store.data.sessions[h]; n += 1; }
     }
-    if (n) store.save();
+    // Retry must persist even when the previous failed write already cleared memory.
+    store.save();
     return n;
   }
   handler.purgeUserSessions = purgeUserSessions;
