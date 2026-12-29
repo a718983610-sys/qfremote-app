@@ -57,45 +57,61 @@ function manualFor(row) {
 
 function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
   const file = dataDir ? path.join(dataDir, 'self-api-keys.json') : null;
-  const rows = new Map();
-  function load() {
-    if (!file) return;
+  let rows = new Map();
+  const io = () => ({ ok: false, code: 'API_KEY_IO' });
+  function read() {
+    if (!file) return new Map(rows);
     let parsed;
     try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch (e) { if (e.code === 'ENOENT') return; throw e; }
-    if (!parsed || !Array.isArray(parsed.rows)) return;
-    for (const row of parsed.rows) {
-      if (!row || typeof row.account !== 'string' || typeof row.id !== 'string' || typeof row.hash !== 'string') continue;
-      rows.set(row.account + '\n' + row.id, {
-        id: row.id,
-        account: row.account,
-        deviceId: typeof row.deviceId === 'string' ? row.deviceId : '',
-        hash: row.hash,
-        revoked: row.revoked === true,
-        at: Number(row.at) || 0,
-      });
+    catch (e) {
+      if (e.code !== 'ENOENT' || rows.size) throw e;
+      try { fs.lstatSync(file); } catch (probe) { if (probe.code === 'ENOENT') return new Map(); }
+      throw e;
     }
+    if (!Array.isArray(parsed?.rows)) throw new Error('invalid API key store');
+    const disk = new Map();
+    for (const row of parsed.rows) {
+      if (typeof row?.account !== 'string' || !row.account.trim() || /[\r\n]/.test(row.account) ||
+          typeof row.id !== 'string' || !row.id || typeof row.hash !== 'string' ||
+          !/^[0-9a-f]{64}$/.test(row.hash) || typeof row.revoked !== 'boolean') {
+        throw new Error('invalid API key row');
+      }
+      const key = row.account.trim().toLowerCase() + '\n' + row.id;
+      if (disk.has(key)) throw new Error('ambiguous API key owner');
+      disk.set(key, row);
+    }
+    return disk;
   }
-  function persist() {
-    if (!file) return;
-    const payload = {
-      rows: [...rows.values()].map((row) => ({
-        id: row.id,
-        account: row.account,
-        deviceId: row.deviceId,
-        hash: row.hash,
-        revoked: row.revoked === true,
-        at: row.at,
-      })),
-    };
-    const body = JSON.stringify(payload);
-    fs.mkdirSync(dataDir, { recursive: true });
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, body, { mode: 0o640 });
-    fs.renameSync(tmp, file);
+  function persist(next) {
+    if (file) {
+      fs.mkdirSync(dataDir, { recursive: true });
+      const tmp = file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ rows: [...next.values()] }), { mode: 0o640 });
+      fs.renameSync(tmp, file);
+    }
+    rows = next;
   }
-  load();
+  rows = read();
   return {
+    // Internal deletion adapter only. Remove history too so a subsequent
+    // registration cannot recover a prior id or its manual.
+    revokeAccount(user) {
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      if (!account) return { ok: false, code: 'VALIDATION' };
+      try {
+        const next = read();
+        let removed = 0;
+        for (const [key, row] of next) {
+          if (row.account.trim().toLowerCase() !== account) continue;
+          if (rows.get(key)?.hash !== row.hash) return { ok: false, code: 'API_KEY_OWNER_CHANGED' };
+          next.delete(key);
+          removed++;
+        }
+        if (removed) persist(next);
+        else rows = next;
+        return { ok: true, removed };
+      } catch { return io(); }
+    },
     generate(user, deviceId, token) {
       if (typeof user !== 'string' || !user.trim()) return { ok: false, code: 'VALIDATION' };
       if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
@@ -107,15 +123,18 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       catch (e) { return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' }; }
       const grant = decideApiDeviceGrant({ account, deviceId, token, device });
       if (!grant.ok) return { ok: false, code: grant.code };
-      for (const row of rows.values()) {
-        if (row.account === grant.account && row.deviceId === grant.deviceId && row.revoked !== true) row.revoked = true;
+      let next;
+      try { next = read(); } catch { return io(); }
+      for (const [key, row] of next) {
+        if (row.account.trim().toLowerCase() === grant.account && row.deviceId === grant.deviceId && !row.revoked)
+          next.set(key, { ...row, revoked: true });
       }
       const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
       const secret = String(random());
       if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
       const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
-      rows.set(grant.account + '\n' + id, row);
-      persist();
+      next.set(grant.account + '\n' + id, row);
+      try { persist(next); } catch { return io(); }
       const manual = manualFor(row);
       return {
         ok: true,
@@ -130,22 +149,28 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
     },
     downloadManual(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
+      let current;
+      try { current = read(); } catch { return io(); }
+      const row = current.get(account + '\n' + id);
       if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
       const manual = manualFor(row);
       return { ok: true, manual, deviceId: row.deviceId, containsSecret: manual.includes(row.hash) };
     },
     revoke(user, id) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
+      let current;
+      try { current = read(); } catch { return io(); }
+      const row = current.get(account + '\n' + id);
       if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
-      row.revoked = true;
-      persist();
+      current.set(account + '\n' + id, { ...row, revoked: true });
+      try { persist(current); } catch { return io(); }
       return { ok: true, revoked: true };
     },
     verify(user, id, secret) {
       const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
+      let current;
+      try { current = read(); } catch { return io(); }
+      const row = current.get(account + '\n' + id);
       if (!row || row.revoked || typeof secret !== 'string' || !secret) return { ok: false, code: 'NOT_FOUND' };
       const got = Buffer.from(hashSecret(secret));
       const want = Buffer.from(row.hash);
