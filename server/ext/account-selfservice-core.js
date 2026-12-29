@@ -127,12 +127,55 @@ function buildInvalidationReceipt(input) {
   };
 }
 
+// Use elapsed time for this boot, including ext restarts. A new OS boot must
+// establish its own epoch from server time. This clock is deletion-only.
+function deletionClock(opts) {
+  const wall = typeof opts.now === 'function' ? opts.now : Date.now;
+  const elapsed = typeof opts.monotonicNow === 'function' ? opts.monotonicNow :
+    (opts.now ? null : () => Number(process.hrtime.bigint() / 1000000n));
+  const valid = t => Number.isSafeInteger(t) && t > 0 && Number.isFinite(new Date(t).getTime());
+  const fs = require('node:fs');
+  const path = require('node:path');
+  let anchor;
+  function loadAnchor() {
+    const sample = { wall: wall(), elapsed: elapsed() };
+    if (!valid(sample.wall) || !Number.isSafeInteger(sample.elapsed) || sample.elapsed < 0) return null;
+    if (!opts.dataDir) return sample;
+    const boot = opts.bootId || fs.readFileSync('/proc/sys/kernel/random/boot_id', 'utf8').trim();
+    if (!/^[a-zA-Z0-9-]{1,80}$/.test(boot)) return null;
+    const file = path.join(opts.dataDir, 'account-deletion-clock.' + boot + '.json');
+    fs.mkdirSync(opts.dataDir, { recursive: true });
+    if (!fs.existsSync(file)) {
+      const tmp = file + '.' + crypto.randomUUID();
+      try {
+        fs.writeFileSync(tmp, JSON.stringify(sample), { flag: 'wx', mode: 0o600 });
+        // Publish once without replacing another process's epoch.
+        fs.linkSync(tmp, file);
+      } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      finally { try { fs.unlinkSync(tmp); } catch {} }
+    }
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  }
+  return () => {
+    try {
+      if (!elapsed) { const t = wall(); return valid(t) ? t : 0; }
+      anchor ||= loadAnchor();
+      const offset = elapsed();
+      if (!valid(anchor?.wall) || !Number.isSafeInteger(anchor.elapsed) || anchor.elapsed < 0 ||
+          !Number.isSafeInteger(offset) || offset < anchor.elapsed) return 0;
+      const t = anchor.wall + (offset - anchor.elapsed);
+      return valid(t) ? t : 0;
+    } catch { return 0; }
+  };
+}
+const badClock = () => ({ ok: false, code: 'DELETION_CLOCK_UNAVAILABLE', msg: '暂时无法核对注销时间，请稍后再试。' });
+
 function createAccountSelfService(opts) {
   opts = opts || {};
   const dataDir = opts.dataDir || null;
   const audit = typeof opts.audit === 'function' ? opts.audit : () => {};
   const coolingMs = Number(opts.coolingMs) > 0 ? Number(opts.coolingMs) : COOLING_MS_DEFAULT;
-  const nowFn = typeof opts.now === 'function' ? opts.now : () => Date.now();
+  const nowFn = deletionClock(opts);
 
   const journal = createDeletionJournal({ dataDir, now: nowFn, audit, items: DELETION_CHECKLIST,
     resolveSubject: opts.resolveSubject });
@@ -260,7 +303,7 @@ function createAccountSelfService(opts) {
     }
     const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
     const ip = typeof input.ip === 'string' ? input.ip : '';
-    const now = nowFn();
+    const now = typeof opts.now === 'function' ? opts.now() : Date.now();
     const lockKey = 'cp:' + username + ':' + ip;
     if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
     if (typeof input.currentPassword !== 'string' || !input.currentPassword || input.currentPassword.length > 256) {
@@ -420,6 +463,7 @@ function createAccountSelfService(opts) {
     const username = String((input && input.username) || '').trim().toLowerCase();
     const ip = String((input && input.ip) || '');
     const now = nowFn();
+    if (!now) return badClock();
     const lockKey = 'del:' + username + ':' + ip;
     if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
     let existing, subject;
@@ -473,6 +517,7 @@ function createAccountSelfService(opts) {
     const username = String((input && input.username) || '').trim().toLowerCase();
     const ip = String((input && input.ip) || '');
     const now = nowFn();
+    if (!now) return badClock();
     const lockKey = 'del:' + username + ':' + ip;
     let rec;
     try {
