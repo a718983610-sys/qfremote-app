@@ -190,6 +190,81 @@ function exportPairs(state) {
   return pairs;
 }
 
+// Deletion is scoped to a single confirmed account. The general reconciliation
+// job must never infer this from an incomplete directory listing.
+async function purgeFriendsAccount(username, { stateFile, friendsFile, revokeShare, publish }) {
+  const target = typeof username === 'string' ? norm(username) : '';
+  if (!target || isGuardName(target) || isOwnerAccount(target)) return { ok: false, code: 'VALIDATION' };
+  const map = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const named = name => typeof name === 'string' && norm(name).length > 0;
+  const mine = name => norm(name) === target;
+  const involved = s => mine(s.owner) || mine(s.grantee);
+  function read() {
+    const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+    if (!map(parsed) || !map(parsed.friends) || !map(parsed.sessions) ||
+        !Array.isArray(parsed.requests) || !Array.isArray(parsed.shares)) throw new Error('invalid graph');
+    const current = { ...newState(), ...parsed };
+    const ids = new Set();
+    if (![current.blocks, current.onboarded, current.searchWindows, current.requestDays].every(map) ||
+        !Object.values(current.friends).every(map) || !Object.values(current.blocks).every(map) ||
+        !Object.values(current.sessions).every(s => named(s?.user)) ||
+        !current.requests.every(r => named(r?.from) && named(r?.to))) throw new Error('invalid links');
+    for (const s of current.shares) {
+      if (!named(s?.id) || ids.has(s.id) || !named(s.owner) || !named(s.grantee) ||
+          !['active', 'revoked'].includes(s.status) || (s.status === 'active' && !named(s.meshid))) {
+        throw new Error('ambiguous share');
+      }
+      ids.add(s.id);
+    }
+    return current;
+  }
+  function save(next) {
+    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(next), { mode: 0o600 });
+    fs.renameSync(stateFile + '.tmp', stateFile);
+    publish(next);
+  }
+  let current;
+  try { current = read(); } catch { return { ok: false, code: 'DB_NOT_READY' }; }
+  for (const share of current.shares.filter(s => involved(s) && s.status === 'active')) {
+    const same = current.shares.find(s => s.id === share.id);
+    if (!same || same.owner !== share.owner || same.grantee !== share.grantee ||
+        same.meshid !== share.meshid) return { ok: false, code: 'SHARE_CHANGED' };
+    if (same.status === 'revoked') continue;
+    let result;
+    try { result = await revokeShare({ ...share }, 'account-delete'); } catch { /* unconfirmed */ }
+    if (result?.ok !== true) return { ok: false, code: 'SHARE_REVOKE' };
+    try {
+      // Another request can have updated unrelated rows during the MC call.
+      current = read();
+      const saved = current.shares.find(s => s.id === share.id);
+      if (!saved || saved.owner !== share.owner || saved.grantee !== share.grantee ||
+          saved.meshid !== share.meshid) return { ok: false, code: 'SHARE_CHANGED' };
+      saved.status = 'revoked';
+      saved.revokeReason = 'account-delete';
+      save(current);
+    } catch { return { ok: false, code: 'FRIENDS_IO' }; }
+  }
+  if (current.shares.some(s => involved(s) && s.status === 'active')) return { ok: false, code: 'SHARE_CHANGED' };
+  current = structuredClone(current); // do not mutate the last published share checkpoint
+  function drop(table) {
+    for (const key of Object.keys(table)) if (mine(key)) delete table[key];
+  }
+  for (const graph of [current.friends, current.blocks]) {
+    drop(graph);
+    for (const row of Object.values(graph)) drop(row);
+  }
+  for (const table of [current.onboarded, current.searchWindows, current.requestDays]) drop(table);
+  for (const [id, row] of Object.entries(current.sessions)) if (mine(row.user)) delete current.sessions[id];
+  current.requests = current.requests.filter(r => !mine(r.from) && !mine(r.to));
+  current.shares = current.shares.filter(s => !involved(s));
+  try { save(current); } catch { return { ok: false, code: 'FRIENDS_IO' }; }
+  try {
+    fs.writeFileSync(friendsFile + '.tmp', JSON.stringify({ pairs: exportPairs(current) }), { mode: 0o600 });
+    fs.renameSync(friendsFile + '.tmp', friendsFile);
+  } catch { return { ok: false, code: 'FRIENDS_GATE_IO' }; }
+  return { ok: true };
+}
+
 // ---------- MeshCentral 控制通道 ----------
 // 以给定凭据开一条控制通道连接：认证成功服务器会主动下发 userinfo
 // （meshuser.js 源码＋探针实测，见 chat/DESIGN.md 第三节）。收到
@@ -1178,4 +1253,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { newState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };
+module.exports = { purgeFriendsAccount, newState, areFriends, setFriends, unsetFriends, findRequest, getBlock, setBlock, planRequest, requestQuota, searchQuota, sharesBetween, exportPairs, tierRights, execOk, isGuardName, GUARD, isFrozenSiteadmin, RIGHTS_VIEW, RIGHTS_OPERATE, COOLDOWN_MS };
