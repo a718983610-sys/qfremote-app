@@ -5721,18 +5721,28 @@ Views.forum = async function (view, param, seq) {
   const foSaveDraft = () => { try { sessionStorage.setItem(forumDraftKey, JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
   $('#fo-title', view).addEventListener('input', foSaveDraft);
   $('#fo-body', view).addEventListener('input', foSaveDraft);
+  let publishing = false;
   $('#fo-pub', view).onclick = async () => {
-    const msg = $('#fo-msg', view);
-    const board = forumBoard;
-    const title = $('#fo-title', view).value.trim(), body = $('#fo-body', view).value.trim();
-    // 发帖前走一次性 SSO 换论坛会话（与现行口径一致）
-    const so = await api('/api/forum/sso-token', { method: 'POST', json: {} });
-    if (so.json && so.json.loginPath) await api(so.json.loginPath);
-    const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
-    if (!alive()) return;
-    msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
-    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem(forumDraftKey); } catch (e) {} paintPosts(); }
-    else if (title || body) msg.textContent += ' 内容已保留，可修改后重新发布。';
+    if (publishing || !alive()) return;
+    const button = $('#fo-pub', view), msg = $('#fo-msg', view);
+    const titleInput = $('#fo-title', view), bodyInput = $('#fo-body', view);
+    const board = forumBoard, author = S.user, generation = S.sessGen;
+    const originalTitle = titleInput.value, originalBody = bodyInput.value;
+    publishing = true; button.disabled = true;
+    try {
+      const so = await api('/api/forum/sso-token', {method:'POST',json:{}});
+      if (!alive() || author !== S.user || generation !== S.sessGen || forumBoard !== board) return;
+      if (so.json && so.json.loginPath) await api(so.json.loginPath);
+      if (!alive() || author !== S.user || generation !== S.sessGen || forumBoard !== board) return;
+      const r = await forumFetch('/api/forum/posts', {method:'POST',json:{board,title:originalTitle.trim(),body:originalBody.trim()}});
+      if (!alive() || author !== S.user || generation !== S.sessGen) return;
+      msg.textContent = r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。')) || '发布未成功，请稍后再试。';
+      if (r.json && r.json.ok && board === forumBoard && titleInput.value === originalTitle && bodyInput.value === originalBody) {
+        titleInput.value = ''; bodyInput.value = '';
+        try { sessionStorage.removeItem(forumDraftKey); } catch (e) {}
+        paintPosts();
+      }
+    } finally { publishing = false; if (alive()) button.disabled = false; }
   };
 };
 
