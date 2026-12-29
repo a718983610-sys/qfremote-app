@@ -819,7 +819,10 @@ function accountDeletionSteps() {
     return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
   };
   return {
-    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
+    'revoke-sessions': async (u) => {
+      try { return require('./session-revoke-eval.cjs').evaluateSessionRevocation(await invalidateAllSessions(u)); }
+      catch (e) { return { ok: false, code: 'SESSION_REVOKE' }; }
+    },
     'unbind-devices': reclaim,
     'void-entitlements': async (u) => {
       const r = await reclaim(u);
@@ -831,7 +834,8 @@ function accountDeletionSteps() {
       profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
       return { ok: true, code: 'PROFILE_RESET' };
     },
-    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+    // Deletion is not a ban. Keep this adapter unarmed until genuine deletion is available.
+    'delete-account': Object.assign(async () => ({ ok: false, code: 'BAN_REFUSED', ban: false }), { available: () => false }),
   };
 }
 
