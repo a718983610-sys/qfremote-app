@@ -344,7 +344,9 @@ function createProductGateway(options, readSessionByHash) {
         }
       }
     } catch (err) {
-      if(!res.destroyed)continuation.remove(proof);
+      // Keep a one-use proof across an expired media segment. The next
+      // open still verifies the live session, directory and exact scope.
+      if(!res.destroyed && !parent.aborted) continuation.remove(proof);
       if (!res.headersSent) throw err;
       // A mid-stream denial/identity change is not a "clean end" or a
       // browser-visible device-specific error. Stop sending immediately.
@@ -355,7 +357,7 @@ function createProductGateway(options, readSessionByHash) {
       await close(stream);
       viewing.delete(user.account_id);
     }
-    if (!res.destroyed && !res.writableEnded){continuation.remove(proof);res.end();}
+    if (!res.destroyed && !res.writableEnded) res.end();
   }
 
   async function handle(req,res) {

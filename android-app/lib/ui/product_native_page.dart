@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:io' show SocketException;
+import 'dart:io' show HttpException, SocketException;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -119,7 +119,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   Duration? _firstAt;
   QfrTouchGate? _touch;
   void Function()? _stopTouchWatch;
-  ({QfrNativeOpen open, Object proof, Duration firstAt})? _park;
+  ({QfrNativeOpen open, Object? proof})? _park;
+  Timer? _resumeTimer;
+  int _resumeStep = 0;
+  static const _retryMs = [350, 750, 1500, 3000, 6000, 10000];
   // This page still shows one picture. The cap is the local view, not a
   // claim that several phones are already controlled.
   static const int _localViewCap = 1;
@@ -323,7 +326,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         login == null ||
         _loadingPage ||
         !_front ||
-        _view != null) {
+        _view != null || _park != null) {
       return;
     }
     if (!_binding.sameLiveLogin(login)) {
@@ -477,7 +480,11 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _status = '正在核对授权并等待新的首帧';
     _watchdog = Timer(
       const Duration(seconds: 22),
-      () => _end(attempt, watchdogExpired: true),
+      () {
+        if (_firstAt == null || !_reconnect(attempt)) {
+          _end(attempt, watchdogExpired: true);
+        }
+      },
     );
     _refresh();
 
@@ -517,6 +524,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               _image = image;
               if (_firstAt == null) {
                 _firstAt = _clock.elapsed;
+                _resumeStep = 0;
                 _touch = _composeTouch(attempt, lease);
                 if (!_mayView(attempt)) return;
               }
@@ -524,15 +532,69 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               oldImage?.dispose();
               _refresh();
             },
-            onError: (Object error, StackTrace stack) =>
-                _end(attempt, failed: true),
-            onDone: () => _end(attempt),
+            onError: (Object error, StackTrace stack) {
+              if ((error is SocketException || error is TimeoutException ||
+                      error is HttpException) && _reconnect(attempt, network: true)) {
+                return;
+              }
+              _end(attempt, failed: true);
+            },
+            onDone: () {
+              if (!_reconnect(attempt)) _end(attempt);
+            },
             cancelOnError: true,
           );
-    } on SocketException {
-      _end(attempt, failed: true, openingNetworkError: true);
-    } catch (_) {
+    } catch (error) {
+      if (error is SocketException || error is TimeoutException || error is HttpException) {
+        if (_reconnect(attempt, network: true)) return;
+        _end(attempt, failed: true, openingNetworkError: true);
+        return;
+      }
       _end(attempt, failed: true);
+    }
+  }
+
+  // A media segment can finish well before the signed login expires.
+  // Never carry a frame, queued gesture or host control grant into the next lease.
+  bool _reconnect(QfrNativeOpen attempt, {bool network = false}) {
+    if (!_mayView(attempt) || !_devices.any(attempt.device.sameScope)) {
+      return false;
+    }
+    final proof = _lease?.continuity;
+    if (proof == null && !network) return false;
+    if (proof != null && _spentProofs.contains(proof)) return false;
+    _park = (open: attempt, proof: proof);
+    _closeView(preserve: proof != null);
+    if (_park == null) {
+      _status = '连接已停止，可重新选择设备。';
+      _refresh();
+      return true;
+    }
+    final delay = _retryMs[math.min(_resumeStep++, _retryMs.length - 1)];
+    _status = '正在自动接回原设备，可点“停止查看”断开。';
+    _resumeTimer?.cancel();
+    _resumeTimer = Timer(Duration(milliseconds: delay), _resumeOriginal);
+    _refresh();
+    return true;
+  }
+
+  void _resumeOriginal() {
+    _resumeTimer?.cancel();
+    _resumeTimer = null;
+    if (!_live || !_front) return;
+    final last = _park;
+    if (last == null) return;
+    _park = null;
+    final proof = last.proof;
+    if (identical(last.open.login, _login) &&
+        _binding.sameLiveLogin(last.open.login) &&
+        _devices.any(last.open.device.sameScope) &&
+        (proof == null || _spentProofs.add(proof))) {
+      unawaited(_begin(last.open.device, proof: proof));
+    } else {
+      _stopTransport(last.open, preserve: false);
+      _status = '当前授权已变化，已停止接回原设备。';
+      _refresh();
     }
   }
 
@@ -640,6 +702,9 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 
   void _forgetView() {
+    _resumeTimer?.cancel();
+    _resumeTimer = null;
+    _resumeStep = 0;
     final parked = _park;
     _park = null;
     _closeView();
@@ -752,14 +817,14 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       final active = _view;
       final proof = _lease?.continuity;
       final firstAt = _firstAt;
-      if (_stopTouchWatch == null &&
-          active != null &&
+      _resumeTimer?.cancel();
+      _resumeTimer = null;
+      if (active != null &&
           proof != null &&
           firstAt != null &&
-          _spentProofs.length < 64 &&
           !_spentProofs.contains(proof) &&
           _binding.sameLiveLogin(active.login)) {
-        _park = (open: active, proof: proof, firstAt: firstAt);
+        _park = (open: active, proof: proof);
       }
       _closeView(preserve: _park != null);
       if (_park != null) {
@@ -775,20 +840,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         _expireDirectoryLogin();
         return;
       }
-      final last = _park;
-      _park = null;
-      if (last != null) {
-        if (_clock.elapsed - last.firstAt < const Duration(seconds: 90) &&
-            identical(last.open.login, _login) &&
-            _binding.sameLiveLogin(last.open.login) &&
-            _devices.any(last.open.device.sameScope) &&
-            _spentProofs.add(last.proof)) {
-          unawaited(_begin(last.open.device, proof: last.proof));
-        } else {
-          _stopTransport(last.open, preserve: false);
-          _status = '无法恢复旧画面，可重新选择设备';
-        }
-      }
+      _resumeOriginal();
     }
     _refresh();
   }
@@ -822,7 +874,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   }
 
   Widget _directoryDeviceRow(QfrNativeDevice device, String closeViewLabel, bool similarName) {
-    final enabled = _view == null && !_loadingPage;
+    final enabled = _view == null && _park == null && !_loadingPage;
     final VoidCallback? open = enabled ? () => unawaited(_begin(device)) : null;
     final identifier = '设备编号：${device.id}';
     final blockedHint = _loadingPage
@@ -1210,7 +1262,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                       minimumSize: const Size(48, 48),
                       visualDensity: VisualDensity.standard,
                     ),
-                    onPressed: _loadingPage || _view != null ? null : _nextPage,
+                    onPressed: _loadingPage || _view != null || _park != null ? null : _nextPage,
                     child: Text(
                       _directoryNotice == _directoryTimeoutNotice ||
                               _directoryNotice == _directoryInterruptedNotice ||

@@ -237,10 +237,13 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       throw const FormatException();
     }
     final proof = QfrNativeWire.base64url(QfrNativeWire.p1363FromDer(der));
-    final client = HttpClient(context: _testTrust)
+    // Hand off at most one idle metadata connection inside this login.
+    // Each in-flight call still owns its client and can be cancelled in isolation.
+    final client = (session.idleClient ?? HttpClient(context: _testTrust))
       ..autoUncompress = false
       ..connectionTimeout = _deadline
       ..findProxy = ((_) => 'DIRECT');
+    session.idleClient = null;
     call.client = client;
     final request = await client
         .postUrl(Uri.parse('$_origin${QfrNativeWire.path}'))
@@ -250,7 +253,7 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     }
     request
       ..followRedirects = false
-      ..persistentConnection = false
+      ..persistentConnection = true
       ..contentLength = body.length;
     request.headers.contentType = ContentType.json;
     request.headers.set(HttpHeaders.authorizationHeader, 'QFRNative1 $ticket');
@@ -304,6 +307,10 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       final decoded = jsonDecode(utf8.decode(content.takeBytes()));
       if (decoded is! Map<String, dynamic> || !_live(session) || call.stopped) {
         throw const FormatException();
+      }
+      if (session.idleClient == null && response.persistentConnection) {
+        session.idleClient = call.client;
+        call.client = null;
       }
       return decoded;
     } finally {
@@ -520,8 +527,11 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
         bytes: _media(view, call, response),
         continuity: intent,
       );
-    } catch (_) {
+    } catch (error) {
       stop(request, preserveContinuity: false);
+      if (error is SocketException || error is HttpException || error is TimeoutException) {
+        rethrow;
+      }
       throw const FormatException('Current native media not authorized');
     }
   }
@@ -583,6 +593,8 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       call.abort();
     }
     previous.calls.clear();
+    previous.idleClient?.close(force: true);
+    previous.idleClient = null;
     previous.devices.clear();
     previous.revisionIds.clear();
     try {
@@ -622,6 +634,7 @@ final class _Session {
   final String loginId;
   final int issued;
   final int expires;
+  HttpClient? idleClient;
   final calls = <_Call>{};
   final devices = <String, _DeviceScope>{};
   final revisionIds = <String, int>{};

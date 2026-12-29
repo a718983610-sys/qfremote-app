@@ -8,8 +8,7 @@
 // A resume never replays input that was queued before the drop.
 const { isHostControlConsent } = require('./host-control-consent.cjs');
 const RESUME_EVENTS = new Set(['background', 'app-switch', 'idle', 'network-recovery']);
-const HELD_RESUME_MAX_ATTEMPTS = 5;
-const HELD_RESUME_BACKOFF_MS = Object.freeze([2000, 4000, 8000, 16000, 32000]);
+const HELD_RESUME_BACKOFF_MS = Object.freeze([350, 750, 1500, 3000, 6000, 10000]);
 
 function base(state) {
   const deviceId = state && typeof state.deviceId === 'string' ? state.deviceId : '';
@@ -92,7 +91,7 @@ function decideKeepalive(state, event, consent) {
 
 function decideHeldResume(state, consent) {
   const out = base(state);
-  const attempts = Number(state && state.attempts) || 0;
+  const attempts = Number.isSafeInteger(state?.attempts) && state.attempts > 0 ? state.attempts : 0;
   if (!state || state.userStopped === true) {
     return { ...out, action: 'stay-disconnected', reason: 'user-disconnect', retry: false, attempts };
   }
@@ -106,9 +105,6 @@ function decideHeldResume(state, consent) {
     return { ...out, action: 'stop-to-list', reason: 'device-missing', retry: false, attempts, deviceId: '' };
   }
   if (state.deviceOnline !== true) {
-    if (attempts >= HELD_RESUME_MAX_ATTEMPTS) {
-      return { ...out, action: 'stop-to-list', reason: 'retry-exhausted', retry: false, attempts };
-    }
     const delayMs = HELD_RESUME_BACKOFF_MS[Math.min(attempts, HELD_RESUME_BACKOFF_MS.length - 1)];
     return { ...out, action: 'wait-backoff', reason: 'device-offline', retry: true, delayMs, attempts: attempts + 1 };
   }
@@ -188,6 +184,5 @@ module.exports = {
   evaluateKeepaliveHeaders,
   evaluateKeepaliveResume,
   RESUME_EVENTS,
-  HELD_RESUME_MAX_ATTEMPTS,
   HELD_RESUME_BACKOFF_MS,
 };
