@@ -9,8 +9,8 @@
  * 自助改密：旧密校验 → 新密强度 → 设密（salt/hash，口径同申诉改密
  *   spool 通道）→ 全部会话失效（须重登）→ 审计。失败限流：
  *   同账号+IP 5 次失败锁 1 小时（与 verify-password 现行口径一致）。
- * 自助删号：密码 + 输入「注销」二次确认 → 15 天冷静期（可凭密码
- *   撤销）→ 到期执行数据处置清单 → 审计留痕。执行器缺失时
+ * 自助删号：密码 + 输入「注销」二次确认 → 15 天冷静期（可由已核验的
+ *   主动登录撤销）→ 到期执行数据处置清单 → 审计留痕。执行器缺失时
  *   fail-closed：只记 NOT_RUN，绝不假报已删。已写入的 executeAfter
  *   不因常量改值而被改写。生产删除仍要 QFEXT_ACCOUNT_DELETE_EXECUTE=1。
  * 密码原文绝不落盘、绝不进审计/状态文件。
@@ -438,8 +438,10 @@ function createAccountSelfService(opts) {
     if (!deps || typeof deps.verifyPassword !== 'function') {
       return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '注销通道暂未开通，请稍后再试或联系站长。' };
     }
-    const okPw = await deps.verifyPassword(username, String(input.password || ''));
-    if (!okPw) {
+    let okPw;
+    try { okPw = await deps.verifyPassword(username, String(input.password || '')); }
+    catch { return { ok: false, code: 'VERIFY_ERROR' }; }
+    if (okPw !== true) {
       hit(lockKey, false, now);
       audit({ ev: 'account-delete-request', username, ok: false, why: 'bad-password', ip });
       return { ok: false, code: 'VERIFY_FAILED', msg: '密码不正确，无法提交注销申请。' };
@@ -480,15 +482,42 @@ function createAccountSelfService(opts) {
     if (journal.started(rec)) return { ok: false, code: 'COOLING_EXPIRED', msg: '注销处理已开始，无法撤销。' };
     if (!rec || rec.status !== 'pending') return { ok: false, code: 'NOT_PENDING', msg: '当前没有进行中的注销申请。' };
     if (now >= rec.executeAfter) return { ok: false, code: 'COOLING_EXPIRED', msg: '冷静期已结束，注销已进入执行阶段，无法撤销。' };
-    if (locked(lockKey, now)) return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
-    if (!deps || typeof deps.verifyPassword !== 'function') return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '通道暂未开通，请联系站长。' };
-    const okPw = await deps.verifyPassword(username, String(input.password || ''));
-    if (!okPw) {
-      hit(lockKey, false, now);
-      audit({ ev: 'account-delete-cancel', username, ok: false, why: 'bad-password', ip });
-      return { ok: false, code: 'VERIFY_FAILED', msg: '密码不正确，无法撤销。' };
+    // Only trusted login completion code may supply a receipt. No HTTP
+    // request body, session refresh, or login-check result is forwarded here.
+    if (Object.hasOwn(input, 'loginReceipt')) {
+      if (typeof opts.consumeLogin !== 'function' || typeof opts.resolveSubject !== 'function') {
+        return { ok: false, code: 'LOGIN_VERIFIER_UNAVAILABLE' };
+      }
+      let claim, subject;
+      try {
+        subject = opts.resolveSubject(username);
+        claim = await opts.consumeLogin(input.loginReceipt, { username, subject, requestedAt: rec.requestedAt });
+      } catch { return { ok: false, code: 'LOGIN_VERIFIER_UNAVAILABLE' }; }
+      const t = nowFn();
+      if (!claim || claim.ok !== true || claim.identityConfirmed !== true ||
+          claim.kind !== 'interactive' || claim.delegated !== false ||
+          claim.username !== username || claim.actor !== username ||
+          typeof subject !== 'string' || !subject || claim.subject !== subject ||
+          (rec.subject !== undefined && rec.subject !== subject) ||
+          typeof claim.eventId !== 'string' || !claim.eventId.trim() ||
+          !Number.isSafeInteger(claim.verifiedAt) || claim.verifiedAt < rec.requestedAt || claim.verifiedAt > t ||
+          !Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= t) {
+        return { ok: false, code: 'LOGIN_NOT_CONFIRMED' };
+      }
+    } else {
+      // Preserve the existing, separate manual cancellation route.
+      if (locked(lockKey, now)) return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
+      if (!deps || typeof deps.verifyPassword !== 'function') return { ok: false, code: 'SETPASS_UNAVAILABLE', msg: '通道暂未开通，请联系站长。' };
+      let okPw;
+      try { okPw = await deps.verifyPassword(username, String(input.password || '')); }
+      catch { return { ok: false, code: 'VERIFY_ERROR' }; }
+      if (okPw !== true) {
+        hit(lockKey, false, now);
+        audit({ ev: 'account-delete-cancel', username, ok: false, why: 'bad-password', ip });
+        return { ok: false, code: 'VERIFY_FAILED', msg: '密码不正确，无法撤销。' };
+      }
+      hit(lockKey, true, now);
     }
-    hit(lockKey, true, now);
     const checkedAt = nowFn();
     if (checkedAt >= rec.executeAfter) return { ok: false, code: 'COOLING_EXPIRED', msg: '冷静期已结束，无法撤销。' };
     try {
