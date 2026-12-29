@@ -80,9 +80,9 @@ function createFilesCore(deps) {
   // 服务重启后没有 in-flight 租约；pendingDelete 会由 sweep 自愈清理。
   const pins = new Map();
 
-  function save() {
+  function save(next = store) {
     const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(store, null, 1), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 1), { mode: 0o600 });
     fs.renameSync(tmp, file);
   }
 
@@ -501,6 +501,49 @@ function createFilesCore(deps) {
     return { ok: false, code: 'NOT_FOUND', msg: '记录状态不正确。' };
   }
 
+  // Keep the index until every referenced blob is gone. A retry after an
+  // unlink or rename failure can prove ownership again, including after restart.
+  function purgeAccount(username) {
+    const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!user) return { ok: false, code: 'VALIDATION' };
+    try {
+      if (!fs.lstatSync(blobDir).isDirectory()) throw new Error('file store unavailable');
+      let next;
+      try {
+        if (!fs.lstatSync(file).isFile()) throw new Error('invalid index');
+        next = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch (e) {
+        if (e.code !== 'ENOENT' || Object.keys(store.items).length ||
+            fs.readdirSync(dir).some(n => n.startsWith('file-stage.json.')) ||
+            fs.readdirSync(blobDir).length) throw e;
+        return { ok: true, removed: 0 };
+      }
+      if (!next?.items || typeof next.items !== 'object' || Array.isArray(next.items)) throw new Error('invalid index');
+      const doomed = [];
+      for (const [id, item] of Object.entries(next.items)) {
+        if (!/^fs_[0-9a-f]{16}$/.test(id) || item?.id !== id ||
+            typeof item.username !== 'string' || !item.username.trim() ||
+            (item.blob !== null && item.blob !== id + '.bin')) throw new Error('ambiguous file ownership');
+        if (item.username.trim().toLowerCase() !== user) continue;
+        if (isPinned(id)) return { ok: false, code: 'FILE_BUSY', noEffect: true };
+        doomed.push(id);
+      }
+      // A lost row leaves an unowned blob. Do not guess its owner or assert
+      // that this account's bytes have all gone.
+      for (const name of fs.readdirSync(blobDir)) {
+        if (name.endsWith('.bin') && !Object.hasOwn(next.items, name.slice(0, -4))) throw new Error('unowned blob');
+      }
+      for (const id of doomed) {
+        const row = next.items[id];
+        if (unlinkBlobResult({ ...row, blob: id + '.bin' }) === 'error') return { ok: false, code: 'FILE_UNLINK' };
+        delete next.items[id];
+      }
+      if (doomed.length) save(next);
+      store = next;
+      return { ok: true, removed: doomed.length };
+    } catch { return { ok: false, code: 'FILE_IO' }; }
+  }
+
   const sweepTimer = setInterval(() => {
     try {
       sweep(Date.now());
@@ -511,7 +554,7 @@ function createFilesCore(deps) {
 
   if (sweepTimer && typeof sweepTimer.unref === 'function') sweepTimer.unref();
 
-  return { stage, inbox, sent, blobPathFor, ack, limits, sweep };
+  return { stage, inbox, sent, blobPathFor, ack, limits, sweep, purgeAccount };
 }
 
 module.exports = { createFilesCore };
