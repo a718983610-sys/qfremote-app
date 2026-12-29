@@ -821,10 +821,11 @@ function accountSelfServiceDeps() {
 // 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用；
 // delete-social 无现成接口故缺席记 NOT_RUN，绝不假报全删）
 function accountDeletionSteps() {
-  const reclaim = async (u) => {
-    const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
-    return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
-  };
+  // reclaimAccountKeys deliberately preserves Pro, license rows and reverse
+  // device ownership. No approved close-account API exists in the frozen core.
+  const reclaim = Object.assign(async () => ({
+    ok: false, code: 'DEVICE_CLOSE_UNAVAILABLE', noEffect: true,
+  }), { available: () => false });
   return {
     'revoke-sessions': async (u) => {
       try {
@@ -833,10 +834,8 @@ function accountDeletionSteps() {
       } catch { return { ok: false, code: 'SESSION_REVOKE' }; }
     },
     'unbind-devices': reclaim,
-    'void-entitlements': async (u) => {
-      const r = await reclaim(u);
-      if (pointsData.users[u]) { delete pointsData.users[u]; try { savePoints(); } catch (e) { return { ok: false, code: 'POINTS_IO' }; } }
-      return r;
+    'void-entitlements': async () => {
+      return { ok: false, code: 'ENTITLEMENT_CLOSE_UNAVAILABLE', noEffect: true };
     },
     'delete-profile': async (u) => {
       if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
