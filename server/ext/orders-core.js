@@ -867,6 +867,12 @@ function createOrdersCore(deps) {
       nextCursor: list.length ? list[list.length - 1].submitSeq : after,
     };
   }
+  function listPending(cursor, limit) {
+    const all = Object.values(store.orders).filter(o => o.status === 'reviewing' || o.status === 'pending_pay').sort((a,b) => a.seq-b.seq);
+    const page = all.filter(o => o.seq > (Number(cursor) || 0)).slice(0, Math.min(100, Math.max(1, Number(limit) || 50)));
+    const last = page.length ? page[page.length-1].seq : Number(cursor)||0;
+    return {orders:page.map(o => Object.assign(view(o,Date.now()),{username:o.username,review1:o.review1,review2:o.review2})),total:all.length,reviewing:all.filter(o=>o.status==='reviewing').length,nextCursor:all.some(o=>o.seq>last)?last:null};
+  }
   function listRecent(limit) {
     const lim = Math.min(200, Math.max(1, Number(limit) || 50));
     return Object.values(store.orders).sort((a, b) => b.seq - a.seq).slice(0, lim)
@@ -896,7 +902,7 @@ function createOrdersCore(deps) {
     save, // V2 接线：截图保留清理落盘入口（orders-core 自有 save 路径，健康闸在内）
     setPayVerifyHooks, listAllOrders, // V2 接线
     createOrder, listUser, getRaw, view, payViewData, switchMethod,
-    cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent,
+    cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent, listPending,
     shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner,
     // V2（方案 B）新增导出
     issueKeyIfVerified, markPaymentVerified, markPaymentUnverified,

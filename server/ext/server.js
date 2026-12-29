@@ -3360,7 +3360,7 @@ const server = http.createServer(async (req, res) => {
       }
       // ===== 截图付款订单审核（#21：站长侧含二审到账核对；一审亦可在此处理） =====
       if (req.method === 'GET' && p === '/admin/api/orders') {
-        return sendJson(res, 200, { ok: true, orders: payOrders.listRecent(80), enabled: payOrders.enabled() });
+        return sendJson(res, 200, Object.assign({ok:true,enabled:payOrders.enabled(),recent:payOrders.listRecent(16)},payOrders.listPending(u.searchParams.get('cursor'),50)));
       }
       if (req.method === 'POST' && p === '/admin/api/orders/decide') {
         const body = await readJsonBody(req);

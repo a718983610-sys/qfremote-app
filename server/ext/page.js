@@ -806,13 +806,13 @@ $('btnExtLogout').onclick = function(){
   api('/admin/api/logout', {}).then(function(){ location.href = '/admin/logout'; }).catch(function(){ location.href = '/admin/logout'; });
 };
 
-function loadPayOrders(){
-  api('/admin/api/orders').then(function(r){
+function loadPayOrders(cursor){
+  api('/admin/api/orders' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '')).then(function(r){
     var box = $('payOrders');
     if (!r.ok) { box.innerHTML = '<p class="empty">订单加载失败。</p>'; return; }
     var list = (r.orders || []).filter(function(o){ return o.status === 'reviewing' || o.status === 'pending_pay'; });
-    var done = (r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
-    setPill('orders', list.filter(function(o){ return o.status === 'reviewing'; }).length);
+    var done = (r.recent || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
+    setPill('orders', r.reviewing == null ? list.filter(function(o){ return o.status === 'reviewing'; }).length : r.reviewing);
     var h = '<p class="hint">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
     // V2 §5.3：官方账单 CSV 导入（辅路径）＋截图保留清理（180 天）手动触发
     h += '<div class="row"><div class="who"><div class="meta">官方账单导入：从微信收款小账本 / 支付宝商家服务导出 CSV 后上传；服务端按渠道＋收款主体＋平台交易单号去重入库，导入后未确认订单自动重跑匹配。文件不长期存明文流水。</div></div>'
@@ -844,7 +844,10 @@ function loadPayOrders(){
       h += '<h2 style="margin-top:14px">近期已结束</h2>';
       done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + o.amount + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
     }
+    h += '<p>待办共 ' + (r.total || 0) + ' 单。</p>' + (r.nextCursor ? '<button class="btn" id="orders-next">下一页待办</button>' : '') + (cursor ? '<button class="btn ghost" id="orders-first">返回首屏</button>' : '');
     box.innerHTML = h;
+    if ($('orders-next')) $('orders-next').onclick = function(){ loadPayOrders(r.nextCursor); };
+    if ($('orders-first')) $('orders-first').onclick = function(){ loadPayOrders(); };
     box.querySelectorAll('[data-po-act]').forEach(function(el){
       el.onclick = function(){
         var act = el.getAttribute('data-po-act'), id = el.getAttribute('data-id');
