@@ -15,8 +15,7 @@
  *   不因常量改值而被改写。生产删除仍要 QFEXT_ACCOUNT_DELETE_EXECUTE=1。
  * 密码原文绝不落盘、绝不进审计/状态文件。
  */
-const fs = require('fs');
-const path = require('path');
+const { createDeletionJournal } = require('./account-deletion-journal.cjs');
 const crypto = require('crypto');
 
 const COOLING_MS_DEFAULT = 15 * 24 * 3600000; // 冷静期 15 天。只作用于新申请。
@@ -131,40 +130,15 @@ function buildInvalidationReceipt(input) {
 function createAccountSelfService(opts) {
   opts = opts || {};
   const dataDir = opts.dataDir || null;
-  const stateFile = dataDir ? path.join(dataDir, 'account-selfservice.json') : null;
   const audit = typeof opts.audit === 'function' ? opts.audit : () => {};
   const coolingMs = Number(opts.coolingMs) > 0 ? Number(opts.coolingMs) : COOLING_MS_DEFAULT;
   const nowFn = typeof opts.now === 'function' ? opts.now : () => Date.now();
 
-  let state = { deletions: {} }; // username -> {requestedAt, executeAfter, status, cancelledAt?, executedAt?, steps?}
-  let storageAvailable = true;
-  if (stateFile) {
-    try {
-      const v = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
-      // 不完整的截止时刻绝不能在比较时退化为“已到期”。
-      const stamp = x => Number.isSafeInteger(x) && x > 0 && Number.isFinite(new Date(x).getTime());
-      if (!v || !v.deletions || typeof v.deletions !== 'object' || Array.isArray(v.deletions) ||
-          !Object.values(v.deletions).every(r => r && ['pending', 'cancelled', 'executed'].includes(r.status) &&
-            stamp(r.requestedAt) && stamp(r.executeAfter) && r.executeAfter > r.requestedAt &&
-            (r.status !== 'cancelled' || stamp(r.cancelledAt)) &&
-            (r.status !== 'executed' || stamp(r.executedAt)))) throw new Error('bad-selfservice-state');
-      state = v;
-    } catch (e) {
-      storageAvailable = false;
-      if (e.code === 'ENOENT') {
-        // 首次启动可以空表；中断的首次写入或失效链接不是新安装。
-        try { storageAvailable = !fs.readdirSync(dataDir).some(name => name === 'account-selfservice.json' ||
-          name.startsWith('account-selfservice.json.')); }
-        catch (probe) { storageAvailable = probe.code === 'ENOENT'; }
-      }
-    }
-  }
-  function save() {
-    if (!stateFile) return;
-    if (!storageAvailable) throw new Error('selfservice-state-unavailable');
-    fs.mkdirSync(dataDir, { recursive: true });
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state, null, 1), { mode: 0o600 });
-    fs.renameSync(stateFile + '.tmp', stateFile);
+  const journal = createDeletionJournal({ dataDir, now: nowFn, audit, items: DELETION_CHECKLIST,
+    resolveSubject: opts.resolveSubject });
+  const unavailable = () => ({ ok: false, code: 'IO', msg: '暂时无法核对注销状态，请稍后再试。' });
+  function storageAvailable() {
+    try { journal.snapshot(); return true; } catch { return false; }
   }
 
   // 失败限流（内存，口径同 licVerifyHit：5 次锁 1 小时）
@@ -448,8 +422,9 @@ function createAccountSelfService(opts) {
     const now = nowFn();
     const lockKey = 'del:' + username + ':' + ip;
     if (!username) return { ok: false, code: 'VALIDATION', msg: '账号不能为空。' };
-    if (!storageAvailable) return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
-    const existing = state.deletions[username];
+    let existing, subject;
+    try { existing = journal.read(username); subject = journal.subjectFor(username); }
+    catch { return unavailable(); }
     if (existing && existing.status === 'pending') {
       return { ok: false, code: 'DELETION_PENDING', msg: '注销申请已在冷静期内，可在到期前撤销。', executeAfter: existing.executeAfter };
     }
@@ -471,18 +446,15 @@ function createAccountSelfService(opts) {
     }
     hit(lockKey, true, now);
     // 异步核验期间可能已有另一笔申请，不能重置其冷静期。
-    const current = state.deletions[username];
-    if (current !== existing) {
-      if (current && current.status === 'pending') return { ok: false, code: 'DELETION_PENDING', executeAfter: current.executeAfter };
-      return { ok: false, code: 'DELETION_CHANGED', msg: '注销状态已变化，请重新查询。' };
-    }
     const requestedAt = nowFn();
-    const rec = { requestedAt, executeAfter: requestedAt + coolingMs, status: 'pending', ip };
-    state.deletions[username] = rec;
-    try { save(); } catch (e) {
-      if (existing) state.deletions[username] = existing;
-      else delete state.deletions[username];
-      return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' };
+    const rec = { requestedAt, executeAfter: requestedAt + coolingMs, status: 'pending', ip,
+      operationId: crypto.randomUUID(), ...(subject === undefined ? {} : { subject }) };
+    try {
+      if (!journal.owns(username, rec)) return { ok: false, code: 'SUBJECT_CHANGED' };
+      journal.replace(username, existing, rec);
+    } catch (e) {
+      if (e.code === 'DELETION_CHANGED') return { ok: false, code: e.code, msg: '注销状态已变化，请重新查询。' };
+      return unavailable();
     }
     // 申请即失效其他会话（防盗号后继续操作）；当前会话由调用方决定
     let sessions = null;
@@ -500,8 +472,12 @@ function createAccountSelfService(opts) {
     const ip = String((input && input.ip) || '');
     const now = nowFn();
     const lockKey = 'del:' + username + ':' + ip;
-    if (!storageAvailable) return { ok: false, code: 'IO', msg: '暂时无法核对注销状态，请稍后再试。' };
-    const rec = state.deletions[username];
+    let rec;
+    try {
+      rec = journal.read(username);
+      if (rec && !journal.owns(username, rec)) return { ok: false, code: 'SUBJECT_CHANGED' };
+    } catch { return unavailable(); }
+    if (journal.started(rec)) return { ok: false, code: 'COOLING_EXPIRED', msg: '注销处理已开始，无法撤销。' };
     if (!rec || rec.status !== 'pending') return { ok: false, code: 'NOT_PENDING', msg: '当前没有进行中的注销申请。' };
     if (now >= rec.executeAfter) return { ok: false, code: 'COOLING_EXPIRED', msg: '冷静期已结束，注销已进入执行阶段，无法撤销。' };
     if (locked(lockKey, now)) return { ok: false, code: 'VERIFY_LOCKED', msg: '失败次数过多，请 1 小时后再试。' };
@@ -514,20 +490,20 @@ function createAccountSelfService(opts) {
     }
     hit(lockKey, true, now);
     const checkedAt = nowFn();
-    if (state.deletions[username] !== rec || rec.status !== 'pending') return { ok: false, code: 'NOT_PENDING', msg: '申请状态已变化，请先重新查询。' };
     if (checkedAt >= rec.executeAfter) return { ok: false, code: 'COOLING_EXPIRED', msg: '冷静期已结束，无法撤销。' };
-    rec.status = 'cancelled'; rec.cancelledAt = checkedAt;
-    try { save(); } catch (e) { rec.status = 'pending'; delete rec.cancelledAt; return { ok: false, code: 'IO', msg: '服务器暂时无法处理，请稍后再试。' }; }
+    try {
+      if (!journal.owns(username, rec)) return { ok: false, code: 'SUBJECT_CHANGED' };
+      journal.replace(username, rec, { ...rec, status: 'cancelled', cancelledAt: checkedAt });
+    } catch (e) {
+      if (e.code === 'DELETION_CHANGED') return { ok: false, code: 'NOT_PENDING', msg: '申请状态已变化，请先重新查询。' };
+      return unavailable();
+    }
     audit({ ev: 'account-delete-cancel', username, ok: true, ip });
     return { ok: true, msg: '注销申请已撤销，账号恢复正常使用。' };
   }
 
   function deletionStatus(username) {
-    if (!storageAvailable) return { ok: false, code: 'DELETION_STATUS_UNAVAILABLE', msg: '暂时无法核对注销状态，请稍后再试。' };
-    const u = String(username || '').trim().toLowerCase();
-    const rec = state.deletions[u];
-    if (!rec) return { pending: false };
-    return { pending: rec.status === 'pending', status: rec.status, requestedAt: rec.requestedAt, executeAfter: rec.executeAfter };
+    return journal.status(String(username || '').trim().toLowerCase());
   }
   // 登录门钩子：冷静期内供 login-check 附加标记（不直接拦登录，
   // 撤销入口须可达；是否限制功能由调用方按标记处置）
@@ -537,59 +513,10 @@ function createAccountSelfService(opts) {
     return st.pending ? { deletionPending: true, deletionExecuteAfter: st.executeAfter } : { deletionPending: false };
   }
 
-  // ---- 到期执行（逐项清单；deps.steps[id](username)->{ok}）----
-  let sweeping = false;
-  async function executeDue(deps) {
-    if (!storageAvailable || sweeping) return [];
-    sweeping = true;
-    try { return await runDue(deps); }
-    finally { sweeping = false; }
-  }
-  async function runDue(deps) {
-    const now = nowFn();
-    const results = [];
-    for (const username of Object.keys(state.deletions)) {
-      const rec = state.deletions[username];
-      if (!rec || rec.status !== 'pending' || now < rec.executeAfter) continue;
-      const steps = (deps && deps.steps) || {};
-      const stepResults = [];
-      // 不得在已知缺少必需适配器时先删除部分资料；任何一步没有确定
-      // 回执，后续不可逆步骤一律不执行。生产开关和处置清单保持不变。
-      let allPurgeOk = DELETION_CHECKLIST.every(item =>
-        item.kind !== 'purge' || typeof steps[item.id] === 'function');
-      for (const item of DELETION_CHECKLIST) {
-        if (item.kind === 'retain') { stepResults.push({ id: item.id, result: 'RETAINED' }); continue; }
-        const fn = steps[item.id];
-        if (!allPurgeOk || typeof fn !== 'function') { stepResults.push({ id: item.id, result: 'NOT_RUN' }); allPurgeOk = false; continue; }
-        try {
-          const out = await fn(username);
-          const okStep = out?.ok === true;
-          stepResults.push({ id: item.id, result: okStep ? 'DONE' : 'FAILED', detail: (out && (out.code || out.msg)) || undefined });
-          if (!okStep) allPurgeOk = false;
-        } catch (e) {
-          stepResults.push({ id: item.id, result: 'FAILED', detail: String(e && e.message) });
-          allPurgeOk = false;
-        }
-      }
-      rec.steps = stepResults;
-      rec.lastAttemptAt = now;
-      if (allPurgeOk) { rec.status = 'executed'; rec.executedAt = now; }
-      // 未全过保持 pending，下轮重试；绝不假报 executed
-      try { save(); } catch (e) {
-        // 副作用可能已经发生：不能把未提交的状态报成完成，也不能在本进程
-        // 自动重放清单。交由人工核对；对外状态返回不可确认。
-        storageAvailable = false;
-        audit({ ev: 'account-delete-execute', username, ok: false, why: 'status-write-failed' });
-        results.push({ username, ok: false, code: 'IO', steps: stepResults });
-        break;
-      }
-      audit({ ev: 'account-delete-execute', username, ok: allPurgeOk, steps: stepResults.map((s) => s.id + ':' + s.result).join(',') });
-      results.push({ username, ok: allPurgeOk, steps: stepResults });
-    }
-    return results;
-  }
-
-  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue, decideWebForceClose, buildInvalidationReceipt, redactSessionIds, _state: () => state, _storageAvailable: () => storageAvailable };
+  const executeDue = journal.executeDue;
+  return { changePassword, requestDeletion, cancelDeletion, deletionStatus, deletionGate, executeDue,
+    decideWebForceClose, buildInvalidationReceipt, redactSessionIds,
+    _state: journal.snapshot, _storageAvailable: storageAvailable };
 }
 
 module.exports = {
