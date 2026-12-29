@@ -515,11 +515,19 @@ function createAccountSelfService(opts) {
     // 申请即失效其他会话（防盗号后继续操作）；当前会话由调用方决定
     let sessions = null;
     if (typeof deps.invalidateSessions === 'function') {
-      try { sessions = await deps.invalidateSessions(username); } catch (e) { sessions = { error: String(e && e.message) }; }
+      try { sessions = await deps.invalidateSessions(username, { deletion: true }); }
+      catch { sessions = { ok: false, code: 'SESSION_REVOKE' }; }
     }
+    const attempted = typeof deps.invalidateSessions === 'function';
+    const sessionRevoked = attempted ? evaluateSessionsRevoked(sessions).confirmed : null;
     const coolingDays = Math.max(1, Math.round(coolingMs / 86400000));
-    audit({ ev: 'account-delete-request', username, ok: true, ip, executeAfter: rec.executeAfter });
-    return { ok: true, msg: '注销申请已提交，冷静期 ' + coolingDays + ' 天；到期前登录本页可撤销，到期后账号与数据将按清单处置且不可恢复。', executeAfter: rec.executeAfter, sessions };
+    const ok = !attempted || sessionRevoked;
+    audit({ ev: 'account-delete-request', username, ok, pending: true, ip, executeAfter: rec.executeAfter, sessionRevoked });
+    return { ok, pending: true, ...(ok ? {} : { code: 'DELETION_REQUEST_REVOKE' }),
+      msg: ok ? '注销申请已记录，冷静期 ' + coolingDays + ' 天。可在账号页面核对注销状态。'
+        : '注销申请已记录，其他会话的退出尚未确认。请核对注销状态或联系站长。',
+      executeAfter: rec.executeAfter, sessionRevoked,
+      sessions: attempted ? { allRevoked: sessionRevoked, revokedCount: evaluateSessionsRevoked(sessions).revokedCount } : null };
   }
 
   // ---- 冷静期内撤销 ----
