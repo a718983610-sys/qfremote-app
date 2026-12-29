@@ -6619,12 +6619,16 @@ Views.points = async function (view) {
  *   POST /api/lea/v1/keys/{key_id}/revoke、POST /api/lea/v1/keys/revoke-all。
  * 网页／Windows（Electron 载控制台）／安卓（WebView 槽载控制台）三端共用本页；
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
-let _akPendingPlain = '';
+
 Views.apikeys = async function (view) {
+  const owner = S.user, generation = S.sessGen, token = {}, sequence = renderSeq;
+  view._apiKeysToken = token;
+  const alive = () => view.isConnected && view._apiKeysToken === token && owner === S.user && generation === S.sessGen && sequence === renderSeq;
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
+  if (!alive()) return;
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
   if (r.status !== 200 || !r.json || !r.json.ok) {
     box.innerHTML = stateBox('API 密钥服务暂时不可用', r.json && r.json.code === 'LEA_UNAVAILABLE' ? 'LEA 服务端模块未加载或密码核验未接入，请稍后再试。' : '请稍后重新加载。', true);
@@ -6666,7 +6670,8 @@ Views.apikeys = async function (view) {
           const pw = pwEl ? pwEl.value : '';
           if (!pw) { toast('撤销密钥须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
           const rr = await api('/api/lea/v1/keys/' + encodeURIComponent(keyId) + '/revoke', { method: 'POST', json: { password: pw } });
-          if (rr.json && rr.json.ok) { toast('密钥已吊销，立即失效。', 'ok'); refreshList(); }
+          if (!alive()) return;
+          if (rr.json && rr.json.ok) { if (newEl) newEl.replaceChildren(); toast('密钥已吊销，立即失效。', 'ok'); refreshList(); }
           else toast(apiErrText(rr, '吊销失败，请稍后再试。'), 'err');
         }));
       };
@@ -6674,22 +6679,23 @@ Views.apikeys = async function (view) {
   };
   const refreshList = async () => {
     const lr = await api('/api/lea/v1/keys');
+    if (!alive()) return;
     if (lr.json && lr.json.ok) {
       const listEl = $('#ak-list', box);
       if (listEl) { listEl.innerHTML = renderList(Array.isArray(lr.json.keys) ? lr.json.keys : []); bindRevoke(listEl); }
     }
   };
   bindRevoke(box);
-  if (_akPendingPlain && newEl && !newEl.innerHTML) { newEl.innerHTML = `<div class="note warn" style="margin:0">上次生成的密钥明文（只显示一次）：</div><input type="text" readonly value="${esc(_akPendingPlain)}" style="width:100%;height:38px;margin-top:8px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px">`; }
   if (genBtn) genBtn.onclick = async () => {
     const pw = pwEl ? pwEl.value : '';
     if (!pw) { toast('请先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
     genBtn.disabled = true; genBtn.textContent = '生成中…';
     const rr = await api('/api/lea/v1/keys', { method: 'POST', json: { password: pw } });
+    if (!alive()) return;
     genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
     if (pwEl) pwEl.value = '';
     if (rr.json && rr.json.ok && rr.json.key) {
-      const plain = rr.json.key; _akPendingPlain = plain;
+      const plain = rr.json.key;
       newEl.innerHTML = `<div class="note warn" style="margin:0">请立即复制保存：关闭后不再明文展示。</div>
         <div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input id="ak-plain" type="text" readonly value="${esc(plain)}" style="flex:1;min-width:0;height:38px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--fg)"><button class="btn sm" id="ak-copy">复制</button></div>`;
       const copyBtn = $('#ak-copy', box);
@@ -6714,14 +6720,16 @@ Views.apikeys = async function (view) {
       const pw = pwEl ? pwEl.value : '';
       if (!pw) { toast('吊销全部须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
       const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: { password: pw } });
+      if (!alive()) return;
       const allOut = $('#ak-all-out', box);
-      if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），Muse 立即失权。', 'ok'); refreshList(); }
+      if (rr.json && rr.json.ok) { if (newEl) newEl.replaceChildren(); toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），Muse 立即失权。', 'ok'); refreshList(); }
       else if (allOut) allOut.innerHTML = `<div class="note err" style="margin:0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
     }));
   };
 };
 
 /* ================= 我的（我的账户） ================= */
+
 Views.profile = async function (view) {
   const gen = S.sessGen;
   const stale = () => gen !== S.sessGen || !view.isConnected;

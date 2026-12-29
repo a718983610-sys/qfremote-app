@@ -18,3 +18,11 @@ test('B07 delayed continue cannot paint another account purchase instance',async
 });
 test('B08 account draft keys isolate forum, reply and support and discard unowned legacy drafts',t=>{const {run}=loadApp(t);for(const kind of ['forum','reply','support']){run("sessionStorage.setItem('qf-"+(kind==='reply'?'reply-draft:p':kind+'-draft')+"','old')");const a=run("accountDraftKey('"+kind+"','p','a')"),b=run("accountDraftKey('"+kind+"','p','b')");assert.notEqual(a,b);assert.notEqual(a,run("accountDraftKey('"+kind+"','p',null)"));}});
 for(const close of ['button','programmatic','all'])test('B13 '+close+' dismisses confirmation as cancellation exactly once',async t=>{const {w,run}=loadApp(t);run("window.cancelled=0;window.accepted=0;confirmModal('test','test','yes',()=>window.accepted++,()=>window.cancelled++)");if(close==='button')w.document.querySelector('.modal-close').click();else run(close==='all'?'closeAllModals()':'closeModal()');run('closeAllModals()');assert.equal(w.cancelled,1);assert.equal(w.accepted,0);});
+test('B05 API key generation arriving after identity change cannot reveal plaintext',async t=>{
+ const {w,run}=loadApp(t),flight=deferred();w.fixtureApi=async(url,opt)=>opt?.method==='POST'?flight.promise:{status:200,json:{ok:true,keys:[]}};
+ run("S.auth='in';S.user='a';api=window.fixtureApi;window.pending=Views.apikeys(document.getElementById('view'))");await run('window.pending');
+ w.document.getElementById('ak-pw').value='synthetic-password';w.document.getElementById('ak-gen').click();
+ run("S.user='b';S.sessGen++;clearAccountData();document.getElementById('view').innerHTML='account-b'");
+ flight.resolve({status:200,json:{ok:true,key:'SYNTHETIC-PLAINTEXT'}});await tick();
+ assert.equal(w.document.getElementById('view').textContent,'account-b');assert.equal(w.document.body.textContent.includes('SYNTHETIC-PLAINTEXT'),false);
+});
