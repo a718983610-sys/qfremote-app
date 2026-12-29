@@ -825,10 +825,13 @@ function loadPayOrders(cursor){
       h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + o.amount + ' 元 · ' + (o.method === 'wechat' ? '微信' : '支付宝') + ' · ' + esc(o.statusText || '') + (o.stage ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
         + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + fmtTime(o.createdAt) + '</div></div>';
       if (o.status === 'reviewing') {
+        var guard = ' data-stage="' + o.stage + '" data-revision="' + esc(o.revision || '') + '"';
+        if (!(o.stage === 1 && o.review1)) {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
-          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（预审）') + '</button>'
-          + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '">驳回</button>';
-        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '">判假封禁</button>';
+          + '<button class="btn" data-po-act="approve"' + guard + ' data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（预审）') + '</button>'
+          + '<button class="btn danger" data-po-act="reject"' + guard + ' data-id="' + esc(o.id) + '">驳回</button>';
+        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake"' + guard + ' data-id="' + esc(o.id) + '">判假封禁</button>';
+        }
         // V2 §5.2 到账核对区（未发钥的审核单）：站长在官方 App 看到到账后点
         // 「确认到账」，服务端写可信台账、worker 随即匹配并发钥；到账时间默认
         // 买家提交截图的时间，可改。预审未过时先确认到账亦可，仍须等预审通过才发钥。
@@ -853,7 +856,7 @@ function loadPayOrders(cursor){
         var act = el.getAttribute('data-po-act'), id = el.getAttribute('data-id');
         var label = act === 'approve' ? '确认裁定通过？' : (act === 'fake' ? '确认判假？将封禁该账号并回收其密钥。' : '确认驳回该订单？');
         if (!confirm(label)) return;
-        api('/admin/api/orders/decide', { orderId: id, decision: act }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
+        api('/admin/api/orders/decide', { orderId: id, decision: act, expectStage: Number(el.getAttribute('data-stage')), expectRevision: el.getAttribute('data-revision') }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ toast('网络连接异常，请稍后再试。'); })
       };
     });
     // V2 §5.2：确认到账（主路径）。金额/单号/渠道取订单自身值，到账时间默认

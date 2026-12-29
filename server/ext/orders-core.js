@@ -406,6 +406,9 @@ function createOrdersCore(deps) {
     return { ok: true, order: view(o, now) };
   }
 
+  function reviewRevision(o) {
+    return crypto.createHash('sha256').update(JSON.stringify([o.status,o.stage,o.payState,o.paymentVerified,o.keyId,o.review1,o.review2])).digest('hex');
+  }
   function view(o, now) {
     settle(o, now);
     normalizePayFields(o);
@@ -461,6 +464,7 @@ function createOrdersCore(deps) {
       } catch (e) {}
     }
     return {
+      revision: reviewRevision(o),
       id: o.id, plan: o.plan, planName: o.planName, amount: o.amount, method: o.method,
       status: o.status, statusText: stText, stage: o.stage,
       payState: o.payState, payStateText: stText, amountCents: o.amountCents,
@@ -583,6 +587,7 @@ function createOrdersCore(deps) {
     if (hooks && hooks.expectStage != null && o.stage !== hooks.expectStage) {
       return { ok: false, code: 'STAGE_MISMATCH', msg: '订单阶段与裁定通道不符，已拒绝执行。' };
     }
+    if (hooks && hooks.expectRevision != null && reviewRevision(o) !== hooks.expectRevision) return {ok:false,code:'REVISION_MISMATCH',msg:'订单已更新，请刷新后重新核对。'};
     settle(o, now);
     if (o.status !== 'reviewing' || !o.stage) return { ok: false, code: 'BAD_STATE', msg: '该订单不在审核中。' };
     const stage = o.stage;

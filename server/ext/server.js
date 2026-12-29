@@ -3367,7 +3367,8 @@ const server = http.createServer(async (req, res) => {
         const o = payOrders.getRaw(String(body.orderId || ''));
         if (!o) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' });
         const decision = String(body.decision || '');
-        const out = payOrders.decide(o.id, decision, '站长', Date.now(), {});
+        if (![1,2].includes(body.expectStage) || typeof body.expectRevision !== 'string') return sendJson(res,409,{ok:false,code:'REVIEW_REFRESH_REQUIRED',msg:'请刷新审核列表后重新核对。'});
+        const out = payOrders.decide(o.id, decision, '站长', Date.now(), {expectStage:body.expectStage,expectRevision:body.expectRevision});
         if (out.ok) {
           if (out.stage === 1) reviewEvents.resolve('order', o.id, '站长', 'review1-' + decision);
           if (out.fake) { await licLockAccount(o.username); }
