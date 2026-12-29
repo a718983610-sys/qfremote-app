@@ -98,9 +98,9 @@ class Store {
       this.data = emptyData();
     }
   }
-  save() {
+  save(next = this.data) {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file + '.tmp', JSON.stringify(this.data));
+    fs.writeFileSync(this.file + '.tmp', JSON.stringify(next));
     fs.renameSync(this.file + '.tmp', this.file);
   }
 }
@@ -884,6 +884,63 @@ function createChatHandler(configOverrides) {
     return n;
   }
   handler.purgeUserSessions = purgeUserSessions;
+
+  // Unlike a forced logout, an account purge also removes the owner's keys,
+  // sync events and both stored copies of that conversation. Never decrypt.
+  handler.purgeAccount = username => {
+    const user = typeof username === 'string' ? norm(username) : '';
+    if (!user) return { ok: false, code: 'VALIDATION' };
+    const map = v => !!v && typeof v === 'object' && !Array.isArray(v);
+    function participant(name) {
+      if (typeof name !== 'string' || !norm(name)) throw new Error('unknown participant');
+      return norm(name);
+    }
+    function involved(conv, names) {
+      const pair = JSON.parse(conv);
+      if (!Array.isArray(pair) || pair.length !== 2 ||
+          (names && (names.length !== 2 || convOf(...pair.map(participant)) !== convOf(...names.map(participant))))) {
+        throw new Error('conflicting conversation');
+      }
+      return pair.map(participant).includes(user);
+    }
+    try {
+      let d;
+      try { d = JSON.parse(fs.readFileSync(store.file, 'utf8')); }
+      catch (e) {
+        if (e.code !== 'ENOENT' || JSON.stringify(store.data) !== JSON.stringify(emptyData()) ||
+            fs.readdirSync(path.dirname(store.file)).some(n => n.startsWith(path.basename(store.file)))) throw e;
+        d = emptyData();
+      }
+      if (!map(d) || !['keys', 'sessions', 'messages', 'graveyard', 'vault', 'readMarks', 'traces'].every(k => map(d[k])) ||
+          !Array.isArray(d.events) || !Number.isSafeInteger(d.eventSeq)) throw new Error('bad chat store');
+      for (const [id, row] of Object.entries(d.sessions)) if (participant(row.user) === user) delete d.sessions[id];
+      for (const name of Object.keys(d.keys)) if (participant(name) === user) delete d.keys[name];
+      for (const table of [d.messages, d.graveyard]) {
+        for (const [id, m] of Object.entries(table)) {
+          if (m.id !== id) throw new Error('conflicting message');
+          if (involved(m.conv, [m.from, m.to])) delete table[id];
+        }
+      }
+      for (const [owner, entries] of Object.entries(d.vault)) {
+        const kept = entries.filter(e => !involved(e.conv, [owner, e.with]));
+        if (participant(owner) === user) delete d.vault[owner];
+        else d.vault[owner] = kept;
+      }
+      for (const table of [d.readMarks, d.traces]) {
+        for (const conv of Object.keys(table)) if (involved(conv)) delete table[conv];
+      }
+      d.events = d.events.filter(e => {
+        if (e.type === 'msg') return !involved(e.msg.conv, [e.msg.from, e.msg.to]);
+        if (!['tomb', 'recall'].includes(e.type) || !Array.isArray(e.parties)) throw new Error('bad event');
+        return !involved(e.conv, e.parties);
+      });
+      store.save(d);
+      store.data = d;
+      profileViewCache.delete(user);
+      delete sendWindows[user];
+      return { ok: true };
+    } catch { return { ok: false, code: 'CHAT_PURGE' }; }
+  };
 
   return handler;
 }
