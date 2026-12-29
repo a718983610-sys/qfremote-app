@@ -73,10 +73,20 @@ function validateNewPassword(pw, pw2, username, oldPw) {
 // 删号数据处置清单（到期执行时逐项跑 deps.steps 同名函数；
 // 缺失步骤记 NOT_RUN，不冒充完成。retain 类为依法/财务留存，不删。）
 const DELETION_CHECKLIST = [
+  { id: 'fence-account', label: '锁定本次注册身份并停止新会话、发钥和数据写入', kind: 'purge' },
   { id: 'revoke-sessions', label: '撤销全部会话（xid/本站会话/在线连接）', kind: 'purge' },
+  { id: 'revoke-api-keys', label: '作废并删除全部 API 密钥及轮换历史', kind: 'purge' },
+  { id: 'revoke-automation', label: '撤销自动化密钥、授权、重连票据和待执行任务', kind: 'purge' },
   { id: 'unbind-devices', label: '解绑全部设备槽位（电脑/移动端）', kind: 'purge' },
   { id: 'void-entitlements', label: '作废/收回名下密钥与 Pro 权益、积分清零', kind: 'purge' },
   { id: 'delete-profile', label: '删除统一档案（昵称/头像/自定义主题图标）', kind: 'purge' },
+  { id: 'delete-theme', label: '删除主题、图标和生成任务', kind: 'purge' },
+  { id: 'delete-feedback', label: '删除有账号归属的反馈记录', kind: 'purge' },
+  { id: 'delete-unattributed-feedback', label: '核对并清除其他反馈系统的本人记录', kind: 'purge' },
+  { id: 'delete-owned-files', label: '删除暂存文件内容和全部索引', kind: 'purge' },
+  { id: 'clear-registration', label: '清除本次注册台账', kind: 'purge' },
+  { id: 'clear-freeze-bans', label: '清除本人冻结、封禁和判定缓存残留', kind: 'purge' },
+  { id: 'detach-retained', label: '解除许可历史、订单和审计中的本人关联', kind: 'purge' },
   { id: 'delete-social', label: '删除好友关系与论坛个人资料（帖子匿名化）', kind: 'purge' },
   { id: 'delete-account', label: '删除控制台账号本体（不封禁）', kind: 'purge' },
   { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },

@@ -837,10 +837,11 @@ function accountDeletionSteps() {
     'void-entitlements': async () => {
       return { ok: false, code: 'ENTITLEMENT_CLOSE_UNAVAILABLE', noEffect: true };
     },
-    'delete-profile': async (u) => {
-      if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
-      profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
-      return { ok: true, code: 'PROFILE_RESET' };
+    ...require('./account-delete-steps.cjs').createDeleteSteps(() => ({
+      apiKeyDesk, profileCore, fileStage, dataDir: DATA_DIR,
+    })),
+    get 'delete-profile'() {
+      return require('./account-delete-steps.cjs').createDeleteSteps(() => ({ profileCore }))['delete-profile'];
     },
     // No approved account-removal port exists. A ban would also block re-registration.
     'delete-account': Object.assign(async () => ({ ok: false, code: 'BAN_REFUSED' }), {
