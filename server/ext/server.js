@@ -126,6 +126,10 @@ let _acctSelfMod = null, _acctSelfPageMod = null;
 try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = require('./account-selfservice-page'); }
 catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
 const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
+let feedbackStore = null;
+try { feedbackStore = require('./account-feedback.cjs').createFeedbackStore({ dataDir: DATA_DIR }); }
+catch (e) { log({ ev: 'feedback-unavailable' }); }
+const feedbackHandler = require('./account-feedback-http.cjs').createFeedbackHandler({ store: feedbackStore, resolveAuth, readJsonBody, sendJson });
 let apiKeyDesk = null;
 try {
   apiKeyDesk = loadProductSession('api-key-desk.cjs', __filename).createApiKeyDesk({
@@ -3088,6 +3092,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
       // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (p === '/license/api/feedback') return feedbackHandler(req, res, u);
       if (p.startsWith('/license/api/self-api-key/')) {
         if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
         const auth = await resolveAuth(req).catch(() => null);
