@@ -2709,11 +2709,15 @@ function quitForInstaller() {
   try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) { /* ignore */ }
   try { app.exit(0); } catch (e) { try { app.quit(); } catch (e2) { /* ignore */ } }
 }
-ipcMain.on('qf-update-open', () => {
+let updateInstallerLaunching = false;
+ipcMain.on('qf-update-open', async () => {
+  if (updateInstallerLaunching) return;
   if (!updateState.download || !updateState.download.file) return;
   let launched = null;
-  try { launched = launchDownloadedInstaller(updateState.download.file); } catch (e) { launched = null; }
-  if (!launched) return;
+  updateInstallerLaunching = true;
+  try { launched = launchDownloadedInstaller(updateState.download.file); if (!launched || !await launched.ready) launched = null; } catch (e) { launched = null; }
+  updateInstallerLaunching = false;
+  if (!launched) { updateState = Object.assign({}, updateState, {phase:'download-failed',error:'安装器启动失败，请重新下载后重试。'}); broadcastUpdate(); return; }
   // 静默安装要替换本应用文件，应用不退会锁文件：先给用户一句话，再同强更口径退出交接。
   updateState = Object.assign({}, updateState, { phase: 'installing' });
   broadcastUpdate();
@@ -2820,11 +2824,15 @@ ipcMain.on('qf-force-download', async () => {
   forceDownloading = false;
   sendForceState();
 });
-ipcMain.on('qf-force-open', () => {
+let forceInstallerLaunching = false;
+ipcMain.on('qf-force-open', async () => {
+  if (forceInstallerLaunching) return;
   if (forceState.download && forceState.download.file) {
     let launched = null;
-    try { launched = launchDownloadedInstaller(forceState.download.file); } catch (e) { launched = null; }
-    if (!launched) return;
+    forceInstallerLaunching = true;
+    try { launched = launchDownloadedInstaller(forceState.download.file); if (!launched || !await launched.ready) launched = null; } catch (e) { launched = null; }
+    forceInstallerLaunching = false;
+    if (!launched) { forceState = Object.assign({}, forceState, {phase:'failed',error:'安装器启动失败，请重新下载后重试。'}); sendForceState(); return; }
     forceState = Object.assign({}, forceState, { phase: 'installing' });
     sendForceState();
     // 安装程序接手后本应用退出，为的是让安装顺利替换文件——交接，不是闪退
