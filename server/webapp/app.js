@@ -4081,7 +4081,9 @@ Views.devices = async function (view, param, seq) {
   }
 };
 Views.device = async function (view, name, seq) {
-  if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
+  const entryUser = S.user, entryGeneration = S.sessGen;
+  const statsCurrent = () => entryUser === S.user && entryGeneration === S.sessGen && (seq == null || seq === renderSeq);
+  if (!S.stats) { try { const st = await api('/home/api/stats'); if (!statsCurrent()) return; if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (!statsCurrent()) return; }
   const devs = (S.stats && S.stats.devices) || [];
   const d = devs.find(x => x.name === name) || { name, os: '', group: '', online: false };
   // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
@@ -4490,7 +4492,9 @@ async function loadSentList(root, seq) {
   }).join('');
 }
 Views.files = async function (view, name, seq) {
-  if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
+  const entryUser = S.user, entryGeneration = S.sessGen;
+  const statsCurrent = () => entryUser === S.user && entryGeneration === S.sessGen && (seq == null || seq === renderSeq);
+  if (!S.stats) { try { const st = await api('/home/api/stats'); if (!statsCurrent()) return; if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (!statsCurrent()) return; }
   const devs = (S.stats && S.stats.devices) || [];
   view.innerHTML = `<h1 class="pt">我的文件</h1><p class="psub">浏览单台设备的文件请进入设备详情或远程桌面；把文件发到同账号的另一台设备，可直接在本页发送与接收。</p>
     <div class="card"><h3>选择设备进入文件管理</h3><div id="fileDevs">${devs.length ? devs.map(devRowHtml).join('') : '<div class="statebox"><b>暂无设备</b><p>设备上线后可进入文件管理。</p></div>'}</div></div>
