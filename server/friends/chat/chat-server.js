@@ -880,7 +880,8 @@ function createChatHandler(configOverrides) {
       const rec = store.data.sessions[h];
       if (rec && String(rec.user || '').trim().toLowerCase() === target) { delete store.data.sessions[h]; n += 1; }
     }
-    if (n) store.save();
+    // 总是落盘：上次 save 失败后内存里已删掉，重试时 n 为 0，按计数决定写盘会让已删令牌留在磁盘上。
+    store.save();
     return n;
   }
   handler.purgeUserSessions = purgeUserSessions;

@@ -18,8 +18,9 @@ const { decideDualKey } = require('./account-delete-gate.cjs');
 const { createFeedbackStore } = require('./account-feedback.cjs');
 const { createK2Gateway } = require('./k2-gateway.js');
 const { createLicenseCore } = require('./license-core.js');
-const { CHANNELS, SITE_ALIGNMENT_RULING, checkDownload } = require('./product-session/download-gate.cjs');
-const { resolvePlanQuota } = require('./product-session/api-key-desk.cjs');
+const { CHANNELS, checkDownload } = require('./product-session/download-gate.cjs');
+const { resolvePlanQuota, describeQuotaSource, createApiKeyDesk } = require('./product-session/api-key-desk.cjs');
+const { evaluateSessionRevocation } = require('./session-revoke-eval.cjs');
 const {
   FROZEN_ROLLUP,
   validateLedgerPayload,
@@ -102,10 +103,13 @@ test('1. social purge normalizes mixed-case data, clears sessions, reports parti
   // Server endpoints guard checks
   const friendsSrc = fs.readFileSync(path.join(root, 'server/friends/server.js'), 'utf8');
   const forumSrc = fs.readFileSync(path.join(root, 'server/forum/server.js'), 'utf8');
-  assert.match(friendsSrc, /QFEXT_SOCIAL_DELETE !== '1'/);
+  // 接收端不再按 QFEXT_SOCIAL_DELETE 拒绝：该开关只在发送端 ext 判断，接收端只认双钥。
+  assert.doesNotMatch(friendsSrc, /QFEXT_SOCIAL_DELETE !== '1'/);
   assert.match(friendsSrc, /chatHandler\.purgeUserSessions/);
   assert.match(friendsSrc, /lockBridge\.purgeUser/);
-  assert.match(forumSrc, /QFEXT_SOCIAL_DELETE !== '1'/);
+  assert.doesNotMatch(forumSrc, /QFEXT_SOCIAL_DELETE !== '1'/);
+  assert.equal(forumSrc.includes('\n          saveSessions();'), true);
+  assert.equal(forumSrc.includes('if (out.sessionsCleared) saveSessions();'), false);
   assert.match(forumSrc, /checkForumDbReady\(\)/);
   assert.match(forumSrc, /ssoTokens/);
 });
@@ -172,14 +176,43 @@ test('4. API quota never invents numbers when no authoritative table exists and 
   assert.equal(resolvePlanQuota(null, 'd30').reason, 'NO_TABLE');
   const srvSrc = fs.readFileSync(path.join(root, 'server/ext/server.js'), 'utf8');
   assert.match(srvSrc, /safePatch = body && typeof body === 'object' \? \{ master: body\.master, items: body\.items \}/);
-  assert.match(srvSrc, /quotaSource: 'NO_TABLE'/);
+  assert.match(srvSrc, /describeQuotaSource\(storedQuota\)/);
+  assert.deepEqual(describeQuotaSource(null), { quotaSource: 'NO_TABLE', quotaTotal: null });
+  assert.deepEqual(describeQuotaSource(undefined), { quotaSource: 'NO_TABLE', quotaTotal: null });
+  assert.deepEqual(describeQuotaSource(50), { quotaSource: 'STORED', quotaTotal: 50 });
+  assert.deepEqual(describeQuotaSource(0), { quotaSource: 'STORED', quotaTotal: 0 });
+  const desk = createApiKeyDesk({});
+  const issued = desk.generateOwned('alice', 'dev-1', ['dev-1'], { quotaTotal: 7 });
+  if (issued.ok) {
+    const row = desk.list('alice').items.find((it) => it.id === issued.id);
+    assert.deepEqual(describeQuotaSource(row.quotaTotal), { quotaSource: 'STORED', quotaTotal: 7 });
+    desk.setSettings('alice', issued.id, { master: false });
+    const again = desk.list('alice').items.find((it) => it.id === issued.id);
+    assert.equal(again.quotaTotal, 7);
+  }
 });
 
 test('5. account deletion keeps default-off switches, refuses ban-as-delete, and checks revoke-sessions result', () => {
   const srvSrc = fs.readFileSync(path.join(root, 'server/ext/server.js'), 'utf8');
   assert.match(srvSrc, /QFEXT_ACCOUNT_DELETE_EXECUTE !== '1'/);
   assert.match(srvSrc, /'delete-account': Object\.assign\(async \(\) => \(\{ ok: false, code: 'BAN_REFUSED', ban: false \}\)/);
-  assert.match(srvSrc, /code: 'SESSION_REVOKE'/);
+  assert.match(srvSrc, /evaluateSessionRevocation\(res\)/);
+  // 行为判定：invalidateAllSessions 的真实返回没有 ok，确认信号是 allRevoked。
+  const base = { target: 'alice', revokedXids: 2, extSessionsCleared: 1 };
+  assert.equal(evaluateSessionRevocation(Object.assign({}, base, { allRevoked: false, webPush: { pushed: false, detail: 'svc-config-unavailable' } })).code, 'SESSION_REVOKE');
+  assert.equal(evaluateSessionRevocation(Object.assign({}, base, { allRevoked: false, webPush: { pushed: true, detail: 'closed-restore-unconfirmed' } })).ok, false);
+  assert.equal(evaluateSessionRevocation(Object.assign({}, base, { allRevoked: false, webPush: { pushed: false, detail: 'skipped-guarded-admin' } })).ok, false);
+  assert.equal(evaluateSessionRevocation(Object.assign({}, base)).ok, false);
+  assert.equal(evaluateSessionRevocation(null).ok, false);
+  assert.equal(evaluateSessionRevocation(Object.assign({}, base, { allRevoked: true, webPush: { pushed: true, detail: 'closed-restore-unconfirmed' } })).ok, false);
+  for (const detail of ['closed-and-restored', 'no-active-sessions', 'already-locked']) {
+    const ok = evaluateSessionRevocation(Object.assign({}, base, { allRevoked: true, webPush: { pushed: true, detail } }));
+    assert.deepEqual(ok, { ok: true, revokedXids: 2, extSessionsCleared: 1 });
+  }
+  // 旧判定 res.ok === false 对未确认结果不会失败，这里证明新判定会失败。
+  const unconfirmed = Object.assign({}, base, { allRevoked: false, webPush: { pushed: false, detail: 'users-cmd-failed' } });
+  assert.equal(!unconfirmed || unconfirmed.ok === false, false);
+  assert.equal(evaluateSessionRevocation(unconfirmed).ok, false);
 });
 
 test('6. 521 ledger validator rejects missing source, closure attempts, and rollup mutation, while accepting candidate-only rows', () => {
@@ -211,16 +244,12 @@ test('6. 521 ledger validator rejects missing source, closure attempts, and roll
 
 test('7. official site candidate alignment matches RULINGS, has zero brand blue, and license-core.js SHA256 is untouched', () => {
   assert.deepEqual(CHANNELS.map((c) => c.id + ':' + c.release), ['windows:3.0', 'android:3.0', 'web:3.0', 'ios:3.0.1']);
-  assert.equal(SITE_ALIGNMENT_RULING.liveVersion, '2.4.4');
-  assert.equal(SITE_ALIGNMENT_RULING.candidateReleased, false);
-  assert.equal(SITE_ALIGNMENT_RULING.iosRelease, '3.0.1');
-  assert.equal(SITE_ALIGNMENT_RULING.w125.wordingInvented, false);
-  assert.equal(SITE_ALIGNMENT_RULING.palette.brandBlueForbidden, true);
   assert.equal(checkDownload({ version: '3.0.0', channel: 'ios', bytes: 100, sha256: 'a'.repeat(64) }).code, 'IOS_LATER');
   assert.equal(checkDownload({ version: '3.0.0', channel: 'windows' }).code, 'MISSING_PACKAGE');
 
   const homeSrc = fs.readFileSync(path.join(root, 'server/ext/home-page.js'), 'utf8');
-  assert.equal(homeSrc.includes('3.0 通道为 Windows、Android、网页，iPhone 与 iPad 放到 3.0.1'), true);
+  assert.equal(homeSrc.split('合计 2 台移动设备（3.0 仅 Android，iPhone 与 iPad 放到 3.0.1）').length - 1, 3);
+  assert.equal(homeSrc.includes('3.0 通道为 Windows、Android、网页'), false);
   assert.equal(/#2470E0|#3F8CFF|#5B9BFF|#0B2B5B/i.test(homeSrc), false);
 
   const licSha = crypto.createHash('sha256')

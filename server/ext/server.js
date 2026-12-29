@@ -831,8 +831,8 @@ function accountDeletionSteps() {
     'revoke-sessions': async (u) => {
       try {
         const res = await invalidateAllSessions(u);
-        if (!res || res.ok === false) return { ok: false, code: 'SESSION_REVOKE' };
-        return { ok: true, revokedXids: res.revokedXids || 0, extSessionsCleared: res.extSessionsCleared || 0 };
+        // invalidateAllSessions 不返回 ok；未确认（allRevoked !== true）按 SESSION_REVOKE 失败。
+        return require('./session-revoke-eval.cjs').evaluateSessionRevocation(res);
       } catch (e) { return { ok: false, code: 'SESSION_REVOKE' }; }
     },
     'unbind-devices': async (u) => {
@@ -3318,7 +3318,16 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             ? apiKeyDesk.openAll(me, body.id)
             : apiKeyDesk.setSettings(me, body && body.id, safePatch);
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
-          return sendJson(res, 200, Object.assign({ quotaSource: 'NO_TABLE' }, out));
+          // 额度来源如实标注：这把密钥上已存有上限就报 STORED；没有上限且仓库无权威额度表才报 NO_TABLE。
+          const listed = apiKeyDesk.list(me);
+          const storedRow = listed && Array.isArray(listed.items)
+            ? listed.items.find((it) => it && it.id === out.id && it.revoked !== true)
+            : null;
+          const storedQuota = storedRow && Number.isFinite(storedRow.quotaTotal) ? storedRow.quotaTotal : null;
+          const quotaView = require('./product-session/api-key-desk.cjs').describeQuotaSource(storedQuota);
+          return sendJson(res, 200, Object.assign({}, out, quotaView, {
+            quotaUsed: storedRow && Number.isFinite(storedRow.quotaUsed) ? storedRow.quotaUsed : 0,
+          }));
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/replace') {
           const body = await readJsonBody(req);

@@ -1367,7 +1367,7 @@ function main() {
         return sendJson(res, 200, { ok: true, cleared: { sessions: nSes, sso: nSso } });
       }
       if (req.method === 'POST' && (sub === '/internal/account-delete-social' || sub === '/internal/account-delete-purge')) {
-        if (process.env.QFEXT_SOCIAL_DELETE !== '1') return sendJson(res, 403, { ok: false, code: 'NOT_ARMED' });
+        // 接收端只认基线双钥门；QFEXT_SOCIAL_DELETE 只由发送端 ext 判断（独立进程环境不一定相同）。
         const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
         if (!gate.ok) return sendJson(res, gate.status, { ok: false, code: gate.code });
         if (!checkForumDbReady()) return sendJson(res, 503, { ok: false, code: 'DB_NOT_READY' });
@@ -1386,7 +1386,9 @@ function main() {
           savePosts();
           saveReplies();
           saveProfiles();
-          if (out.sessionsCleared) saveSessions();
+          // 每次都落盘：上次 saveSessions 失败后内存里已删掉，重试时 sessionsCleared 为 0，
+          // 若按计数决定是否写盘，已删会话会一直留在磁盘上。
+          saveSessions();
         } catch (e) {
           return sendJson(res, 409, { ok: false, code: 'FORUM_IO' });
         }

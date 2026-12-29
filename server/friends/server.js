@@ -498,7 +498,8 @@ function main() {
     try {
       fs.writeFileSync(friendsFile + '.tmp', JSON.stringify({ pairs: exportPairs(state) }, null, 2));
       fs.renameSync(friendsFile + '.tmp', friendsFile);
-    } catch (e) { log({ ev: 'gatefile-error', err: String(e && e.message) }); }
+      return true;
+    } catch (e) { log({ ev: 'gatefile-error', err: String(e && e.message) }); return false; }
   }
 
   // ---- 账号目录（经官方 users 命令，30 秒缓存）----
@@ -1014,7 +1015,9 @@ function main() {
       // 注销处置：先回收仍在生效的共享（MeshCentral 回收失败则整单失败，
       // 关系先留着），再从本服务状态里去掉这个账号的好友、申请和会话。
       if (req.method === 'POST' && (p === '/internal/account-delete-social' || p === '/internal/account-delete-purge')) {
-        if (process.env.QFEXT_SOCIAL_DELETE !== '1') { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'NOT_ARMED' })); }
+        // 接收端只认基线双钥门（两把密钥缺一 NOT_ARMED，不匹配 DUAL_KEY）。
+        // QFEXT_SOCIAL_DELETE 只在发送端 ext 的 delete-social.available() 上判断：
+        // 接收端是独立进程，环境变量不一定相同，在这里再查会让发送端已放行的整单被拒。
         const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
         if (!gate.ok) { res.writeHead(gate.status, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: gate.code })); }
         const body = await readBody(req);
@@ -1035,15 +1038,35 @@ function main() {
         const social = require('../ext/account-social-purge.cjs');
         const out = social.purgeFriendState(state, target);
         if (!out.ok) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out)); }
+        // 注销清号：任何一步没落盘或没清掉都回 409，不把部分清理报成成功。重试是幂等的。
         try {
           saveState();
-          writeFriendsGateFile();
         } catch (e) {
           res.writeHead(409, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ ok: false, code: 'FRIENDS_IO' }));
         }
-        let chat = 0; try { if (typeof chatHandler.purgeUserSessions === 'function') chat = chatHandler.purgeUserSessions(target); } catch (e) {}
-        let lock = 0; try { if (typeof lockBridge.purgeUser === 'function') lock = lockBridge.purgeUser(target); } catch (e) {}
+        if (writeFriendsGateFile() !== true) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'FRIENDS_GATE_IO' }));
+        }
+        let chat = 0;
+        try {
+          if (typeof chatHandler.purgeUserSessions !== 'function') throw new Error('chat-purge-unavailable');
+          chat = chatHandler.purgeUserSessions(target);
+        } catch (e) {
+          log({ ev: 'account-delete-purge-failed', user: target, step: 'chat', err: String(e && e.message) });
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'CHAT_PURGE' }));
+        }
+        let lock = 0;
+        try {
+          if (typeof lockBridge.purgeUser !== 'function') throw new Error('lock-purge-unavailable');
+          lock = lockBridge.purgeUser(target);
+        } catch (e) {
+          log({ ev: 'account-delete-purge-failed', user: target, step: 'lock', err: String(e && e.message) });
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'LOCK_PURGE' }));
+        }
         purgeBanLinkCache(target);
         log({ ev: 'account-delete-purge', user: target, friends: out.friends, requests: out.requests, chat, lock });
         res.writeHead(200, { 'Content-Type': 'application/json' });

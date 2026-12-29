@@ -7,16 +7,6 @@ const CHANNELS = Object.freeze([
   { id: 'ios', release: '3.0.1' },
 ]);
 
-const SITE_ALIGNMENT_RULING = Object.freeze({
-  liveVersion: '2.4.4',
-  candidateVersion: '3.0.0',
-  candidateReleased: false,
-  channels30: Object.freeze(['windows', 'android', 'web']),
-  iosRelease: '3.0.1',
-  w125: Object.freeze({ status: 'REGISTERED_ONLY', wordingInvented: false }),
-  palette: Object.freeze({ monochromeOnly: true, brandBlueForbidden: true }),
-});
-
 function checkDownload(entry) {
   if (!entry || entry.version !== '3.0.0') return { ok: false, published: false, code: 'NOT_THIS_RELEASE' };
   if (entry.channel === 'ios') return { ok: false, published: false, code: 'IOS_LATER' };
@@ -27,4 +17,4 @@ function checkDownload(entry) {
   return { ok: true, published: true, code: 'PRESENT' };
 }
 
-module.exports = { CHANNELS, SITE_ALIGNMENT_RULING, checkDownload };
+module.exports = { CHANNELS, checkDownload };

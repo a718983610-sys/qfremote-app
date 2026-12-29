@@ -326,4 +326,10 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
   };
 }
 
-module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant, resolvePlanQuota };
+// 设置口回包的额度标注：密钥上已存上限就如实报 STORED；没有上限且没有权威额度表才报 NO_TABLE。
+function describeQuotaSource(quotaTotal) {
+  if (Number.isFinite(quotaTotal)) return { quotaSource: 'STORED', quotaTotal };
+  return { quotaSource: 'NO_TABLE', quotaTotal: null };
+}
+
+module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant, resolvePlanQuota, describeQuotaSource };
