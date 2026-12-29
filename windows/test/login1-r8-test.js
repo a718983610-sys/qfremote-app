@@ -211,7 +211,7 @@ function runScheduler(times) {
 }
 // R10（r8 副项）：notifyLeaLogin 成功后记一行 bootLog（去重点之后、无账号内容）。
 {
-  const at = mainJs.indexOf('leaLastNotifiedAccount = String(account);');
+  const at = mainJs.indexOf('retry.markBindingDone();');
   const body = at >= 0 ? mainJs.slice(at, at + 400) : '';
   ok('R10_login_notify_ok_bootlog', body.includes("bootLog('lea.login-notify-ok')"), {});
 }

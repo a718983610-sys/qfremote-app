@@ -286,7 +286,8 @@ function createLeaLoginRetry(deps, opts) {
       if (!isFn(deps.confirmOutcome)) return { confirmed: false, reason: 'no-confirm-hook' };
       const c = await deps.confirmOutcome(args);
       if (!c || typeof c !== 'object') return { confirmed: false, reason: 'bad-confirm-response' };
-      return { confirmed: c.confirmed === true, reason: normStr(c.reason) };
+      return { confirmed: c.confirmed === true, reason: normStr(c.reason),
+        bindingEpoch: normNum(c.bindingEpoch) };
     } catch (e) { return { confirmed: false, reason: 'confirm-throw' }; }
   }
 
@@ -348,8 +349,11 @@ function createLeaLoginRetry(deps, opts) {
     let settled = false;
     const sendP = safeSend({ loginProof: loginProof, accountId: identity.accountId, deviceId: identity.deviceId, attempt: attemptNo })
       .then((r) => { if (!settled) { settled = true; return r; } return { ok: false, reason: 'late-result-ignored', ignored: true }; });
-    const timeoutP = sleep(attemptTimeoutMs).then(() => { if (!settled) { settled = true; return { ok: false, reason: 'timeout', timeout: true }; } return { ok: false, reason: 'late-result-ignored', ignored: true }; });
-    const res = await Promise.race([sendP, timeoutP]);
+    let deadline;
+    const timeout = sleep === defaultSleep ?
+      new Promise(resolve => { deadline = setTimeout(resolve,attemptTimeoutMs); }) : sleep(attemptTimeoutMs);
+    const timeoutP = timeout.then(() => { if (!settled) { settled = true; return { ok: false, reason: 'timeout', timeout: true }; } return { ok: false, reason: 'late-result-ignored', ignored: true }; });
+    const res = await Promise.race([sendP, timeoutP]).finally(() => clearTimeout(deadline));
     if (myToken !== runToken) return 'abandoned';
     if (cancelled) return 'abandoned'; // D-1：取消后迟到的成功回包也不接受
     if (res.ignored) return finishTerminal('attempt-race-error', STATES.FAILED);
@@ -368,7 +372,7 @@ function createLeaLoginRetry(deps, opts) {
       if (cancelled) return 'abandoned'; // D-1：取消后确认上了也不接受
       if (conf.confirmed === true) {
         log('unknown-outcome-confirmed', { attempt: attemptNo });
-        return finishAccepted(null, { confirmedViaStatus: true });
+        return finishAccepted(conf.bindingEpoch > 0 ? {binding_epoch:conf.bindingEpoch} : null, { confirmedViaStatus: true });
       }
       return finishTerminal('unknown-outcome', STATES.UNKNOWN_OUTCOME, { confirmReason: conf.reason || '' });
     }

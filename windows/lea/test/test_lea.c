@@ -3709,6 +3709,7 @@ int main(void) {
             snprintf(a.last_command, sizeof(a.last_command), "%s", "ui.click");
             snprintf(a.last_result, sizeof(a.last_result), "%s", "ok");
             a.last_command_at = 1700000002LL;
+            a.binding_epoch = 8;
             CHECK(lea_local_status_to_json(&a, js, sizeof(js)), "s021-status-to-json");
             CHECK(lea_local_status_from_json(js, &b), "s021-status-from-json");
             CHECK(b.paused == 1 && b.dangerous_consented == 1 &&
@@ -3717,7 +3718,7 @@ int main(void) {
                   strcmp(b.device_id, "node-1") == 0 &&
                   strcmp(b.last_command, "ui.click") == 0 &&
                   strcmp(b.last_result, "ok") == 0 &&
-                  b.last_command_at == 1700000002LL, "s021-status-roundtrip");
+                  b.last_command_at == 1700000002LL && b.binding_epoch == 8, "s021-status-roundtrip");
             /* 缺失字段留默认。 */
             lea_local_status_t d;
             CHECK(lea_local_status_from_json("{}", &d), "s021-status-empty-json-ok");
@@ -3936,7 +3937,8 @@ int main(void) {
                     /* 子进程：降权后写，写完把 "rc|detail" 回传管道。 */
                     close(pfd[0]);
                     char out[96];
-                    if (setgid(65534) != 0 || setuid(65534) != 0) {
+                    /* Unprivileged CI already observes the read-only mode bits. */
+                    if (geteuid() == 0 && (setgid(65534) != 0 || setuid(65534) != 0)) {
                         snprintf(out, sizeof(out), "SETUID-FAIL|");
                     } else {
                         char detail[64] = { 0 };
@@ -4088,7 +4090,8 @@ int main(void) {
                     if (pid == 0) {
                         close(pfd[0]);
                         char out[16];
-                        if (setgid(65534) != 0 || setuid(65534) != 0) {
+                        /* Unprivileged CI already observes the read-only mode bits. */
+                    if (geteuid() == 0 && (setgid(65534) != 0 || setuid(65534) != 0)) {
                             snprintf(out, sizeof(out), "SETUID-FAIL");
                         } else {
                             int r = lea_local_set_paused(rodir, 1);

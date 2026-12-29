@@ -4187,14 +4187,14 @@ async function resolveOwnNodeId() {
     const m = await fetchDevicesModel();
     if (!m.ok || !m.model) return null;
     const host = os.hostname().toLowerCase();
-    const hits = [];
+    const hits = new Set();
     for (const g of (m.model.groups || [])) {
       for (const d of (g.devices || [])) {
         if ((d.host && String(d.host).toLowerCase() === host) ||
-            (d.name && String(d.name).toLowerCase() === host)) hits.push(d.id);
+            (d.name && String(d.name).toLowerCase() === host)) hits.add(d.id);
       }
     }
-    return hits.length === 1 ? hits[0] : null;
+    return hits.size === 1 ? hits.values().next().value : null;
   } catch (e) { return null; }
 }
 
@@ -4649,6 +4649,7 @@ let leaLastNotifiedAccount = '';
  * 模块按 unknown fail-closed，不进等待）。 */
 let leaLoginRetryInstance = null;
 let leaLoginGeneration = 0;
+let leaLoginPreparing = null;
 let leaLoginDeviceIdCache = '';
 let leaLoginSessionCache = null;
 let leaLoginSidCache = null;
@@ -4891,13 +4892,16 @@ async function queryLeaUserSid() {
   } catch (e) { /* ignore */ }
   return null;
 }
-async function queryLeaSessionState() {
+async function queryLeaSessionState(identifyOnly = false) {
+  if (identifyOnly && leaLoginSessionCache != null) return {sessionId:leaLoginSessionCache};
   try {
     const ps = windowsSystemExe(path.join('WindowsPowerShell', 'v1.0', 'powershell.exe'));
     const r = await spawnCapture(ps, ['-NoProfile', '-NonInteractive', '-Command', '[System.Diagnostics.Process]::GetCurrentProcess().SessionId'], 5000);
     const sid = parseInt(String((r && r.stdout) || '').trim(), 10);
     if (!Number.isSafeInteger(sid)) return { sessionId: leaLoginSessionCache, state: 'unknown', stateName: '', source: 'qwinsta' };
     leaLoginSessionCache = sid;
+    // Session state matters only if the service refuses a login during WTS startup.
+    if (identifyOnly) return {sessionId:sid};
     const qw = windowsSystemExe('qwinsta.exe');
     const q = await spawnCapture(qw, [], 5000);
     if (!q || q.ok !== true) return { sessionId: sid, state: 'unknown', stateName: '', source: 'qwinsta' };
@@ -4952,8 +4956,13 @@ async function confirmLeaLoginOutcomeFor(args) {
     if (typeof a.attemptStartedAtUnix === 'number' && st.last_command_at < a.attemptStartedAtUnix) {
       return { confirmed: false, reason: 'last-command-before-attempt' };
     }
-    if (a.deviceId && st.device_id && st.device_id !== a.deviceId) return { confirmed: false, reason: 'device-mismatch' };
-    return { confirmed: true };
+    if (!a.deviceId || !st.device_id || devicesMod.bareNodeId(st.device_id) !== devicesMod.bareNodeId(a.deviceId)) {
+      return {confirmed:false, reason:'device-mismatch'};
+    }
+    if (!a.accountId || st.account_id !== a.accountId || !(st.binding_epoch > 0)) {
+      return {confirmed:false, reason:'binding-identity-unconfirmed'};
+    }
+    return {confirmed:true, bindingEpoch:st.binding_epoch};
   } catch (e) { return { confirmed: false, reason: 'throw' }; }
 }
 function createLeaLoginRetryFor(account, deviceId) {
@@ -4976,78 +4985,95 @@ function createLeaLoginRetryFor(account, deviceId) {
     },
   });
 }
-/* 绑定确认阶段（只在 login_changed 已确认成功后跑一次）：rebind 取票
- * 据 → keys.sync-revoked 写吊销快照 → binding.confirm。失败只记
- * 日志、绑定留 PENDING（fail-closed），绝不回头重发登录通知。
- * 随后 syncLockOwner（H25）与 maybeRenewSelfBind（C1 静默续期）。 */
-async function finalizeLeaBinding(account, deviceId, epoch, loginResult) {
-  if (deviceId && Number.isSafeInteger(epoch)) {
-    const rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
-    if (rb && rb.status === 200 && rb.json && rb.json.ticket) {
-      const snap = rb.json.revocations;
-      const fullIds = (snap && Array.isArray(snap.revoked_key_ids)) ? snap.revoked_key_ids : null;
-      if (fullIds && fullIds.every((x) => typeof x === 'string' && x)) {
-        const hasSnapGen = snap && snap.generation !== undefined;
-        const genRaw = hasSnapGen ? snap.generation : rb.json.revocation_generation;
-        let gen = null;
-        let genBad = false;
-        if (genRaw !== undefined) {
-          if (typeof genRaw === 'number' && Number.isSafeInteger(genRaw) && genRaw >= 0) gen = genRaw;
-          else genBad = true;
-        }
-        const sigRaw = snap && typeof snap.sync_signature === 'string' ? snap.sync_signature : null;
-        if (genBad) {
-          bootLog('lea.sync-revoked-bad-generation', JSON.stringify(genRaw));
-        } else if (gen === null) {
-          bootLog('lea.sync-revoked-no-generation');
-        } else if (!sigRaw) {
-          bootLog('lea.sync-revoked-no-signature');
-        } else {
-          const syncObj = { cmd: 'keys.sync-revoked', key_ids: fullIds, generation: gen, sync_signature: sigRaw };
-          const sr = leaNotifyInternal(syncObj);
-          if (!sr || sr.ok !== true) bootLog('lea.sync-revoked-failed', (sr && (sr.code || sr.reason)) || 'unknown');
-        }
-      } else {
-        bootLog('lea.sync-revoked-no-snapshot', snap === undefined ? 'missing' : 'invalid');
-      }
-      const cf = leaNotifyInternal(Object.assign({ cmd: 'binding.confirm' }, rb.json.ticket));
-      if (!cf || cf.ok !== true) bootLog('lea.binding-confirm-failed', (cf && (cf.code || cf.reason)) || 'unknown');
-    } else {
-      bootLog('lea.rebind-failed', rb ? String(rb.status) : 'no-response');
-    }
-  } else if (deviceId) {
-    // 有 deviceId 但 LEA 响应里没有 binding_epoch：rebind/confirm 全
-    // 跳过，绑定留 PENDING。正常不应发生（C 端 login_changed 的
-    // result 格式由 lea_binding_login_result 锁死并单测覆盖），只记
-    // 日志不静默（result 无秘密，只有 binding_epoch 等回包字段）。
-    bootLog('lea.login-no-epoch', JSON.stringify(loginResult || null));
+/* login_changed 已确认后只推进同一设备、同一代次的绑定。网络失败
+ * 可重取票据，绝不重发登录或结果不明的宿主命令。 */
+async function finalizeLeaBinding(account, deviceId, epoch, isCurrent) {
+  if (!isCurrent()) return false;
+  if (!deviceId || !Number.isSafeInteger(epoch) || epoch <= 0) {
+    bootLog('lea.login-no-epoch');
+    return false;
   }
-  // H25：锁组件 device.json 跟随新账号（见 syncLockOwner）。
-  try { await syncLockOwner(String(account)); } catch (e) { /* ignore */ }
-  // C1：登录成功后静默续期检查（best-effort，不阻塞登录返回）。
-  try { await maybeRenewSelfBind(); } catch (e) { /* ignore */ }
+  let rb, pcHash;
+  try {
+    const code = deviceCodeStore.ensure();
+    if (code) pcHash = require('node:crypto').createHash('sha256').update(String(code).trim()).digest('hex');
+  } catch { /* Existing LEA commands remain available without a licensed PC slot. */ }
+  for (const delay of [0, 350, 1000, 3000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (!isCurrent()) return false;
+    rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind',
+      { account_id: account, binding_epoch: epoch, license_pc_hash: pcHash }).catch(() => null);
+    if (rb?.status > 0 && rb.status < 500) break;
+  }
+  if (!isCurrent()) return false;
+  const ticket = rb?.json?.ticket;
+  if (rb?.status !== 200 || !ticket || ticket.account_id !== account ||
+      devicesMod.bareNodeId(ticket.device_id) !== devicesMod.bareNodeId(deviceId) ||
+      ticket.binding_epoch !== epoch) {
+    bootLog('lea.rebind-failed', rb ? String(rb.status) : 'no-response');
+    return false;
+  }
+  const snap = rb.json.revocations;
+  const generation = snap?.generation ?? rb.json.revocation_generation;
+  if (!Array.isArray(snap?.revoked_key_ids) || !snap.revoked_key_ids.every(x => typeof x === 'string' && x)
+      || !Number.isSafeInteger(generation) || generation < 0 ||
+      typeof snap.sync_signature !== 'string' || !snap.sync_signature) {
+    bootLog('lea.sync-revoked-invalid');
+    return false;
+  }
+  const sr = await leaNotifyInternalAsync({ cmd: 'keys.sync-revoked', key_ids: snap.revoked_key_ids,
+    generation, sync_signature: snap.sync_signature }, 10000);
+  if (!isCurrent()) return false;
+  if (sr?.ok !== true) {
+    bootLog('lea.sync-revoked-failed', sr?.code || sr?.reason || 'unknown');
+    return false;
+  }
+  const cf = await leaNotifyInternalAsync({ ...ticket, cmd: 'binding.confirm' }, 10000);
+  if (!isCurrent()) return false;
+  if (cf?.ok !== true || cf.result?.binding_state !== 'ACTIVE' || Number(cf.result.binding_epoch) !== epoch) {
+    bootLog('lea.binding-confirm-failed', cf?.code || cf?.reason || 'unconfirmed');
+    return false;
+  }
+  // These independent maintenance tasks must not delay the ready event.
+  syncLockOwner(account).catch(() => {});
+  maybeRenewSelfBind().catch(() => {});
+  return true;
 }
 async function notifyLeaLogin(account) {
   if (IS_TEST && !testIsolationValidated) { bootLog('lea.login-notify-test-denied', 'isolation-not-validated'); return { ok: false, reason: 'test-isolation-not-validated' }; } // TEST 隔离：未通过启动校验绝不进入登录流程。
+  let preparing;
   try {
     if (!account || account === leaLastNotifiedAccount) return { ok: false, reason: 'skip' };
-    /* V2a 行为⑨（跨调用单飞）：同一账号的前一次登录通知仍在途时不
-     * 另起一轮——旧实例的 begin 仍在跑，新实例会重复发包。终态
-     * （DONE/CANCELLED/EXPIRED/UNKNOWN_OUTCOME/FAILED）才放行。 */
-    if (leaLoginRetryInstance) {
-      const st = leaLoginRetryInstance.getState();
-      if (st !== 'DONE' && st !== 'CANCELLED' && st !== 'EXPIRED' && st !== 'UNKNOWN_OUTCOME' && st !== 'FAILED') {
-        return { ok: false, reason: 'already-in-flight' };
-      }
-    }
-    let deviceId = null;
-    try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
-    leaLoginDeviceIdCache = deviceId || '';
-    /* 会话／SID 预取（best-effort，失败即 null、模块按 unknown
-     * fail-closed；不阻塞首次发送——暂态判定只在被拒后才需要）。 */
-    try { await queryLeaSessionState(); } catch (e) { /* ignore */ }
-    try { await queryLeaUserSid(); } catch (e) { /* ignore */ }
+    if (leaLoginPreparing?.account === account) return {ok:false, reason: 'already-in-flight'};
+    // Acquire the slot before the first await, including node discovery.
     const generation = ++leaLoginGeneration;
+    preparing = leaLoginPreparing = {account, generation};
+    const isCurrent = () => generation === leaLoginGeneration &&
+      currentGateUsername() === account && !settings.auth.manualLogout;
+    if (leaLoginRetryInstance) {
+      const states = leaLoginRetry.STATES;
+      if ([states.LOGIN_PENDING, states.LOGIN_ACCEPTED, states.WAIT_WTS_ACTIVE, states.BINDING_FINALIZE]
+        .includes(leaLoginRetryInstance.getState())) leaLoginRetryInstance.cancel('identity-changed');
+    }
+    // These independent lookups formerly added three serial Windows process
+    // waits to node discovery. Only single, unambiguous matches are accepted.
+    const [deviceId] = await Promise.all([
+      (async () => {
+        // Installer and background device registration may still be starting.
+        for (const delay of [0, 350, 1000, 3000, 6000]) {
+          if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+          if (!isCurrent()) return null;
+          const id = await resolveOwnNodeId().catch(() => null);
+          if (id) return id;
+        }
+        return null;
+      })(),
+      queryLeaSessionState(true).catch(() => null),
+      queryLeaUserSid().catch(() => null),
+    ]);
+    if (!isCurrent()) return {ok:false,reason:'identity-changed'};
+    if (!deviceId) return {ok:false,reason:'device-unresolved'};
+    leaLoginDeviceIdCache = deviceId;
     const retry = createLeaLoginRetryFor(String(account), deviceId || '');
     leaLoginRetryInstance = retry;
     /* V2a：登录通知走自动重试（1 次初发＋最多 2 次补发，TTL 180 秒，
@@ -5058,6 +5084,7 @@ async function notifyLeaLogin(account) {
       windowsSessionId: leaLoginSessionCache, windowsUserSid: leaLoginSidCache,
       loginGeneration: generation,
     });
+    if (!isCurrent()) return {ok:false,reason:'identity-changed'};
     if (!outcome.accepted) {
       bootLog('lea.login-notify-failed', String(outcome.reason || 'retry-terminal') + ' exe=' + String(leaClientExePath() || ''));
       return { ok: false, reason: outcome.reason || 'retry-terminal' };
@@ -5067,19 +5094,29 @@ async function notifyLeaLogin(account) {
     // 里无行可查（r7 实证：17:25 之后零新行，尽管其间 6 次 LEA 事件）。此处
     // 成功即记一行——去重保证同一账号一次登录只记一次（登出后重置），无账号、
     // 令牌、cookie 内容；4a 通过时 boot log 即有可观测的成功行。
-    bootLog('lea.login-notify-ok');
+    bootLog('lea.login-accepted');
     // DS 第二轮 #1：result.binding_epoch 正常是 JSON number（C 端 %lld 裸整数），
     // 但 stdout 万一被重序列化成字符串也不静默跳过——归一化后再验 isSafeInteger。
     // 缺失／非数字时 Number 得 NaN，仍走下面的 lea.login-no-epoch 分支。
     const rawEpoch = outcome.result && outcome.result.binding_epoch;
     const epoch = (typeof rawEpoch === 'number' || typeof rawEpoch === 'string') ? Number(rawEpoch) : NaN;
     retry.markBindingFinalize();
-    await finalizeLeaBinding(String(account), deviceId, epoch, outcome.result);
+    const confirmed = await finalizeLeaBinding(String(account), deviceId, epoch, isCurrent);
+    if (!isCurrent()) return {ok:false,reason:'identity-changed'};
+    if (!confirmed) {
+      retry.cancel('binding-unconfirmed');
+      return {ok:false,reason:'binding-unconfirmed'};
+    }
     retry.markBindingDone();
-    return { ok: true };
+    bootLog('lea.login-notify-ok');
+    return { ok:true, bound:true };
   } catch (e) { bootLog('lea.login-notify-throw', (e && e.message) || String(e)); return { ok: false, reason: 'throw' }; }
+  finally { if (preparing && leaLoginPreparing === preparing) leaLoginPreparing = null; }
 }
 async function notifyLeaLogout() {
+  ++leaLoginGeneration;
+  leaLoginPreparing = null;
+  leaLoginDeviceIdCache = '';
   try {
     // A7-whitelist：登出带 account_id（C 端须与当前绑定一致才放行；
     // 拿不到账号时不带字段，绑定在位时 C 端即拒绝）。
@@ -5087,7 +5124,7 @@ async function notifyLeaLogout() {
     leaLastNotifiedAccount = '';
     const logoutObj = { cmd: 'session.logout' };
     if (account) logoutObj.account_id = String(account);
-    const r = leaNotifyInternal(logoutObj);
+    const r = await leaNotifyInternalAsync(logoutObj,10000);
     if (!r || r.ok !== true) bootLog('lea.logout-notify-failed', (r && (r.code || r.reason)) || 'unknown');
     return { ok: !!(r && r.ok) };
   } catch (e) { bootLog('lea.logout-notify-throw', (e && e.message) || String(e)); return { ok: false }; }
