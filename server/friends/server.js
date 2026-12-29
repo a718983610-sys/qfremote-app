@@ -1014,29 +1014,40 @@ function main() {
       // 注销处置：先回收仍在生效的共享（MeshCentral 回收失败则整单失败，
       // 关系先留着），再从本服务状态里去掉这个账号的好友、申请和会话。
       if (req.method === 'POST' && (p === '/internal/account-delete-social' || p === '/internal/account-delete-purge')) {
+        if (process.env.QFEXT_SOCIAL_DELETE !== '1') { res.writeHead(403, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'NOT_ARMED' })); }
         const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
         if (!gate.ok) { res.writeHead(gate.status, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: gate.code })); }
         const body = await readBody(req);
         const target = String(body.username || '').trim().toLowerCase();
         if (!target) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ ok: false, code: 'VALIDATION' })); }
-        const active = state.shares.filter((s) => s && s.status === 'active' && (s.owner === target || s.grantee === target));
+        const active = (Array.isArray(state.shares) ? state.shares : []).filter((s) => s && s.status === 'active' && (String(s.owner || '').trim().toLowerCase() === target || String(s.grantee || '').trim().toLowerCase() === target));
         let failed = 0;
         for (const share of active) {
-          const revoked = await revokeShare(share, 'account-delete');
+          let revoked = null;
+          try { revoked = await revokeShare(share, 'account-delete'); } catch (e) { revoked = { ok: false }; }
           if (!revoked || revoked.ok !== true) failed += 1;
         }
         if (failed) {
-          saveState();
+          try { saveState(); } catch (e) {}
           res.writeHead(409, { 'Content-Type': 'application/json' });
           return res.end(JSON.stringify({ ok: false, code: 'SHARE_REVOKE', failed }));
         }
         const social = require('../ext/account-social-purge.cjs');
         const out = social.purgeFriendState(state, target);
-        saveState();
-        writeFriendsGateFile();
-        log({ ev: 'account-delete-purge', user: target, friends: out.friends, requests: out.requests });
+        if (!out.ok) { res.writeHead(400, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out)); }
+        try {
+          saveState();
+          writeFriendsGateFile();
+        } catch (e) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          return res.end(JSON.stringify({ ok: false, code: 'FRIENDS_IO' }));
+        }
+        let chat = 0; try { if (typeof chatHandler.purgeUserSessions === 'function') chat = chatHandler.purgeUserSessions(target); } catch (e) {}
+        let lock = 0; try { if (typeof lockBridge.purgeUser === 'function') lock = lockBridge.purgeUser(target); } catch (e) {}
+        purgeBanLinkCache(target);
+        log({ ev: 'account-delete-purge', user: target, friends: out.friends, requests: out.requests, chat, lock });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        return res.end(JSON.stringify(Object.assign({ idempotent: true }, out)));
+        return res.end(JSON.stringify(Object.assign({ idempotent: true, cleared: { chat, lock } }, out)));
       }
       // 封禁缓存失效（P5-010 DEV-18，DS 门二 Q2 附带项）：ext 在 lift 清位后调用，只清 banLink 缓存、不动会话
       if (req.method === 'POST' && p === '/internal/ban-cache-flush') {

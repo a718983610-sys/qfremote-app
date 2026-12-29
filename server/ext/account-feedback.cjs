@@ -4,14 +4,27 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
+const TICKET_RE = /^[A-Za-z0-9_-]{4,40}$/;
+
 function createFeedbackStore({ dataDir } = {}) {
   const file = dataDir ? path.join(dataDir, 'account-feedback.jsonl') : null;
   const rows = [];
   if (file) {
     try {
+      const byKey = new Map();
       for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
         if (!line.trim()) continue;
-        try { rows.push(JSON.parse(line)); } catch (e) { /* skip torn line */ }
+        try {
+          const parsed = JSON.parse(line);
+          if (!parsed || typeof parsed.account !== 'string' || typeof parsed.id !== 'string') continue;
+          const key = parsed.account + '\n' + parsed.id;
+          if (byKey.has(key)) {
+            rows[byKey.get(key)] = parsed;
+          } else {
+            byKey.set(key, rows.length);
+            rows.push(parsed);
+          }
+        } catch (e) { /* skip torn line */ }
       }
     } catch (e) { if (e.code !== 'ENOENT') throw e; }
   }
@@ -24,13 +37,19 @@ function createFeedbackStore({ dataDir } = {}) {
     if (!file) return;
     fs.mkdirSync(dataDir, { recursive: true });
     const body = rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : '');
-    fs.writeFileSync(file, body, { mode: 0o640 });
+    const tmp = file + '.tmp-' + process.pid;
+    fs.writeFileSync(tmp, body, { mode: 0o640 });
+    fs.renameSync(tmp, file);
   }
   return {
     submit(account, text, opts) {
       const me = String(account || '').trim().toLowerCase();
       const body = String(text || '').replace(/[\u0000-\u001F\u007F]/g, ' ').trim();
-      const ticket = opts && typeof opts.ticket === 'string' && /^[A-Za-z0-9_-]{4,40}$/.test(opts.ticket) ? opts.ticket : '';
+      const hasTicket = !!(opts && opts.ticket !== undefined && opts.ticket !== null && opts.ticket !== '');
+      if (hasTicket && (typeof opts.ticket !== 'string' || !TICKET_RE.test(opts.ticket))) {
+        return { ok: false, code: 'BAD_TICKET' };
+      }
+      const ticket = hasTicket ? opts.ticket : '';
       if (!me) return { ok: false, code: 'LOGIN' };
       const prior = ticket ? rows.find((r) => r.account === me && r.id === ticket) : null;
       if (prior && prior.status === 'stored') return { ok: true, account: me, id: prior.id, duplicate: true };
@@ -69,14 +88,10 @@ function createFeedbackStore({ dataDir } = {}) {
       for (let i = rows.length - 1; i >= 0; i--) {
         if (rows[i].account === me) { rows.splice(i, 1); n++; }
       }
-      if (file) {
-        fs.mkdirSync(dataDir, { recursive: true });
-        const body = rows.map((r) => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : '');
-        fs.writeFileSync(file, body, { mode: 0o640 });
-      }
+      rewrite();
       return { ok: true, removed: n };
     }
   };
 }
 
-module.exports = { createFeedbackStore };
+module.exports = { createFeedbackStore, TICKET_RE };

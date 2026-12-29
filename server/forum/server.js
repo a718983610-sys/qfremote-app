@@ -1367,19 +1367,31 @@ function main() {
         return sendJson(res, 200, { ok: true, cleared: { sessions: nSes, sso: nSso } });
       }
       if (req.method === 'POST' && (sub === '/internal/account-delete-social' || sub === '/internal/account-delete-purge')) {
+        if (process.env.QFEXT_SOCIAL_DELETE !== '1') return sendJson(res, 403, { ok: false, code: 'NOT_ARMED' });
         const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
         if (!gate.ok) return sendJson(res, gate.status, { ok: false, code: gate.code });
+        if (!checkForumDbReady()) return sendJson(res, 503, { ok: false, code: 'DB_NOT_READY' });
         const data = await readBody(req);
         const target = String(data.username || '').trim().toLowerCase();
         if (!target) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
         const social = require('../ext/account-social-purge.cjs');
-        const out = social.anonymizeForum({ posts: postsDb.items, replies: repliesDb.items, profiles }, target);
+        const out = social.anonymizeForum({ posts: postsDb.items, replies: repliesDb.items, profiles, sessions }, target);
         if (!out.ok) return sendJson(res, 400, out);
-        savePosts();
-        saveReplies();
-        saveProfiles();
-        modlog({ actor: 'system', action: 'account-delete-purge', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies });
-        return sendJson(res, 200, Object.assign({ idempotent: true }, out));
+        let nSso = 0;
+        for (const [k2, v2] of ssoTokens) {
+          if (v2 && String(v2.user || '').trim().toLowerCase() === target) { ssoTokens.delete(k2); nSso += 1; }
+        }
+        banLinkCacheF.delete(target);
+        try {
+          savePosts();
+          saveReplies();
+          saveProfiles();
+          if (out.sessionsCleared) saveSessions();
+        } catch (e) {
+          return sendJson(res, 409, { ok: false, code: 'FORUM_IO' });
+        }
+        modlog({ actor: 'system', action: 'account-delete-purge', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies + ',ses=' + out.sessionsCleared + ',sso=' + nSso });
+        return sendJson(res, 200, Object.assign({ idempotent: true, ssoCleared: nSso }, out));
       }
       if (req.method === 'POST' && sub === '/internal/ban-cache-flush') {
         const secret = licInternalSecret();

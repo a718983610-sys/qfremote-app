@@ -828,7 +828,13 @@ function accountDeletionSteps() {
   };
   const socialGate = require('./account-delete-gate.cjs');
   return {
-    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
+    'revoke-sessions': async (u) => {
+      try {
+        const res = await invalidateAllSessions(u);
+        if (!res || res.ok === false) return { ok: false, code: 'SESSION_REVOKE' };
+        return { ok: true, revokedXids: res.revokedXids || 0, extSessionsCleared: res.extSessionsCleared || 0 };
+      } catch (e) { return { ok: false, code: 'SESSION_REVOKE' }; }
+    },
     'unbind-devices': async (u) => {
       const out = await reclaim(u);
       if (!out.ok) return out;
@@ -3179,7 +3185,19 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const auth = await resolveAuth(req).catch(() => null);
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
-        const items = feedbackStore.list(me).map((row) => ({ text: row.text, at: row.at }));
+        const qId = u.searchParams.get('id');
+        if (qId) {
+          const row = feedbackStore.get(me, qId);
+          if (!row) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+          const item = { id: row.id, text: row.text, at: row.at, status: row.status || 'stored' };
+          if (row.code) item.code = row.code;
+          return sendJson(res, 200, { ok: true, account: me, item });
+        }
+        const items = feedbackStore.list(me).map((row) => {
+          const item = { id: row.id, text: row.text, at: row.at, status: row.status || 'stored' };
+          if (row.code) item.code = row.code;
+          return item;
+        });
         return sendJson(res, 200, { ok: true, account: me, items });
       }
       if (req.method === 'POST' && p === '/license/api/feedback') {
@@ -3191,7 +3209,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (body && body.account && String(body.account).trim().toLowerCase() !== me) {
           return sendJson(res, 400, { ok: false, code: 'ACCOUNT_MISMATCH', msg: '反馈只能记在当前登录账号上。' });
         }
-        const out = feedbackStore.submit(me, body && body.text);
+        const opts = body && body.ticket !== undefined ? { ticket: body.ticket } : undefined;
+        const out = feedbackStore.submit(me, body && body.text, opts);
         return sendJson(res, out.ok ? 200 : 400, out);
       }
       if (p.startsWith('/license/api/self-api-key/')) {
@@ -3293,11 +3312,13 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/settings') {
           const body = await readJsonBody(req);
+          // 仓库无权威额度表：HTTP 设置口不接受调用方自报 quotaTotal，防止编造上限。
+          const safePatch = body && typeof body === 'object' ? { master: body.master, items: body.items } : {};
           const out = body && body.openAll === true
             ? apiKeyDesk.openAll(me, body.id)
-            : apiKeyDesk.setSettings(me, body && body.id, body || {});
+            : apiKeyDesk.setSettings(me, body && body.id, safePatch);
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
-          return sendJson(res, 200, out);
+          return sendJson(res, 200, Object.assign({ quotaSource: 'NO_TABLE' }, out));
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/replace') {
           const body = await readJsonBody(req);

@@ -8,7 +8,8 @@ const { createLicenseCore } = require('../ext/license-core');
 const { createStore } = require('../friends/support/support-store');
 const { createAiChannel } = require('../friends/support/ai-channel');
 const { createK2Wiring } = require('./');
-const NOW = Date.parse('2026-12-12T09:00:00Z');
+// Use current wall-clock time as fixture baseline so frozen license-core.js save()/writeMirror() does not reap d7 keys as past-dated.
+const NOW = Date.now();
 const QUESTION = 'zzzzqqqqxxxx';
 const success = text => ({ ok: true, json: async () => ({ choices: [{ message: { content: text } }] }) });
 

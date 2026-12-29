@@ -689,7 +689,7 @@ document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListe
 
 /* ----- 付费与激活行 ----- */
 var LICROWS=[
- ['activate','输入密钥激活',IC.key,'密钥与账号绑定；普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准'],
+ ['activate','输入密钥激活',IC.key,'密钥与账号绑定；普通会员合同名额为 2 台电脑和合计 2 台移动设备（3.0 通道为 Windows、Android、网页，iPhone 与 iPad 放到 3.0.1）；实际可绑定数量以账号当前额度为准'],
  ['buy','购买激活密钥',IC.crown,'在售普通档 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro。'],
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
@@ -714,13 +714,13 @@ document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListene
     return;
   }
   if(k==='activate'){
-    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
+    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备。普通会员合同名额为 2 台电脑和合计 2 台移动设备（3.0 通道为 Windows、Android、网页，iPhone 与 iPad 放到 3.0.1）；实际可绑定数量以账号当前额度为准。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
     /* 注：对话框按钮点击会先关闭对话框，故上方领取分支以页面领取框为正式落点 */
     var ck=$('claimKeyInp'); if(ck){ ck.scrollIntoView({behavior:'smooth',block:'center'}); }
     return;
   }
   if(k==='slots'){
-    showDialog('我的设备名额','<p>'+esc($('licSlots').textContent)+'</p><p>普通会员名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）。Pro 不限绑定台数，不代表不限并发。</p>'); return;
+    showDialog('我的设备名额','<p>'+esc($('licSlots').textContent)+'</p><p>普通会员名额为 2 台电脑和合计 2 台移动设备（3.0 通道为 Windows、Android、网页，iPhone 与 iPad 放到 3.0.1）。Pro 不限绑定台数，不代表不限并发。</p>'); return;
   }
   if(k==='web'){
     showDialog('网页版权益','<p>'+esc($('licWeb').textContent)+'</p><p>网页版远程控制须激活符合条件的付费密钥并具备有效授权。试用或 Pro 身份本身不代表网页版资格。</p>'); return;

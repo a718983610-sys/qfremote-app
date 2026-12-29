@@ -14,56 +14,80 @@ function norm(account) {
   return String(account || '').trim().toLowerCase();
 }
 
+function deleteMatchingKeys(obj, me) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return 0;
+  let n = 0;
+  for (const k of Object.keys(obj)) {
+    if (norm(k) === me) {
+      delete obj[k];
+      n += 1;
+    }
+  }
+  return n;
+}
+
 function purgeFriendState(state, account) {
   if (!state || typeof state !== 'object' || Array.isArray(state)) return { ok: false, code: 'VALIDATION' };
   const me = norm(account);
   if (!me) return { ok: false, code: 'VALIDATION' };
   if (!state.friends || typeof state.friends !== 'object' || Array.isArray(state.friends)) state.friends = {};
   let friends = 0;
-  const mine = state.friends[me] && typeof state.friends[me] === 'object' ? state.friends[me] : {};
-  for (const other of Object.keys(mine)) {
-    delete mine[other];
-    if (state.friends[other] && typeof state.friends[other] === 'object') delete state.friends[other][me];
-    friends += 1;
+  for (const key of Object.keys(state.friends)) {
+    if (norm(key) === me) {
+      const mine = state.friends[key] && typeof state.friends[key] === 'object' ? state.friends[key] : {};
+      for (const other of Object.keys(mine)) {
+        delete mine[other];
+        const otherNorm = norm(other);
+        for (const okKey of Object.keys(state.friends)) {
+          if (norm(okKey) === otherNorm && state.friends[okKey] && typeof state.friends[okKey] === 'object') {
+            deleteMatchingKeys(state.friends[okKey], me);
+          }
+        }
+        friends += 1;
+      }
+      delete state.friends[key];
+    }
   }
-  delete state.friends[me];
   for (const other of Object.keys(state.friends)) {
     const row = state.friends[other];
-    if (row && Object.prototype.hasOwnProperty.call(row, me)) {
-      delete row[me];
-      friends += 1;
+    if (row && typeof row === 'object' && !Array.isArray(row)) {
+      friends += deleteMatchingKeys(row, me);
     }
   }
   const requestsIn = Array.isArray(state.requests) ? state.requests : [];
-  const requests = requestsIn.filter((r) => r && (r.from === me || r.to === me)).length;
-  state.requests = requestsIn.filter((r) => r && r.from !== me && r.to !== me);
+  const requests = requestsIn.filter((r) => r && (norm(r.from) === me || norm(r.to) === me)).length;
+  state.requests = requestsIn.filter((r) => r && norm(r.from) !== me && norm(r.to) !== me);
   let shares = 0;
   if (Array.isArray(state.shares)) {
     for (const share of state.shares) {
       if (!share || share.status !== 'active') continue;
-      if (share.owner !== me && share.grantee !== me) continue;
+      if (norm(share.owner) !== me && norm(share.grantee) !== me) continue;
       share.status = 'revoked';
       share.revokeReason = 'account-delete';
       shares += 1;
     }
   }
   if (state.blocks && typeof state.blocks === 'object' && !Array.isArray(state.blocks)) {
-    delete state.blocks[me];
+    deleteMatchingKeys(state.blocks, me);
     for (const from of Object.keys(state.blocks)) {
-      if (state.blocks[from] && typeof state.blocks[from] === 'object') delete state.blocks[from][me];
+      if (state.blocks[from] && typeof state.blocks[from] === 'object') deleteMatchingKeys(state.blocks[from], me);
     }
   }
   for (const key of ['onboarded', 'searchWindows', 'requestDays']) {
-    if (state[key] && typeof state[key] === 'object' && !Array.isArray(state[key])) delete state[key][me];
+    deleteMatchingKeys(state[key], me);
   }
+  let sessionsCleared = 0;
   if (state.sessions && typeof state.sessions === 'object' && !Array.isArray(state.sessions)) {
-    delete state.sessions[me];
+    sessionsCleared += deleteMatchingKeys(state.sessions, me);
     for (const id of Object.keys(state.sessions)) {
       const row = state.sessions[id];
-      if (row && norm(row.user) === me) delete state.sessions[id];
+      if (row && norm(row.user) === me) {
+        delete state.sessions[id];
+        sessionsCleared += 1;
+      }
     }
   }
-  return { ok: true, account: me, friends, requests, shares };
+  return { ok: true, account: me, friends, requests, shares, sessionsCleared };
 }
 
 function anonymizeForum(db, account) {
@@ -75,23 +99,29 @@ function anonymizeForum(db, account) {
     let n = 0;
     for (const item of Object.values(map)) {
       if (!item || typeof item !== 'object') continue;
-      if (item.author === me) {
+      if (norm(item.author) === me) {
         item.author = DELETED_AUTHOR;
         item.authorAnonymized = true;
         n += 1;
       }
-      if (item.replyToAuthor === me) item.replyToAuthor = DELETED_AUTHOR;
+      if (norm(item.replyToAuthor) === me) item.replyToAuthor = DELETED_AUTHOR;
     }
     return n;
   }
   const posts = rewrite(db.posts);
   const replies = rewrite(db.replies);
-  let profileRemoved = false;
-  if (db.profiles && typeof db.profiles === 'object' && !Array.isArray(db.profiles) && db.profiles[me]) {
-    delete db.profiles[me];
-    profileRemoved = true;
+  const profileRemoved = deleteMatchingKeys(db.profiles, me) > 0;
+  let sessionsCleared = 0;
+  if (db.sessions && typeof db.sessions === 'object' && !Array.isArray(db.sessions)) {
+    for (const id of Object.keys(db.sessions)) {
+      const row = db.sessions[id];
+      if (row && norm(row.user) === me) {
+        delete db.sessions[id];
+        sessionsCleared += 1;
+      }
+    }
   }
-  return { ok: true, account: me, posts, replies, profileRemoved, author: DELETED_AUTHOR };
+  return { ok: true, account: me, posts, replies, profileRemoved, sessionsCleared, author: DELETED_AUTHOR };
 }
 
 function purgeStoredJson(file, account, kind) {
@@ -122,12 +152,16 @@ function createDeleteSocialStep({ postFriends, postForum, enabled } = {}) {
     catch (e) { friends = { ok: false, code: 'FRIENDS_IO' }; }
     try { forum = await postForum(me); }
     catch (e) { forum = { ok: false, code: 'FORUM_IO' }; }
-    const ok = !!(friends && friends.ok === true && forum && forum.ok === true);
+    const friendsOk = !!(friends && friends.ok === true);
+    const forumOk = !!(forum && forum.ok === true);
+    const ok = friendsOk && forumOk;
     return {
       ok,
       code: ok ? 'SOCIAL_PURGED' : 'SOCIAL_INCOMPLETE',
-      friendsOk: !!(friends && friends.ok === true),
-      forumOk: !!(forum && forum.ok === true),
+      friendsOk,
+      forumOk,
+      friendsCode: friends && friends.code ? String(friends.code) : (friendsOk ? 'OK' : 'FRIENDS_IO'),
+      forumCode: forum && forum.code ? String(forum.code) : (forumOk ? 'OK' : 'FORUM_IO'),
     };
   }
   deleteSocial.available = () => typeof enabled === 'function' && enabled() === true;

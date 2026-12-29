@@ -75,8 +75,18 @@ function createK2Gateway({ lic, log, sendJson, readJsonBody, resolveAuth, dataDi
         return sendJson(res, 200, out);
       }
       if (p === '/license/api/k2/session') {
-        const out = await wiring.openSession(context, { channel: body.channel });
-        return sendJson(res, out.ok ? 200 : 409, out);
+        const out = await wiring.openSession(context, {
+          channel: body.channel,
+          deviceCode: body.deviceCode,
+          platform: body.platform,
+        });
+        if (!out.ok) {
+          const status = out.code === 'BAD_REQUEST' ? 400
+            : out.code === 'UNAUTHENTICATED' ? 401
+            : (out.code === 'SUPPORT_UNAVAILABLE' || out.code === 'ENTITLEMENT_UNAVAILABLE') ? 503 : 403;
+          return sendJson(res, status, out);
+        }
+        return sendJson(res, 200, out);
       }
       if (p === '/license/api/k2/reply') {
         const out = await wiring.reply(context, { sessionId: body.sessionId, text: body.text });
@@ -84,7 +94,8 @@ function createK2Gateway({ lic, log, sendJson, readJsonBody, resolveAuth, dataDi
           const status = out.code === 'BAD_REQUEST' ? 400
             : out.code === 'SESSION_UNAVAILABLE' ? 404
             : out.code === 'SESSION_BUSY' ? 409
-            : out.code === 'UNAUTHENTICATED' ? 401 : 403;
+            : out.code === 'UNAUTHENTICATED' ? 401
+            : (out.code === 'SUPPORT_UNAVAILABLE' || out.code === 'ENTITLEMENT_UNAVAILABLE') ? 503 : 403;
           return sendJson(res, status, out);
         }
         return sendJson(res, 200, out);
