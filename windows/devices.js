@@ -77,8 +77,8 @@ function normalizeNodes(grouped, meshes) {
         name: String(n.name || n.rname || ''),
         host: String(n.host || ''),
         desc: String(n.desc || ''),
-        online: n.conn === 1,
-        status: n.conn === 1 ? 'online' : (n.conn ? 'connecting' : 'offline'),
+        online: Number.isSafeInteger(n.conn) && n.conn >= 0 && (n.conn & 1) !== 0,
+        status: Number.isSafeInteger(n.conn) && n.conn >= 0 && (n.conn & 1) !== 0 ? 'online' : (Number.isSafeInteger(n.conn) && n.conn > 0 ? 'connecting' : 'offline'),
         power: (typeof n.pwr === 'number') ? n.pwr : null
       };
       devices.push(dev);
