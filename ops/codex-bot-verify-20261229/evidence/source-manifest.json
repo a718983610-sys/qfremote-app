@@ -1,0 +1,110 @@
+{
+  "base": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+  "candidateCodeHead": "d9668f8a519d358e5b6d8db214e40094f3c28f0b",
+  "botHead": "7ad9046b6f5da90c055ce26a365986fce8aaf809",
+  "files": [
+    {
+      "path": "server/ext/account-delete-gate.cjs",
+      "sha256": "2c9fff3e8be3a3aa45901a742202924240d2e7b3283e6022f430236cb83abb1f"
+    },
+    {
+      "path": "server/ext/account-feedback-http.cjs",
+      "sha256": "3616498b20ea62dcf543523062c8afc941d5799bd958f865f107251b985ffd47"
+    },
+    {
+      "path": "server/ext/account-feedback.cjs",
+      "sha256": "a862ddad385674ee4d93112e2121cf27c60e09dd9ddd204068325c16ae252f14"
+    },
+    {
+      "path": "server/ext/account-selfservice-core.js",
+      "sha256": "3b848a5d17fd720ee8bb677c2092977c8cac40078ee182b2dc1d72bb676a85df"
+    },
+    {
+      "path": "server/ext/account-social-purge.cjs",
+      "sha256": "7242c00f31357be0c161514f758ce41e34e2405f054a007efd6fae64257a8044"
+    },
+    {
+      "path": "server/ext/home-page.js",
+      "sha256": "86e0c983aaa42a05bc69940eb9555e182b5e04a55289e9a77b74660ad5c7c9a2"
+    },
+    {
+      "path": "server/ext/k2-gateway.js",
+      "sha256": "5654f06fceeb26f2fe733f4eb3ea8555b51fcf94d4de353e2f1fa20d21c0e677"
+    },
+    {
+      "path": "server/ext/product-session/api-key-desk.cjs",
+      "sha256": "02db85d7d9bc2581b47ec0c324fd5eceed2bc29e8e20203e5043ff08bb94ae39"
+    },
+    {
+      "path": "server/ext/product-session/api-key-settings-http.cjs",
+      "sha256": "ea1504d0ddd0f8dcb2796a713343bb2973c10229944e7dd8cea774d077f47f8c"
+    },
+    {
+      "path": "server/ext/server.js",
+      "sha256": "ea1980efee19b182083e913fa829a5dddd71f62aad32c510a003e21c35711a3b"
+    },
+    {
+      "path": "server/ext/session-revoke-eval.cjs",
+      "sha256": "6e56bed49394a4ec2607037c6cc56a5dc95d588a2da5f4e2b3cc16efa1f789d3"
+    },
+    {
+      "path": "server/ext/test-codex-api-key-20261229.cjs",
+      "sha256": "8d79b649fe30c6eb883ff1b7d2c419c236a170e0feca6fddd74ef651c511f2be"
+    },
+    {
+      "path": "server/ext/test-codex-feedback-20261229.cjs",
+      "sha256": "9a3acc41980cff041898e8a2ef364fe3f704e6ea0613b61eec3a37e1bac1b7ce"
+    },
+    {
+      "path": "server/ext/test-codex-k2-20261229.cjs",
+      "sha256": "730dc77030ae0841ded27f5eb6debb12abe1821bc717b9527445bafcc08648af"
+    },
+    {
+      "path": "server/ext/test-codex-revoke-20261229.cjs",
+      "sha256": "6966344477868b281ac78772d7239254b62693ebaaafd35f736a1e27120ea2c1"
+    },
+    {
+      "path": "server/ext/test-codex-social-20261229.cjs",
+      "sha256": "9a362b9b6611de7ae37d05fdf710c27cc94ec41cbc0ed5c7e347dfe4ce872231"
+    },
+    {
+      "path": "server/ext/test-k2-gateway.js",
+      "sha256": "a1b5a729429f4d2c6aa3710b2756da0b0091083c7e553d157fdf00fbb64a553a"
+    },
+    {
+      "path": "server/ext/test-social-purge-http-20261229.cjs",
+      "sha256": "285a2fd4193d634fa1ef38f01c185b97afdd58c53faf3220331fdb1a6d514faa"
+    },
+    {
+      "path": "server/forum/server.js",
+      "sha256": "2abbe23f0e730b55b24ed0c4f771cd471bbbe29ff4a79094097d3b6524ff4f45"
+    },
+    {
+      "path": "server/friends/chat/chat-server.js",
+      "sha256": "284a7cb80564b85a07f0f742c45028d250c7019fde762824e07a8f31baa40c40"
+    },
+    {
+      "path": "server/friends/server.js",
+      "sha256": "409f464f6072c3d9a55f6ea9591b7e072469a39cda5086b3ea9e7c2bc6f5f621"
+    },
+    {
+      "path": "server/k2-wiring/index.js",
+      "sha256": "7c0ba1b1f72c09cb7937a4a58a65907c70e009f0614665db1e3641af69d684db"
+    },
+    {
+      "path": "server/k2-wiring/test-contract.js",
+      "sha256": "df070f46f51028589e9a125247377e4be5b620a273cf4f08b2493916b21a30bc"
+    },
+    {
+      "path": "tools/ledger-521-validator.cjs",
+      "sha256": "5ccf654d57e6420c007b9a55b0d1759c530411803fa6004e60aeca1473e160d5"
+    },
+    {
+      "path": "tools/test-ledger-521-validator.cjs",
+      "sha256": "513693a28700664d8f2755cab390df334f6665d250741cd7140d124529d80d9c"
+    }
+  ],
+  "licenseSHA256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077",
+  "licenseUnchanged": true,
+  "changedMetadataPaths": []
+}

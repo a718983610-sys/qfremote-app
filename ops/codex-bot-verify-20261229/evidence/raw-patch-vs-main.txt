@@ -1,0 +1,12 @@
+error: server/ext/account-feedback.cjs: No such file or directory
+error: server/ext/account-social-purge.cjs: No such file or directory
+error: server/ext/k2-gateway.js: No such file or directory
+error: patch failed: server/ext/product-session/api-key-desk.cjs:326
+error: server/ext/product-session/api-key-desk.cjs: patch does not apply
+error: patch failed: server/ext/server.js:828
+error: server/ext/server.js: patch does not apply
+error: patch failed: server/forum/server.js:1367
+error: server/forum/server.js: patch does not apply
+error: patch failed: server/friends/server.js:1014
+error: server/friends/server.js: patch does not apply
+error: server/k2-wiring/test-contract.js: No such file or directory

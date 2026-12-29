@@ -1,0 +1,4 @@
+7ad9046b6f5da90c055ce26a365986fce8aaf809 ede82c3ce2d7e0c68e380765ba089358bb5a7974 backend-remainder review fixes: confirm session revocation by allRevoked, honest social purge failures, accurate quota source, clean mobile-slot copy
+ede82c3ce2d7e0c68e380765ba089358bb5a7974 aa5b9ba13b5fa90a4dcb7ba824caaf81a34b7545 backend-remainder: harden social purge, fix K2 contract/gateway, wire feedback ticket & quota guard, align site copy, add 521 validator
+aa5b9ba13b5fa90a4dcb7ba824caaf81a34b7545 f7f0b23f6f912660b44d24158e2c2ed9f0887fe7 closeout: shut social purge by default and refuse ban-as-delete
+f7f0b23f6f912660b44d24158e2c2ed9f0887fe7 43ba4f1bdcbd9ea6c9e69deea4dba9088e2c3a3d pack: drop the LEA whitelist refusal and arm deletion sweep

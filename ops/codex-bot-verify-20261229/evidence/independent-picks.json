@@ -1,0 +1,109 @@
+[
+  {
+    "commit": "aa90c6ad87f8f6d91c03c5068adc30ebc93f6a03",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "[detached HEAD a684c73] fix(social): verify deletion persistence and reload repaired forum stores\n Date: Tue Dec 29 15:40:29 2026 +0800\n 7 files changed, 620 insertions(+), 2 deletions(-)\n create mode 100644 server/ext/account-delete-gate.cjs\n create mode 100644 server/ext/account-social-purge.cjs\n create mode 100644 server/ext/test-codex-social-20261229.cjs\n create mode 100644 server/ext/test-social-purge-http-20261229.cjs\n",
+    "tests": [
+      "server/ext/test-codex-social-20261229.cjs",
+      "server/ext/test-social-purge-http-20261229.cjs"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "commit": "4f707ff34d0c6cd3ad47056a5ba01c6048886439",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "[detached HEAD 29f3124] fix(account): require confirmed session revocation and keep deletion unarmed\n Date: Tue Dec 29 15:40:45 2026 +0800\n 4 files changed, 80 insertions(+), 3 deletions(-)\n create mode 100644 server/ext/session-revoke-eval.cjs\n create mode 100644 server/ext/test-codex-revoke-20261229.cjs\n",
+    "tests": [
+      "server/ext/test-codex-revoke-20261229.cjs"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "commit": "9e002687f832870259975603bde66668c666a15a",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "Auto-merging server/ext/server.js\n[detached HEAD e7a7294] fix(feedback): persist ticket changes before reporting success\n Date: Tue Dec 29 15:42:03 2026 +0800\n 4 files changed, 181 insertions(+)\n create mode 100644 server/ext/account-feedback-http.cjs\n create mode 100644 server/ext/account-feedback.cjs\n create mode 100644 server/ext/test-codex-feedback-20261229.cjs\n",
+    "tests": [
+      "server/ext/test-codex-feedback-20261229.cjs"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 5,
+      "pass": 5,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "commit": "27793b35d242045cd33f57fb55f08aeb16e6ebf3",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "[detached HEAD f013844] fix(k2): validate session hardware fields and map gateway failures\n Date: Tue Dec 29 15:42:39 2026 +0800\n 5 files changed, 715 insertions(+)\n create mode 100644 server/ext/k2-gateway.js\n create mode 100644 server/ext/test-codex-k2-20261229.cjs\n create mode 100644 server/ext/test-k2-gateway.js\n create mode 100644 server/k2-wiring/index.js\n create mode 100644 server/k2-wiring/test-contract.js\n",
+    "tests": [
+      "server/ext/test-codex-k2-20261229.cjs",
+      "server/ext/test-k2-gateway.js",
+      "server/k2-wiring/test-contract.js"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 44,
+      "pass": 44,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "commit": "73b12d7f32bacd7c73e1a7869cbc6329b693eeac",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "Auto-merging server/ext/server.js\n[detached HEAD ac78da4] fix(api-key): keep manuals secret-free and report stored quota honestly\n Date: Tue Dec 29 15:44:54 2026 +0800\n 4 files changed, 183 insertions(+), 73 deletions(-)\n create mode 100644 server/ext/product-session/api-key-settings-http.cjs\n create mode 100644 server/ext/test-codex-api-key-20261229.cjs\n",
+    "tests": [
+      "server/ext/test-codex-api-key-20261229.cjs"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  },
+  {
+    "commit": "f255e6ece8c41707d0bf2821037ebc118d374ba7",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "[detached HEAD e645dc6] docs(home): clarify Android 3.0 and Apple 3.0.1 slot copy\n Date: Tue Dec 29 15:45:44 2026 +0800\n 1 file changed, 3 insertions(+), 3 deletions(-)\n",
+    "tests": [],
+    "testExit": 0,
+    "counts": {}
+  },
+  {
+    "commit": "d9668f8a519d358e5b6d8db214e40094f3c28f0b",
+    "cherryPickExit": 0,
+    "cherryPickOutput": "[detached HEAD 461b528] fix(ledger): reject total drift and explicit acceptance claims\n Date: Tue Dec 29 15:45:44 2026 +0800\n 2 files changed, 102 insertions(+)\n create mode 100644 tools/ledger-521-validator.cjs\n create mode 100644 tools/test-ledger-521-validator.cjs\n",
+    "tests": [
+      "tools/test-ledger-521-validator.cjs"
+    ],
+    "testExit": 0,
+    "counts": {
+      "tests": 6,
+      "pass": 6,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0
+    }
+  }
+]

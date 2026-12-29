@@ -1,0 +1,10 @@
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, mkdir '/opt/qfremote-friends/data/provider-mirror/license'","publishFailures":1}
+{"at":"2026-12-29T07:50:25.023Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-29T07:50:25.027Z","svc":"qfremote-ext","ev":"growth-ledger-load-error","err":"Cannot find module './growth-ledger'\nRequire stack:\n- /workspace/qfremote-app/server/ext/server.js\n- /workspace/qfremote-app/ops/codex-bot-verify-20261229/smoke-ext-http.cjs"}
+{"at":"2026-12-29T07:50:25.028Z","svc":"qfremote-ext","ev":"review-schedule-load-error","err":"Cannot find module './review-schedule-core'\nRequire stack:\n- /workspace/qfremote-app/server/ext/server.js\n- /workspace/qfremote-app/ops/codex-bot-verify-20261229/smoke-ext-http.cjs"}
+{"at":"2026-12-29T07:50:25.040Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-29T07:50:25.040Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+{"at":"2026-12-29T07:50:25.051Z","svc":"qfremote-ext","ev":"pay-verify-ready"}
+{"at":"2026-12-29T07:50:25.058Z","svc":"qfremote-ext","ev":"k2-gateway-ready","available":true}
+{"at":"2026-12-29T07:50:25.063Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+{"ok":true,"checks":16,"realExtDispatcher":true,"loopbackOnly":true}

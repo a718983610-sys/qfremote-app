@@ -1,0 +1,205 @@
+TAP version 13
+# /workspace/qfremote-app/server/ext/license-core.js:151
+#         throw stateUnavailable(e.code === 'ENOENT' ? 'missing' : 'read');
+#         ^
+# Error: License ledger unavailable (missing); no state was initialized or written.
+#     at stateUnavailable (/workspace/qfremote-app/server/ext/license-core.js:141:17)
+#     at loadState (/workspace/qfremote-app/server/ext/license-core.js:151:15)
+#     at createLicenseCore (/workspace/qfremote-app/server/ext/license-core.js:181:15)
+#     at Object.<anonymous> (/workspace/qfremote-app/server/ext/server.js:63:13)
+#     at Module._compile (node:internal/modules/cjs/loader:1929:14)
+#     at Object..js (node:internal/modules/cjs/loader:2060:10)
+#     at Module.load (node:internal/modules/cjs/loader:1651:32)
+#     at Module._load (node:internal/modules/cjs/loader:1443:12)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+#     at Module.require (node:internal/modules/cjs/loader:1674:12) {
+#   code: 'LICENSE_STATE_UNAVAILABLE'
+# }
+# Node.js v24.22.3
+# Subtest: server/ext/test-guardcheck.js
+not ok 1 - server/ext/test-guardcheck.js
+  ---
+  duration_ms: 191.609472
+  type: 'test'
+  location: '/workspace/qfremote-app/server/ext/test-guardcheck.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# permission-settings: all pass
+# permission-store: all pass
+# Subtest: server/ext/test-permission-settings.js
+ok 2 - server/ext/test-permission-settings.js
+  ---
+  duration_ms: 58.623267
+  type: 'test'
+  ...
+# PASS 首次心跳只立基准不计账，第二次起计
+# PASS 并发双端同账号去重：交错心跳只按墙钟计一次
+# PASS 单次 delta 上限 90 秒：间隔 120 秒只计 90
+# PASS 长间隔不补：间隔 181 秒计 0，之后恢复正常计账
+# PASS 心跳缺口（整段离线）不补：间隔 1 小时计 0
+# PASS 时钟回拨/同刻重复计 0 且基准不倒退
+# PASS 积分换算：floor(总秒/7200)
+# PASS 已用天数：首次记录当天记 1 天（上海日历）
+# PASS 文案格式：364 天纯天数 / 365 天进年 / 367 天 → 1年02天
+# PASS 367 天全链路：firstDay 在 366 个日历日前 → daysUsed 367 → 文案 1年02天
+# PASS 无记录用户 me 全零
+# 全部通过：11 项
+# Subtest: server/ext/test-points.js
+ok 3 - server/ext/test-points.js
+  ---
+  duration_ms: 96.498244
+  type: 'test'
+  ...
+# /workspace/qfremote-app/server/ext/license-core.js:151
+#         throw stateUnavailable(e.code === 'ENOENT' ? 'missing' : 'read');
+#         ^
+# Error: License ledger unavailable (missing); no state was initialized or written.
+#     at stateUnavailable (/workspace/qfremote-app/server/ext/license-core.js:141:17)
+#     at loadState (/workspace/qfremote-app/server/ext/license-core.js:151:15)
+#     at createLicenseCore (/workspace/qfremote-app/server/ext/license-core.js:181:15)
+#     at Object.<anonymous> (/workspace/qfremote-app/server/ext/server.js:63:13)
+#     at Module._compile (node:internal/modules/cjs/loader:1929:14)
+#     at Object..js (node:internal/modules/cjs/loader:2060:10)
+#     at Module.load (node:internal/modules/cjs/loader:1651:32)
+#     at Module._load (node:internal/modules/cjs/loader:1443:12)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+#     at Module.require (node:internal/modules/cjs/loader:1674:12) {
+#   code: 'LICENSE_STATE_UNAVAILABLE'
+# }
+# Node.js v24.22.3
+# Subtest: server/ext/test-presence.js
+not ok 4 - server/ext/test-presence.js
+  ---
+  duration_ms: 143.695875
+  type: 'test'
+  location: '/workspace/qfremote-app/server/ext/test-presence.js:1:1'
+  failureType: 'testCodeFailure'
+  exitCode: 1
+  signal: ~
+  error: 'test failed'
+  code: 'ERR_TEST_FAILURE'
+  ...
+# ok  - 拒绝事件(ev/ts 键)能读到且 reason 映射正确
+# ok  - 拒绝事件只认本信封 id
+# ok  - 拒绝事件(ev/ts 键、无 reason)映射为空串而非 null
+# ok  - 拒绝事件(type/time 旧键)仍能读到
+# ok  - arm 事件(ev 键)对账命中
+# ok  - arm 事件 armId 不符不对账
+# ok  - remote-reset 事件(ev 键)对账命中
+# ok  - disarm 事件(只有 ts)经归一化后时间 pred 成立
+# ok  - disarm 事件早于 since 不算本次对账
+# ok  - disarm 事件(type/time 旧键)仍对账
+# ok  - normalizeEvent 补齐 type/time 且保留 ev/ts/fields
+# ok  - normalizeEvent 不改写原对象
+# ok  - H28 初始不限流
+# ok  - H28 第 1 次失败不限流（fails=1）
+# ok  - H28 第 2 次失败不限流（fails=2）
+# ok  - H28 第 3 次失败不限流（fails=3）
+# ok  - H28 第 4 次失败不限流（fails=4）
+# ok  - H28 第 5 次失败即上锁
+# ok  - H28 锁内 check 返回 locked
+# ok  - H28 锁内其他账号不受影响
+# ok  - H28 账号大小写不敏感（ALICE 同锁）
+# ok  - H28 锁期 14 分钟后仍锁
+# ok  - H28 锁期满（15 分钟）后自动释放
+# ok  - H28 释放后重新计数（2 次失败不限流）
+# ok  - H28 clear 清零（验密成功路径）
+# ok  - H28 窗口内首次失败 fails=1
+# ok  - H28 窗口外失败重新计数（新窗口首个为 1）
+# ok  - H28 新窗口内第 2 次失败计为 2
+# ok  - H28 tryBegin 首次占位成功
+# ok  - H28 tryBegin 并发同账号占位失败
+# ok  - H28 tryBegin 其他账号不受影响
+# ok  - H28 end 释放占位后可再占位
+# ok  - status 为空时 findRejectedEvent=null、hasEvent=false
+# ok  - lastEvents 缺失时同上
+# ok  - pin 指纹：同钥不同换行折指纹一致
+# ok  - pin 指纹：CRLF／尾换行／多余空白不影响指纹（去全部空白）
+# ok  - pin 指纹：空/缺公钥为 null
+# ok  - pin 指纹：不同公钥指纹不同
+# ok  - pin TOFU 首见为 no-pin
+# ok  - pin TOFU 再见一致为 ok
+# ok  - pin TOFU 机主被改为 bob 即 owner-mismatch
+# ok  - pin TOFU 公钥被换即 key-mismatch
+# ok  - pin TOFU 机主大小写不敏感
+# ok  - pin TOFU 缺字段不 pin 不判
+# ok  - pin TOFU status 为空为 no-pin
+# ok  - pin 运维表一致为 ok
+# ok  - pin 运维表机主不符为 owner-mismatch
+# ok  - pin 运维表公钥不符为 key-mismatch
+# ok  - pin 运维表无此台为 no-pin（不挡未登记设备）
+# ok  - pin 别名：登记曾用名仍认机主
+# ok  - pin 运维表损坏后仍用上次好表
+# ok  - pin 运维表更新后新表生效
+# ok  - pin 首次加载即损坏不抛错、走 no-pin
+# ok  - pin 首次损坏后 TOFU 仍可 pin 并比对
+# ok  - pin 首次登记记审计日志
+# ok  - pin 首次日志不记明文账号与完整指纹
+# ok  - pin 再见一致不再重复记首次日志
+# ok  - pin 登记后伪造机主被拒
+# ok  - pin 登记后伪造公钥被拒
+# ok  - \#10 干净回包（纯 Base64）解出 status
+# ok  - \#10 前后空白/换行不影响提取
+# ok  - \#10 警告长串在前不误抓（跳过诱饵取真值）
+# ok  - \#10 诱饵单独出现即读不到（不采信垃圾）
+# ok  - \#10 折行 Base64 仍能提取（去空白兜底）
+# ok  - \#10 只有垃圾/空串即 null
+# ok  - \#10 解出 JSON 但无 state 即 null
+# 66 passed, 0 failed
+# Subtest: server/friends/test-lock-bridge.js
+ok 5 - server/friends/test-lock-bridge.js
+  ---
+  duration_ms: 86.812011
+  type: 'test'
+  ...
+# ok  - 首次申请=create
+# ok  - 重复申请=already-pending（幂等）
+# ok  - 反向申请=auto-accept
+# ok  - 成好友双向成立
+# ok  - 已是好友再申请=already-friends
+# ok  - 自申请=self
+# ok  - 拒绝后 30 天内再申请=blocked/cooldown
+# ok  - 冷却到期可再申请=create
+# ok  - 冷却不拦反方向申请
+# ok  - 永久拦截一年後仍 blocked
+# ok  - 永久拦截不反咬对方方向
+# ok  - 删好友要回收的共享=双向 2 条（不误伤第三人）
+# ok  - 删后不是好友
+# ok  - 删后双向都申请不了
+# ok  - 删后与第三人关系不受影响
+# ok  - 申请额度记到 21 次（接口据此拦截第 21 次发起）
+# ok  - 搜索额度第 31 次超 30
+# ok  - 只看档=12584712
+# ok  - 操作档=12584456
+# ok  - 两档都不含组管理员位（bit2 数值 2 以外的管理员含义）——rights&4294967295≠全权
+# ok  - 只看档含桌面只看位 256，操作档不含
+# ok  - 两档都含连接基础位 8、禁终端位 512、禁文件位 1024
+# ok  - pairs 导出 2 对、排序去重
+# ok  - 客服不在 pairs
+# ok  - 守护名单含注册服务/执行账号/客服、站长本人不在内（2026-10-26 定版口径：限制不约束本人）
+# ok  - 普通账号不在守护名单
+# ok  - execOk 全成功 {success:1} 通过
+# ok  - execOk 多组全成功 {success:2, failed:0} 通过
+# ok  - execOk 部分失败 {success:1, failed:1} 不通过
+# ok  - execOk 全失败 {success:0, failed:1} 不通过
+# ok  - execOk 无 success 不通过
+# 结果：31 过 / 0 挂
+# Subtest: server/friends/test-logic.js
+ok 6 - server/friends/test-logic.js
+  ---
+  duration_ms: 217.047855
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 4
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 818.611197

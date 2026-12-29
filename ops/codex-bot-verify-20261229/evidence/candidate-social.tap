@@ -1,0 +1,14 @@
+✔ mixed-case deletion removes all target links and leaves other accounts intact (2.742431ms)
+✔ unarmed sender performs no work and dual-key gate still requires both keys (0.598706ms)
+✔ partial and thrown receiver failures are reported without successful deletion (0.4559ms)
+✔ friends receiver: dual key only, honest chat/lock/gate failures (331.426156ms)
+✔ forum receiver: dual key only, failed session save is retried and persisted (229.758453ms)
+✔ forum receiver: repaired startup database is reloaded and damaged profiles are refused (1220.377995ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1983.999796

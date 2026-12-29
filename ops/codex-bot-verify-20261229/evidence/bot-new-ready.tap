@@ -1,0 +1,66 @@
+TAP version 13
+# {"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, mkdir '/opt/qfremote-friends/data/provider-mirror/license'","publishFailures":1}
+# {"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, mkdir '/opt/qfremote-friends/data/provider-mirror/license'","publishFailures":2}
+# Subtest: 1. social purge normalizes mixed-case data, clears sessions, reports partial failure codes, and stays disarmed by default
+ok 1 - 1. social purge normalizes mixed-case data, clears sessions, reports partial failure codes, and stays disarmed by default
+  ---
+  duration_ms: 6.668139
+  type: 'test'
+  ...
+# Subtest: 2. K2 gateway rejects hardware-bearing session open with 400 and maps unavailable errors to 503
+ok 2 - 2. K2 gateway rejects hardware-bearing session open with 400 and maps unavailable errors to 503
+  ---
+  duration_ms: 19.818223
+  type: 'test'
+  ...
+# Subtest: 3. feedback enforces same-number semantics, rejects bad tickets, deduplicates on reload, and is wired in server.js
+ok 3 - 3. feedback enforces same-number semantics, rejects bad tickets, deduplicates on reload, and is wired in server.js
+  ---
+  duration_ms: 3.395831
+  type: 'test'
+  ...
+# Subtest: 4. API quota never invents numbers when no authoritative table exists and HTTP /settings strips quotaTotal
+ok 4 - 4. API quota never invents numbers when no authoritative table exists and HTTP /settings strips quotaTotal
+  ---
+  duration_ms: 3.687554
+  type: 'test'
+  ...
+# Subtest: 5. account deletion keeps default-off switches, refuses ban-as-delete, and checks revoke-sessions result
+ok 5 - 5. account deletion keeps default-off switches, refuses ban-as-delete, and checks revoke-sessions result
+  ---
+  duration_ms: 1.486791
+  type: 'test'
+  ...
+# Subtest: 6. 521 ledger validator rejects missing source, closure attempts, and rollup mutation, while accepting candidate-only rows
+ok 6 - 6. 521 ledger validator rejects missing source, closure attempts, and rollup mutation, while accepting candidate-only rows
+  ---
+  duration_ms: 0.592454
+  type: 'test'
+  ...
+# Subtest: 7. official site candidate alignment matches RULINGS, has zero brand blue, and license-core.js SHA256 is untouched
+ok 7 - 7. official site candidate alignment matches RULINGS, has zero brand blue, and license-core.js SHA256 is untouched
+  ---
+  duration_ms: 2.029143
+  type: 'test'
+  ...
+# Subtest: friends receiver: dual key only, honest chat/lock/gate failures
+ok 8 - friends receiver: dual key only, honest chat/lock/gate failures
+  ---
+  duration_ms: 253.361712
+  type: 'test'
+  ...
+# Subtest: forum receiver: dual key only, failed session save is retried and persisted
+ok 9 - forum receiver: dual key only, failed session save is retried and persisted
+  ---
+  duration_ms: 131.55566
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 9
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 618.292798

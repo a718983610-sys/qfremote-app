@@ -1,0 +1,13 @@
+{
+  "measuredAtUTC": "2026-12-29T07:50:25Z",
+  "node": "v24.22.3",
+  "base": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+  "bot": "7ad9046b6f5da90c055ce26a365986fce8aaf809",
+  "dependencies": {
+    "ws": "8.22.0",
+    "libsodium-wrappers": "0.8.4",
+    "libsodium-wrappers-sumo": "0.8.4"
+  },
+  "temporaryFiles": "/workspace/verify-tmp",
+  "testNetwork": "loopback listeners; MeshCentral fixture uses 127.0.0.1:9; AI transport is injected or disabled; no deployment"
+}

@@ -1,0 +1,112 @@
+TAP version 13
+# {"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, mkdir '/opt/qfremote-friends/data/provider-mirror/license'","publishFailures":1}
+# {"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, mkdir '/opt/qfremote-friends/data/provider-mirror/license'","publishFailures":2}
+# Subtest: 1. social purge normalizes mixed-case data, clears sessions, reports partial failure codes, and stays disarmed by default
+ok 1 - 1. social purge normalizes mixed-case data, clears sessions, reports partial failure codes, and stays disarmed by default
+  ---
+  duration_ms: 6.803503
+  type: 'test'
+  ...
+# Subtest: 2. K2 gateway rejects hardware-bearing session open with 400 and maps unavailable errors to 503
+ok 2 - 2. K2 gateway rejects hardware-bearing session open with 400 and maps unavailable errors to 503
+  ---
+  duration_ms: 76.526335
+  type: 'test'
+  ...
+# Subtest: 3. feedback enforces same-number semantics, rejects bad tickets, deduplicates on reload, and is wired in server.js
+ok 3 - 3. feedback enforces same-number semantics, rejects bad tickets, deduplicates on reload, and is wired in server.js
+  ---
+  duration_ms: 5.953478
+  type: 'test'
+  ...
+# Subtest: 4. API quota never invents numbers when no authoritative table exists and HTTP /settings strips quotaTotal
+ok 4 - 4. API quota never invents numbers when no authoritative table exists and HTTP /settings strips quotaTotal
+  ---
+  duration_ms: 8.05217
+  type: 'test'
+  ...
+# Subtest: 5. account deletion keeps default-off switches, refuses ban-as-delete, and checks revoke-sessions result
+ok 5 - 5. account deletion keeps default-off switches, refuses ban-as-delete, and checks revoke-sessions result
+  ---
+  duration_ms: 2.696978
+  type: 'test'
+  ...
+# Subtest: 6. 521 ledger validator rejects missing source, closure attempts, and rollup mutation, while accepting candidate-only rows
+ok 6 - 6. 521 ledger validator rejects missing source, closure attempts, and rollup mutation, while accepting candidate-only rows
+  ---
+  duration_ms: 1.043014
+  type: 'test'
+  ...
+# Subtest: 7. official site candidate alignment matches RULINGS, has zero brand blue, and license-core.js SHA256 is untouched
+ok 7 - 7. official site candidate alignment matches RULINGS, has zero brand blue, and license-core.js SHA256 is untouched
+  ---
+  duration_ms: 5.633611
+  type: 'test'
+  ...
+# Subtest: friends receiver: dual key only, honest chat/lock/gate failures
+not ok 8 - friends receiver: dual key only, honest chat/lock/gate failures
+  ---
+  duration_ms: 460.486794
+  type: 'test'
+  location: '/workspace/bot-verify/server/ext/test-social-purge-http-20261229.cjs:78:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    server exited early: node:internal/modules/cjs/loader:1568
+      throw err;
+      ^
+    
+    Error: Cannot find module 'ws'
+    Require stack:
+    - /workspace/bot-verify/server/friends/lock-bridge.js
+    - /workspace/bot-verify/server/friends/server.js
+        at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+        at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+        at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+        at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+        at Module._load (node:internal/modules/cjs/loader:1341:5)
+        at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+        at Module.require (node:internal/modules/cjs/loader:1674:12)
+        at require (node:internal/modules/helpers:157:16)
+        at Object.<anonymous> (/workspace/bot-verify/server/friends/lock-bridge.js:24:90)
+        at Module._compile (node:internal/modules/cjs/loader:1929:14) {
+      code: 'MODULE_NOT_FOUND',
+      requireStack: [
+        '/workspace/bot-verify/server/friends/lock-bridge.js',
+        '/workspace/bot-verify/server/friends/server.js'
+      ]
+    }
+    
+    Node.js v24.22.3
+    
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    Module._load (node:internal/modules/cjs/loader:1341:5)
+    wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    Module.require (node:internal/modules/cjs/loader:1674:12)
+    require (node:internal/modules/helpers:157:16)
+    Object.<anonymous> (/workspace/bot-verify/server/friends/lock-bridge.js:24:90)
+    Module._compile (node:internal/modules/cjs/loader:1929:14) {
+    waitUp (/workspace/bot-verify/server/ext/test-social-purge-http-20261229.cjs:52:40)
+    async TestContext.<anonymous> (/workspace/bot-verify/server/ext/test-social-purge-http-20261229.cjs:114:3)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: forum receiver: dual key only, failed session save is retried and persisted
+ok 9 - forum receiver: dual key only, failed session save is retried and persisted
+  ---
+  duration_ms: 281.043986
+  type: 'test'
+  ...
+1..9
+# tests 9
+# suites 0
+# pass 8
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1384.893559

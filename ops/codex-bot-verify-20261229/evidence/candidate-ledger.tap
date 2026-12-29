@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: no source never fabricates ledger rows
+ok 1 - no source never fabricates ledger rows
+  ---
+  duration_ms: 2.246186
+  type: 'test'
+  ...
+# Subtest: all four rollup numbers including total are immutable
+ok 2 - all four rollup numbers including total are immutable
+  ---
+  duration_ms: 0.615327
+  type: 'test'
+  ...
+# Subtest: closure statuses, explicit accepted flags and nonzero closed counts are refused
+ok 3 - closure statuses, explicit accepted flags and nonzero closed counts are refused
+  ---
+  duration_ms: 0.645503
+  type: 'test'
+  ...
+# Subtest: candidate output contains exactly supplied rows, with no closeout credit
+ok 4 - candidate output contains exactly supplied rows, with no closeout credit
+  ---
+  duration_ms: 1.313036
+  type: 'test'
+  ...
+# Subtest: duplicate trimmed IDs, invalid rows and unknown statuses are refused
+ok 5 - duplicate trimmed IDs, invalid rows and unknown statuses are refused
+  ---
+  duration_ms: 2.487395
+  type: 'test'
+  ...
+# Subtest: file loading distinguishes malformed JSON from valid candidate input
+ok 6 - file loading distinguishes malformed JSON from valid candidate input
+  ---
+  duration_ms: 2.374114
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 121.673209

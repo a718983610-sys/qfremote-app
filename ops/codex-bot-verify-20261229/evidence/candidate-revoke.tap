@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: real revocation receipt is required before deletion can continue
+ok 1 - real revocation receipt is required before deletion can continue
+  ---
+  duration_ms: 4.673149
+  type: 'test'
+  ...
+# Subtest: unconfirmed revocation prevents every later purge step and preserves pending state
+ok 2 - unconfirmed revocation prevents every later purge step and preserves pending state
+  ---
+  duration_ms: 8.411928
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 141.338789

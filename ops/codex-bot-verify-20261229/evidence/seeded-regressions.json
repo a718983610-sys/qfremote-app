@@ -1,0 +1,30 @@
+[
+  {
+    "revision": "main",
+    "script": "guardcheck",
+    "isolatedSeededLicense": true,
+    "exit": 0,
+    "log": "/workspace/verify-evidence/main-guardcheck-seeded.tap"
+  },
+  {
+    "revision": "main",
+    "script": "presence",
+    "isolatedSeededLicense": true,
+    "exit": 0,
+    "log": "/workspace/verify-evidence/main-presence-seeded.tap"
+  },
+  {
+    "revision": "candidate",
+    "script": "guardcheck",
+    "isolatedSeededLicense": true,
+    "exit": 0,
+    "log": "/workspace/verify-evidence/candidate-guardcheck-seeded.tap"
+  },
+  {
+    "revision": "candidate",
+    "script": "presence",
+    "isolatedSeededLicense": true,
+    "exit": 0,
+    "log": "/workspace/verify-evidence/candidate-presence-seeded.tap"
+  }
+]

@@ -1,0 +1,3 @@
+{"feedback":{"first":"EISDIR","retry":{"ok":true,"account":"alice","id":"tick_01","duplicate":true},"reloaded":null}}
+{"api":{"issued":true,"manualContainsSecret":true}}
+{"ledger":{"ok":true,"code":"CANDIDATE_IMPORTED","candidateOnly":true,"closedCount":0,"count":1,"rollup":{"total":521,"c1":31,"c2":54,"c3":217},"items":[{"id":"sample","title":"sample","status":"candidate","candidateOnly":true,"closed":false,"evidence":[]}]}}

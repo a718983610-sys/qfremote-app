@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: generated, downloaded and externally built manuals never accept a secret
+ok 1 - generated, downloaded and externally built manuals never accept a secret
+  ---
+  duration_ms: 5.010412
+  type: 'test'
+  ...
+# Subtest: ownership and token proof still reject mismatched account or device
+ok 2 - ownership and token proof still reject mismatched account or device
+  ---
+  duration_ms: 1.367109
+  type: 'test'
+  ...
+# Subtest: settings default open, persist user switches, and reject caller quota claims
+ok 3 - settings default open, persist user switches, and reject caller quota claims
+  ---
+  duration_ms: 4.136482
+  type: 'test'
+  ...
+# Subtest: stored quota is reported honestly and replacement keeps settings/device but resets usage
+ok 4 - stored quota is reported honestly and replacement keeps settings/device but resets usage
+  ---
+  duration_ms: 3.516245
+  type: 'test'
+  ...
+# Subtest: failed writes leave the prior key and settings valid
+ok 5 - failed writes leave the prior key and settings valid
+  ---
+  duration_ms: 4.250274
+  type: 'test'
+  ...
+# Subtest: absent quotas and untrusted health/expiry data add no control gate
+ok 6 - absent quotas and untrusted health/expiry data add no control gate
+  ---
+  duration_ms: 1.30866
+  type: 'test'
+  ...
+# Subtest: real HTTP settings/status/replacement preserve scope and show secret only in replacement response
+ok 7 - real HTTP settings/status/replacement preserve scope and show secret only in replacement response
+  ---
+  duration_ms: 113.303004
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 286.734061

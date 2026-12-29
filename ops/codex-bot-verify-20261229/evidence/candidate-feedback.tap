@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: same ticket retries validation and deduplicates across restart per account
+ok 1 - same ticket retries validation and deduplicates across restart per account
+  ---
+  duration_ms: 6.519301
+  type: 'test'
+  ...
+# Subtest: append failure never creates a successful in-memory duplicate
+ok 2 - append failure never creates a successful in-memory duplicate
+  ---
+  duration_ms: 3.057709
+  type: 'test'
+  ...
+# Subtest: rewrite failure preserves failed ticket and deletion failure preserves rows
+ok 3 - rewrite failure preserves failed ticket and deletion failure preserves rows
+  ---
+  duration_ms: 6.702812
+  type: 'test'
+  ...
+# Subtest: legacy duplicate log rows load once with last status and tolerate torn tail
+ok 4 - legacy duplicate log rows load once with last status and tolerate torn tail
+  ---
+  duration_ms: 1.36858
+  type: 'test'
+  ...
+# Subtest: real HTTP preserves ticket, current-session ownership and IO failure status
+ok 5 - real HTTP preserves ticket, current-session ownership and IO failure status
+  ---
+  duration_ms: 149.575913
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 407.726981

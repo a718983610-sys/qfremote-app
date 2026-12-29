@@ -1,0 +1,46 @@
+[
+  {
+    "revision": "main",
+    "command": [
+      "node",
+      "--test",
+      "--test-reporter=tap",
+      "server/ext/test-points.js",
+      "server/ext/test-permission-settings.js",
+      "server/ext/test-presence.js",
+      "server/ext/test-guardcheck.js",
+      "server/friends/test-logic.js",
+      "server/friends/test-lock-bridge.js"
+    ],
+    "exit": 1,
+    "counts": {
+      "tests": "6",
+      "pass": "4",
+      "fail": "2",
+      "cancelled": "0",
+      "skipped": "0"
+    }
+  },
+  {
+    "revision": "candidate",
+    "command": [
+      "node",
+      "--test",
+      "--test-reporter=tap",
+      "server/ext/test-points.js",
+      "server/ext/test-permission-settings.js",
+      "server/ext/test-presence.js",
+      "server/ext/test-guardcheck.js",
+      "server/friends/test-logic.js",
+      "server/friends/test-lock-bridge.js"
+    ],
+    "exit": 1,
+    "counts": {
+      "tests": "6",
+      "pass": "4",
+      "fail": "2",
+      "cancelled": "0",
+      "skipped": "0"
+    }
+  }
+]
