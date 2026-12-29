@@ -3098,9 +3098,13 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const auth = await resolveAuth(req).catch(() => null);
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
+        if (['/license/api/self-api-key/status', '/license/api/self-api-key/settings', '/license/api/self-api-key/replace'].includes(p)) {
+          return loadProductSession('api-key-settings-http.cjs', __filename).handleKeySettings({ desk: apiKeyDesk, account: me, req, res, url: u, sendJson, readJsonBody });
+        }
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
           const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
+          res.setHeader('Cache-Control', 'no-store');
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });

@@ -52,107 +52,125 @@ function manualFor(row) {
     'POST /license/api/self-api-key/generate',
     'GET /license/api/self-api-key/manual?id=' + row.id,
     'POST /license/api/self-api-key/revoke',
+    'POST /license/api/self-api-key/settings：master 与 items 设置；openAll 全开。默认全部开启。',
+    'POST /license/api/self-api-key/replace：换钥响应只显示一次新密钥；设备和用户设置保留。',
+    'GET /license/api/self-api-key/status：查看设置与已存额度；无权威额度表时不编造额度。',
+    '命令：' + Object.keys(COMMAND_ITEM).sort().join(', '),
   ].join('\n');
+}
+
+const { defaults, normalize, ITEMS, COMMAND_ITEM } = require('../permission-settings');
+
+function describeQuotaSource(quotaTotal) {
+  return Number.isFinite(quotaTotal) && quotaTotal >= 0
+    ? { quotaSource: 'STORED', quotaTotal }
+    : { quotaSource: 'NO_TABLE', quotaTotal: null };
 }
 
 function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
   const file = dataDir ? path.join(dataDir, 'self-api-keys.json') : null;
-  const rows = new Map();
-  function load() {
-    if (!file) return;
+  let rows = new Map();
+  if (file) {
     let parsed;
     try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); }
-    catch (e) { if (e.code === 'ENOENT') return; throw e; }
-    if (!parsed || !Array.isArray(parsed.rows)) return;
-    for (const row of parsed.rows) {
+    catch (e) { if (e.code !== 'ENOENT') throw e; }
+    for (const row of parsed && Array.isArray(parsed.rows) ? parsed.rows : []) {
       if (!row || typeof row.account !== 'string' || typeof row.id !== 'string' || typeof row.hash !== 'string') continue;
       rows.set(row.account + '\n' + row.id, {
-        id: row.id,
-        account: row.account,
-        deviceId: typeof row.deviceId === 'string' ? row.deviceId : '',
-        hash: row.hash,
-        revoked: row.revoked === true,
-        at: Number(row.at) || 0,
+        id: row.id, account: row.account, deviceId: row.deviceId || '', hash: row.hash,
+        revoked: row.revoked === true, at: Number(row.at) || 0,
+        settings: normalize(row.settings),
+        quotaTotal: describeQuotaSource(row.quotaTotal).quotaTotal,
+        quotaUsed: Number.isFinite(row.quotaUsed) && row.quotaUsed >= 0 ? row.quotaUsed : 0,
+        migratedFrom: typeof row.migratedFrom === 'string' ? row.migratedFrom : '',
       });
     }
   }
-  function persist() {
-    if (!file) return;
-    const payload = {
-      rows: [...rows.values()].map((row) => ({
-        id: row.id,
-        account: row.account,
-        deviceId: row.deviceId,
-        hash: row.hash,
-        revoked: row.revoked === true,
-        at: row.at,
-      })),
-    };
-    const body = JSON.stringify(payload);
-    fs.mkdirSync(dataDir, { recursive: true });
-    const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, body, { mode: 0o640 });
-    fs.renameSync(tmp, file);
+  function commit(next) {
+    if (file) {
+      const tmp = file + '.tmp';
+      try {
+        fs.mkdirSync(dataDir, { recursive: true });
+        fs.writeFileSync(tmp, JSON.stringify({ rows: [...next.values()] }), { mode: 0o640 });
+        fs.renameSync(tmp, file);
+      } catch (e) { try { fs.unlinkSync(tmp); } catch (_) {} return false; }
+    }
+    rows = next;
+    return true;
   }
-  load();
+  const accountOf = (user) => typeof user === 'string' ? user.trim().toLowerCase() : '';
+  const live = (account, id) => { const row = rows.get(account + '\n' + id); return row && !row.revoked ? row : null; };
+  function issue(account, deviceId, old) {
+    const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
+    const secret = String(random());
+    if (id.length < 8 || secret.length < 8 || rows.has(account + '\n' + id)) return { ok: false, code: 'VALIDATION' };
+    const row = { id, account, deviceId, hash: hashSecret(secret), revoked: false, at: now(),
+      settings: old ? normalize(old.settings) : defaults(), quotaTotal: old ? old.quotaTotal : null,
+      quotaUsed: 0, migratedFrom: old ? old.id : '' };
+    const next = new Map(rows);
+    for (const [key, existing] of next) {
+      if (existing.account === account && existing.deviceId === deviceId && !existing.revoked) next.set(key, { ...existing, revoked: true });
+    }
+    next.set(account + '\n' + id, row);
+    if (!commit(next)) return { ok: false, code: 'KEY_IO' };
+    return { ok: true, id, secret, account, deviceId, shownOnce: true, manual: manualFor(row),
+      containsSecret: false, settings: normalize(row.settings), quotaTotal: row.quotaTotal, quotaUsed: 0, migratedFrom: row.migratedFrom };
+  }
   return {
     generate(user, deviceId, token) {
-      if (typeof user !== 'string' || !user.trim()) return { ok: false, code: 'VALIDATION' };
-      if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
-      if (!tokenShapeOk(token)) return { ok: false, code: 'BAD_DEVICE' };
+      const account = accountOf(user);
+      if (!account) return { ok: false, code: 'VALIDATION' };
+      if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId) || !tokenShapeOk(token)) return { ok: false, code: 'BAD_DEVICE' };
       if (typeof lookupDevice !== 'function') return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' };
-      const account = user.trim().toLowerCase();
-      let device = null;
+      let device;
       try { device = lookupDevice(account, deviceId, token); }
       catch (e) { return { ok: false, code: 'OWNERSHIP_UNAVAILABLE' }; }
       const grant = decideApiDeviceGrant({ account, deviceId, token, device });
-      if (!grant.ok) return { ok: false, code: grant.code };
-      for (const row of rows.values()) {
-        if (row.account === grant.account && row.deviceId === grant.deviceId && row.revoked !== true) row.revoked = true;
-      }
-      const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
-      const secret = String(random());
-      if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
-      const row = { id, account: grant.account, deviceId: grant.deviceId, hash: hashSecret(secret), revoked: false, at: now() };
-      rows.set(grant.account + '\n' + id, row);
-      persist();
-      const manual = manualFor(row);
-      return {
-        ok: true,
-        id,
-        secret,
-        deviceId: grant.deviceId,
-        account: grant.account,
-        shownOnce: true,
-        manual,
-        containsSecret: manual.includes(secret) || manual.includes(row.hash) || manual.includes(token),
-      };
+      return grant.ok ? issue(grant.account, grant.deviceId) : { ok: false, code: grant.code };
+    },
+    list(user) {
+      const account = accountOf(user);
+      return { ok: true, account, items: [...rows.values()].filter(r => r.account === account).map(r => ({
+        id: r.id, deviceId: r.deviceId, revoked: r.revoked, at: r.at, settings: normalize(r.settings),
+        quotaTotal: r.quotaTotal, quotaUsed: r.quotaUsed, migratedFrom: r.migratedFrom,
+      })) };
     },
     downloadManual(user, id) {
-      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
-      if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
-      const manual = manualFor(row);
-      return { ok: true, manual, deviceId: row.deviceId, containsSecret: manual.includes(row.hash) };
+      const row = live(accountOf(user), id);
+      return row ? { ok: true, manual: manualFor(row), deviceId: row.deviceId, containsSecret: false }
+        : { ok: false, code: 'NOT_FOUND' };
     },
     revoke(user, id) {
-      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
-      if (!row || row.revoked) return { ok: false, code: 'NOT_FOUND' };
-      row.revoked = true;
-      persist();
-      return { ok: true, revoked: true };
+      const account = accountOf(user), row = live(account, id);
+      if (!row) return { ok: false, code: 'NOT_FOUND' };
+      const next = new Map(rows); next.set(account + '\n' + id, { ...row, revoked: true });
+      return commit(next) ? { ok: true, revoked: true } : { ok: false, code: 'KEY_IO' };
     },
     verify(user, id, secret) {
-      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
-      const row = rows.get(account + '\n' + id);
-      if (!row || row.revoked || typeof secret !== 'string' || !secret) return { ok: false, code: 'NOT_FOUND' };
-      const got = Buffer.from(hashSecret(secret));
-      const want = Buffer.from(row.hash);
+      const row = live(accountOf(user), id);
+      if (!row || typeof secret !== 'string' || !secret) return { ok: false, code: 'NOT_FOUND' };
+      const got = Buffer.from(hashSecret(secret)), want = Buffer.from(row.hash);
       if (got.length !== want.length || !require('node:crypto').timingSafeEqual(got, want)) return { ok: false, code: 'NOT_FOUND' };
       return { ok: true, account: row.account, deviceId: row.deviceId, id: row.id };
+    },
+    setSettings(user, id, patch) {
+      const account = accountOf(user), row = live(account, id);
+      if (!row) return { ok: false, code: 'NOT_FOUND' };
+      const settings = normalize(row.settings);
+      if (patch && typeof patch.master === 'boolean') settings.master = patch.master;
+      for (const item of ITEMS) if (patch && patch.items && typeof patch.items[item] === 'boolean') settings.items[item] = patch.items[item];
+      const next = new Map(rows); next.set(account + '\n' + id, { ...row, settings });
+      return commit(next) ? { ok: true, id, settings, boundTo: 'key', ...describeQuotaSource(row.quotaTotal), quotaUsed: row.quotaUsed }
+        : { ok: false, code: 'KEY_IO' };
+    },
+    openAll(user, id) { return this.setSettings(user, id, defaults()); },
+    replaceKey(user, id) {
+      const row = live(accountOf(user), id);
+      if (!row) return { ok: false, code: 'NOT_FOUND' };
+      const out = issue(row.account, row.deviceId, row);
+      return out.ok ? { ...out, replaced: id, switched: true } : out;
     },
   };
 }
 
-module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant };
+module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant, describeQuotaSource };
