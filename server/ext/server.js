@@ -754,7 +754,14 @@ async function executeClaimForceLogout(fromUser) {
 }
 
 // ⑥自助改密删号：全会话失效（口径同 executeClaimForceLogout，独立日志事件）
-async function invalidateAllSessions(username) {
+async function invalidateAllSessions(username, { deletion = false } = {}) {
+  if (deletion) {
+    const ids = require('./session-revoke-eval.cjs').revokeLocal({
+      username, sessions, sessionsFile: SESSIONS_FILE, revokedXids, revokedFile: REVOKED_XID_FILE,
+      validateCache, ssoTokens, now: Date.now(), ttl: SESSION_TTL_MS,
+    });
+    return _acctSelfMod.buildInvalidationReceipt({ ...ids, webPush: await mcForceCloseUserSessions(username) });
+  }
   const summary = { target: username, at: Date.now() };
   const xidIds = [];
   for (const [hash, hit] of validateCache.entries()) {
@@ -819,7 +826,12 @@ function accountDeletionSteps() {
     return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
   };
   return {
-    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
+    'revoke-sessions': async (u) => {
+      try {
+        const receipt = await invalidateAllSessions(u, { deletion: true });
+        return require('./session-revoke-eval.cjs').evaluateSessionRevocation(receipt);
+      } catch { return { ok: false, code: 'SESSION_REVOKE' }; }
+    },
     'unbind-devices': reclaim,
     'void-entitlements': async (u) => {
       const r = await reclaim(u);
