@@ -1066,6 +1066,30 @@ function main() {
       const u = new URL(req.url, 'https://localhost');
       const p = u.pathname;
       if (p === '/chat' || p.startsWith('/chat/')) return await chatHandler(req, res);
+      if (req.method === 'POST' && p === '/internal/account-delete-purge') {
+        const out = await require('../ext/account-delete-gate.cjs').receive(req, {
+          service: 'friends', readBody,
+          purge: async target => {
+            if (typeof purgeFriendsAccount !== 'function' || typeof chatHandler.purgeAccount !== 'function' ||
+                typeof supportStore.purgeAccount !== 'function' || typeof lockBridge.purgeUser !== 'function') {
+              return { ok: false, code: 'NOT_ARMED' };
+            }
+            const graph = await purgeFriendsAccount(target, {
+              stateFile, friendsFile, revokeShare, publish: next => { state = next; },
+            });
+            if (!graph.ok) return graph;
+            usersCache.map?.delete(target);
+            for (const [key, s] of ssoCache) if (s?.user && norm(s.user) === target) ssoCache.delete(key);
+            purgeBanLinkCache(target);
+            const cleared = lockBridge.purgeUser(target);
+            if (!Number.isSafeInteger(cleared) || cleared < 0) return { ok: false, code: 'BRIDGE_PURGE' };
+            const chat = chatHandler.purgeAccount(target);
+            if (!chat.ok) return chat;
+            return supportStore.purgeAccount(target);
+          },
+        });
+        return sendJson(res, out.status, out.body);
+      }
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发；与回复台同一 store 操作口径）
       // 封禁联动 purge（P5-010，DS 稿 §3.5）：ext executeBanEnforcement ④ 调用
       if (req.method === 'POST' && p === '/internal/ban-purge') {

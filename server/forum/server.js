@@ -1419,6 +1419,33 @@ function main() {
         return sendJson(res, 200, { ok: true, stats, totalPosts: allMyPosts.length, totalReplies: allMyReplies.length, page, posts: myPosts, replies: myReplies });
       }
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发，复用 adminReview 同一裁定逻辑与台账）
+      if (req.method === 'POST' && sub === '/internal/account-delete-purge') {
+        const out = await require('../ext/account-delete-gate.cjs').receive(req, {
+          service: 'forum', readBody,
+          purge: target => {
+            if (typeof purgeForumAccount !== 'function') return { ok: false, code: 'NOT_ARMED' };
+            const result = purgeForumAccount(target, files, (name, value) => {
+              switch (name) {
+                case 'posts': postsDb = value; break;
+                case 'replies': repliesDb = value; break;
+                case 'profiles': profiles = value; break;
+                case 'sessions': sessions = value; break;
+                case 'views': viewsDb = value; break;
+                case 'shares': sharesDb = value; break;
+              }
+            });
+            if (result.ok) {
+              banLinkCacheF.delete(target);
+              extProfileCache.delete(target);
+              for (const [id, token] of ssoTokens) {
+                if (String(token?.user || '').trim().toLowerCase() === target) ssoTokens.delete(id);
+              }
+            }
+            return result;
+          },
+        });
+        return sendJson(res, out.status, out.body);
+      }
       if (req.method === 'POST' && sub === '/internal/purge-sessions') {
         const secret = licInternalSecret();
         if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, msg: '内部鉴权失败。' });
