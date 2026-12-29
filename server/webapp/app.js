@@ -5255,6 +5255,7 @@ async function chSendMessage() {
   const input = chEl('chInput'); if (!input) return;
   const text = input.value.trim();
   if (!text) return;
+  chDraftSave(target, input.value);
   if (CH.sending.has(target)) return;
   CH.sending.add(target);
   const gen0 = CH.gen;
@@ -5277,7 +5278,7 @@ async function chSendMessage() {
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { if (gen0 === CH.gen) { chDraftSave(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } }
+  } catch (e) { if (gen0 === CH.gen) { if (CH.currentWith === target) chDraftSave(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } }
   finally { if (gen0 === CH.gen) CH.sending.delete(target); }
 }
 async function chRecallMessage(msgId) {
