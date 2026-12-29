@@ -1,0 +1,922 @@
+TAP version 13
+# Subtest: real ext HTTP status reads and background login-check probes leave cooling state unchanged
+ok 1 - real ext HTTP status reads and background login-check probes leave cooling state unchanged
+  ---
+  duration_ms: 801.014851
+  type: 'test'
+  ...
+# Subtest: real ext HTTP ignores caller login claims and administrator attempts to select another account
+ok 2 - real ext HTTP ignores caller login claims and administrator attempts to select another account
+  ---
+  duration_ms: 949.940381
+  type: 'test'
+  ...
+# Subtest: real ext HTTP distinguishes an unauthenticated read from damaged deletion storage
+ok 3 - real ext HTTP distinguishes an unauthenticated read from damaged deletion storage
+  ---
+  duration_ms: 415.76211
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# Subtest: G1 no trusted login issuer is configured, so caller-supplied claims cannot cancel a request
+ok 4 - G1 no trusted login issuer is configured, so caller-supplied claims cannot cancel a request
+  ---
+  duration_ms: 79.968739
+  type: 'test'
+  ...
+# Subtest: G2 account authority and fence are absent, and an account-wide automation close port is absent
+ok 5 - G2 account authority and fence are absent, and an account-wide automation close port is absent
+  ---
+  duration_ms: 0.635797
+  type: 'test'
+  ...
+# Subtest: G3 ordinary reclaim revokes bought keys without creating a ban, but Pro and license identity remain
+ok 6 - G3 ordinary reclaim revokes bought keys without creating a ban, but Pro and license identity remain
+  ---
+  duration_ms: 95.127919
+  type: 'test'
+  ...
+# Subtest: G3 frozen reclaim can mutate memory before a failed disk write, then a NO_LIVE_KEYS retry still has live keys on disk
+ok 7 - G3 frozen reclaim can mutate memory before a failed disk write, then a NO_LIVE_KEYS retry still has live keys on disk
+  ---
+  duration_ms: 23.095531
+  type: 'test'
+  ...
+# Subtest: G4 registration purge rejects absent authority, stale rows and stale generations, then persists exact approved rows only
+ok 8 - G4 registration purge rejects absent authority, stale rows and stale generations, then persists exact approved rows only
+  ---
+  duration_ms: 33.140973
+  type: 'test'
+  ...
+# Subtest: G3 same-contact-email accounts stay separate, but reusing the old license name retains old Pro without a close API
+ok 9 - G3 same-contact-email accounts stay separate, but reusing the old license name retains old Pro without a close API
+  ---
+  duration_ms: 55.684488
+  type: 'test'
+  ...
+# Subtest: G5 administrative unfreeze retains the identity row and skips old-day rows, so it cannot stand in for deletion
+ok 10 - G5 administrative unfreeze retains the identity row and skips old-day rows, so it cannot stand in for deletion
+  ---
+  duration_ms: 30.514436
+  type: 'test'
+  ...
+# Subtest: G6 missing theme modules leave the theme deletion adapter explicitly unavailable
+ok 11 - G6 missing theme modules leave the theme deletion adapter explicitly unavailable
+  ---
+  duration_ms: 4.452678
+  type: 'test'
+  ...
+# Subtest: G7 website feedback has unverified contact data without an authenticated owner, so it is not purged by email guesswork
+ok 12 - G7 website feedback has unverified contact data without an authenticated owner, so it is not purged by email guesswork
+  ---
+  duration_ms: 97.547155
+  type: 'test'
+  ...
+# Subtest: G8 history detachment has no implemented close port and cannot be marked retained before completion
+ok 13 - G8 history detachment has no implemented close port and cannot be marked retained before completion
+  ---
+  duration_ms: 1.501111
+  type: 'test'
+  ...
+# Subtest: G9 a new OS boot depends on wall time because no trusted time authority is configured
+ok 14 - G9 a new OS boot depends on wall time because no trusted time authority is configured
+  ---
+  duration_ms: 794.561645
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of fence-account preserves prefix receipts and processes entitlements once
+ok 15 - persisted full-plan retry after simulated failure of fence-account preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 421.618894
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of revoke-sessions preserves prefix receipts and processes entitlements once
+ok 16 - persisted full-plan retry after simulated failure of revoke-sessions preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 580.531106
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of revoke-api-keys preserves prefix receipts and processes entitlements once
+ok 17 - persisted full-plan retry after simulated failure of revoke-api-keys preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 668.20302
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of revoke-automation preserves prefix receipts and processes entitlements once
+ok 18 - persisted full-plan retry after simulated failure of revoke-automation preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 1079.146516
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of unbind-devices preserves prefix receipts and processes entitlements once
+ok 19 - persisted full-plan retry after simulated failure of unbind-devices preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 1020.798809
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of void-entitlements preserves prefix receipts and processes entitlements once
+ok 20 - persisted full-plan retry after simulated failure of void-entitlements preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 575.722413
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-profile preserves prefix receipts and processes entitlements once
+ok 21 - persisted full-plan retry after simulated failure of delete-profile preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 407.43642
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-theme preserves prefix receipts and processes entitlements once
+ok 22 - persisted full-plan retry after simulated failure of delete-theme preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 471.713205
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-feedback preserves prefix receipts and processes entitlements once
+ok 23 - persisted full-plan retry after simulated failure of delete-feedback preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 809.436493
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-unattributed-feedback preserves prefix receipts and processes entitlements once
+ok 24 - persisted full-plan retry after simulated failure of delete-unattributed-feedback preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 400.513456
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-owned-files preserves prefix receipts and processes entitlements once
+ok 25 - persisted full-plan retry after simulated failure of delete-owned-files preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 237.811878
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of clear-registration preserves prefix receipts and processes entitlements once
+ok 26 - persisted full-plan retry after simulated failure of clear-registration preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 347.378828
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of clear-freeze-bans preserves prefix receipts and processes entitlements once
+ok 27 - persisted full-plan retry after simulated failure of clear-freeze-bans preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 414.08171
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of detach-retained preserves prefix receipts and processes entitlements once
+ok 28 - persisted full-plan retry after simulated failure of detach-retained preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 371.417345
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-social preserves prefix receipts and processes entitlements once
+ok 29 - persisted full-plan retry after simulated failure of delete-social preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 608.008329
+  type: 'test'
+  ...
+# Subtest: persisted full-plan retry after simulated failure of delete-account preserves prefix receipts and processes entitlements once
+ok 30 - persisted full-plan retry after simulated failure of delete-account preserves prefix receipts and processes entitlements once
+  ---
+  duration_ms: 489.929311
+  type: 'test'
+  ...
+# Subtest: the real supported local stores revoke credentials before erasure and preserve other owners
+ok 31 - the real supported local stores revoke credentials before erasure and preserve other owners
+  ---
+  duration_ms: 54.25234
+  type: 'test'
+  ...
+# Subtest: friends HTTPS requires authority and both keys, retries chat and gate failures
+ok 32 - friends HTTPS requires authority and both keys, retries chat and gate failures
+  ---
+  duration_ms: 735.998046
+  type: 'test'
+  ...
+# Subtest: forum receiver: dual key only, failed session save is retried and persisted
+ok 33 - forum receiver: dual key only, failed session save is retried and persisted
+  ---
+  duration_ms: 542.781402
+  type: 'test'
+  ...
+# Subtest: forum receiver: repaired startup database is reloaded and damaged profiles are refused
+ok 34 - forum receiver: repaired startup database is reloaded and damaged profiles are refused
+  ---
+  duration_ms: 250.739582
+  type: 'test'
+  ...
+# Subtest: whole-account revocation removes all active and rotated rows, keeping only other owners
+ok 35 - whole-account revocation removes all active and rotated rows, keeping only other owners
+  ---
+  duration_ms: 39.925013
+  type: 'test'
+  ...
+# Subtest: failure to commit a revocation cannot produce a false clean retry
+ok 36 - failure to commit a revocation cannot produce a false clean retry
+  ---
+  duration_ms: 5.890423
+  type: 'test'
+  ...
+# Subtest: a stale desk cannot reissue or resurrect credentials after same-email registration
+ok 37 - a stale desk cannot reissue or resurrect credentials after same-email registration
+  ---
+  duration_ms: 3.169154
+  type: 'test'
+  ...
+# Subtest: malformed stores and conflicting ids are not rewritten during deletion
+ok 38 - malformed stores and conflicting ids are not rewritten during deletion
+  ---
+  duration_ms: 9.304301
+  type: 'test'
+  ...
+# Subtest: the real sweep never runs by default or on a flag alone
+ok 39 - the real sweep never runs by default or on a flag alone
+  ---
+  duration_ms: 21.142599
+  type: 'test'
+  ...
+# Subtest: environment values cannot approve themselves
+ok 40 - environment values cannot approve themselves
+  ---
+  duration_ms: 28.513447
+  type: 'test'
+  ...
+# Subtest: independent approval, requested digest and bytes must all agree
+ok 41 - independent approval, requested digest and bytes must all agree
+  ---
+  duration_ms: 8.397781
+  type: 'test'
+  ...
+# Subtest: deleting an account never enqueues a ban, even when called directly
+ok 42 - deleting an account never enqueues a ban, even when called directly
+  ---
+  duration_ms: 17.929068
+  type: 'test'
+  ...
+# Subtest: the checklist never describes a ban as deletion
+ok 43 - the checklist never describes a ban as deletion
+  ---
+  duration_ms: 39.951473
+  type: 'test'
+  ...
+# Subtest: chat erasure removes both sides of only the affected conversations and preserves sequence
+ok 44 - chat erasure removes both sides of only the affected conversations and preserves sequence
+  ---
+  duration_ms: 14.849208
+  type: 'test'
+  ...
+# Subtest: a failed chat write leaves the on-disk owner intact until retry
+ok 45 - a failed chat write leaves the on-disk owner intact until retry
+  ---
+  duration_ms: 5.666146
+  type: 'test'
+  ...
+# Subtest: chat refuses ambiguous ownership and reloads repaired data without erasing peers
+ok 46 - chat refuses ambiguous ownership and reloads repaired data without erasing peers
+  ---
+  duration_ms: 31.050273
+  type: 'test'
+  ...
+# Subtest: the 15-day period starts on confirmation, unaffected by client time and verification latency
+ok 47 - the 15-day period starts on confirmation, unaffected by client time and verification latency
+  ---
+  duration_ms: 17.138223
+  type: 'test'
+  ...
+# Subtest: restarts across Shanghai, New York DST and UTC preserve one exact deadline
+ok 48 - restarts across Shanghai, New York DST and UTC preserve one exact deadline
+  ---
+  duration_ms: 1778.482544
+  type: 'test'
+  ...
+# Subtest: at exactly 15 days cancellation loses, including a password check straddling the deadline
+ok 49 - at exactly 15 days cancellation loses, including a password check straddling the deadline
+  ---
+  duration_ms: 6.02084
+  type: 'test'
+  ...
+# Subtest: wall adjustment 3600000 ms cannot move the boundary, even on process restart
+ok 50 - wall adjustment 3600000 ms cannot move the boundary, even on process restart
+  ---
+  duration_ms: 797.742615
+  type: 'test'
+  ...
+# Subtest: wall adjustment -3600000 ms cannot move the boundary, even on process restart
+ok 51 - wall adjustment -3600000 ms cannot move the boundary, even on process restart
+  ---
+  duration_ms: 965.146701
+  type: 'test'
+  ...
+# Subtest: an invalid clock never creates or cancels a request and cannot start a sweep
+ok 52 - an invalid clock never creates or cancels a request and cannot start a sweep
+  ---
+  duration_ms: 4.073597
+  type: 'test'
+  ...
+# Subtest: a damaged clock anchor does not affect password changes or make deletion due
+ok 53 - a damaged clock anchor does not affect password changes or make deletion due
+  ---
+  duration_ms: 34.919612
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# Subtest: limited paid Pro cannot be claimed erased by the generic key reclaim port
+ok 54 - limited paid Pro cannot be claimed erased by the generic key reclaim port
+  ---
+  duration_ms: 67.243155
+  type: 'test'
+  ...
+# Subtest: permanent plus retained limited Pro cannot be claimed erased by the generic key reclaim port
+ok 55 - permanent plus retained limited Pro cannot be claimed erased by the generic key reclaim port
+  ---
+  duration_ms: 17.095282
+  type: 'test'
+  ...
+# Subtest: device closure cannot use key reclaim as proof of deleting the registration and reverse bindings
+ok 56 - device closure cannot use key reclaim as proof of deleting the registration and reverse bindings
+  ---
+  duration_ms: 22.972425
+  type: 'test'
+  ...
+# Subtest: a failed points write and retry cannot turn partial entitlement work into success
+ok 57 - a failed points write and retry cannot turn partial entitlement work into success
+  ---
+  duration_ms: 12.144234
+  type: 'test'
+  ...
+# Subtest: deletion covers mixed-case feedback, failed and duplicate rows, not another account with the same ticket
+ok 58 - deletion covers mixed-case feedback, failed and duplicate rows, not another account with the same ticket
+  ---
+  duration_ms: 13.5695
+  type: 'test'
+  ...
+# Subtest: startup damage or an invalid line arriving later prevents destructive rewrite
+ok 59 - startup damage or an invalid line arriving later prevents destructive rewrite
+  ---
+  duration_ms: 5.372363
+  type: 'test'
+  ...
+# Subtest: preserve new peer rows, reject write errors and retry from disk
+ok 60 - preserve new peer rows, reject write errors and retry from disk
+  ---
+  duration_ms: 10.784936
+  type: 'test'
+  ...
+# Subtest: an old writer cannot put deleted feedback back under a new registration
+ok 61 - an old writer cannot put deleted feedback back under a new registration
+  ---
+  duration_ms: 29.953683
+  type: 'test'
+  ...
+# Subtest: deletion removes staged bytes, delivered and expired indices, and no peer data
+ok 62 - deletion removes staged bytes, delivered and expired indices, and no peer data
+  ---
+  duration_ms: 27.212994
+  type: 'test'
+  ...
+# Subtest: active download pins delay deletion and never orphan the blob
+ok 63 - active download pins delay deletion and never orphan the blob
+  ---
+  duration_ms: 38.500297
+  type: 'test'
+  ...
+# Subtest: a mid-purge unlink error leaves sufficient disk evidence for a restart retry
+ok 64 - a mid-purge unlink error leaves sufficient disk evidence for a restart retry
+  ---
+  duration_ms: 6.533542
+  type: 'test'
+  ...
+# Subtest: failed index commit after unlink retries even when the blob is already absent
+ok 65 - failed index commit after unlink retries even when the blob is already absent
+  ---
+  duration_ms: 6.863188
+  type: 'test'
+  ...
+# Subtest: a damaged or quarantined index cannot turn into an empty success or lose other files
+ok 66 - a damaged or quarantined index cannot turn into an empty success or lose other files
+  ---
+  duration_ms: 11.059109
+  type: 'test'
+  ...
+# Subtest: mismatched id or duplicate blob ownership never authorizes a delete
+ok 67 - mismatched id or duplicate blob ownership never authorizes a delete
+  ---
+  duration_ms: 12.289103
+  type: 'test'
+  ...
+# Subtest: forum purge removes authored content, interactions, local sessions and actor hashes
+ok 68 - forum purge removes authored content, interactions, local sessions and actor hashes
+  ---
+  duration_ms: 18.271594
+  type: 'test'
+  ...
+# Subtest: preflight rejects every broken forum table before writing others and permits repair
+ok 69 - preflight rejects every broken forum table before writing others and permits repair
+  ---
+  duration_ms: 23.347907
+  type: 'test'
+  ...
+# Subtest: partial forum save failure and retry do not restore erased data or lose a peer
+ok 70 - partial forum save failure and retry do not restore erased data or lose a peer
+  ---
+  duration_ms: 8.250218
+  type: 'test'
+  ...
+# Subtest: clear both sides of exact owner edges, never a peer session whose opaque id equals the username
+ok 71 - clear both sides of exact owner edges, never a peer session whose opaque id equals the username
+  ---
+  duration_ms: 58.391797
+  type: 'test'
+  ...
+# Subtest: a denied share revocation and a failed gate write do not lose the last confirmed share receipt
+ok 72 - a denied share revocation and a failed gate write do not lose the last confirmed share receipt
+  ---
+  duration_ms: 8.441346
+  type: 'test'
+  ...
+# Subtest: corruption blocks all work and repaired data is read again
+ok 73 - corruption blocks all work and repaired data is read again
+  ---
+  duration_ms: 7.724136
+  type: 'test'
+  ...
+# Subtest: a peer update during remote share revocation is never overwritten by a stale graph
+ok 74 - a peer update during remote share revocation is never overwritten by a stale graph
+  ---
+  duration_ms: 7.698115
+  type: 'test'
+  ...
+# Subtest: two live deletion processes cannot both run a step
+ok 75 - two live deletion processes cannot both run a step
+  ---
+  duration_ms: 619.824174
+  type: 'test'
+  ...
+# Subtest: SIGKILL after applying entitlements resumes by durable receipt, never by replay
+ok 76 - SIGKILL after applying entitlements resumes by durable receipt, never by replay
+  ---
+  duration_ms: 433.599132
+  type: 'test'
+  ...
+# Subtest: a cancelled request cannot be resurrected by another worker with stale state
+ok 77 - a cancelled request cannot be resurrected by another worker with stale state
+  ---
+  duration_ms: 28.313051
+  type: 'test'
+  ...
+# Subtest: an asynchronous cancellation and clock rollback cannot overtake a claimed sweep
+ok 78 - an asynchronous cancellation and clock rollback cannot overtake a claimed sweep
+  ---
+  duration_ms: 820.044208
+  type: 'test'
+  ...
+# Subtest: overlapping requests from separate instances retain both users and reject duplicate
+ok 79 - overlapping requests from separate instances retain both users and reject duplicate
+  ---
+  duration_ms: 38.74095
+  type: 'test'
+  ...
+# Subtest: a failed adapter is retried without repeating completed steps or touching a new subject
+ok 80 - a failed adapter is retried without repeating completed steps or touching a new subject
+  ---
+  duration_ms: 716.509273
+  type: 'test'
+  ...
+# Subtest: state corruption after startup cannot be replaced from memory
+ok 81 - state corruption after startup cannot be replaced from memory
+  ---
+  duration_ms: 875.917205
+  type: 'test'
+  ...
+# Subtest: no step starts before durable claim, and a failed completion write requires reconciliation
+ok 82 - no step starts before durable claim, and a failed completion write requires reconciliation
+  ---
+  duration_ms: 771.021169
+  type: 'test'
+  ...
+# Subtest: valid JSON with a modified deadline or progress counter fails closed
+ok 83 - valid JSON with a modified deadline or progress counter fails closed
+  ---
+  duration_ms: 709.334266
+  type: 'test'
+  ...
+# Subtest: legacy partially executed accounts require reconciliation even during clock rollback
+ok 84 - legacy partially executed accounts require reconciliation even during clock rollback
+  ---
+  duration_ms: 31.272068
+  type: 'test'
+  ...
+# Subtest: a missing, disarmed or throwing dependency prevents all side effects
+ok 85 - a missing, disarmed or throwing dependency prevents all side effects
+  ---
+  duration_ms: 66.342557
+  type: 'test'
+  ...
+# Subtest: a consumed, interactive self login cancels automatically without another password
+ok 86 - a consumed, interactive self login cancels automatically without another password
+  ---
+  duration_ms: 18.157572
+  type: 'test'
+  ...
+# Subtest: reject failed login
+ok 87 - reject failed login
+  ---
+  duration_ms: 0.661707
+  type: 'test'
+  ...
+# Subtest: reject identity still pending
+ok 88 - reject identity still pending
+  ---
+  duration_ms: 0.345921
+  type: 'test'
+  ...
+# Subtest: reject silent refresh
+ok 89 - reject silent refresh
+  ---
+  duration_ms: 0.449527
+  type: 'test'
+  ...
+# Subtest: reject background probe
+ok 90 - reject background probe
+  ---
+  duration_ms: 3.469656
+  type: 'test'
+  ...
+# Subtest: reject admin as user
+ok 91 - reject admin as user
+  ---
+  duration_ms: 1.085425
+  type: 'test'
+  ...
+# Subtest: reject different actor
+ok 92 - reject different actor
+  ---
+  duration_ms: 0.366452
+  type: 'test'
+  ...
+# Subtest: reject different account
+ok 93 - reject different account
+  ---
+  duration_ms: 0.344298
+  type: 'test'
+  ...
+# Subtest: reject new registration
+ok 94 - reject new registration
+  ---
+  duration_ms: 7.510994
+  type: 'test'
+  ...
+# Subtest: reject expired at equality
+ok 95 - reject expired at equality
+  ---
+  duration_ms: 9.813764
+  type: 'test'
+  ...
+# Subtest: reject expired earlier
+ok 96 - reject expired earlier
+  ---
+  duration_ms: 0.587695
+  type: 'test'
+  ...
+# Subtest: reject future marker
+ok 97 - reject future marker
+  ---
+  duration_ms: 0.372762
+  type: 'test'
+  ...
+# Subtest: reject no event id
+ok 98 - reject no event id
+  ---
+  duration_ms: 0.222856
+  type: 'test'
+  ...
+# Subtest: reject no expiry
+ok 99 - reject no expiry
+  ---
+  duration_ms: 0.198539
+  type: 'test'
+  ...
+# Subtest: reject pre-request login
+ok 100 - reject pre-request login
+  ---
+  duration_ms: 0.195935
+  type: 'test'
+  ...
+# Subtest: reject ambiguous delegation
+ok 101 - reject ambiguous delegation
+  ---
+  duration_ms: 0.246952
+  type: 'test'
+  ...
+# Subtest: client claims, cached sessions and login checks cannot substitute for a trusted consumer
+ok 102 - client claims, cached sessions and login checks cannot substitute for a trusted consumer
+  ---
+  duration_ms: 0.596248
+  type: 'test'
+  ...
+# Subtest: a proof cannot survive the deadline while its consumer is running
+ok 103 - a proof cannot survive the deadline while its consumer is running
+  ---
+  duration_ms: 3.967516
+  type: 'test'
+  ...
+# Subtest: legacy password confirmation only accepts boolean true, never an error object
+ok 104 - legacy password confirmation only accepts boolean true, never an error object
+  ---
+  duration_ms: 0.575947
+  type: 'test'
+  ...
+# Subtest: started cleanup displays honest incomplete state with no cancellation in page mode false phase retry
+ok 105 - started cleanup displays honest incomplete state with no cancellation in page mode false phase retry
+  ---
+  duration_ms: 43.042879
+  type: 'test'
+  ...
+# Subtest: started cleanup displays honest incomplete state with no cancellation in page mode false phase uncertain
+ok 106 - started cleanup displays honest incomplete state with no cancellation in page mode false phase uncertain
+  ---
+  duration_ms: 3.005317
+  type: 'test'
+  ...
+# Subtest: started cleanup displays honest incomplete state with no cancellation in page mode true phase retry
+ok 107 - started cleanup displays honest incomplete state with no cancellation in page mode true phase retry
+  ---
+  duration_ms: 3.900766
+  type: 'test'
+  ...
+# Subtest: started cleanup displays honest incomplete state with no cancellation in page mode true phase uncertain
+ok 108 - started cleanup displays honest incomplete state with no cancellation in page mode true phase uncertain
+  ---
+  duration_ms: 10.145223
+  type: 'test'
+  ...
+# Subtest: an unknown processing phase is not offered as a cancellable cooling period
+ok 109 - an unknown processing phase is not offered as a cancellable cooling period
+  ---
+  duration_ms: 6.009213
+  type: 'test'
+  ...
+# Subtest: a recorded request with failed revocation is shown as recorded and incomplete
+ok 110 - a recorded request with failed revocation is shown as recorded and incomplete
+  ---
+  duration_ms: 8.756561
+  type: 'test'
+  ...
+# Subtest: both page modes keep the account security palette black, white and gray
+ok 111 - both page modes keep the account security palette black, white and gray
+  ---
+  duration_ms: 1.746662
+  type: 'test'
+  ...
+# Subtest: every product data category is mandatory and removal of the account follows data closure
+ok 112 - every product data category is mandatory and removal of the account follows data closure
+  ---
+  duration_ms: 15.394005
+  type: 'test'
+  ...
+# Subtest: a partial plan never starts deleting data when a mandatory subsystem is unavailable
+ok 113 - a partial plan never starts deleting data when a mandatory subsystem is unavailable
+  ---
+  duration_ms: 41.891375
+  type: 'test'
+  ...
+# Subtest: supported local ports propagate their real failures and never use profile reset as erasure
+ok 114 - supported local ports propagate their real failures and never use profile reset as erasure
+  ---
+  duration_ms: 4.737056
+  type: 'test'
+  ...
+# Subtest: the actual production factory uses only the strict profile purge port
+ok 115 - the actual production factory uses only the strict profile purge port
+  ---
+  duration_ms: 14.800797
+  type: 'test'
+  ...
+# Subtest: missing local modules are detected before execution and cannot return a successful purge
+ok 116 - missing local modules are detected before execution and cannot return a successful purge
+  ---
+  duration_ms: 12.464545
+  type: 'test'
+  ...
+# Subtest: resetting nickname and avatar is not account erasure
+ok 117 - resetting nickname and avatar is not account erasure
+  ---
+  duration_ms: 58.086716
+  type: 'test'
+  ...
+# Subtest: profile rename or snapshot unlink failure is visible and retryable
+ok 118 - profile rename or snapshot unlink failure is visible and retryable
+  ---
+  duration_ms: 33.835664
+  type: 'test'
+  ...
+# Subtest: malformed, ambiguous and repaired review stores never delete an unrelated snapshot
+ok 119 - malformed, ambiguous and repaired review stores never delete an unrelated snapshot
+  ---
+  duration_ms: 19.612345
+  type: 'test'
+  ...
+# Subtest: pending avatar review cannot recreate a profile after completion
+ok 120 - pending avatar review cannot recreate a profile after completion
+  ---
+  duration_ms: 84.187134
+  type: 'test'
+  ...
+# Subtest: recorded request remains pending and reports failure when session revocation throws
+ok 121 - recorded request remains pending and reports failure when session revocation throws
+  ---
+  duration_ms: 31.982888
+  type: 'test'
+  ...
+# Subtest: recorded request remains pending and reports failure when session revocation ambiguous acknowledgement
+ok 122 - recorded request remains pending and reports failure when session revocation ambiguous acknowledgement
+  ---
+  duration_ms: 1.116242
+  type: 'test'
+  ...
+# Subtest: recorded request remains pending and reports failure when session revocation negative acknowledgement
+ok 123 - recorded request remains pending and reports failure when session revocation negative acknowledgement
+  ---
+  duration_ms: 4.623891
+  type: 'test'
+  ...
+# Subtest: the request asks for strict deletion persistence and returns only a session count
+ok 124 - the request asks for strict deletion persistence and returns only a session count
+  ---
+  duration_ms: 1.531628
+  type: 'test'
+  ...
+# Subtest: the sweep stops before any purge on ambiguous or contradictory web closure
+ok 125 - the sweep stops before any purge on ambiguous or contradictory web closure
+  ---
+  duration_ms: 80.926536
+  type: 'test'
+  ...
+# Subtest: real web closure receipts may advance the sweep
+ok 126 - real web closure receipts may advance the sweep
+  ---
+  duration_ms: 4.687452
+  type: 'test'
+  ...
+# Subtest: failed SESSIONS_FILE save stays unconfirmed and can be retried in process
+ok 127 - failed SESSIONS_FILE save stays unconfirmed and can be retried in process
+  ---
+  duration_ms: 11.06559
+  type: 'test'
+  ...
+# Subtest: unreadable SESSIONS_FILE is never overwritten by cached session state
+ok 128 - unreadable SESSIONS_FILE is never overwritten by cached session state
+  ---
+  duration_ms: 36.630881
+  type: 'test'
+  ...
+# Subtest: failed REVOKED_XID_FILE save stays unconfirmed and can be retried in process
+ok 129 - failed REVOKED_XID_FILE save stays unconfirmed and can be retried in process
+  ---
+  duration_ms: 28.083645
+  type: 'test'
+  ...
+# Subtest: unreadable REVOKED_XID_FILE is never overwritten by cached session state
+ok 130 - unreadable REVOKED_XID_FILE is never overwritten by cached session state
+  ---
+  duration_ms: 10.830865
+  type: 'test'
+  ...
+# Subtest: revocation also invalidates one-time SSO grants and mixed-case sessions
+ok 131 - revocation also invalidates one-time SSO grants and mixed-case sessions
+  ---
+  duration_ms: 6.906264
+  type: 'test'
+  ...
+# Subtest: one key, missing approval, or a missing subject authority cannot enable the receiver
+ok 132 - one key, missing approval, or a missing subject authority cannot enable the receiver
+  ---
+  duration_ms: 15.89203
+  type: 'test'
+  ...
+# Subtest: an unarmed sender or incomplete transport configuration does no work
+ok 133 - an unarmed sender or incomplete transport configuration does no work
+  ---
+  duration_ms: 5.384921
+  type: 'test'
+  ...
+# Subtest: a generic 200, wrong account, mismatched generation or stale operation is never proof of social erasure
+ok 134 - a generic 200, wrong account, mismatched generation or stale operation is never proof of social erasure
+  ---
+  duration_ms: 0.798853
+  type: 'test'
+  ...
+# Subtest: a failed friends receipt stops before forum, then the same operation can finish
+ok 135 - a failed friends receipt stops before forum, then the same operation can finish
+  ---
+  duration_ms: 0.774217
+  type: 'test'
+  ...
+# Subtest: real loopback transport enforces status and scoped approvals, then rejects a retired registration
+ok 136 - real loopback transport enforces status and scoped approvals, then rejects a retired registration
+  ---
+  duration_ms: 160.808667
+  type: 'test'
+  ...
+# Subtest: overlapping receipts for the same account serialize across awaits and release after failure
+ok 137 - overlapping receipts for the same account serialize across awaits and release after failure
+  ---
+  duration_ms: 1.613921
+  type: 'test'
+  ...
+# Subtest: purge one verified owner, never infer ownership from contact text or the absence of other users
+ok 138 - purge one verified owner, never infer ownership from contact text or the absence of other users
+  ---
+  duration_ms: 28.997802
+  type: 'test'
+  ...
+# Subtest: an owned ticket still identifies its messages if the session file no longer has that row
+ok 139 - an owned ticket still identifies its messages if the session file no longer has that row
+  ---
+  duration_ms: 8.313138
+  type: 'test'
+  ...
+# Subtest: messages are removed before session ownership can be lost on partial commit
+ok 140 - messages are removed before session ownership can be lost on partial commit
+  ---
+  duration_ms: 10.927685
+  type: 'test'
+  ...
+# Subtest: a torn log or an ambiguous session is not an empty successful purge
+ok 141 - a torn log or an ambiguous session is not an empty successful purge
+  ---
+  duration_ms: 33.389844
+  type: 'test'
+  ...
+1..141
+# tests 141
+# suites 0
+# pass 141
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 29934.999475

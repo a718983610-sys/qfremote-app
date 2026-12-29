@@ -1,0 +1,804 @@
+{
+  "base": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+  "head": "2bfd3fd33e7bf5965eda8e8f9edce3e4f1a87864",
+  "commits": [
+    {
+      "rev": "24d2c99a29a86660166f69e4a4abcee72b347d0e",
+      "name": "ban",
+      "tests": [
+        "server/ext/test-deletion-ban.cjs"
+      ],
+      "red-parent": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "8bd920e1aec36a229aa5d6704239dab9782f3eb1fc13185553b953d528999450"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "d48db857482bec5d3ba0dc062db8bdf4e790ab92bd08cd1528bb11772b40574a"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 105,
+        "pass": 105,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "e4a1555f6a3ce083d61458256221ee404cb6c62762bb5a3e2774d80f2a874da7"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "5bca75368f31ecc451e6173ba308c17e62e2c2d6",
+      "name": "approval",
+      "tests": [
+        "server/ext/test-deletion-approval.cjs"
+      ],
+      "red-parent": {
+        "tests": 3,
+        "pass": 0,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "bbb3bc017e6a77d7870f19784881c7563d983411ec818fd1d941a9fd4652b33d"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "2e4073e7a99bc244bd1989b8589e8af0aab11150271c6904d9dddba28a05e22a"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 104,
+        "pass": 104,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "457e76059bed0cffd03a60dbcf7faf07ca93ae3d6c9ec3173c915ae44562aad4"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "34c961a95389e764938274665d42e58ec571980e",
+      "name": "sessions",
+      "tests": [
+        "server/ext/test-deletion-sessions.cjs"
+      ],
+      "red-parent": {
+        "tests": 7,
+        "pass": 1,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "a63405978961b1144972b7efbe2271e12d9c17816361ef2b4d3883bf842e4ab0"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "eab67425dfe451c3fe5b9290f8acf432f02e4e7bc74c944e5de5ffc411c43615"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 100,
+        "pass": 100,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "a140025f064c76b60e341cb7848e2a32f469c277b06932fe016812a16a156944"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "1b7d37df4366161739eccf56e85f2b343e0d4ea4",
+      "name": "journal",
+      "tests": [
+        "server/ext/test-deletion-journal.cjs"
+      ],
+      "red-parent": {
+        "tests": 11,
+        "pass": 0,
+        "fail": 11,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "9953dc8915d31c903cd841ba16b728459aab81f43d00cdb57e29632ebcc560f2"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 11,
+        "pass": 11,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "8de6ebbfd3c544a3cd8584912ffccf518b98d4e34ead87c40a7b4e831067f9e3"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 96,
+        "pass": 96,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "03d29dd0deda57a14b3ee6464236c9c81e314cc12b634504d53c28a23b714f8a"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "60f0719b4ee3bd274ff3e678fd4e4ae5b1658754",
+      "name": "login",
+      "tests": [
+        "server/ext/test-deletion-login.cjs"
+      ],
+      "red-parent": {
+        "tests": 19,
+        "pass": 0,
+        "fail": 19,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "c8283732c67591ef627baa37ba03322b7d1b1b103007c98f95b41d872fefd662"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 19,
+        "pass": 19,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "f0cf23bdf4a32c0ba2b24b0bc951b79b55aac9c26b8bc9fe4c7e7e049e1503f5"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 88,
+        "pass": 88,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "4f01ce6d2700e16e273ddb7aa850cc06ab324ef144a72feec8d8f5a566600d8c"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "fc1110294c9b296dff3c1c71ef037e62ca60486a",
+      "name": "clock",
+      "tests": [
+        "server/ext/test-deletion-clock.cjs"
+      ],
+      "red-parent": {
+        "tests": 7,
+        "pass": 4,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "24bf833b122747d9ead7bd538857a46c54695582686e0d5404bd2866697747c1"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "3e2ab21e47f9365dab487029e795566d7235cbbb4bbfe9d8eabfdae4baf1c72e"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 100,
+        "pass": 100,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "6895e824a54b184ab8b209b8a64c83292d83b13164baa293f5fffc6e81568041"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "484fa1719a1f1a50a3e07e5588eccd8bf9d4006e",
+      "name": "api",
+      "tests": [
+        "server/ext/test-deletion-api.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "f5d3aa3df119b15addbc4db4d8e117a31d84b218b1a507195a0c4e88b308fb56"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "810eda6778e884cbce0f06dda4b9e41c41f6c7508771b1062830fe558b911819"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "38133557f63676983c9eac1a0f4828a3e5b0fa93eb0834860baa35a1fcf53897"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "929c79da3e8ed69218ecac648c800bdb438c8110",
+      "name": "files",
+      "tests": [
+        "server/ext/test-deletion-files.cjs"
+      ],
+      "red-parent": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "a8bcfdb84dfae1186cc902959544d43d86e2639b4ad407e193347a40b6fd8f8c"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "2d42e6a73f0d65758c8e9ee367159cb813e94eb3a822dd749932a9e20aeaff55"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 101,
+        "pass": 101,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "b4c966f47eaf6bcc1980f2120c014870af99dbb1f531d89f5ca6df81d63615e4"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "8a9a68c1b941bd5948636d6230988063b528f2ec",
+      "name": "profile",
+      "tests": [
+        "server/ext/test-deletion-profile.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "5d6a9e05ec550a61976262dd96625419529a08ad20f7dcf6de816197114130c8"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "fd3651e58ae143b97f4bc62004ddb24948c435e1128c594af76f2722f71d7d46"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "e979e6ca9e5d82d97d3aef38302ed663db59f8fbba833d6959b91abd96f9bd7e"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "3124273114b6e071252d0e1c685033693a65664e",
+      "name": "feedback",
+      "tests": [
+        "server/ext/test-deletion-feedback.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "6e0ef4606698ca6e80697004a3d7f7d792da86fbe7ef4b64d2514eb12c976838"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "264453c11b0c7dc811d0ca929c5583c9a08d6c632e340384a01e8e6bf512beba"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "70a98bcafab257ffd1b70792678ecde22298902a4961ab824a73faaf07c5ca1f"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "0856b54adbfe44828daa0766f372d00f65df7939",
+      "name": "chat",
+      "tests": [
+        "server/ext/test-deletion-chat.cjs"
+      ],
+      "red-parent": {
+        "tests": 3,
+        "pass": 0,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "495bcb233232c1e774e951d91fa4d393b95994bfe9211236a740e17ae55133d7"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "60d18666281a932163a207ac1b096686076890e20738d58e8df0fcaf63b4dcf7"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 104,
+        "pass": 104,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "230150bb194cd4179a4e5beaafbd6b96656415b938f8d55870d9d06e6772f621"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "3571d0d45be0675c407d4f10cab83ac9163335f4",
+      "name": "support",
+      "tests": [
+        "server/ext/test-deletion-support.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "6aef98525d030dadc8569c592d4ed84e7b7985042f7b8ef6ba698e9247b6512f"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "0ccfc2c0bd67af15f62f4a583fc8a7397ee1ff2c98847fc0f09599cbabedd382"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "537d782dab23da6f5ab85a6249a7dd42b8cea2719842902add09bd3dacdf3c8e"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "ecb0deddb2eca0370a5e7349569fdb7bfcadd39b",
+      "name": "forum",
+      "tests": [
+        "server/ext/test-deletion-forum.cjs"
+      ],
+      "red-parent": {
+        "tests": 3,
+        "pass": 0,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "b4ecd7cd8df4d9af5d5d0f1d92c9423acb48292a90251ceb2bab4359e3e19ed2"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "88d98c99d3f9098087a3e0b5345b034fed92b98e96a340d5b4563c1ecd6932d6"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 104,
+        "pass": 104,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "de8e4b7294337d580e363fec22cf8caf218887e218688ac1b280798161de84a7"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "8e8e356126a9db170e6eab6a02564019a0ed0810",
+      "name": "friends",
+      "tests": [
+        "server/ext/test-deletion-friends.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "b72bce6aba3acd4f9f1f1fe031e618c2ffedf18791736d1f7412b4d5bf4573d0"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "5968a049c9f47804e12b323ebc2e7d029df7e64dc73669b792ed35c23fac9389"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "75baf09986e6980697d3f62d37cd29b276e1ac90d8e0515687b0a558272de77d"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "50fadfd31c2f08ea4f7ba61d213cf37ed679c1a1",
+      "name": "social",
+      "tests": [
+        "server/ext/test-deletion-social.cjs"
+      ],
+      "red-parent": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "8bac0337f8fe61ecbbcbfcbb33789ad50690a00b441d9a5681e48b82e0888493"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "a9f3c2fdc482d131b07f9ab95b7dea08930dc4fa368b08af23b2a7b19fa60689"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 101,
+        "pass": 101,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "d09808488fd4038447ea3c73178d1cbb8ea01282661057899f7334378a1fd0b6"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "e440298740c34c55dc50c6188093f5463d08d756",
+      "name": "entitlements",
+      "tests": [
+        "server/ext/test-deletion-entitlements.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "334561885501b3423a411d6eb3aa127f1ab6bdb603bce7197b8811068cd11458"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "02bd92d9942a25a731635d6084151f0850a15459812dfc9cc971d3f1acb4cebd"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "2682c77f6bce62129813213f8d06b80ad744f2d5138fdc0b874ea40047af083c"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "9d722e9c5df9eb479ea8cf08be5dfd17a4da4e65",
+      "name": "plan",
+      "tests": [
+        "server/ext/test-deletion-plan.cjs"
+      ],
+      "red-parent": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "04d792f9ed3fac9fe9ac62fddfb69de3a6bc506d1395a632926bfb29acaba1c2"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "4c630bc3c0b5dffa357ec0c44de189143c13908debd569b6b5311294a3976e16"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 102,
+        "pass": 102,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "e29c5be5921edcf88e6e3c229fd26e2ba179144dde148d21682b9388bcd41631"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "c7d2cefe1bfaf8d14a3ede871b2c019a9013b9c1",
+      "name": "request",
+      "tests": [
+        "server/ext/test-deletion-request.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "88927e26195dc9e7d3e5990f1e138c4773f4b2451576c295ba4862a1b9d37c9b"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "82a6a996058907e44172f8a7da5d5fb0b2990318a44e2dca305d919e93151705"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 103,
+        "pass": 103,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "4eb3a8ff14764b586eef45cf2480137b63d1be3409fb4e4efd6410842674d9ad"
+      },
+      "rollback_verified": true
+    },
+    {
+      "rev": "2bfd3fd33e7bf5965eda8e8f9edce3e4f1a87864",
+      "name": "page",
+      "tests": [
+        "server/ext/test-deletion-page.cjs"
+      ],
+      "red-parent": {
+        "tests": 7,
+        "pass": 0,
+        "fail": 7,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1,
+        "sha256": "fd77ed9aa814b10ffd33d6f97b4bcb95ebadc1175e57680394e3639f5654297d"
+      },
+      "red_verified": true,
+      "pick": true,
+      "green-pick": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "0d8810730c2ce554a98dc540b21d4f7f9dc90b29ea6fbf4fb2adfb62ff769bce"
+      },
+      "green_verified": true,
+      "revert": true,
+      "rollback-tests": {
+        "tests": 100,
+        "pass": 100,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0,
+        "sha256": "43660771bf2633411de7d7efc257ee6d2a2dc23959a1db3f400cf77d57be9618"
+      },
+      "rollback_verified": true
+    }
+  ]
+}

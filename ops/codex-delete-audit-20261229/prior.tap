@@ -1,0 +1,130 @@
+TAP version 13
+# Subtest: generated, downloaded and externally built manuals never accept a secret
+ok 1 - generated, downloaded and externally built manuals never accept a secret
+  ---
+  duration_ms: 7.279052
+  type: 'test'
+  ...
+# Subtest: ownership and token proof still reject mismatched account or device
+ok 2 - ownership and token proof still reject mismatched account or device
+  ---
+  duration_ms: 2.986109
+  type: 'test'
+  ...
+# Subtest: settings default open, persist user switches, and reject caller quota claims
+ok 3 - settings default open, persist user switches, and reject caller quota claims
+  ---
+  duration_ms: 6.337258
+  type: 'test'
+  ...
+# Subtest: stored quota is reported honestly and replacement keeps settings/device but resets usage
+ok 4 - stored quota is reported honestly and replacement keeps settings/device but resets usage
+  ---
+  duration_ms: 4.331766
+  type: 'test'
+  ...
+# Subtest: failed writes leave the prior key and settings valid
+ok 5 - failed writes leave the prior key and settings valid
+  ---
+  duration_ms: 3.907878
+  type: 'test'
+  ...
+# Subtest: absent quotas and untrusted health/expiry data add no control gate
+ok 6 - absent quotas and untrusted health/expiry data add no control gate
+  ---
+  duration_ms: 4.610476
+  type: 'test'
+  ...
+# Subtest: real HTTP settings/status/replacement preserve scope and show secret only in replacement response
+ok 7 - real HTTP settings/status/replacement preserve scope and show secret only in replacement response
+  ---
+  duration_ms: 126.917007
+  type: 'test'
+  ...
+# Subtest: same ticket retries validation and deduplicates across restart per account
+ok 8 - same ticket retries validation and deduplicates across restart per account
+  ---
+  duration_ms: 3.870802
+  type: 'test'
+  ...
+# Subtest: append failure never creates a successful in-memory duplicate
+ok 9 - append failure never creates a successful in-memory duplicate
+  ---
+  duration_ms: 3.683019
+  type: 'test'
+  ...
+# Subtest: rewrite failure preserves failed ticket and deletion failure preserves rows
+ok 10 - rewrite failure preserves failed ticket and deletion failure preserves rows
+  ---
+  duration_ms: 5.931477
+  type: 'test'
+  ...
+# Subtest: legacy duplicate log rows load once with last status and tolerate torn tail
+ok 11 - legacy duplicate log rows load once with last status and tolerate torn tail
+  ---
+  duration_ms: 1.363905
+  type: 'test'
+  ...
+# Subtest: real HTTP preserves ticket, current-session ownership and IO failure status
+ok 12 - real HTTP preserves ticket, current-session ownership and IO failure status
+  ---
+  duration_ms: 159.07029
+  type: 'test'
+  ...
+# Subtest: real revocation receipt is required before deletion can continue
+ok 13 - real revocation receipt is required before deletion can continue
+  ---
+  duration_ms: 2.72114
+  type: 'test'
+  ...
+# Subtest: unconfirmed revocation prevents every later purge step and preserves pending state
+ok 14 - unconfirmed revocation prevents every later purge step and preserves pending state
+  ---
+  duration_ms: 8.896894
+  type: 'test'
+  ...
+# Subtest: mixed-case deletion removes all target links and leaves other accounts intact
+ok 15 - mixed-case deletion removes all target links and leaves other accounts intact
+  ---
+  duration_ms: 2.944526
+  type: 'test'
+  ...
+# Subtest: unarmed sender performs no work and dual-key gate still requires both keys
+ok 16 - unarmed sender performs no work and dual-key gate still requires both keys
+  ---
+  duration_ms: 0.898624
+  type: 'test'
+  ...
+# Subtest: partial and thrown receiver failures are reported without successful deletion
+ok 17 - partial and thrown receiver failures are reported without successful deletion
+  ---
+  duration_ms: 0.797301
+  type: 'test'
+  ...
+# Subtest: friends receiver: dual key only, honest chat/lock/gate failures
+ok 18 - friends receiver: dual key only, honest chat/lock/gate failures
+  ---
+  duration_ms: 343.341169
+  type: 'test'
+  ...
+# Subtest: forum receiver: dual key only, failed session save is retried and persisted
+ok 19 - forum receiver: dual key only, failed session save is retried and persisted
+  ---
+  duration_ms: 151.732504
+  type: 'test'
+  ...
+# Subtest: forum receiver: repaired startup database is reloaded and damaged profiles are refused
+ok 20 - forum receiver: repaired startup database is reloaded and damaged profiles are refused
+  ---
+  duration_ms: 1348.179558
+  type: 'test'
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2987.512997

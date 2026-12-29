@@ -1,0 +1,338 @@
+{
+  "base": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+  "code_head": "2bfd3fd33e7bf5965eda8e8f9edce3e4f1a87864",
+  "fixes": 19,
+  "open_design_gaps": 9,
+  "runtime": {
+    "node": "v24.22.3",
+    "platform": "Linux 6.18.64 x86_64"
+  },
+  "measurements": {
+    "acceptance": {
+      "counts": {
+        "tests": 141,
+        "pass": 141,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "sha256": "def88da56ba83c71ee006e43c9df0ec7e7c3e31c98b8931dc8ef6f2a7d3534c7",
+      "failed": []
+    },
+    "baseline-reg": {
+      "counts": {
+        "tests": 9,
+        "pass": 7,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "sha256": "d304bcc204331a174453e98acf63e8edba0994b7ffdf43a70204a36477c717a5",
+      "failed": [
+        "server/ext/test-guardcheck.js",
+        "server/ext/test-presence.js"
+      ]
+    },
+    "candidate-reg": {
+      "counts": {
+        "tests": 9,
+        "pass": 7,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "sha256": "77d814ce7ebbc4dd6c03481d437263163d189b632dc6d31989835120dc5c1564",
+      "failed": [
+        "server/ext/test-guardcheck.js",
+        "server/ext/test-presence.js"
+      ]
+    },
+    "prior": {
+      "counts": {
+        "tests": 20,
+        "pass": 20,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "sha256": "045cf04efe4446a99579deb162a86f5f0901de8466b74253910404d3f3fab94f",
+      "failed": []
+    }
+  },
+  "seeded": [
+    {
+      "tree": "base",
+      "suite": "guardcheck",
+      "passed_assertions": 23,
+      "failed_assertions": 0,
+      "sha256": "5f13984fe489a50f232d185829b72148f7e98fdcd137a890d68a948c96af9082",
+      "file": "base-guardcheck-seeded.tap"
+    },
+    {
+      "tree": "base",
+      "suite": "presence",
+      "passed_assertions": 23,
+      "failed_assertions": 0,
+      "sha256": "d4accd95cfba73c67855602ddb887a7ce5cc8a39661807ae977fb85ae91974f4",
+      "file": "base-presence-seeded.tap"
+    },
+    {
+      "tree": "candidate",
+      "suite": "guardcheck",
+      "passed_assertions": 23,
+      "failed_assertions": 0,
+      "sha256": "f022910fdb6a64044b8b4d564ca82a9328bb14011e02eaf05b3c426a37e13a28",
+      "file": "candidate-guardcheck-seeded.tap"
+    },
+    {
+      "tree": "candidate",
+      "suite": "presence",
+      "passed_assertions": 23,
+      "failed_assertions": 0,
+      "sha256": "97b917c6bd59fb5ad439d62c908bb5eef2f2716058f87397281e0d3bdc9d2f18",
+      "file": "candidate-presence-seeded.tap"
+    }
+  ],
+  "reproductions": [
+    {
+      "name": "ban",
+      "revision": "24d2c99a29a86660166f69e4a4abcee72b347d0e",
+      "failures": [
+        "deleting an account never enqueues a ban, even when called directly",
+        "the checklist never describes a ban as deletion"
+      ],
+      "sha256": "8bd920e1aec36a229aa5d6704239dab9782f3eb1fc13185553b953d528999450"
+    },
+    {
+      "name": "approval",
+      "revision": "5bca75368f31ecc451e6173ba308c17e62e2c2d6",
+      "failures": [
+        "the real sweep never runs by default or on a flag alone",
+        "environment values cannot approve themselves",
+        "independent approval, requested digest and bytes must all agree"
+      ],
+      "sha256": "bbb3bc017e6a77d7870f19784881c7563d983411ec818fd1d941a9fd4652b33d"
+    },
+    {
+      "name": "sessions",
+      "revision": "34c961a95389e764938274665d42e58ec571980e",
+      "failures": [
+        "the sweep stops before any purge on ambiguous or contradictory web closure",
+        "failed SESSIONS_FILE save stays unconfirmed and can be retried in process",
+        "unreadable SESSIONS_FILE is never overwritten by cached session state",
+        "failed REVOKED_XID_FILE save stays unconfirmed and can be retried in process",
+        "unreadable REVOKED_XID_FILE is never overwritten by cached session state",
+        "revocation also invalidates one-time SSO grants and mixed-case sessions"
+      ],
+      "sha256": "a63405978961b1144972b7efbe2271e12d9c17816361ef2b4d3883bf842e4ab0"
+    },
+    {
+      "name": "journal",
+      "revision": "1b7d37df4366161739eccf56e85f2b343e0d4ea4",
+      "failures": [
+        "two live deletion processes cannot both run a step",
+        "SIGKILL after applying entitlements resumes by durable receipt, never by replay",
+        "a cancelled request cannot be resurrected by another worker with stale state",
+        "an asynchronous cancellation and clock rollback cannot overtake a claimed sweep",
+        "overlapping requests from separate instances retain both users and reject duplicate",
+        "a failed adapter is retried without repeating completed steps or touching a new subject",
+        "state corruption after startup cannot be replaced from memory",
+        "no step starts before durable claim, and a failed completion write requires reconciliation",
+        "valid JSON with a modified deadline or progress counter fails closed",
+        "legacy partially executed accounts require reconciliation even during clock rollback",
+        "a missing, disarmed or throwing dependency prevents all side effects"
+      ],
+      "sha256": "9953dc8915d31c903cd841ba16b728459aab81f43d00cdb57e29632ebcc560f2"
+    },
+    {
+      "name": "login",
+      "revision": "60f0719b4ee3bd274ff3e678fd4e4ae5b1658754",
+      "failures": [
+        "a consumed, interactive self login cancels automatically without another password",
+        "reject failed login",
+        "reject identity still pending",
+        "reject silent refresh",
+        "reject background probe",
+        "reject admin as user",
+        "reject different actor",
+        "reject different account",
+        "reject new registration",
+        "reject expired at equality",
+        "reject expired earlier",
+        "reject future marker",
+        "reject no event id",
+        "reject no expiry",
+        "reject pre-request login",
+        "reject ambiguous delegation",
+        "client claims, cached sessions and login checks cannot substitute for a trusted consumer",
+        "a proof cannot survive the deadline while its consumer is running",
+        "legacy password confirmation only accepts boolean true, never an error object"
+      ],
+      "sha256": "c8283732c67591ef627baa37ba03322b7d1b1b103007c98f95b41d872fefd662"
+    },
+    {
+      "name": "clock",
+      "revision": "fc1110294c9b296dff3c1c71ef037e62ca60486a",
+      "failures": [
+        "wall adjustment 3600000 ms cannot move the boundary, even on process restart",
+        "wall adjustment -3600000 ms cannot move the boundary, even on process restart",
+        "a damaged clock anchor does not affect password changes or make deletion due"
+      ],
+      "sha256": "24bf833b122747d9ead7bd538857a46c54695582686e0d5404bd2866697747c1"
+    },
+    {
+      "name": "api",
+      "revision": "484fa1719a1f1a50a3e07e5588eccd8bf9d4006e",
+      "failures": [
+        "whole-account revocation removes all active and rotated rows, keeping only other owners",
+        "failure to commit a revocation cannot produce a false clean retry",
+        "a stale desk cannot reissue or resurrect credentials after same-email registration",
+        "malformed stores and conflicting ids are not rewritten during deletion"
+      ],
+      "sha256": "f5d3aa3df119b15addbc4db4d8e117a31d84b218b1a507195a0c4e88b308fb56"
+    },
+    {
+      "name": "files",
+      "revision": "929c79da3e8ed69218ecac648c800bdb438c8110",
+      "failures": [
+        "deletion removes staged bytes, delivered and expired indices, and no peer data",
+        "active download pins delay deletion and never orphan the blob",
+        "a mid-purge unlink error leaves sufficient disk evidence for a restart retry",
+        "failed index commit after unlink retries even when the blob is already absent",
+        "a damaged or quarantined index cannot turn into an empty success or lose other files",
+        "mismatched id or duplicate blob ownership never authorizes a delete"
+      ],
+      "sha256": "a8bcfdb84dfae1186cc902959544d43d86e2639b4ad407e193347a40b6fd8f8c"
+    },
+    {
+      "name": "profile",
+      "revision": "8a9a68c1b941bd5948636d6230988063b528f2ec",
+      "failures": [
+        "resetting nickname and avatar is not account erasure",
+        "profile rename or snapshot unlink failure is visible and retryable",
+        "malformed, ambiguous and repaired review stores never delete an unrelated snapshot",
+        "pending avatar review cannot recreate a profile after completion"
+      ],
+      "sha256": "5d6a9e05ec550a61976262dd96625419529a08ad20f7dcf6de816197114130c8"
+    },
+    {
+      "name": "feedback",
+      "revision": "3124273114b6e071252d0e1c685033693a65664e",
+      "failures": [
+        "deletion covers mixed-case feedback, failed and duplicate rows, not another account with the same ticket",
+        "startup damage or an invalid line arriving later prevents destructive rewrite",
+        "preserve new peer rows, reject write errors and retry from disk",
+        "an old writer cannot put deleted feedback back under a new registration"
+      ],
+      "sha256": "6e0ef4606698ca6e80697004a3d7f7d792da86fbe7ef4b64d2514eb12c976838"
+    },
+    {
+      "name": "chat",
+      "revision": "0856b54adbfe44828daa0766f372d00f65df7939",
+      "failures": [
+        "chat erasure removes both sides of only the affected conversations and preserves sequence",
+        "a failed chat write leaves the on-disk owner intact until retry",
+        "chat refuses ambiguous ownership and reloads repaired data without erasing peers"
+      ],
+      "sha256": "495bcb233232c1e774e951d91fa4d393b95994bfe9211236a740e17ae55133d7"
+    },
+    {
+      "name": "support",
+      "revision": "3571d0d45be0675c407d4f10cab83ac9163335f4",
+      "failures": [
+        "purge one verified owner, never infer ownership from contact text or the absence of other users",
+        "an owned ticket still identifies its messages if the session file no longer has that row",
+        "messages are removed before session ownership can be lost on partial commit",
+        "a torn log or an ambiguous session is not an empty successful purge"
+      ],
+      "sha256": "6aef98525d030dadc8569c592d4ed84e7b7985042f7b8ef6ba698e9247b6512f"
+    },
+    {
+      "name": "forum",
+      "revision": "ecb0deddb2eca0370a5e7349569fdb7bfcadd39b",
+      "failures": [
+        "forum purge removes authored content, interactions, local sessions and actor hashes",
+        "preflight rejects every broken forum table before writing others and permits repair",
+        "partial forum save failure and retry do not restore erased data or lose a peer"
+      ],
+      "sha256": "b4ecd7cd8df4d9af5d5d0f1d92c9423acb48292a90251ceb2bab4359e3e19ed2"
+    },
+    {
+      "name": "friends",
+      "revision": "8e8e356126a9db170e6eab6a02564019a0ed0810",
+      "failures": [
+        "clear both sides of exact owner edges, never a peer session whose opaque id equals the username",
+        "a denied share revocation and a failed gate write do not lose the last confirmed share receipt",
+        "corruption blocks all work and repaired data is read again",
+        "a peer update during remote share revocation is never overwritten by a stale graph"
+      ],
+      "sha256": "b72bce6aba3acd4f9f1f1fe031e618c2ffedf18791736d1f7412b4d5bf4573d0"
+    },
+    {
+      "name": "social",
+      "revision": "50fadfd31c2f08ea4f7ba61d213cf37ed679c1a1",
+      "failures": [
+        "one key, missing approval, or a missing subject authority cannot enable the receiver",
+        "an unarmed sender or incomplete transport configuration does no work",
+        "a generic 200, wrong account, mismatched generation or stale operation is never proof of social erasure",
+        "a failed friends receipt stops before forum, then the same operation can finish",
+        "real loopback transport enforces status and scoped approvals, then rejects a retired registration",
+        "overlapping receipts for the same account serialize across awaits and release after failure"
+      ],
+      "sha256": "8bac0337f8fe61ecbbcbfcbb33789ad50690a00b441d9a5681e48b82e0888493"
+    },
+    {
+      "name": "entitlements",
+      "revision": "e440298740c34c55dc50c6188093f5463d08d756",
+      "failures": [
+        "limited paid Pro cannot be claimed erased by the generic key reclaim port",
+        "permanent plus retained limited Pro cannot be claimed erased by the generic key reclaim port",
+        "device closure cannot use key reclaim as proof of deleting the registration and reverse bindings",
+        "a failed points write and retry cannot turn partial entitlement work into success"
+      ],
+      "sha256": "334561885501b3423a411d6eb3aa127f1ab6bdb603bce7197b8811068cd11458"
+    },
+    {
+      "name": "plan",
+      "revision": "9d722e9c5df9eb479ea8cf08be5dfd17a4da4e65",
+      "failures": [
+        "every product data category is mandatory and removal of the account follows data closure",
+        "supported local ports propagate their real failures and never use profile reset as erasure",
+        "the actual production factory uses only the strict profile purge port",
+        "missing local modules are detected before execution and cannot return a successful purge"
+      ],
+      "sha256": "04d792f9ed3fac9fe9ac62fddfb69de3a6bc506d1395a632926bfb29acaba1c2"
+    },
+    {
+      "name": "request",
+      "revision": "c7d2cefe1bfaf8d14a3ede871b2c019a9013b9c1",
+      "failures": [
+        "recorded request remains pending and reports failure when session revocation throws",
+        "recorded request remains pending and reports failure when session revocation ambiguous acknowledgement",
+        "recorded request remains pending and reports failure when session revocation negative acknowledgement",
+        "the request asks for strict deletion persistence and returns only a session count"
+      ],
+      "sha256": "88927e26195dc9e7d3e5990f1e138c4773f4b2451576c295ba4862a1b9d37c9b"
+    },
+    {
+      "name": "page",
+      "revision": "2bfd3fd33e7bf5965eda8e8f9edce3e4f1a87864",
+      "failures": [
+        "started cleanup displays honest incomplete state with no cancellation in page mode false phase retry",
+        "started cleanup displays honest incomplete state with no cancellation in page mode false phase uncertain",
+        "started cleanup displays honest incomplete state with no cancellation in page mode true phase retry",
+        "started cleanup displays honest incomplete state with no cancellation in page mode true phase uncertain",
+        "an unknown processing phase is not offered as a cancellable cooling period",
+        "a recorded request with failed revocation is shown as recorded and incomplete",
+        "both page modes keep the account security palette black, white and gray"
+      ],
+      "sha256": "fd77ed9aa814b10ffd33d6f97b4bcb95ebadc1175e57680394e3639f5654297d"
+    }
+  ],
+  "frozen_license_sha256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077",
+  "protected_file_bytes_unchanged": true
+}
