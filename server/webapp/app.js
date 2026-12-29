@@ -131,7 +131,7 @@ function _modalFocusables(box) {
   return Array.from(box.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'))
     .filter(el => el.offsetParent !== null || el === document.activeElement);
 }
-function showModal(title, bodyHtml, buttons) {
+function showModal(title, bodyHtml, buttons, options) {
   const root = $('#modalRoot');
   const id = ++_modalSeq;
   const trigger = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -140,7 +140,7 @@ function showModal(title, bodyHtml, buttons) {
   mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><button type="button" class="modal-close" aria-label="关闭对话框">${ic('x')}</button><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><p class="modal-feedback" role="alert" hidden></p><div class="mops"></div></div>`;
   root.appendChild(mask);
   root.dataset.modalId = String(id);
-  const inst = { id, mask, trigger, busy: false };
+  const inst = { id, mask, trigger, busy: false, onClose: options && options.onClose };
   _modalStack.push(inst);
   syncModalIsolation();
   $('.modal-close', mask).onclick = () => { if (!inst.busy) closeModal(id); };
@@ -188,6 +188,7 @@ function closeModal(id) {
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
   inst.mask.remove();
+  if (inst.onClose) { const callback = inst.onClose; inst.onClose = null; try { callback(); } catch (e) {} }
   const root = $('#modalRoot');
   if (root) { const top = _modalStack[_modalStack.length - 1]; if (top) root.dataset.modalId = String(top.id); else delete root.dataset.modalId; }
   if (_leavePrompt && _leavePrompt.id === inst.id) _leavePrompt = null;
@@ -222,7 +223,17 @@ async function onceFlight(key, fn) {
 }
 function confirmModal(title, text, okLabel, onOk, onCancel) {
   const gen = S.sessGen;
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消', onClick: () => { if (gen === S.sessGen && onCancel) return onCancel(); } }, { label: okLabel || '确认', primary: true, onClick: () => { if (gen === S.sessGen && onOk) return onOk(); } }]);
+  let confirmed = false, cancelled = false;
+  const cancel = () => { if (!confirmed && !cancelled) { cancelled = true; if (onCancel) return onCancel(); } };
+  return showModal(title, `<p>${esc(text)}</p>`, [
+    {label:'取消', onClick:cancel},
+    {label:okLabel || '确认', primary:true, onClick:async () => {
+      if (gen !== S.sessGen) return;
+      const result = onOk ? await onOk() : undefined;
+      if (result !== false) confirmed = true;
+      return result;
+    }}
+  ], {onClose:cancel});
 }
 
 /* ---------------- 接口层：正式失败提示、超时兜底、失败按白名单重试一次 ---------------- */
@@ -3634,6 +3645,7 @@ function askMorphRebuild(view) {
   if (Sess.morphAwaitConfirm) return; // RC08 确认框唯一
   Sess.morphAwaitConfirm = true;
   Sess.pendingVm = 0; Sess.morphRetryAt = 0;
+  const morphGeneration = Sess.gen;
   const kindCn = Sess.kind === 'terminal' ? '终端' : (Sess.kind === 'files' ? '文件管理' : '桌面');
   confirmModal('切换形态需要重建会话', '切换到' + kindCn + '需要重建会话，当前画面将中断，是否继续？', '重建会话', () => {
     Sess.morphAwaitConfirm = false;
@@ -3647,7 +3659,7 @@ function askMorphRebuild(view) {
     armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
     frameNavigate(sessionDeepLinkCurrent());
     startSentinel(view);
-  }, () => { Sess.morphAwaitConfirm = false; morphRestorePrev(view); }); // RC07 取消恢复旧选择
+  }, () => { if (Sess.gen !== morphGeneration) return; Sess.morphAwaitConfirm = false; morphRestorePrev(view); }); // RC07 取消恢复旧选择
 }
 /* X-11：已连接态下待办形态的自动再试一次——哨兵每轮复核，到点（setMorph 第一次
    失败后 1.5 秒，给引擎一点就绪时间）才试一次 go()，只试一次：成功即切过去并
