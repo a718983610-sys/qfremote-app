@@ -4792,12 +4792,16 @@ async function sealPurgeSweep() {
   } catch (e) { log({ ev: 'seal-purge-error', err: String(e && e.message) }); }
 }
 if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); setTimeout(sealPurgeSweep, 60000); }
-// ⑥删号到期执行扫掠：默认关（生产数据处置须另行批准后置
-// QFEXT_ACCOUNT_DELETE_EXECUTE=1）；关时只记日志不处置。
+// 只在注销定时任务上校验批准值。未批准、文件缺失或版本漂移均不进入执行器。
 async function accountDeletionSweep() {
-  if (!accountSelfService) return;
-  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
+  if (!accountSelfService) return { ok: false, code: 'DELETE_UNAVAILABLE' };
+  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return { ok: false, code: 'DELETE_DISABLED' };
   try {
+    const gate = require('./account-delete-approval.cjs').checkApproval(process.env);
+    if (!gate.ok) {
+      log({ ev: 'account-delete-sweep-disabled', code: gate.code });
+      return gate;
+    }
     const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
     if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });
   } catch (e) { log({ ev: 'account-delete-sweep-error', err: String(e && e.message) }); }
