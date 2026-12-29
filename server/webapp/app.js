@@ -983,6 +983,7 @@ const BanLock = {
         if (!box) return;
         box.innerHTML = '';
         if (typeof Views !== 'undefined' && Views && typeof Views.support === 'function') {
+  const supportDraftKey = accountDraftKey('support', '', S.user);
           Views.support(box, null, 0, { guest: true });
         }
       });
@@ -5630,7 +5631,13 @@ Views.chat = async function (view, param, seq) {
 let forumBoard = null;
 let forumPaintSeq = 0;
 const forumScrollByBoard = {}; // UX-49 各板块列表滚动位置（切板块/进帖返回均恢复）
+function accountDraftKey(kind, id, user) {
+  const legacy = kind === 'forum' ? 'qf-forum-draft' : (kind === 'support' ? supportDraftKey : 'qf-reply-draft:' + id);
+  try { sessionStorage.removeItem(legacy); } catch (e) {}
+  return 'qf-account-draft:' + encodeURIComponent(user || 'guest') + ':' + kind + ':' + encodeURIComponent(id || '');
+}
 Views.forum = async function (view, param, seq) {
+  const forumDraftKey = accountDraftKey('forum', '', S.user);
   const alive = () => (seq == null || seq === renderSeq) && S.route.name === 'forum' && view.isConnected;
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
     <div class="tabs" id="foTabs"><div class="skel" style="height:34px;width:240px"></div></div>
@@ -5683,10 +5690,10 @@ Views.forum = async function (view, param, seq) {
   paintPosts();
   /* UX-51 发帖草稿：切路由/刷新后恢复，发布成功才清除 */
   try {
-    const fd = JSON.parse(sessionStorage.getItem('qf-forum-draft') || 'null');
+    const fd = JSON.parse(sessionStorage.getItem(forumDraftKey) || 'null');
     if (fd) { if (fd.title) $('#fo-title', view).value = fd.title; if (fd.body) $('#fo-body', view).value = fd.body; }
   } catch (e) {}
-  const foSaveDraft = () => { try { sessionStorage.setItem('qf-forum-draft', JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
+  const foSaveDraft = () => { try { sessionStorage.setItem(forumDraftKey, JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
   $('#fo-title', view).addEventListener('input', foSaveDraft);
   $('#fo-body', view).addEventListener('input', foSaveDraft);
   $('#fo-pub', view).onclick = async () => {
@@ -5699,7 +5706,7 @@ Views.forum = async function (view, param, seq) {
     const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
     if (!alive()) return;
     msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
-    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem('qf-forum-draft'); } catch (e) {} paintPosts(); }
+    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem(forumDraftKey); } catch (e) {} paintPosts(); }
     else if (title || body) msg.textContent += ' 内容已保留，可修改后重新发布。';
   };
 };
@@ -5758,6 +5765,7 @@ function pfAuthor(x) {
 }
 
 Views.post = async function (view, param, seq) {
+  const replyDraftKey = accountDraftKey('reply', String(param || ''), S.user);
   const id = String(param || '');
   view.innerHTML = `<div class="pf-backrow"><button class="btn ghost sm" id="pf-back">← 返回</button></div>
     <div id="pfPost"><div class="card"><div class="skel" style="height:52px"></div></div></div>
@@ -5821,13 +5829,13 @@ Views.post = async function (view, param, seq) {
     const renderEditor = () => {
       const prevTa = $('#pf-text', view); // UX-50 重绘前抢救已输入回复
       let pfDraft = prevTa ? prevTa.value : '';
-      if (!pfDraft) { try { pfDraft = sessionStorage.getItem('qf-reply-draft:' + id) || ''; } catch (e) {} }
+      if (!pfDraft) { try { pfDraft = sessionStorage.getItem(replyDraftKey) || ''; } catch (e) {} }
       box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p style="margin:0 0 8px"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
         <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
         <button class="btn sm" id="pf-send">发表回复</button> <span id="pf-msg" style="font-size:13px"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
       if (pfDraft) ta.value = pfDraft;
-      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem('qf-reply-draft:' + id, ta.value); else sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} });
+      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem(replyDraftKey, ta.value); else sessionStorage.removeItem(replyDraftKey); } catch (e) {} });
       const cancelT = $('#pf-cancel-target', view); if (cancelT) cancelT.onclick = () => { replyTarget = null; paintComposer(); };
       let sending = false;
       btn.onclick = async () => {
@@ -5846,7 +5854,7 @@ Views.post = async function (view, param, seq) {
           }
           if (r.status === 0) { fail('网络暂时不可用，请稍后再试。'); return; }
           const j = r.json || {};
-          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; try { sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
+          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; try { sessionStorage.removeItem(replyDraftKey); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
           else fail((j.msg || '提交未成功，请稍后再试。') + ' 内容已保留，可直接重新发表。');
         } finally { sending = false; btn.disabled = false; ta.disabled = false; }
       };
@@ -6013,10 +6021,10 @@ Views.support = async function (view, _p, _s, opts) {
   } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
   const supSendBtn = $('#sup-send', view), supIn = $('#sup-in', view), supHumanBtn = $('#sup-human', view);
   if (supIn) { // UX-53 草稿保留：切路由/刷新回来仍在，发送成功才清除
-    try { const sd = sessionStorage.getItem('qf-support-draft'); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
-    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem('qf-support-draft', supIn.value); else sessionStorage.removeItem('qf-support-draft'); } catch (e) {} });
+    try { const sd = sessionStorage.getItem(supportDraftKey); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
+    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem(supportDraftKey, supIn.value); else sessionStorage.removeItem(supportDraftKey); } catch (e) {} });
   }
-  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } else if (!supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
+  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem(supportDraftKey); } catch (e) {} } else if (!supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
   if (supIn && supSendBtn) supIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') supSendBtn.click(); });
   if (supHumanBtn) supHumanBtn.onclick = () => send('转人工');
 };

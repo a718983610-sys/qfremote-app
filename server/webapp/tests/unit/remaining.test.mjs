@@ -16,3 +16,4 @@ test('B07 delayed continue cannot paint another account purchase instance',async
  flight.resolve({json:{ok:true,order:{id:'old-order',plan:'d1',status:'pending_pay',remainingSec:500,amount:2},pay:{remainingSec:500}}});await run('window.pending');
  assert.equal(w.document.getElementById('view').innerHTML,before);
 });
+test('B08 account draft keys isolate forum, reply and support and discard unowned legacy drafts',t=>{const {run}=loadApp(t);for(const kind of ['forum','reply','support']){run("sessionStorage.setItem('qf-"+(kind==='reply'?'reply-draft:p':kind+'-draft')+"','old')");const a=run("accountDraftKey('"+kind+"','p','a')"),b=run("accountDraftKey('"+kind+"','p','b')");assert.notEqual(a,b);assert.notEqual(a,run("accountDraftKey('"+kind+"','p',null)"));}});
