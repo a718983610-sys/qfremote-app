@@ -429,7 +429,7 @@ function fmtTime(ts){
 // 买家提交截图的时间（付款在提交前，服务端在 24 小时窗口内校验），站长可改。
 function fmtLocalInput(ts){
   if (!ts) return '';
-  try { var d = new Date(ts); function p(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()); } catch (e) { return ''; }
+  try { var d = new Date(ts); function p(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); } catch (e) { return ''; }
 }
 // ===== 状态代码 → 中文展示（P11-08，DeepSeek 成稿；仅显示层，查不到原样兜底） =====
 var TXT_LIFE = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
@@ -834,7 +834,7 @@ function loadPayOrders(){
         // 买家提交截图的时间，可改。预审未过时先确认到账亦可，仍须等预审通过才发钥。
         if (!o.keyId) {
           h += '<div class="meta" style="margin-top:8px">到账核对：' + esc(o.statusText || '') + ' · 金额 ' + o.amount + ' 元 · 交易单号 ' + esc(o.orderNo || '—') + ' · 提交 ' + fmtTime(o.submittedAt || o.createdAt) + '</div>'
-            + '<label class="meta" style="margin-top:4px">到账时间 <input type="datetime-local" id="paidat-' + esc(o.id) + '" value="' + fmtLocalInput(o.submittedAt || o.createdAt) + '"></label>'
+            + '<label class="meta" style="margin-top:4px">到账时间 <input type="datetime-local" step="1" id="paidat-' + esc(o.id) + '" value="' + fmtLocalInput(o.submittedAt || o.createdAt) + '"></label>'
             + ' <button class="btn" data-po-confirm="1" data-id="' + esc(o.id) + '" data-channel="' + esc(o.method || '') + '" data-amount="' + (o.amountCents || '') + '" data-txid="' + esc(o.orderNo || '') + '">确认到账</button>';
         }
       }

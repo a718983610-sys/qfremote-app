@@ -94,7 +94,10 @@ function createPayLedger(opts) {
       return { ok: false, code: 'VALIDATION', msg: 'channel/amountCents/providerTxId/paidAt 不正确。' };
     }
     const existed = findByKey(channel, payee, providerTxId);
-    if (existed) return { ok: true, record: existed, duplicated: true };
+    if (existed) {
+      if (existed.amountCents !== amountCents || existed.paidAt !== paidAt) return {ok:false,code:'LEDGER_CONFLICT',msg:'该交易已有不同到账记录，请先人工核对原记录，未覆盖。'};
+      return { ok: true, record: existed, duplicated: true };
+    }
     const nowMs = Number.isFinite(inp.now) ? inp.now : Date.now();
     const rec = {
       id: recordIdFor(channel, payee, providerTxId),

@@ -230,7 +230,7 @@ function createPayVerifyQueue(opts) {
       rec = ledger.findMatch({
         channel: task.channel, payee: payeeHint(raw),
         amountCents: task.amountCents, providerTxId: raw ? raw.orderNo : null,
-        afterTs, orderId: task.orderId,
+        afterTs: afterTs - 5 * 60 * 1000, beforeTs: afterTs + 24 * 3600 * 1000, orderId: task.orderId,
       });
     } catch (e) { rec = null; }
     if (!rec) {
