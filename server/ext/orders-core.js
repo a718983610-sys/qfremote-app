@@ -756,6 +756,7 @@ function createOrdersCore(deps) {
     const o = getRaw(id);
     if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
     normalizePayFields(o);
+    if (o.paymentVerified || o.keyId || o.status !== 'reviewing') return {ok:false,code:'BAD_STATE',msg:'已确认的到账事实不可降级。'};
     o.paymentVerified = false; o.payState = 'PAYMENT_UNVERIFIED';
     o.payUnverifiedAt = now; o.payUnverifiedReason = reason || null;
     save();

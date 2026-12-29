@@ -120,6 +120,9 @@ function createPayVerifyQueue(opts) {
     let changed = false;
     for (const task of Object.values(store.tasks)) {
       if (task.state === 'DONE') continue;
+      const order = getRaw(task.orderId);
+      if (order && (order.keyId || ['completed','cancelled','rejected'].includes(order.status))) { task.state='DONE'; changed=true; continue; }
+      if (order && order.paymentVerified === true) { task.state='PAYMENT_VERIFIED'; changed=true; continue; }
       if (t - task.createdAt > STALE_MS && task.state !== 'ESCALATED') {
         task.state = 'ESCALATED';
         pushHist(task, 'recovered_expired');
