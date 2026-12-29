@@ -586,6 +586,65 @@ function createProfileCore(deps) {
     return out;
   }
 
+  // Account erasure also covers legacy theme fields and appeal evidence.
+  // Read both stores before deleting any bytes. A quarantined file is not
+  // proof that the user had no records.
+  function purgeAccount(username) {
+    const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!NAME_RE.test(user)) return { ok: false, code: 'VALIDATION' };
+    const mine = name => typeof name === 'string' && name.trim().toLowerCase() === user;
+    for (const name of inflightSubmits.keys()) {
+      if (mine(name)) return { ok: false, code: 'PROFILE_BUSY', noEffect: true };
+    }
+    const map = o => !!o && typeof o === 'object' && !Array.isArray(o);
+    function read(file, empty, fallback) {
+      try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
+      catch (e) {
+        if (e.code !== 'ENOENT' || !empty ||
+            fs.readdirSync(dataDir).some(n => n === path.basename(file) || n.startsWith(path.basename(file) + '.'))) throw e;
+        return fallback;
+      }
+    }
+    function unlink(file) {
+      try { fs.unlinkSync(file); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    }
+    try {
+      const next = read(profilesFile, Object.keys(profiles.users).length === 0, { users: {} });
+      const reviews = read(modFile, mod.items.length === 0, { seq: 0, items: [] });
+      if (!map(next?.users) || !Object.values(next.users).every(map) ||
+          !Number.isSafeInteger(reviews?.seq) || !Array.isArray(reviews.items) ||
+          !fs.lstatSync(avatarsDir).isDirectory() || !fs.lstatSync(modAvatarsDir).isDirectory()) {
+        throw new Error('invalid profile store');
+      }
+      const seen = new Set();
+      for (const r of reviews.items) {
+        if (!map(r) || !/^pm_[0-9]+$/.test(r.id) || seen.has(r.id) || typeof r.username !== 'string' ||
+            !r.username.trim() || (r.snapshotFile != null && r.snapshotFile !== r.id + '.img')) {
+          throw new Error('ambiguous profile snapshot');
+        }
+        seen.add(r.id);
+      }
+      const owned = reviews.items.filter(row => mine(row.username));
+      const names = Object.keys(next.users).filter(mine);
+      for (const row of owned) {
+        unlink(path.join(modAvatarsDir, row.id + '.img'));
+        unlink(path.join(modAvatarsDir, row.id + '.img.tmp'));
+      }
+      for (const name of fs.readdirSync(avatarsDir)) {
+        if (mine(name.replace(/\.img(?:\.tmp)?$/, '')) && /\.img(?:\.tmp)?$/.test(name)) {
+          unlink(path.join(avatarsDir, name));
+        }
+      }
+      reviews.items = reviews.items.filter(row => !mine(row.username));
+      if (owned.length) saveJson(modFile, reviews);
+      mod = reviews;
+      for (const key of names) delete next.users[key];
+      if (names.length) saveJson(profilesFile, next);
+      profiles = next;
+      return { ok: true, removed: owned.length + names.length };
+    } catch { return { ok: false, code: 'PROFILE_IO' }; }
+  }
+
   // ---------- 改名挂钩（DESIGN §5.8 必做）：档案键＋头像文件＋审核行跟随 ----------
   function migrateProfile(oldName, newName) {
     const out = { movedProfile: false, movedAvatar: false, modRows: 0, forumShadow: 'n/a' };
@@ -688,7 +747,7 @@ function createProfileCore(deps) {
   return {
     enabled, viewOf, readAvatar,
     submit, listRecords, appeal, pendingAppeals, getRecordView, getSnapshot, decideAppeal,
-    adminReset, migrateProfile, importNicknames, cleanupSnapshots,
+    adminReset, migrateProfile, importNicknames, cleanupSnapshots, purgeAccount,
     evaluateNickname,
     _files: { profilesFile, modFile, avatarsDir, modAvatarsDir },
   };
