@@ -2649,10 +2649,10 @@ function broadcastUpdate() {
 }
 let forceSnoozed = false; // W-12③：强更放行后，本会话内不再重复弹强更提醒
 async function runUpdateCheck(timeoutMs) {
-  if (updateChecking) return updateState;
+  if (updateChecking || updateDownloading) return updateState;
   if (forceSnoozed) return updateState;
   updateChecking = true;
-  updateState = Object.assign({}, updateState, { phase: 'checking', error: null });
+  updateState = Object.assign({}, updateState, { phase: 'checking', error: null, download: null });
   broadcastUpdate();
   const r = await updater.checkForUpdate(app.getVersion(), timeoutMs);
   updateChecking = false;
@@ -2674,7 +2674,8 @@ async function runUpdateCheck(timeoutMs) {
 ipcMain.handle('qf-update-get', () => updateState);
 ipcMain.handle('qf-update-check', async () => runUpdateCheck(8000));
 ipcMain.on('qf-update-download', async () => {
-  if (updateDownloading || !updateState.manifest) return;
+  if (updateChecking || updateDownloading || !updateState.manifest) return;
+  const manifest = Object.freeze(Object.assign({}, updateState.manifest));
   updateDownloading = true;
   // 下载中显式置 downloading 阶段并广播：关于窗据此禁用按钮、显示进度条与百分比，
   // 不再只靠 progress 事件刷文本（无事件间隙时界面像卡住）。
@@ -2685,10 +2686,10 @@ ipcMain.on('qf-update-download', async () => {
     if (aboutWin && !aboutWin.isDestroyed()) aboutWin.webContents.send('qf-update-progress', p);
   };
   try {
-    const r = await updater.downloadUpdate(updateState.manifest, app.getPath('downloads'), sendProgress);
+    const r = await updater.downloadUpdate(manifest, app.getPath('downloads'), sendProgress);
     updateState = Object.assign({}, updateState, {
       phase: 'downloaded',
-      download: { file: r.file, name: path.basename(r.file), sha256: r.sha256, size: r.size }
+      download: { file: r.file, name: path.basename(r.file), sha256: r.sha256, size: r.size, version: manifest.version }
     });
   } catch (e) {
     updateState = Object.assign({}, updateState, { phase: 'download-failed', error: e.message });
