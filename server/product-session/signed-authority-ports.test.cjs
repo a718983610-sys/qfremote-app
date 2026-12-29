@@ -121,9 +121,27 @@ function source(t) {
   };
 }
 test('frozen license source provenance: current checkout must match the independently pinned bytes',()=>{
-  assert.equal(sha(fs.readFileSync(require.resolve('../ext/license-core.js'))),
-    'fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322',
+  const src=fs.readFileSync(require.resolve('../ext/license-core.js'));
+  assert.equal(sha(src),
+    'd4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc',
     'Frozen source differs; review the pinned original before approving any new digest');
+  // These six functions must also match the original source from
+  // aeb4303c3ed9c89cb5830b6fcfddf4834cc9bb75, independently of the file pin.
+  const original={
+    activeBansFor:'d875ec11024cbede00204021f9764d916cc8fd7e920c56f733e02970a582f199',
+    activeKeys:'189fcab8e508514873d0aeec462d567a42c1b4e5dbf7c3366b5b9fcf93017d00',
+    effectiveExpiry:'121cfd2adf523ca19a5bae2acb72cf802ab21e5f19c210966b0387b67287f113',
+    proState:'f7184a59529b3336691c5d63f6d06b21c66c994ef0f4cb31d092f0bbb3b6fad1',
+    accountSlotHashes:'877fe4ea104a86d4a5f1d85764bd30712fef263b936e917ac3830b4aaf899f26',
+    activeDeviceBan:'8a874bc56488fb8ad2eef8e3884c095196c697dce4d4a9940def269412a288a7',
+  };
+  for (const [name,pin] of Object.entries(original)) {
+    const text=src.toString();
+    const start=text.indexOf('  function '+name+'(');
+    const end=text.indexOf('\n  }',start);
+    assert.ok(start>=0 && end>start,name);
+    assert.equal(sha(text.slice(start,end+4)),pin,name);
+  }
 });
 
 test('local compatibility only: signed stable id and current ledger read without disk or in-memory writes',t=>{

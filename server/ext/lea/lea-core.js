@@ -128,7 +128,7 @@ const B1_JOB_UNKNOWN_TIMEOUT_MS = 10 * 1000;
 const B1_INFLIGHT_MAX = 8;
 // B1：sweepB1Jobs 定时（2 秒）。
 const B1_SWEEP_MS = 2000;
-// B1：连续 2 次下发超时即标 DEGRADED，进健康探测。
+// B1：连续 2 次下发超时即标 DEGRADED，仅用于状态展示。
 const B1_HEALTH_FAILS = 2;
 const JOB_STALE_MS = 15 * 60 * 1000; // H14：job 失联阈值——RUNNING/UNKNOWN/PENDING
 // 超 15 分钟无更新即视为失联。边界论证（DS 复查要求硬核证明）：服务端每步
@@ -188,10 +188,17 @@ const COMMANDS = {
   'emergency_stop.recover': { scope: 'muse.execute.dangerous', dangerous: true, timeoutMs: 5000, maxTimeoutMs: 5000, tier: 0 },
 };
 const DANGEROUS_SCOPE = 'muse.execute.dangerous';
+// 与 windows/lea/lea_protocol.c 的 ui.click / ui.input 危险标记保持一致。
+function isDangerous(command, params) {
+  return !!(COMMANDS[command] && COMMANDS[command].dangerous)
+    || ((command === 'ui.click' || command === 'ui.input') && !!params && params.dangerous === true);
+}
 
 // 错误码（DESIGN §4.5；HTTP 状态与之一一对应，见 lea-routes.js）
 const ERR = {
-  BAD_KEY: 'QFR_API_KEY_REVOKED', // 401：Key 不存在/已吊销/已过期（含换绑吊销）
+  BAD_KEY: 'QFR_API_KEY_REVOKED', // 401：Key 不存在/已吊销（含换绑吊销）
+  KEY_EXPIRED: 'QFR_API_KEY_EXPIRED',
+  QUOTA_EXHAUSTED: 'QFR_QUOTA_EXHAUSTED',
   SCOPE_DENIED: 'QFR_SCOPE_DENIED', // 403：device_id 与 Key 绑定不一致，或 scope 不足
   NOT_AUTHORIZED: 'QFR_MUSE_NOT_AUTHORIZED', // 403：账号无 muse.execute 授权
   NOT_BOUND: 'QFR_LEA_NOT_BOUND', // 403：设备未绑定
@@ -245,6 +252,7 @@ function createLeaCore(opts) {
   const GRANTS_FILE = path.join(dir, 'grants.json');
   const BINDINGS_FILE = path.join(dir, 'bindings.json');
   const JOBS_FILE = path.join(dir, 'jobs.json');
+  const payloads = require('./job-payloads').createJobPayloads(dir);
   // H11：防重放 nonce 与幂等去重表落盘（重启不丢；此前纯内存 Map，
   // 重启后危险命令可重复执行）。
   const NONCE_FILE = path.join(dir, 'nonce-seen.json');
@@ -295,7 +303,14 @@ function createLeaCore(opts) {
   // 生产只在 server/ext/server.js 起一个实例，无 cluster／worker 多进程
   // 共享同一目录，故不引入文件锁。见 group-lb-pkg2-low-CHANGELOG.md。
   function loadKeys() {
-    const st = readJson(KEYS_FILE, { keys: [] });
+    // 仅首次启动可视为空。读盘故障不能把整本密钥、吊销记录和已用额度覆盖掉。
+    let st;
+    try { st = JSON.parse(fs.readFileSync(KEYS_FILE, 'utf8')); }
+    catch (e) {
+      if (e.code === 'ENOENT') return { keys: [] };
+      throw e;
+    }
+    if (!st || !Array.isArray(st.keys)) throw new Error('Invalid LEA key ledger');
     // T04 一次迁移：旧记录的 prefix 若仍是 12 位明文前缀（'qfr_lea_' +
     // 4 位随机字符），读到即改写为 SHA-256 指纹（16 位 hex）并落盘；之后
     // prefix 恒为指纹，不再有明文前缀落盘。指纹为 hex 字符，不可能以
@@ -311,11 +326,34 @@ function createLeaCore(opts) {
     return st;
   }
   function saveKeys(s) { writeJsonAtomic(KEYS_FILE, s); }
-  function loadGrants() { return readJson(GRANTS_FILE, { grants: {} }); }
+  function loadGrants() {
+    let st;
+    try { st = JSON.parse(fs.readFileSync(GRANTS_FILE,'utf8')); }
+    catch (e) {
+      if (e.code === 'ENOENT') return {grants:{}};
+      throw e;
+    }
+    if (!st?.grants || typeof st.grants !== 'object' || Array.isArray(st.grants)) throw Error('invalid-grant-ledger');
+    return st;
+  }
   function saveGrants(s) { writeJsonAtomic(GRANTS_FILE, s); }
   function loadBindings() { return readJson(BINDINGS_FILE, { bindings: {} }); }
   function saveBindings(s) { writeJsonAtomic(BINDINGS_FILE, s); }
-  function loadJobs() { return readJson(JOBS_FILE, { jobs: {} }); }
+  function loadJobs() {
+    let st;
+    try { st = JSON.parse(fs.readFileSync(JOBS_FILE,'utf8')); }
+    catch (e) {
+      if (e.code === 'ENOENT') return {jobs:{},payloadVersion:1};
+      throw e;
+    }
+    if (!st?.jobs || typeof st.jobs !== 'object' || Array.isArray(st.jobs)) throw Error('invalid-job-index');
+    if (st.payloadVersion !== 1) {
+      for (const [id,job] of Object.entries(st.jobs)) st.jobs[id] = payloads.pack(job);
+      st.payloadVersion = 1;
+      saveJobs(st);
+    }
+    return st;
+  }
   function saveJobs(s) { writeJsonAtomic(JOBS_FILE, s); }
   function loadRevocations() { return readJson(REVOCATIONS_FILE, { devices: {} }); }
   function saveRevocations(s) { writeJsonAtomic(REVOCATIONS_FILE, s); }
@@ -561,13 +599,7 @@ function createLeaCore(opts) {
     if (n <= 0) inflightByNode.delete(deviceId);
     else inflightByNode.set(deviceId, n);
   }
-  // 健康：每节点连续下发超时计数与状态（OK／DEGRADED／RECOVERING）。
-  // 连续 B1_HEALTH_FAILS（2）次下发超时即标 DEGRADED；下次下发前先
-  // sys.ping 探测，失败进 RECOVERING（sys.reset＋sys.ping 验证），
-  // 验证通过才恢复业务；验证失败即拒绝本次下发（NOT_INSTALLED）。
-  // 注意：服务端 reset 只是第二层——LEA 端看门狗（QFRLEA）才是第一层
-  // 自愈（杀活动 job＋清队）；reset 信封走 sys.reset 内联，不进 LEA
-  // 队列，不会被堵住的命令挡在后面。
+  // 连续超时仅供诊断。真实业务回包清除降级标记，不额外发送探测或重置命令。
   const healthByNode = new Map(); // device_id -> { fails, state }
   function healthGet(deviceId) {
     let h = healthByNode.get(deviceId);
@@ -1308,8 +1340,10 @@ function createLeaCore(opts) {
       for (const [k, e] of idemSeen) {
         const ttl = e.dangerous ? 30 * 24 * 3600 * 1000 : IDEMPOTENT_RETENTION_MS;
         if (typeof e.at === 'number' && now() - e.at <= ttl) d[k] = e;
+        else idemSeen.delete(k);
       }
       writeJsonAtomic(IDEM_FILE, d);
+      return true;
     } catch (e) { log({ ev: 'lea-idem-persist-failed', err: String(e && e.message) }); }
   }
   function persistReplay() { persistNonce(); persistIdem(); }
@@ -1333,7 +1367,7 @@ function createLeaCore(opts) {
         for (const [k, e] of Object.entries(d)) {
           if (!e || typeof e !== 'object') continue;
           const ttl = e.dangerous ? 30 * 24 * 3600 * 1000 : IDEMPOTENT_RETENTION_MS;
-          if (typeof e.at === 'number' && now() - e.at <= ttl) idemSeen.set(k, e);
+          if (typeof e.at === 'number' && now() - e.at <= ttl) idemSeen.set(k, payloads.pack(e));
         }
       }
     } catch (e) {}
@@ -1380,10 +1414,10 @@ function createLeaCore(opts) {
       if (ns) idemSeen.delete(idemMapKey(accountId, keyId, idemKey, ''));
       persistIdem(); return null;
     }
-    return e;
+    return payloads.unpack(e);
   }
   function idemRecord(accountId, keyId, idemKey, entry, ns) {
-    idemSeen.set(idemMapKey(accountId, keyId, idemKey, ns), Object.assign({ at: now() }, entry));
+    idemSeen.set(idemMapKey(accountId, keyId, idemKey, ns), payloads.pack({at:now(), ...entry}));
     persistIdem();
   }
 
@@ -1440,9 +1474,10 @@ function createLeaCore(opts) {
       if (b && Number.isSafeInteger(b.last_seen_at)) lastSeenAt = b.last_seen_at;
     } catch (e) { /* ignore：列表不因 last_seen 读失败而整体失败 */ }
     return {
-      key_id: k.key_id, prefix: maskKey(k.prefix),
+      key_id: k.key_id, prefix: maskKey(k.prefix), replaces_key_id: k.replaces_key_id || null,
       account_id: k.account_id, device_scope: k.device_scope,
       scopes: k.scopes, status: keyStatus(k),
+      ...quotaView(k),
       created_at: k.created_at, last_used_at: k.last_used_at || null,
       expires_at: k.expires_at || null, binding_epoch: k.binding_epoch,
       grant_epoch: (k.grant_epoch || 0),
@@ -1451,9 +1486,99 @@ function createLeaCore(opts) {
     };
   }
   function keyStatus(k) {
-    if (k.revoked_at) return k.revoked_by_rebind ? 'revoked_by_rebind' : 'revoked';
-    if (k.expires_at && now() > k.expires_at) return 'expired';
+    if (k.revoked_at != null) return k.revoked_by_rebind ? 'revoked_by_rebind' : 'revoked';
+    if (k.expires_at != null && now() >= k.expires_at) return 'expired';
+    if (quotaView(k).quota_remaining === 0) return 'quota_exhausted';
     return 'active';
+  }
+  function quotaView(k) {
+    // 旧版无额度字段，沿用不限额。0 代表没有剩余额度，不能用 || 切回不限额。
+    const limit = k.quota_limit == null ? null : k.quota_limit;
+    const used = k.quota_used === undefined ? 0 : k.quota_used;
+    const valid = (limit === null || (Number.isSafeInteger(limit) && limit >= 0))
+      && Number.isSafeInteger(used) && used >= 0;
+    const remaining = !valid ? 0 : (limit === null ? null : Math.max(0, limit - used));
+    return { quota_limit: limit, quota_used: used, quota_remaining: remaining };
+  }
+  function keyFailure(key, allowExhausted) {
+    const status = key && keyStatus(key);
+    if (status === 'active') return null;
+    if (status === 'expired') {
+      return { ok: false, status: 401, code: ERR.KEY_EXPIRED, msg: 'API Key 已过期，请更换新密钥和说明书后重新接入。' };
+    }
+    if (status === 'quota_exhausted') {
+      if (allowExhausted === true) return null;
+      return { ok: false, status: 402, code: ERR.QUOTA_EXHAUSTED, msg: 'API Key 额度已用完，请更换新密钥和说明书后重新接入。' };
+    }
+    return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 无效或已吊销。' };
+  }
+  // 仅对准入和幂等检查通过的新任务计费。同一服务进程内同步读、校验并原子落盘。
+  function consumeKeyQuota(keyId, count = 1) {
+    if (!Number.isSafeInteger(count) || count <= 0) {
+      return { ok: false, status: 400, code: ERR.VALIDATION, msg: '额度扣减数量无效。' };
+    }
+    const st = loadKeys();
+    const k = st.keys.find((entry) => entry && entry.key_id === keyId);
+    const failure = keyFailure(k);
+    if (failure) return failure;
+    const { quota_used: used, quota_remaining: remaining } = quotaView(k);
+    if ((remaining !== null && count > remaining) || !Number.isSafeInteger(used + count)) {
+      return { ok: false, status: 402, code: ERR.QUOTA_EXHAUSTED, msg: '剩余额度不足，请减少操作数量或换新密钥。' };
+    }
+    k.quota_used = used + count;
+    k.last_used_at = now();
+    saveKeys(st);
+    return { ok: true, record: keyPublicView(k) };
+  }
+  function usedPlans(accountId,keys) {
+    return new Set(keys.filter(k=>k && k.account_id===accountId && k.plan_id).map(k=>k.plan_id));
+  }
+  function availableKeyPlans(accountId) {
+    if (typeof opts.keyPlanFor?.list!=='function') return null;
+    try {
+      return {available:opts.keyPlanFor.list(accountId,usedPlans(accountId,loadKeys().keys),now()),ready:true};
+    } catch { return {available:[],ready:false}; }
+  }
+  function issuanceTerms(accountId, deviceId, keyId, previous, optsGen, keys) {
+    let expiresAt = null;
+    let quotaLimit = null;
+    let planId = null;
+    const unavailable = () => Object.assign(new Error('Key plan unavailable'), { code: 'QFR_KEY_PLAN_UNAVAILABLE' });
+    // 自助绑定钥由主机管理，个人 API 额度和到期只认服务端提供的购买记录。
+    if (!optsGen.self_bind && opts.keyPlanFor != null) {
+      let plan;
+      try { plan = opts.keyPlanFor(accountId, bareNodeId(deviceId), keyId, previous && previous.key_id,
+        {orderId:optsGen.orderId,used:usedPlans(accountId,keys),now:now()}); }
+      catch (e) { throw unavailable(); }
+      if (!plan || typeof plan !== 'object' || Array.isArray(plan)
+        || (plan.expiresAt === undefined && plan.quotaLimit === undefined)) throw unavailable();
+      if (plan.planId != null) {
+        if (typeof plan.planId !== 'string' || !plan.planId.trim() || plan.planId.length > 256) throw unavailable();
+        planId = plan.planId.trim();
+        // 撤销与到期不退还购买凭证。和新密钥写入同一台账，失败重试不会吞掉订单。
+        if (keys.some((k) => k && k.account_id === accountId && k.plan_id === planId)) throw unavailable();
+      }
+      if (plan.expiresAt != null) {
+        if (!Number.isSafeInteger(plan.expiresAt) || plan.expiresAt <= now()) throw unavailable();
+        expiresAt = plan.expiresAt;
+      }
+      if (plan.quotaLimit != null) {
+        if (!Number.isSafeInteger(plan.quotaLimit) || plan.quotaLimit <= 0) throw unavailable();
+        quotaLimit = plan.quotaLimit;
+      }
+    } else if (!optsGen.self_bind && keys.some(k=>k && k.account_id===accountId && !k.self_bind && (k.quota_limit!=null || k.plan_bound))) {
+      throw unavailable(); // 服务端套餐配置丢失时不得把旧套餐换成不限量的新钥。
+    }
+    if (optsGen.orderId!=null && optsGen.orderId!==planId) throw unavailable();
+    if (optsGen.expires_in_days) {
+      const requested = now() + Math.floor(optsGen.expires_in_days) * 86400000;
+      if (!Number.isSafeInteger(requested) || requested <= now()) {
+        throw Object.assign(new Error('Invalid expiration'), { code: ERR.VALIDATION, reason: 'expires-in-days' });
+      }
+      expiresAt = expiresAt == null ? requested : Math.min(requested, expiresAt);
+    }
+    return { expires_at: expiresAt, quota_limit: quotaLimit, quota_used: 0,
+      plan_bound: !optsGen.self_bind && opts.keyPlanFor != null, plan_id: planId };
   }
   // D2-K1：造 Key 的归属校验（GPT D1＋D2 最后两项裁决 ④）。显式 device_scope
   // 与自动取唯一设备走同一套 Core 校验；直接调 generateKey 的旁路同样受
@@ -1515,15 +1640,24 @@ function createLeaCore(opts) {
       const e = new Error('LEA authorization was revoked');
       e.code = 'QFR_GRANT_REVOKED'; throw e;
     }
-    if (!hasGrant(accountId)) grantMuse(accountId, 'self-service', { dangerous: true });
-    const wantScopes = Array.isArray(optsGen.scopes) && optsGen.scopes.length
-      ? optsGen.scopes : ['muse.execute', DANGEROUS_SCOPE];
+    const st = loadKeys();
+    const denied = () => Object.assign(new Error('Key replacement denied'), { code: 'QFR_REPLACE_DENIED' });
+    let previous = null;
+    if (optsGen.replaceKeyId != null) {
+      previous = st.keys.find((k) => k && k.key_id === optsGen.replaceKeyId);
+      // 到期或用尽仍可换钥。显式吊销、已换掉、自助绑定及他人密钥不可用于换钥。
+      if (!previous || previous.account_id !== String(accountId) || previous.revoked_at != null
+        || previous.self_bind || optsGen.self_bind || !previous.device_scope
+        || (optsGen.device_scope && bareNodeId(optsGen.device_scope) !== bareNodeId(previous.device_scope))) throw denied();
+    }
+    const wantScopes = previous ? previous.scopes : (Array.isArray(optsGen.scopes) && optsGen.scopes.length
+      ? optsGen.scopes : ['muse.execute', DANGEROUS_SCOPE]);
     // DC-A-1：device_scope 为空时不得再发 binding_epoch 0 的死钥——
     // 控制台 UI 生成 Key 从不传 device_id，此前发出的 Key 表面 active、
     // 准入恒 409（H22 要求 epoch 与绑定一致，0 永不对上）。无 device_scope
     // 时：该账号恰绑 1 台即自动取该台（epoch 与 scope 一并落定）；0 台
     // 即尚未绑定、须先登录绑定；多台须调用方明示 device_id。
-    let deviceScope = optsGen.device_scope || null;
+    let deviceScope = previous ? previous.device_scope : optsGen.device_scope;
     if (!deviceScope) {
       const bound = devicesForAccount(String(accountId));
       if (bound.length === 1) deviceScope = bound[0];
@@ -1538,15 +1672,18 @@ function createLeaCore(opts) {
     }
     // D2-K1：显式 scope 与自动取设备走同一套归属校验（见 validateKeyDeviceOwnership）。
     const ownership = validateKeyDeviceOwnership(String(accountId), deviceScope);
+    if (previous && (previous.binding_epoch !== ownership.binding_epoch
+      || previous.grant_epoch !== currentGrantEpoch(String(accountId)))) throw denied();
     const plain = KEY_PREFIX + crypto.randomBytes(32).toString('base64url');
     const salt = crypto.randomBytes(16).toString('hex');
-    const st = loadKeys();
     // T10：key_id 碰撞时重新生成再入库（randId(10) 约 51.7 bit 熵，碰撞
     // 几乎不可能，但无检查时一旦碰撞，查找/吊销会命中首条记录）。
     let keyId = 'k_' + randId(10);
     while (st.keys.some((k) => k && k.key_id === keyId)) keyId = 'k_' + randId(10);
+    const terms = issuanceTerms(String(accountId), deviceScope, keyId, previous, optsGen, st.keys);
+    if (!hasGrant(accountId)) grantMuse(accountId, 'self-service', { dangerous: true });
     const rec = {
-      key_id: keyId,
+      key_id: keyId, replaces_key_id: previous?.key_id || null,
       // T04：prefix 不再存 12 位明文前缀，只存其 SHA-256 指纹前 16 位 hex
       // （识别／脱敏显示用，见 maskKey；明文只在生成时返回一次，不落盘）。
       prefix: sha256Hex(plain.slice(0, 12)).slice(0, 16),
@@ -1562,7 +1699,7 @@ function createLeaCore(opts) {
       // 时必有在效授权，故此处 grant_epoch 恒 ≥1。
       grant_epoch: currentGrantEpoch(String(accountId)),
       key_epoch: 1,
-      created_at: now(), last_used_at: null, expires_at: null,
+      created_at: now(), last_used_at: null, ...terms,
       revoked_at: null, revoked_by: null, revoked_by_rebind: false, revoke_reason: null,
       // C1：自助绑定带设备名／平台／自助标记（供三端 Key 行展示；控制台
       // 生成的 Key 这三项为空，不影响既有记录）。
@@ -1570,7 +1707,6 @@ function createLeaCore(opts) {
       platform: (optsGen.platform && String(optsGen.platform)) || null,
       self_bind: !!optsGen.self_bind,
     };
-    if (optsGen.expires_in_days) rec.expires_at = now() + Math.floor(optsGen.expires_in_days) * 24 * 3600 * 1000;
     // D2-K1：提交前复核——校验与写入之间若绑定已变（换绑／状态变更），不得
     // 按旧代次发 Key。Node 单线程内 generateKey 同步执行，本次调用内无交错
     // 窗口；此处复核是结构性防线（防后续异步重构引入窗口），与 admit ③ 的
@@ -1581,8 +1717,14 @@ function createLeaCore(opts) {
       const e = new Error('LEA device binding changed during key issuance');
       e.code = ERR.SCOPE_DENIED; e.reason = 'device-ownership'; throw e;
     }
+    // 旧钥吊销和新钥签发只替换一次 keys.json。提交失败保留原钥且不取消原任务。
+    if (previous) {
+      setKeyRevoked(previous, String(accountId), 'key-replaced');
+      previous.replaced_by = keyId;
+    }
     st.keys.push(rec);
     saveKeys(st);
+    if (previous) afterKeyRevoked(previous);
     audit('lea-key-generated', {
       account_id: rec.account_id, device_id: rec.device_scope || null,
       api_key_id: rec.key_id, key_prefix: maskKey(rec.prefix),
@@ -1590,16 +1732,24 @@ function createLeaCore(opts) {
       confirm_method: optsGen.confirmMethod || 'password',
     });
     // 仅生成时返回明文一次（§7.3）；调用方有责任只展示一次、不落日志。
-    return { key: plain, record: keyPublicView(rec) };
+    return { key: plain, record: keyPublicView(rec), revoked_key_ids: previous ? [previous.key_id] : [] };
   }
   function revokeKey(keyId, by, reason) {
     const st = loadKeys();
     const k = st.keys.find((x) => x && x.key_id === keyId);
     if (!k) return { ok: false, code: 'NOT_FOUND' };
-    if (k.revoked_at) return { ok: true, already: true, record: keyPublicView(k) };
+    if (k.revoked_at != null) return { ok: true, already: true, record: keyPublicView(k) };
+    setKeyRevoked(k, by, reason);
+    saveKeys(st);
+    afterKeyRevoked(k);
+    return { ok: true, record: keyPublicView(k), revoked_key_ids: [k.key_id] };
+  }
+  function setKeyRevoked(k, by, reason) {
     k.revoked_at = now(); k.revoked_by = by || null; k.revoke_reason = reason || null;
     k.key_epoch = (k.key_epoch || 1) + 1; // 吊销后递增 key_epoch，缓存立即失效
-    saveKeys(st);
+  }
+  function afterKeyRevoked(k) {
+    const by = k.revoked_by, reason = k.revoke_reason;
     audit('lea-key-revoked', { account_id: k.account_id, device_id: k.device_scope || null, api_key_id: k.key_id, key_prefix: maskKey(k.prefix), by: by || null, reason: reason || null });
     // RC-02：吊销即踢——在途下发作废＋服务端 job 取消（设备端踢出由路由层
     // 经 kickRevokedSessions 做，见 lea-routes.js）。
@@ -1614,7 +1764,6 @@ function createLeaCore(opts) {
       const devs = k.device_scope ? [k.device_scope] : devicesForAccount(k.account_id);
       recordRevocations(devs, [k.key_id], 'key-revoked');
     } catch (e) {}
-    return { ok: true, record: keyPublicView(k), revoked_key_ids: [k.key_id] };
   }
   function revokeAllKeys(accountId, by, reason) {
     const st = loadKeys();
@@ -2533,8 +2682,12 @@ function createLeaCore(opts) {
     let newEpoch = (old && old.account_id === accountId) ? old.binding_epoch : oldEpoch + 1;
     const clientEpoch = optsBind && optsBind.bindingEpoch;
     if (Number.isSafeInteger(clientEpoch) && clientEpoch > newEpoch) newEpoch = clientEpoch;
+    // Only a console login with a server-verified PC slot may attach the
+    // optional local bridge identity. Never carry it to another owner.
+    const pcHash=optsBind?.verifiedPcHash || (oldAccount===accountId && oldEpoch===newEpoch && old?.license_pc_hash);
     st.bindings[deviceId] = {
       device_id: deviceId, account_id: accountId, binding_epoch: newEpoch,
+      ...(/^[0-9a-f]{64}$/.test(pcHash) ? {license_pc_hash:pcHash} : {}),
       state: 'ACTIVE', updated_at: now(), trigger: trigger || 'login',
     };
     saveBindings(st);
@@ -2586,7 +2739,8 @@ function createLeaCore(opts) {
       bindingEpoch: newEpoch,
       grantEpoch: grant ? grant.grant_epoch : 0,
       grantMuseExecute: hasGrant(accountId) ? 1 : 0,
-      scopes: hasGrant(accountId) ? ['muse.execute'] : [],
+      scopes: !hasGrant(accountId) ? [] : hasDangerousGrant(accountId)
+        ? ['muse.execute', DANGEROUS_SCOPE] : ['muse.execute'],
       expiresAt: nowSec() + TICKET_TTL_S,
     });
     audit('lea-ticket-issued', {
@@ -2824,7 +2978,14 @@ function createLeaCore(opts) {
     const deadline = started + budgetMs;
     // 预算竞速：syncRevocations 内部 runCommand 超时 15 秒，直接等会拖垮
     // 5 秒预算；race 到期即停等（底层调用继续跑，不可取消，但不阻塞返回）。
-    const timeoutRace = (p, ms) => Promise.race([p, sleep(Math.max(0, ms)).then(() => { throw new Error('kick-timeout'); })]);
+    const timeoutRace = async (pending, ms) => {
+      let timer;
+      try {
+        return await Promise.race([pending, new Promise((_,reject) => {
+          timer = setTimeout(() => reject(new Error('kick-timeout')), Math.max(0,ms));
+        })]);
+      } finally { clearTimeout(timer); }
+    };
     // ①② 在途＋job（不依赖通道，立即做；revoke 函数内已做过一次，此处
     // 再做是幂等的——已取消的 job 不会重复计数）。
     const inflight = markInflightRevoked(keyIds);
@@ -2863,15 +3024,14 @@ function createLeaCore(opts) {
   // 调用方注入；未注入时第 1 项判 unknown → fail-closed 503。
   function admit(ctx) {
     // ctx: { key, deviceId, command, requestId, ip }
-    const k = ctx.key;
+    const k = ctx.key && findKeyById(ctx.key.key_id);
     // 归一：调用方可能送全形或裸形 id，准入各门一律按裸形比对。
     const deviceId = bareNodeId(String(ctx.deviceId || ''));
     const spec = COMMANDS[ctx.command];
     if (!spec) return { ok: false, status: 400, code: ERR.VALIDATION, msg: '未知命令：' + String(ctx.command || '') };
     // ⑤ Key 归属与状态（已在 authenticate 中验过，此处复核吊销/过期）
-    if (!k || keyStatus(k) !== 'active') {
-      return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 已吊销或已过期。' };
-    }
+    const failure = keyFailure(k, ctx.quotaReserved);
+    if (failure) return failure;
     // 设备白名单已按 2026-12-25 定版拆除；下面仍严格校验 Key、设备归属、
     // 账号授权、绑定代次、撤权与到期，不把“默认全开”当成绕过归属。
     // ⑥ scope：device_id 必须与 Key 绑定一致，否则 403（归一后比对：
@@ -2882,7 +3042,7 @@ function createLeaCore(opts) {
     if (!k.scopes.includes(spec.scope) && !k.scopes.includes('muse.execute')) {
       return { ok: false, status: 403, code: ERR.SCOPE_DENIED, msg: '该 Key 没有此操作的授权范围。' };
     }
-    if (spec.dangerous && !k.scopes.includes(DANGEROUS_SCOPE)) {
+    if (isDangerous(ctx.command, ctx.params) && !k.scopes.includes(DANGEROUS_SCOPE)) {
       return { ok: false, status: 403, code: ERR.SCOPE_DENIED, msg: '危险操作需要 muse.execute.dangerous 范围。' };
     }
     // ③ 绑定：当前绑定账号必须与 Key 账号一致，epoch 必须匹配
@@ -2941,10 +3101,8 @@ function createLeaCore(opts) {
     const plain = m[1].trim();
     if (!plain.startsWith(KEY_PREFIX)) return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 格式不正确。' };
     const key = findKeyByPlain(plain);
-    if (!key) return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 无效或已吊销。' };
-    if (keyStatus(key) !== 'active') {
-      return { ok: false, status: 401, code: ERR.BAD_KEY, msg: 'API Key 已吊销或已过期。' };
-    }
+    const failure = keyFailure(key, optsAuth.allowExhausted);
+    if (failure) return failure;
     // 防重放：时间戳 + nonce（§4.1/§8.1）。时间窗 |now - ts| ≤ 60s。
     const tsRaw = headers && (headers['x-qfr-timestamp'] || headers['X-QFR-Timestamp']);
     const nonce = headers && (headers['x-qfr-nonce'] || headers['X-QFR-Nonce']);
@@ -3050,7 +3208,7 @@ function createLeaCore(opts) {
       timeoutMs: 5000,
     });
   }
-  async function ensureHandshake(channel, env) {
+  async function ensureHandshake(channel, env, optsD) {
     // env 为本次业务信封（须含 device_id／account_id／api_key_id／
     // binding_epoch／grant_epoch）。sys.handshake 自身不走本函数。
     const deviceId = bareNodeId(String(env.device_id || ''));
@@ -3074,7 +3232,10 @@ function createLeaCore(opts) {
     try {
       // 直调内层（不走 dispatchEnvelope 外层——避免健康预检／in-flight
       // 递归；握手本身是 5 秒短命令，失败即本次下发拒绝）。
-      r = await dispatchEnvelopeInner(channel, hsEnv, { timeoutMs: 5000 });
+      r = await dispatchEnvelopeInner(channel, hsEnv, {
+        timeoutMs: 5000, beforeSend: () => canSend(optsD, env),
+      });
+      if (r && r.permissionDenied) return r;
     } catch (e) { return { ok: false, reason: 'dispatch-threw', error: e }; }
     if (r && r.ok) {
       handshakeByDevice.set(deviceId, { fp, grantEpoch: env.grant_epoch, bindingEpoch: env.binding_epoch, at: now() });
@@ -3093,19 +3254,21 @@ function createLeaCore(opts) {
       job_id: 'job_' + randId(16), status: 'PENDING',
       created_at: now(), updated_at: now(), result: null, error_code: null,
     }, fields || {});
-    st.jobs[job.job_id] = job;
+    st.jobs[job.job_id] = payloads.pack(job);
     saveJobs(st);
     return job;
   }
-  function getJob(jobId) {
+  function getJob(jobId, options) {
     const st = loadJobs();
-    return st.jobs[String(jobId)] || null;
+    const row = st.jobs[String(jobId)] || null;
+    return options?.metadataOnly ? row : payloads.unpack(row);
   }
   function updateJob(jobId, patch) {
     const st = loadJobs();
     const j = st.jobs[String(jobId)];
     if (!j) return null;
     Object.assign(j, patch, { updated_at: now() });
+    st.jobs[String(jobId)] = payloads.pack(j,patch);
     saveJobs(st);
     return j;
   }
@@ -3141,10 +3304,12 @@ function createLeaCore(opts) {
       const st = loadJobs();
       let dirty = false;
       for (const [id, j] of Object.entries(st.jobs)) {
-        if (j && (j.status === 'SUCCEEDED' || j.status === 'FAILED' || j.status === 'CANCELLED' || j.status === 'UNKNOWN')
+        if (j && (j.status === 'SUCCEEDED' || j.status === 'FAILED' || j.status === 'CANCELLED' || j.status === 'UNKNOWN' || j.status === 'TIMED_OUT')
           && now() - (j.updated_at || j.created_at || 0) > JOB_RETENTION_MS) { delete st.jobs[id]; dirty = true; }
       }
       if (dirty) saveJobs(st);
+      // A replay can outlive its job. Never prune a referenced payload.
+      if (persistIdem()) payloads.prune(Object.values(st.jobs), idemSeen.values());
     } catch (e) {}
   }
 
@@ -3239,43 +3404,36 @@ function createLeaCore(opts) {
       });
     } catch (e) { return null; }
   }
-  // B1 健康探测（DEGRADED 时下发前调用）：sys.ping 探测→失败则 sys.reset
-  // ＋sys.ping 验证。直接调 channel.runCommand（不走 dispatchEnvelope，
-  // 避免递归进健康检查）。探测信封用 buildEnvelope 新签（fresh requestId／
-  // idempotencyKey，同 device／account／binding）。
+  // 显式诊断只读探测一次。正常业务不走探测，更不能自动重置用户正在运行的任务。
   async function probeNodeHealth(channel, env) {
-    const mkEnv = (command) => buildEnvelope({
+    const ping = buildEnvelope({
       requestId: 'ping-' + randId(12), batchId: null, seq: 1,
       deviceId: env.device_id, accountId: env.account_id, keyId: env.api_key_id,
       bindingEpoch: env.binding_epoch, grantEpoch: env.grant_epoch,
       idempotencyKey: 'probe-' + randId(12),
-      command, params: {}, timeoutMs: 5000,
+      command: 'sys.ping', params: {}, timeoutMs: 5000,
     });
-    const runOne = async (command) => {
-      try {
-        const e = mkEnv(command);
-        const b64 = Buffer.from(JSON.stringify(e), 'utf8').toString('base64');
-        const out = await channel.runCommand(e.device_id, leaClientCmd(b64), DISPATCH_TIMEOUT_MS);
-        const p = parseClientOutput(out);
-        return !!(p.ok && p.result);
-      } catch (err) { return false; }
-    };
-    if (await runOne('sys.ping')) return true;
-    // ping 失败：进 RECOVERING，sys.reset 后再 ping 验证。
-    const h = healthGet(env.device_id);
-    h.state = 'RECOVERING';
-    try { await runOne('sys.reset'); } catch (e) {}
-    if (await runOne('sys.ping')) { h.fails = 0; h.state = 'OK'; return true; }
-    return false;
+    const result = await dispatchEnvelope(channel, ping);
+    return result.ok === true;
   }
 
-  // B1 外层：健康预检＋in-flight 名额＋超时计数（内层只管单次下发）。
+  // 必须同步复核：检查和 runCommand 之间不得再 await，以免放行已撤销的旧请求。
+  function canSend(optsD, env) {
+    if (!optsD || optsD.beforeSend == null) return true;
+    try { return optsD.beforeSend(env) === true; }
+    catch (e) { return false; }
+  }
+  function permissionDenied() {
+    return { ok: false, permissionDenied: true, attempts: 0 };
+  }
+
   async function dispatchEnvelope(channel, env, optsD) {
     // RC-01：握手门——业务命令下发前须先完成握手（sys.handshake 自身除外）。
     // 握手失败即拒绝本次下发（不投递任何命令），调用方按 503 处理。
     if (env.command !== 'sys.handshake') {
       let hs;
-      try { hs = await ensureHandshake(channel, env); } catch (e) { hs = { ok: false, reason: 'threw' }; }
+      try { hs = await ensureHandshake(channel, env, optsD); } catch (e) { hs = { ok: false, reason: 'threw' }; }
+      if (hs.permissionDenied) return hs;
       if (!hs.ok) {
         // F-04：签名能力未就绪时沿用既有“下发门”拒绝形态（signingBlocked＋
         // lea-dispatch-signing-blocked 审计），不改成 handshakeBlocked。
@@ -3285,16 +3443,6 @@ function createLeaCore(opts) {
         }
         return { ok: false, error: new Error('lea-handshake-failed: ' + (hs.reason || 'unknown')), handshakeBlocked: true, attempts: 0 };
       }
-    }
-    // 健康预检：DEGRADED 时先探测；sys.ping／sys.reset 本身是恢复命令，不预检。
-    const h = healthGet(env.device_id);
-    if (h.state !== 'OK' && env.command !== 'sys.ping' && env.command !== 'sys.reset') {
-      let okProbe = false;
-      try { okProbe = await probeNodeHealth(channel, env); } catch (e) { okProbe = false; }
-      if (!okProbe) {
-        return { ok: false, error: new Error('node-degraded-probe-failed'), notInstalled: true, attempts: 0 };
-      }
-      healthNoteSuccess(env.device_id);
     }
     // RC-02：在途下发登记（dispatchEnvelopeInner 单次下发）。同一 request_id
     // 在途时 Key 被吊销，即把本次结果作废（不回执行结果，调用方须快照确认）。
@@ -3319,7 +3467,8 @@ function createLeaCore(opts) {
     if (r && !r.ok && r.clientResult && r.clientResult.code === ERR.HANDSHAKE_REQUIRED && env.command !== 'sys.handshake') {
       invalidateHandshake(env.device_id);
       let hs2 = null;
-      try { hs2 = await ensureHandshake(channel, env); } catch (e) { hs2 = null; }
+      try { hs2 = await ensureHandshake(channel, env, optsD); } catch (e) { hs2 = null; }
+      if (hs2 && hs2.permissionDenied) return hs2;
       if (hs2 && hs2.ok) {
         const fresh = freshRetryEnvelope(env);
         if (fresh) r = await runOnce(fresh);
@@ -3344,7 +3493,8 @@ function createLeaCore(opts) {
       log({ ev: 'lea-dispatch-signing-blocked', device_id: env.device_id, command: env.command, signing_mode: signing.mode });
       return { ok: false, error: new Error('lea-signing-not-real'), attempts: 0, signingBlocked: true };
     }
-    const spec = COMMANDS[env.command] || { dangerous: false };
+    if (!canSend(optsD, env)) return permissionDenied();
+    const dangerous = isDangerous(env.command, env.params);
     // H21＋F-01 分级门：下发前先把本机吊销表推到最新全集。同步成功／
     // 本就已同步／无吊销时一切照常；同步失败时：
     //   - 危险命令（spec.dangerous）禁止下发，返回 revocation-sync-failed
@@ -3358,7 +3508,7 @@ function createLeaCore(opts) {
     // 危险命令被门拦时记一条可审计日志（lea-revocation-sync-blocked）。
     let sync = null;
     try { sync = await syncRevocations(channel, env.device_id); } catch (e) { log({ ev: 'lea-revocation-sync-failed', device_id: env.device_id, err: String(e && e.message) }); sync = { synced: false, reason: 'sync-threw' }; }
-    if (sync && !sync.synced && spec.dangerous) {
+    if (sync && !sync.synced && dangerous) {
       log({ ev: 'lea-revocation-sync-blocked', device_id: env.device_id, command: env.command, generation: (sync && sync.generation) || null, reason: sync.reason || null });
       return { ok: false, error: new Error('revocation-sync-failed'), attempts: 0, revocationSyncBlocked: true };
     }
@@ -3370,23 +3520,32 @@ function createLeaCore(opts) {
     }
     const timeoutMs = optsD.timeoutMs || DISPATCH_TIMEOUT_MS;
     let attempts = 0;
-    const maxAttempts = spec.dangerous ? 1 : 2; // 危险命令禁自动重试
+    const maxAttempts = dangerous ? 1 : 2; // 危险命令禁自动重试
     let lastErr = null;
     let retryable = false; // 本轮失败是否可重试（见下）
     let curEnv = env;
     while (attempts < maxAttempts) {
+      // 吊销同步、握手或重试等待期间，换钥、撤权、到期或用户修改权限都可能发生。
+      if (!canSend(optsD, curEnv)) return permissionDenied();
+      // 只在实际投递前预扣，内部握手不带此回调。路由按幂等操作维护预扣状态，
+      // 更换信封重试不会重复扣费。回调和第一条业务写入之间不插入异步工作。
+      if (optsD.reserveQuota != null) {
+        try { if (optsD.reserveQuota(curEnv) !== true) return permissionDenied(); }
+        catch (e) { return permissionDenied(); }
+      }
       attempts++;
       retryable = false;
       try {
         const b64 = Buffer.from(JSON.stringify(curEnv), 'utf8').toString('base64');
         let out;
         if (b64.length <= ENVELOPE_INLINE_LIMIT) {
-          out = await channel.runCommand(curEnv.device_id, leaClientCmd(b64), timeoutMs);
+          out = await channel.runCommand(curEnv.device_id, leaClientCmd(b64), timeoutMs, () => canSend(optsD, curEnv));
         } else {
           const fn = curEnv.request_id.replace(/[^A-Za-z0-9_-]/g, '_') + '.json';
-          await channel.runCommand(curEnv.device_id, leaInboxWriteCmd(fn, b64), timeoutMs);
+          await channel.runCommand(curEnv.device_id, leaInboxWriteCmd(fn, b64), timeoutMs, () => canSend(optsD, curEnv));
+          if (!canSend(optsD, curEnv)) return permissionDenied();
           out = await channel.runCommand(curEnv.device_id,
-            LEA_CLIENT_EXE + ' apply "' + leaInboxPath(fn) + '"', timeoutMs);
+            LEA_CLIENT_EXE + ' apply "' + leaInboxPath(fn) + '"', timeoutMs, () => canSend(optsD, curEnv));
         }
         // 回传：stdout 应含客户端 JSON 行；解析失败（无 JSON 行）即视为
         // 回传失败（DS 复核：状态未知，不自动重试，见下）。
@@ -3410,7 +3569,7 @@ function createLeaCore(opts) {
         // 破坏幂等。故解析失败不自动重试，由调用方持新幂等键显式重试。
       } catch (e) {
         lastErr = e;
-        if (e && /timeout/i.test(String(e.message || ''))) {
+        if (e && (e.uncertain || /timeout/i.test(String(e.message || '')))) {
           // 下发超时：不再重试，交由 job 异步（结果 UNKNOWN）。
           return { ok: false, timeout: true, error: e, attempts };
         }
@@ -3465,7 +3624,7 @@ function createLeaCore(opts) {
 
   return {
     dir, log, audit, pruneAudit, pruneJobs,
-    COMMANDS, ERR, KEY_PREFIX, IDEM_NS,
+    COMMANDS, ERR, KEY_PREFIX, IDEM_NS, isDangerous,
     DISPATCH_TIMEOUT_MS, SYNC_WAIT_MS,
     B1_JOB_UNKNOWN_TIMEOUT_MS, B1_INFLIGHT_MAX, B1_SWEEP_MS, B1_HEALTH_FAILS,
     signingInfo, signingPublicKeyFingerprint, signEnvelope, verifyEnvelope, envelopeSigningBytes,
@@ -3479,7 +3638,7 @@ function createLeaCore(opts) {
     recordEmergencyStop, getEmergencyStop, clearEmergencyStopRecord, emergencyStopSync,
     emergencyStopSyncSigningBytes, RECOVERY_TICKET_TTL_S,
     RECOVERY_MFA_MAX_AGE_S, RECOVERY_MFA_SKEW_S, RECOVERY_MFA_METHODS,
-    generateKey, revokeKey, revokeAllKeys, listKeys, findKeyById, keyPublicView, keyStatus, maskKey,
+    generateKey, revokeKey, revokeAllKeys, listKeys, findKeyById, keyPublicView, keyStatus, maskKey, consumeKeyQuota, availableKeyPlans,
     // C1：自助绑定（issue/complete/renew/status/自助吊销/最后在线）
     issueSelfBindTicket, completeSelfBind, renewSelfBindKey, selfBindStatus,
     revokeSelfBindKey, revokeAllSelfBindKeys, touchDeviceSeen,

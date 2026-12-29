@@ -1769,10 +1769,12 @@ const mockChannel = {
       command: cmd, params: {}, timeoutMs: 5000,
     });
     // 挂起通道：runCommand 抛超时错（模拟 runcommands 8s 未回包）
+    const attempted = [];
     const hangChannel = {
       async runCommand(nodeId, cmd) {
         if (cmd.includes('revoked_keys.txt')) return 'ok';
         if (isHandshakeDispatch(cmd)) return HANDSHAKE_OK_LINE;
+        attempted.push(JSON.parse(Buffer.from(cmd.split(' dispatch ')[1], 'base64')).command);
         throw new Error('runcommands timeout');
       },
       async nodeOnline() { return true; },
@@ -1784,10 +1786,11 @@ const mockChannel = {
     const dHang2 = await coreB1.dispatchEnvelope(hangChannel, mkEnvB1('req-b1-hang2', 'sys.info'), { timeoutMs: 8000 });
     t('B1 第二次超时仍回 timeout', dHang2.ok === false && dHang2.timeout === true);
     t('B1 连续 2 次超时即标 DEGRADED', coreB1.healthGet(DEV).state === 'DEGRADED' && coreB1.healthGet(DEV).fails === 2);
-    // DEGRADED 后下发先探测：挂起通道探测失败即拒下发（notInstalled）
+    // DEGRADED 仅记录，下一次请求直接执行，不插入额外 ping 或破坏性 reset。
     const dDeg = await coreB1.dispatchEnvelope(hangChannel, mkEnvB1('req-b1-hang3', 'sys.info'), { timeoutMs: 8000 });
-    t('B1 DEGRADED 且探测失败即拒下发（notInstalled）', dDeg.ok === false && dDeg.notInstalled === true);
-    // 恢复通道：sys.ping 成功即探测通过、恢复 OK，下发继续
+    t('B1 DEGRADED 只尝试业务命令一次且如实报告超时', !dDeg.ok && dDeg.timeout === true
+      && eq(attempted, ['sys.info', 'sys.info', 'sys.info']));
+    // 恢复通道：真实业务命令成功即恢复 OK
     const okChannel = {
       async runCommand(nodeId, cmd) {
         if (cmd.includes('revoked_keys.txt')) return 'ok';
@@ -1797,7 +1800,7 @@ const mockChannel = {
       async listNodes() { return [{ _id: DEV, conn: 1 }]; },
     };
     const dRec = await coreB1.dispatchEnvelope(okChannel, mkEnvB1('req-b1-rec1', 'sys.info'), { timeoutMs: 8000 });
-    t('B1 探测恢复后下发成功', dRec.ok === true);
+    t('B1 业务恢复后下发成功', dRec.ok === true);
     t('B1 成功后健康回 OK、计数清零', coreB1.healthGet(DEV).state === 'OK' && coreB1.healthGet(DEV).fails === 0);
     // in-flight 名额：8 条放行，第 9 条拒绝；释放后可再入
     const devB1 = 'node-b1-inflight';

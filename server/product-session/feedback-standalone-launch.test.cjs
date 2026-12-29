@@ -27,6 +27,7 @@ function credential(t, mode = 0o600) {
         apiKey: 'local-unit-fixture',
         recipient: 'review@example.invalid',
     }), { mode });
+    fs.chmodSync(file, mode); // umask 0077 must not turn a negative fixture into a valid file.
     return file;
 }
 

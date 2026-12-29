@@ -87,6 +87,8 @@
 const crypto = require('crypto');
 const { bareNodeId, nodeMatchesId } = require('./lea-channel');
 const permissionSettings = require('../permission-settings');
+const {buildKeyManual} = require('./key-manual');
+const {createControlSessions} = require('./control-session');
 
 const BODY_LIMIT = 1024 * 1024; // 执行请求体上限 1MB（信封 params 含文本时用）
 // S-089：批量步数上限 50→20（单批 50 步串行下发最坏占设备 400 秒，
@@ -107,14 +109,60 @@ function createLeaRoutes(core, channel, deps) {
   const log = typeof deps.log === 'function' ? deps.log : function () {};
   const ERR = core.ERR;
   const permissionStore = deps.permissionStore || permissionSettings.createStore(null);
+  const controls = createControlSessions({core,link:deps.controlLink,permissionStore,permissionFor,
+    issueTicket:deps.issueControlTicket,publish:deps.publishControl,sendJson});
 
   // 账号级功能开关（默认全开）只决定是否允许发起该类操作；账号归属、
   // 设备归属、Key 绑定代次、撤权/到期始终先由 core.admit 校验。
-  function permGate(res, account, command) {
+  function describeKey(record) {
+    let pro = false;
+    if (record.status === 'active') {
+      try {
+        const state = deps.proFor?.(record.account_id);
+        pro = !!state && !state.revoked && (state.permanent === true || state.proUntil > Date.now());
+      } catch { /* A license outage cannot turn into a paid grant. */ }
+    }
+    return { ...record, pro };
+  }
+  function withGuide(record, permissions = permissionStore.get(record.account_id).settings) {
+    const current = describeKey(record);
+    const manual = buildKeyManual({record:current, permissions, commands:core.COMMANDS, base:deps.publicOrigin});
+    return {key_id:current.key_id, record:current, permissions, manual};
+  }
+  function handleMe(req, res) {
+    const auth = bearerAuth(req, true);
+    if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
+    const check = core.admit({key:auth.key, deviceId:auth.key.device_scope, command:'sys.ping', quotaReserved:true});
+    if (!check.ok) return fail(res, check.status, check.code, check.msg);
+    channel?.connect?.();
+    return sendJson(res, 200, {ok:true, ...withGuide(core.keyPublicView(auth.key))});
+  }
+  async function handleManual(req, res, keyId) {
+    const a = await consoleAuth(req, res);
+    if (!a) return;
+    const key = core.findKeyById(keyId);
+    if (!key || key.account_id !== a.user || key.self_bind || key.revoked_at != null) {
+      return fail(res,404,'NOT_FOUND','此密钥不可用。');
+    }
+    return sendJson(res,200,{ok:true, ...withGuide(core.keyPublicView(key))});
+  }
+  function wantsAsync(req) {
+    return String(req.headers.prefer || '').split(',').some(v => v.trim().toLowerCase() === 'respond-async');
+  }
+  function permissionFor(account, command, params, confirmed) {
     const result = permissionStore.check(account, command);
-    if (result.reason === 'unknown-command') return true; // 交给 core 做 400 参数校验
+    if (result.reason === 'unknown-command') return {ok:true}; // core validates command names
+    if (!result.ok) return {ok:false, status:403, code:'QFR_PERMISSION_OFF',
+      msg:'该权限开关已关闭（' + result.item + '），已立即停止。'};
+    if (result.settings?.items?.dangerousConfirmation && confirmed !== true && core.isDangerous(command, params)) {
+      return {ok:false,status:403,code:'QFR_CONFIRMATION_REQUIRED',msg:'请先确认本次危险操作，再传入 confirmed 为 true。'};
+    }
+    return {ok:true};
+  }
+  function permGate(res, account, command, params, confirmed) {
+    const result = permissionFor(account, command, params, confirmed);
     if (!result.ok) {
-      fail(res, 403, 'QFR_PERMISSION_OFF', '该权限开关已关闭（' + result.item + '），已立即停止。');
+      fail(res, result.status, result.code, result.msg);
       return false;
     }
     return true;
@@ -341,13 +389,51 @@ function createLeaRoutes(core, channel, deps) {
   }
 
   // ---- Bearer 认证（共用） ----
-  function bearerAuth(req) {
-    const a = core.authenticate(req.headers || {});
+  function bearerAuth(req, allowExhausted = false) {
+    const a = core.authenticate(req.headers || {}, {allowExhausted});
     if (!a.ok) return a;
     return a;
   }
 
   // ---- 单条执行 ----
+  // Hold one reservation per operation across handshake refresh and retries.
+  // Neither admission, async polling nor a failed handshake consumes quota.
+  async function dispatchJob(job, env, key, confirmed) {
+    let reserved = false;
+    let denied;
+    const check = () => {
+      if (denied) return false;
+      if (core.getJob(job.job_id,{metadataOnly:true})?.status !== 'RUNNING') {
+        denied = {status:409, code:'QFR_JOB_CANCELLED', msg:'任务已停止。'};
+        return false;
+      }
+      const auth = core.admit({key, deviceId:job.device_id, command:env.command,
+        params:env.params, quotaReserved:reserved});
+      const permission = auth.ok ? permissionFor(key.account_id, env.command, env.params, confirmed) : auth;
+      if (!permission.ok) denied = permission;
+      return !denied;
+    };
+    const reserveQuota = () => {
+      if (reserved) return true;
+      const charge = core.consumeKeyQuota(key.key_id);
+      if (!charge.ok) { denied = charge; return false; }
+      reserved = true;
+      return true;
+    };
+    let outcome;
+    try {
+      outcome = await core.dispatchEnvelope(channel, env, {
+        timeoutMs:core.DISPATCH_TIMEOUT_MS, beforeSend:check, reserveQuota,
+      });
+    } catch (error) { outcome = {ok:false,error}; }
+    // A command sent before revocation cannot be recalled. Suppress late data.
+    if (!check() || outcome.permissionDenied || outcome.revokedDuringDispatch) {
+      denied ||= {status:403, code:'QFR_PERMISSION_OFF', msg:'本次操作授权已变更。'};
+      return {ok:false, denied, clientResult:{code:denied.code}};
+    }
+    return outcome;
+  }
+
   async function handleExecute(req, res) {
     const requestId = requestIdOf(req);
     const auth = bearerAuth(req);
@@ -369,7 +455,7 @@ function createLeaRoutes(core, channel, deps) {
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(idemKey)) return fail(res, 400, ERR.VALIDATION, 'Idempotency-Key 须为 8..128 位 [A-Za-z0-9_-]。');
     // request_id（请求头或自动生成）须合 token 规则，否则 buildEnvelope 抛错变 500。
     if (!/^[A-Za-z0-9_-]{8,128}$/.test(requestId)) return fail(res, 400, ERR.VALIDATION, 'X-QFR-Request-Id 须为 8..128 位 [A-Za-z0-9_-]。');
-    const spec = core.COMMANDS[command];
+    const spec = Object.hasOwn(core.COMMANDS,command) ? core.COMMANDS[command] : null;
     if (!spec) return fail(res, 400, ERR.VALIDATION, '未知命令：' + command);
     const key = auth.key;
     const baseAudit = {
@@ -379,13 +465,14 @@ function createLeaRoutes(core, channel, deps) {
     };
     // S-089：执行限流（account/key/device/命令类分别计；危险类更低额度），
     // 位置在准入之前、鉴权与基本校验之后；超限 429＋Retry-After。
-    const execRl = leaRateCheckExecute({ accountId: key.account_id, keyId: key.key_id, deviceId, ip: clientIp(req), dangerous: !!spec.dangerous });
+    const dangerous = core.isDangerous(command, params);
+    const execRl = leaRateCheckExecute({ accountId: key.account_id, keyId: key.key_id, deviceId, ip: clientIp(req), dangerous });
     if (!execRl.ok) {
       auditCall(Object.assign({}, baseAudit, { result: 'rate-limited', error_code: 'QFR_RATE_LIMITED' }));
       return rateLimited(res, execRl.retryAfter, 'LEA 执行过于频繁，请稍后再试。');
     }
     // Setting off stops even an idempotent cache replay / newly submitted work.
-    if (!permGate(res, key.account_id, command)) return;
+    if (!permGate(res, key.account_id, command, params, body.confirmed)) return;
     // timeout_ms 显式存在但非法（null、非数字、非整数、<1、>上限）即 400，
     // 不得 clamp 成合法值再签名（规范 §2.2）；缺失时取命令默认值。
     // 显式存在判定用 !== undefined：null 是显式非法值，不是缺失。
@@ -413,19 +500,18 @@ function createLeaRoutes(core, channel, deps) {
     }
     // FIX1：危险操作 UNKNOWN 不自动重试——上次结果未知时不得凭同键重发；
     // 须先用 job_id 查询或快照确认，确认后换新幂等键重发。
-    if (prev && prev.status === 'UNKNOWN' && spec.dangerous) {
+    if (prev && prev.status === 'UNKNOWN' && dangerous) {
       return fail(res, 409, ERR.UNKNOWN, '危险操作上次执行结果未知，禁止自动重试；请先用 job_id 查询或快照确认，确认后换新幂等键重发。');
     }
     // 准入七项校验（服务端先拦）
-    const adm = core.admit({ key, deviceId, command, requestId, ip: clientIp(req) });
+    let adm = core.admit({key, deviceId, command, params, requestId, ip:clientIp(req)});
     if (!adm.ok) {
       auditCall(Object.assign({}, baseAudit, { result: 'denied', error_code: adm.code }));
       return fail(res, adm.status, adm.code, adm.msg);
     }
-    if (!permGate(res, key.account_id, command)) return;
     // ① 设备在线（通道 nodes 的 conn 位；通道不可达 → fail-closed 503）
     let online = null;
-    try { online = channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
+    try { online = channel?.checkDispatch ? await channel.checkDispatch(deviceId) : channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
     if (online === false) {
       auditCall(Object.assign({}, baseAudit, { result: 'denied', error_code: ERR.NOT_INSTALLED }));
       return fail(res, 503, ERR.NOT_INSTALLED, '设备未安装 LEA 或不在线。');
@@ -435,11 +521,20 @@ function createLeaRoutes(core, channel, deps) {
       return fail(res, 503, ERR.NOT_INSTALLED, '下发通道暂时不可达，无法确认设备在线。');
     }
     // （timeout_ms 校验已在幂等检查前完成，见上；此处直接用已定值 timeoutMs。）
+    // Concurrent calls can both miss the first lookup before nodeOnline.
+    // Check again, then claim the key without any intervening await.
+    if (req.aborted || res.destroyed) return;
+    if (core.idemLookup(key.account_id,key.key_id,idemKey,core.IDEM_NS.EXEC) !== prev) {
+      return fail(res,409,ERR.DUPLICATE,'同一幂等键的命令已受理。');
+    }
+    adm = core.admit({key, deviceId, command, params, requestId, ip:clientIp(req)});
+    if (!adm.ok) return fail(res,adm.status,adm.code,adm.msg);
+    if (!permGate(res, key.account_id, command, params, body.confirmed)) return;
     const job = core.createJob({
       account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id,
       command, request_id: requestId, idempotency_key: idemKey, status: 'RUNNING',
     });
-    core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
+    core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
     const env = core.buildEnvelope({
       requestId, batchId: null, seq: 1, deviceId, accountId: key.account_id,
       keyId: key.key_id, bindingEpoch: adm.binding.binding_epoch,
@@ -462,90 +557,104 @@ function createLeaRoutes(core, channel, deps) {
         }
       } catch (e) { log({ ev: 'lea-recovery-record-failed', err: String(e && e.message) }); }
     }
-    const t0 = Date.now();
-    let disp;
-    try {
-      // B1：下发超时用核心 DISPATCH_TIMEOUT_MS（8000），不用写死的 5000
-      // （5000 会抢在客户端 8s 上限前杀进程，客户端回不了 timeout JSON）。
-      disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS }) : { ok: false, error: new Error('no-channel') };
-    } catch (e) { disp = { ok: false, error: e }; }
-    const durationMs = Date.now() - t0;
-    if (disp.ok) {
-      core.updateJob(job.job_id, { status: 'SUCCEEDED', result: disp.result });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'SUCCEEDED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, result: disp.result } }, core.IDEM_NS.EXEC);
-      auditCall(Object.assign({}, baseAudit, { result: 'ok', job_id: job.job_id, duration_ms: durationMs }));
-      try { core.audit('lea-deliver', Object.assign({}, baseAudit, { job_id: job.job_id, direction: 'reply', duration_ms: durationMs })); } catch (e) {}
-      // emergency_stop：设备回 recovered 时，服务端记票据 recovered＋清
-      // 停控记录（域外锚点解除）。设备回的结果以其回执为准（ticket_id／
-      // recovery_epoch 取设备回执内字段，不取请求 params）。
-      if (command === 'emergency_stop.recover') {
-        try {
-          const inner = disp.result && disp.result.result;
-          if (inner && inner.recovered === true && inner.ticket_id) {
-            core.markRecoveryTicketRecovered(inner.ticket_id);
-            core.clearEmergencyStopRecord(key.account_id, deviceId, inner.ticket_id, inner.recovery_epoch);
-          }
-        } catch (e) { log({ ev: 'lea-recovery-bookkeeping-failed', err: String(e && e.message) }); }
+    const background = wantsAsync(req);
+    const respond = (status, payload) => background ? undefined : sendJson(res,status,payload);
+    const respondError = (status, code, msg) => respond(status,{ok:false,code,msg});
+    const settle = async () => {
+      const t0 = Date.now();
+      const disp = await dispatchJob(job, env, key, body.confirmed);
+      const durationMs = Date.now() - t0;
+      if (disp.ok) {
+        core.updateJob(job.job_id, { status: 'SUCCEEDED', result: disp.result });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'SUCCEEDED', job_id: job.job_id, dangerous, req_fp: reqFp, result: { job_id: job.job_id, result: disp.result } }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'ok', job_id: job.job_id, duration_ms: durationMs }));
+        try { core.audit('lea-deliver', Object.assign({}, baseAudit, { job_id: job.job_id, direction: 'reply', duration_ms: durationMs })); } catch (e) {}
+        // emergency_stop：设备回 recovered 时，服务端记票据 recovered＋清
+        // 停控记录（域外锚点解除）。设备回的结果以其回执为准（ticket_id／
+        // recovery_epoch 取设备回执内字段，不取请求 params）。
+        if (command === 'emergency_stop.recover') {
+          try {
+            const inner = disp.result && disp.result.result;
+            if (inner && inner.recovered === true && inner.ticket_id) {
+              core.markRecoveryTicketRecovered(inner.ticket_id);
+              core.clearEmergencyStopRecord(key.account_id, deviceId, inner.ticket_id, inner.recovery_epoch);
+            }
+          } catch (e) { log({ ev: 'lea-recovery-bookkeeping-failed', err: String(e && e.message) }); }
+        }
+        return respond(200, { ok: true, request_id: requestId, job_id: job.job_id, result: disp.result, duration_ms: durationMs });
       }
-      return sendJson(res, 200, { ok: true, request_id: requestId, job_id: job.job_id, result: disp.result, duration_ms: durationMs });
-    }
-    // B1：in-flight 名额满（QUEUE_FULL）→ 503，调用方可稍后重试同一幂等键
-    // （job 仍为 RUNNING，不建新 job；幂等 RUNNING 拦住重复下发）。
-    if (disp.queueFull) {
-      auditCall(Object.assign({}, baseAudit, { result: 'queue-full', job_id: job.job_id, error_code: ERR.QUEUE_FULL, duration_ms: durationMs }));
-      return fail(res, 503, ERR.QUEUE_FULL, '设备下发通道已满（在途 8 条），请稍后重试。');
-    }
-    // B1：健康探测失败（节点 DEGRADED 且 ping／reset 均未恢复）→ 503 NOT_INSTALLED。
-    if (disp.notInstalled) {
-      core.updateJob(job.job_id, { status: 'FAILED', error_code: ERR.NOT_INSTALLED });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ERR.NOT_INSTALLED } }, core.IDEM_NS.EXEC);
-      auditCall(Object.assign({}, baseAudit, { result: 'not-installed', job_id: job.job_id, error_code: ERR.NOT_INSTALLED, duration_ms: durationMs }));
-      return fail(res, 503, ERR.NOT_INSTALLED, '设备通道异常（健康探测未恢复），无法下发。');
-    }
-    // B1：只有 ACK（异步已接纳／结果丢失）→ 202 + job_id。
-    // mode=async 是预期内的异步接纳，job 保持 RUNNING；mode=sync 是结果丢失，
-    // job 记 UNKNOWN（sweeper 10 秒后转 TIMED_OUT）。
-    if (disp.accepted) {
-      if (disp.asyncExpected) {
-        auditCall(Object.assign({}, baseAudit, { result: 'accepted-async', job_id: job.job_id, duration_ms: durationMs }));
-        return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'RUNNING', msg: '命令已接纳，正在异步执行，请用 job_id 查询。' });
+      // B1：in-flight 名额满（QUEUE_FULL）→ 503，调用方可稍后重试同一幂等键
+      // （job 仍为 RUNNING，不建新 job；幂等 RUNNING 拦住重复下发）。
+      if (disp.denied || disp.queueFull) {
+        const refusal = disp.denied || {code:ERR.QUEUE_FULL,status:503,msg:'设备下发通道已满，请稍后重试。'};
+        const {code, status, msg} = refusal;
+        if (core.getJob(job.job_id,{metadataOnly:true})?.status === 'RUNNING') core.updateJob(job.job_id, {status:'FAILED', error_code:code});
+        core.idemRecord(key.account_id, key.key_id, idemKey, {status:'FAILED',job_id:job.job_id,
+          dangerous,req_fp:reqFp,result:{job_id:job.job_id,code}},core.IDEM_NS.EXEC);
+        auditCall({...baseAudit, result:disp.queueFull ? 'queue-full':'denied', job_id:job.job_id, error_code:code, duration_ms:durationMs});
+        return respondError(status,code,msg);
       }
-      core.updateJob(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
-      auditCall(Object.assign({}, baseAudit, { result: 'accepted-no-result', job_id: job.job_id, error_code: ERR.UNKNOWN, duration_ms: durationMs }));
-      return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'UNKNOWN', code: ERR.UNKNOWN, msg: '命令已接纳但结果未回传，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
-    }
-    if (disp.timeout) {
-      // B1：通道超时（下发 8s 未回包）→ job 记 DISPATCH_TIMEOUT（新态，
-      // 区别于客户端 timeout JSON 的 TIMED_OUT）；sweeper 10 秒后转 TIMED_OUT。
-      core.updateJob(job.job_id, { status: 'DISPATCH_TIMEOUT', error_code: 'QFR_LEA_DISPATCH_TIMEOUT' });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
-      auditCall(Object.assign({}, baseAudit, { result: 'timeout-async', job_id: job.job_id, error_code: 'QFR_LEA_DISPATCH_TIMEOUT', duration_ms: durationMs }));
-      return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'DISPATCH_TIMEOUT', code: 'QFR_LEA_DISPATCH_TIMEOUT', msg: '下发超时，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
-    }
-    // r9：客户端已回包且执行失败（ok:false）时透传其真实 code（如
-    // QFR_USH_FAILED），不再一律谎报 bad-client-output；job／幂等记
-    // 该真实码，调用方据此排查而非重查下发通道。
-    // B1：客户端 timeout JSON（QFR_LEA_TIMEOUT）是超时终态，job 记 TIMED_OUT
-    // （不是 FAILED）；其余 QFR_* 码仍记 FAILED。
-    if (disp.clientResult && typeof disp.clientResult.code === 'string' && /^QFR_[A-Z0-9_]+$/.test(disp.clientResult.code)) {
-      const ccode = disp.clientResult.code;
-      const cdetail = typeof disp.clientResult.detail === 'string' ? disp.clientResult.detail : '';
-      if (ccode === 'QFR_LEA_TIMEOUT') {
-        core.updateJob(job.job_id, { status: 'TIMED_OUT', error_code: ccode, result: disp.clientResult });
-        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ccode, result: disp.clientResult } }, core.IDEM_NS.EXEC);
-        auditCall(Object.assign({}, baseAudit, { result: 'client-timeout', job_id: job.job_id, error_code: ccode, duration_ms: durationMs }));
-        return fail(res, 502, ccode, '执行超时：' + ccode + (cdetail ? '（' + cdetail + '）' : ''));
+      if (disp.notInstalled) {
+        core.updateJob(job.job_id, { status: 'FAILED', error_code: ERR.NOT_INSTALLED });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ERR.NOT_INSTALLED } }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'not-installed', job_id: job.job_id, error_code: ERR.NOT_INSTALLED, duration_ms: durationMs }));
+        return respondError(503, ERR.NOT_INSTALLED, '设备通道异常（健康探测未恢复），无法下发。');
       }
-      core.updateJob(job.job_id, { status: 'FAILED', error_code: ccode, result: disp.clientResult });
-      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ccode, result: disp.clientResult } }, core.IDEM_NS.EXEC);
-      auditCall(Object.assign({}, baseAudit, { result: 'client-failed', job_id: job.job_id, error_code: ccode, duration_ms: durationMs }));
-      return fail(res, 502, ccode, '执行失败：' + ccode + (cdetail ? '（' + cdetail + '）' : ''));
-    }
-    core.updateJob(job.job_id, { status: 'FAILED', error_code: 'QFR_LEA_DISPATCH_FAILED' });
-    core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous: spec.dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: 'QFR_LEA_DISPATCH_FAILED' } }, core.IDEM_NS.EXEC);
-    auditCall(Object.assign({}, baseAudit, { result: 'dispatch-failed', job_id: job.job_id, error_code: 'QFR_LEA_DISPATCH_FAILED', duration_ms: durationMs }));
-    return fail(res, 502, 'QFR_LEA_DISPATCH_FAILED', '下发失败：' + String((disp.error && disp.error.message) || 'channel-error'));
+      // B1：只有 ACK（异步已接纳／结果丢失）→ 202 + job_id。
+      // mode=async 是预期内的异步接纳，job 保持 RUNNING；mode=sync 是结果丢失，
+      // job 记 UNKNOWN（sweeper 10 秒后转 TIMED_OUT）。
+      if (disp.accepted) {
+        if (disp.asyncExpected) {
+          auditCall(Object.assign({}, baseAudit, { result: 'accepted-async', job_id: job.job_id, duration_ms: durationMs }));
+          return respond(202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'RUNNING', msg: '命令已接纳，正在异步执行，请用 job_id 查询。' });
+        }
+        core.updateJob(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'accepted-no-result', job_id: job.job_id, error_code: ERR.UNKNOWN, duration_ms: durationMs }));
+        return respond(202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'UNKNOWN', code: ERR.UNKNOWN, msg: '命令已接纳但结果未回传，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
+      }
+      if (disp.timeout) {
+        // B1：通道超时（下发 8s 未回包）→ job 记 DISPATCH_TIMEOUT（新态，
+        // 区别于客户端 timeout JSON 的 TIMED_OUT）；sweeper 10 秒后转 TIMED_OUT。
+        core.updateJob(job.job_id, { status: 'DISPATCH_TIMEOUT', error_code: 'QFR_LEA_DISPATCH_TIMEOUT' });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'RUNNING', job_id: job.job_id, dangerous, req_fp: reqFp }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'timeout-async', job_id: job.job_id, error_code: 'QFR_LEA_DISPATCH_TIMEOUT', duration_ms: durationMs }));
+        return respond(202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, status: 'DISPATCH_TIMEOUT', code: 'QFR_LEA_DISPATCH_TIMEOUT', msg: '下发超时，已转异步任务；结果未知，请用 job_id 查询或快照确认，勿直接重试危险操作。' });
+      }
+      // r9：客户端已回包且执行失败（ok:false）时透传其真实 code（如
+      // QFR_USH_FAILED），不再一律谎报 bad-client-output；job／幂等记
+      // 该真实码，调用方据此排查而非重查下发通道。
+      // B1：客户端 timeout JSON（QFR_LEA_TIMEOUT）是超时终态，job 记 TIMED_OUT
+      // （不是 FAILED）；其余 QFR_* 码仍记 FAILED。
+      if (disp.clientResult && typeof disp.clientResult.code === 'string' && /^QFR_[A-Z0-9_]+$/.test(disp.clientResult.code)) {
+        const ccode = disp.clientResult.code;
+        const cdetail = typeof disp.clientResult.detail === 'string' ? disp.clientResult.detail : '';
+        if (ccode === 'QFR_LEA_TIMEOUT') {
+          core.updateJob(job.job_id, { status: 'TIMED_OUT', error_code: ccode, result: disp.clientResult });
+          core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ccode, result: disp.clientResult } }, core.IDEM_NS.EXEC);
+          auditCall(Object.assign({}, baseAudit, { result: 'client-timeout', job_id: job.job_id, error_code: ccode, duration_ms: durationMs }));
+          return respondError(502, ccode, '执行超时：' + ccode + (cdetail ? '（' + cdetail + '）' : ''));
+        }
+        core.updateJob(job.job_id, { status: 'FAILED', error_code: ccode, result: disp.clientResult });
+        core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: ccode, result: disp.clientResult } }, core.IDEM_NS.EXEC);
+        auditCall(Object.assign({}, baseAudit, { result: 'client-failed', job_id: job.job_id, error_code: ccode, duration_ms: durationMs }));
+        return respondError(502, ccode, '执行失败：' + ccode + (cdetail ? '（' + cdetail + '）' : ''));
+      }
+      core.updateJob(job.job_id, { status: 'FAILED', error_code: 'QFR_LEA_DISPATCH_FAILED' });
+      core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, dangerous, req_fp: reqFp, result: { job_id: job.job_id, code: 'QFR_LEA_DISPATCH_FAILED' } }, core.IDEM_NS.EXEC);
+      auditCall(Object.assign({}, baseAudit, { result: 'dispatch-failed', job_id: job.job_id, error_code: 'QFR_LEA_DISPATCH_FAILED', duration_ms: durationMs }));
+      return respondError(502, 'QFR_LEA_DISPATCH_FAILED', '下发失败：' + String((disp.error && disp.error.message) || 'channel-error'));
+    };
+    if (!background) return settle();
+    void settle().catch(() => {
+      // Preserve uncertainty on a persistence error. Never retry a click.
+      try {
+        if (core.getJob(job.job_id,{metadataOnly:true})?.status === 'RUNNING') core.updateJob(job.job_id,{status:'UNKNOWN',error_code:ERR.UNKNOWN});
+      } catch {}
+      log({ev:'lea-async-result-unavailable',job_id:job.job_id});
+    });
+    res.setHeader?.('Preference-Applied','respond-async');
+    return sendJson(res,202,{ok:true,async:true,confirmed:false,request_id:requestId,job_id:job.job_id,status:'RUNNING'});
   }
 
   // ---- 批量执行 ----
@@ -592,7 +701,7 @@ function createLeaRoutes(core, channel, deps) {
       return rateLimited(res, batchRl.retryAfter, 'LEA 批量执行过于频繁，请稍后再试。');
     }
     for (const st of steps) {
-      if (!permGate(res, key.account_id, String((st && st.command) || ''))) return;
+      if (!permGate(res, key.account_id, String(st?.command || ''), st?.params, body.confirmed)) return;
     }
     // H13（DS 复查）：steps 指纹——UNKNOWN 重试时若 steps 内容变了，步级
     // 缓存按位置复用会误用旧结果。指纹随批量级幂等记录；重试时指纹不一致
@@ -617,12 +726,7 @@ function createLeaRoutes(core, channel, deps) {
       return sendJson(res, 200, Object.assign({ ok: prevBatch.status === 'SUCCEEDED', duplicate: true, request_id: requestId }, prevBatch.result || {}));
     }
     // 任一步危险则按 30 天保留（下文 idemRecord 用；提前算出供 UNKNOWN 换 steps 守卫共用）。
-    const batchDangerous = steps.some((st) => {
-      const s = core.COMMANDS[String((st && st.command) || '')];
-      return !!(s && s.dangerous);
-    });
-    // FIX1：UNKNOWN 批次换 steps 重试时，若新 steps 含危险命令，禁止自动重试——
-    // 旧危险步的结果未知，新危险步一旦下发可能与旧步重复执行；须人工确认后换新键重发。
+    const batchDangerous = steps.some(st => core.isDangerous(String(st?.command || ''),st?.params));
     if (prevBatch && prevBatch.status === 'UNKNOWN' && prevBatch.steps_fp && prevBatch.steps_fp !== stepsFp && batchDangerous) {
       return fail(res, 409, ERR.UNKNOWN, '上批危险步骤执行结果未知，换 steps 后禁止自动重试；请先用 job_id 查询或快照确认，确认后换新幂等键重发。');
     }
@@ -631,7 +735,7 @@ function createLeaRoutes(core, channel, deps) {
     // H12：批量接口查设备在线（handleExecute 查了，handleBatches 没查）。
     // 离线／通道不可达即拒，不建 job、不记幂等 RUNNING。
     let online = null;
-    try { online = channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
+    try { online = channel?.checkDispatch ? await channel.checkDispatch(deviceId) : channel ? await channel.nodeOnline(deviceId) : null; } catch (e) { online = null; }
     if (online === false) {
       auditCall({ request_id: requestId, account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id, command: 'batches', idempotency_key: idemKey, result: 'denied', error_code: ERR.NOT_INSTALLED, ip: clientIp(req) });
       return fail(res, 503, ERR.NOT_INSTALLED, '设备未安装 LEA 或不在线。');
@@ -639,6 +743,10 @@ function createLeaRoutes(core, channel, deps) {
     if (online === null) {
       auditCall({ request_id: requestId, account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id, command: 'batches', idempotency_key: idemKey, result: 'denied', error_code: ERR.NOT_INSTALLED, ip: clientIp(req) });
       return fail(res, 503, ERR.NOT_INSTALLED, '下发通道暂时不可达，无法确认设备在线。');
+    }
+    if (req.aborted || res.destroyed) return;
+    if (core.idemLookup(key.account_id,key.key_id,idemKey,core.IDEM_NS.BATCH) !== prevBatch) {
+      return fail(res,409,ERR.DUPLICATE,'同一幂等键的批量任务已受理。');
     }
     const batchId = 'batch_' + crypto.randomBytes(8).toString('hex');
     const job = core.createJob({
@@ -676,13 +784,14 @@ function createLeaRoutes(core, channel, deps) {
         }
         const st = steps[i] || {};
         const command = String(st.command || '');
-        const spec = core.COMMANDS[command];
+        const spec = Object.hasOwn(core.COMMANDS,command) ? core.COMMANDS[command] : null;
         if (!spec) { results.push({ seq: i + 1, command, ok: false, code: ERR.VALIDATION }); failed = true; break; }
-        const adm = core.admit({ key, deviceId, command, requestId, ip: clientIp(req) });
+        const dangerous = core.isDangerous(command, st.params);
+        const adm = core.admit({key, deviceId, command, params:st.params, requestId, ip:clientIp(req)});
         if (!adm.ok) { results.push({ seq: i + 1, command, ok: false, code: adm.code }); failed = true; break; }
-        const permission = permissionStore.check(key.account_id, command);
-        if (permission.reason !== 'unknown-command' && !permission.ok) {
-          results.push({ seq: i + 1, command, ok: false, code: 'QFR_PERMISSION_OFF' });
+        const permission = permissionFor(key.account_id, command, st.params, body.confirmed);
+        if (!permission.ok) {
+          results.push({ seq: i + 1, command, ok: false, code: permission.code });
           failed = true; break;
         }
         // H13：步级幂等——已成功的步不再重跑，复用缓存结果（仅当 steps
@@ -697,13 +806,13 @@ function createLeaRoutes(core, channel, deps) {
         }
         // FIX1：危险步上次结果 UNKNOWN 时禁止自动重发（同键同 steps 重试亦然）——
         // 须人工确认后换新幂等键重发；LEA 端对 UNKNOWN 键同样拒绝执行（双保险）。
-        if (prevStep && prevStep.status === 'UNKNOWN' && spec.dangerous) {
+        if (prevStep && prevStep.status === 'UNKNOWN' && dangerous) {
           results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN, detail: 'dangerous-unknown-no-auto-retry' });
           setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
           core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
           return;
         }
-        core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'RUNNING', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
+        core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'RUNNING', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
         const env = core.buildEnvelope({
           // 步级 request_id／幂等键用 '-' 连接步号：':' 不合 token 规则
           //（C 端解析层拒绝），旧 ':' 形态的批量信封到 LEA 即被拒。
@@ -713,22 +822,18 @@ function createLeaRoutes(core, channel, deps) {
           idempotencyKey: stepKey(i), command, params: st.params || {},
           timeoutMs: st.timeout_ms !== undefined ? st.timeout_ms : spec.timeoutMs,
         });
-        let disp;
-        try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS }) : { ok: false, error: new Error('no-channel') }; }
-        catch (e) { disp = { ok: false, error: e }; }
-        // B1：只有 ACK（结果丢失）或客户端 timeout JSON，均按“步超时／未知”
-        // 处理（与 disp.timeout 同款：步 UNKNOWN，批次终止）。
+        const disp = await dispatchJob(job, env, key, body.confirmed);
         if (disp.accepted || (disp.clientResult && disp.clientResult.code === 'QFR_LEA_TIMEOUT')) {
           results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN });
           setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
-          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
+          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
           core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
           return;
         }
         if (disp.timeout) {
           results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN });
           setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
-          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
+          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
           core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
           return;
         }
@@ -738,7 +843,7 @@ function createLeaRoutes(core, channel, deps) {
             ? disp.clientResult.code : 'QFR_LEA_DISPATCH_FAILED';
           results.push({ seq: i + 1, command, ok: false, code: bcode });
           setJobTerminalUnlessCancelled(job.job_id, { status: 'FAILED', error_code: bcode, results, steps_done: i + 1 });
-          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'FAILED', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]), result: { job_id: job.job_id, code: bcode } }, core.IDEM_NS.STEP);
+          core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'FAILED', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]), result: { job_id: job.job_id, code: bcode } }, core.IDEM_NS.STEP);
           core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'FAILED', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
           return;
         }
@@ -748,14 +853,14 @@ function createLeaRoutes(core, channel, deps) {
         if (command === 'ui.snapshot') {
           try { snapshotBytes += Buffer.byteLength(JSON.stringify(disp.result), 'utf8'); } catch (e) {}
           if (snapshotBytes > BATCH_SNAPSHOT_BUDGET_BYTES) {
-            core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'SUCCEEDED', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]), result: disp.result }, core.IDEM_NS.STEP);
+            core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'SUCCEEDED', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]), result: disp.result }, core.IDEM_NS.STEP);
             core.updateJob(job.job_id, { results, steps_done: i + 1 });
             setJobTerminalUnlessCancelled(job.job_id, { status: 'FAILED', error_code: 'QFR_LEA_SNAPSHOT_BUDGET', results, steps_done: i + 1 });
             core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'FAILED', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
             return;
           }
         }
-        core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'SUCCEEDED', job_id: job.job_id, batch_id: batchId, dangerous: spec.dangerous, step_fp: stepFp(steps[i]), result: disp.result }, core.IDEM_NS.STEP);
+        core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'SUCCEEDED', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]), result: disp.result }, core.IDEM_NS.STEP);
         core.updateJob(job.job_id, { results, steps_done: i + 1 });
         // 撤销检查：批内每步开始前核 grant_epoch（§6.2）——admit 已每步重查。
       }
@@ -764,7 +869,7 @@ function createLeaRoutes(core, channel, deps) {
         // 有步失败（未知命令／准入拒绝）时终态为 FAILED，不得把含失败步的
         // 批次谎称为 SUCCEEDED（此前 break 后仍置 SUCCEEDED）。
         const status = failed ? 'FAILED' : 'SUCCEEDED';
-        core.updateJob(job.job_id, { status, results });
+        core.updateJob(job.job_id, {status, results, ...(failed ? {error_code:results.at(-1)?.code} : {})});
         core.idemRecord(key.account_id, key.key_id, idemKey, { status, job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status, results, steps_done: results.length } }, core.IDEM_NS.BATCH);
       }
     })();
@@ -774,15 +879,20 @@ function createLeaRoutes(core, channel, deps) {
       log({ ev: 'lea-batch-error', job_id: job.job_id, err: String(e && e.message) });
     });
     // 同步等 5s：跑完直接回 200，否则 202 + job_id。
-    const done = await Promise.race([
-      run.then(() => true),
-      new Promise((r) => setTimeout(() => r(false), 5000)),
-    ]);
+    let done = false, timer;
+    if (wantsAsync(req)) {
+      res.setHeader?.('Preference-Applied','respond-async');
+    } else {
+      try {
+        done = await Promise.race([run.then(() => true, () => true),
+          new Promise(resolve => { timer = setTimeout(() => resolve(false), 5000); })]);
+      } finally { clearTimeout(timer); }
+    }
     const cur = core.getJob(job.job_id);
     if (done && cur) {
       return sendJson(res, 200, { ok: true, request_id: requestId, job_id: job.job_id, batch_id: batchId, status: cur.status, results: cur.results || [], steps_done: cur.steps_done || 0 });
     }
-    return sendJson(res, 202, { ok: true, async: true, request_id: requestId, job_id: job.job_id, batch_id: batchId, status: 'RUNNING', msg: '批量执行中，请用 job_id 轮询。' });
+    return sendJson(res, 202, { ok: true, async: true, confirmed:false, request_id: requestId, job_id: job.job_id, batch_id: batchId, status: 'RUNNING', msg: '批量执行中，请用 job_id 轮询。' });
   }
 
   // DC-A-3：设备状态／吊销快照只许“绑定归属账号的 Key”读——此前
@@ -804,17 +914,18 @@ function createLeaRoutes(core, channel, deps) {
 
   // ---- 查 job / 取消 job ----
   function jobOwnedBy(job, key) {
-    return job && job.account_id === key.account_id;
+    return job && job.account_id === key.account_id && job.api_key_id === key.key_id &&
+      deviceVisibleTo(key, job.device_id) && core.getBinding(job.device_id)?.binding_epoch === key.binding_epoch;
   }
   async function handleGetJob(req, res, jobId) {
-    const auth = bearerAuth(req);
+    const auth = bearerAuth(req, true);
     if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
     const job = core.getJob(jobId);
     if (!job || !jobOwnedBy(job, auth.key)) return fail(res, 404, 'NOT_FOUND', '任务不存在。');
     return sendJson(res, 200, { ok: true, job });
   }
   async function handleCancelJob(req, res, jobId) {
-    const auth = bearerAuth(req);
+    const auth = bearerAuth(req, true);
     if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
     const job = core.getJob(jobId);
     if (!job || !jobOwnedBy(job, auth.key)) return fail(res, 404, 'NOT_FOUND', '任务不存在。');
@@ -901,18 +1012,24 @@ function createLeaRoutes(core, channel, deps) {
     if (!a) return;
     const body = await readJsonBody(req, BODY_LIMIT);
     if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
+    if ((Object.hasOwn(body, 'master') && typeof body.master !== 'boolean') ||
+        (Object.hasOwn(body, 'items') && (!body.items || typeof body.items !== 'object' || Array.isArray(body.items) ||
+          Object.entries(body.items).some(([k,v]) => !permissionSettings.ITEMS.includes(k) || typeof v !== 'boolean')))) {
+      return fail(res,400,ERR.VALIDATION,'权限名或开关值无效。');
+    }
     const patch = {};
     if (typeof body.master === 'boolean') patch.master = body.master;
     if (body.items && typeof body.items === 'object' && !Array.isArray(body.items)) {
       patch.items = {};
       for (const key of permissionSettings.ITEMS) if (typeof body.items[key] === 'boolean') patch.items[key] = body.items[key];
     }
-    if (!Object.hasOwn(patch, 'master') && !patch.items) return fail(res, 400, ERR.VALIDATION, '缺少权限开关值。');
+    if (!Object.hasOwn(patch, 'master') && !Object.keys(patch.items || {}).length) return fail(res, 400, ERR.VALIDATION, '缺少权限开关值。');
     let r;
     try { r = permissionStore.set(a.user, patch); }
     catch (e) { return fail(res, 503, 'QFR_PERMISSION_STORE_UNAVAILABLE', '权限设置暂时无法保存。'); }
     let cancelled = 0;
     if (r.turnedOff) {
+      controls.changed(a.user);
       try {
         if (typeof core.cancelRunningJobs === 'function') cancelled = core.cancelRunningJobs(a.user, 'QFR_PERMISSION_OFF').cancelled || 0;
         const keyIds = core.listKeys(a.user).map((k) => k.key_id).filter(Boolean);
@@ -933,6 +1050,15 @@ function createLeaRoutes(core, channel, deps) {
     // 账号会话已经验明归属；不再要求重复输入密码/验证码作人工放行。
     const body = await readJsonBody(req, BODY_LIMIT);
     if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
+    if (Object.hasOwn(body,'order_id') && (typeof body.order_id!=='string' || !body.order_id.trim() || body.order_id.length>256)) {
+      return fail(res,400,ERR.VALIDATION,'订单编号无效。');
+    }
+    if (Object.hasOwn(body,'replace_key_id') && (typeof body.replace_key_id !== 'string' || !body.replace_key_id.trim())) {
+      return fail(res,400,ERR.VALIDATION,'请填写需要换下的 key_id。');
+    }
+    if (body.expires_in_days != null && (!Number.isSafeInteger(Number(body.expires_in_days)) || Number(body.expires_in_days) < 1)) {
+      return fail(res,400,ERR.VALIDATION,'有效天数须为正整数。');
+    }
     const deviceScope = body.device_id ? String(body.device_id) : null;
     // D2-K1：路由层参数校验——显式 device_id 格式非法时直接 400（Core 层
     // 同规则再拦一次，防直接调 generateKey 的旁路；真正的归属准入在 Core）。
@@ -942,15 +1068,24 @@ function createLeaRoutes(core, channel, deps) {
     const requestedScopes = Array.isArray(body.scopes)
       ? body.scopes.filter((s) => s === 'muse.execute' || s === DANGEROUS_SCOPE) : [];
     const scopes = requestedScopes.length ? [...new Set(requestedScopes)] : ['muse.execute', DANGEROUS_SCOPE];
+    // Read settings before rotating: a broken store cannot cost the owner
+    // the old key or cause a new one-time secret to be lost.
+    let permissions;
+    try { permissions = permissionStore.get(a.user).settings; }
+    catch { return fail(res,503,'QFR_PERMISSION_STORE_UNAVAILABLE','权限设置暂时无法读取。'); }
     let out;
     try {
       out = core.generateKey(a.user, {
+        replaceKeyId: body.replace_key_id, orderId:body.order_id,
         device_scope: deviceScope, scopes,
         expires_in_days: Number.isFinite(Number(body.expires_in_days)) ? Number(body.expires_in_days) : undefined,
         ip: clientIp(req), userAgent: String((req.headers && req.headers['user-agent']) || ''),
         confirmMethod: 'session',
       });
     } catch (e) {
+      if (e?.code === 'QFR_REPLACE_DENIED') return fail(res,403,e.code,'只能换下本账号和当前设备的个人密钥，旧密钥已撤销时请重新生成。');
+      if (e?.code === 'QFR_KEY_PLAN_UNAVAILABLE') return fail(res,503,e.code,'未找到本账号和设备可用的新套餐，请核对订单。原密钥未变更。');
+      if (e?.reason === 'expires-in-days') return fail(res,400,ERR.VALIDATION,'有效天数不合法。');
       if (e && e.code === 'QFR_GRANT_REVOKED') return fail(res, 403, e.code, '该账号的操作授权已被撤销，请先按本人确认流程恢复授权。');
       if (e && e.code === 'QFR_MUSE_NOT_AUTHORIZED') return fail(res, 403, e.code, '授权状态未确认，请稍后重试。');
       if (e && e.code === 'QFR_SCOPE_DENIED') {
@@ -976,12 +1111,19 @@ function createLeaRoutes(core, channel, deps) {
       throw e;
     }
     // 明文仅本次响应返回一次；前端只显示一次，关闭后不再明文展示（§7.2）。
-    return sendJson(res, 200, { ok: true, key: out.key, record: out.record, msg: '请立即复制保存：关闭后不再明文展示。' });
+    if (out.revoked_key_ids?.length) {
+      void kickAfterRevoke(out.revoked_key_ids, [out.record.device_scope], a.user, 'key-replaced');
+    }
+    return sendJson(res, 200, { ok:true, key:out.key, ...withGuide(out.record, permissions),
+      msg:'密钥必须同说明书一起交付。请立即复制保存，关闭后不再明文展示。' });
   }
   async function handleListKeys(req, res) {
     const a = await consoleAuth(req, res);
     if (!a) return;
-    return sendJson(res, 200, { ok: true, keys: core.listKeys(a.user) });
+    const devices = core.devicesForAccount(a.user)
+      .filter(id => core.getBinding(id)?.state === 'ACTIVE').map(device_id => ({device_id}));
+    const plans=core.availableKeyPlans(a.user);
+    return sendJson(res, 200, {ok:true, keys:core.listKeys(a.user).map(describeKey), devices,...(plans?{plans}:{})});
   }
   async function handleRevokeKey(req, res, keyId) {
     const a = await consoleAuth(req, res);
@@ -1277,6 +1419,7 @@ function createLeaRoutes(core, channel, deps) {
   // 设备离线／通道不可达即按台失败记入 kick 摘要，绝不让 kick 失败反噬
   // 吊销响应（吊销已成功）。
   async function kickAfterRevoke(keyIds, deviceIds, accountId, reason) {
+    controls.revoke(keyIds);
     try {
       if (typeof core.kickRevokedSessions !== 'function') return { ok: false, reason: 'kick-unsupported' };
       return await core.kickRevokedSessions(channel, { keyIds, deviceIds, accountId, reason });
@@ -1571,7 +1714,19 @@ function createLeaRoutes(core, channel, deps) {
     }
     // H07：hook 传回 LEA 的 PENDING epoch（binding_epoch），服务端只许向前。
     const clientEpoch = Number.isSafeInteger(body.binding_epoch) ? body.binding_epoch : undefined;
-    const out = core.recordBinding(deviceId, accountId, 'manual-rebind', { bindingEpoch: clientEpoch });
+    // A verified first login used to mint a no-grant ticket (epoch 0).
+    // The first key then advanced to epoch 1, leaving the host unusable
+    // until another login. Establish the initial self-service epoch first.
+    if (accountId === a.user && clientEpoch > 0 && !core.getGrant(accountId)) {
+      core.grantMuse(accountId, 'self-service-login', {dangerous:true});
+    }
+    let verifiedPcHash;
+    // The node must already be visible to this owner and its Windows PC
+    // slot independently validated. Older clients still use LEA commands.
+    if (a.user===accountId && clientEpoch>0 && typeof deps.ownsPc==='function' &&
+        typeof body.license_pc_hash==='string' && /^[a-f0-9]{64}$/.test(body.license_pc_hash) &&
+        deps.ownsPc(accountId,body.license_pc_hash)) verifiedPcHash=body.license_pc_hash;
+    const out = core.recordBinding(deviceId, accountId, 'manual-rebind', { bindingEpoch: clientEpoch, verifiedPcHash });
     // H21：换绑响应带本次吊销的 key_id 与本机吊销表应有的全集快照
     // （调用方／客户端据此核对本机 revoked_keys.txt 是否已同步）。
     // #1 版本化：快照带 generation（revocations.generation，顶层
@@ -1717,6 +1872,8 @@ function createLeaRoutes(core, channel, deps) {
     const p = u.pathname;
     if (!p.startsWith('/api/lea/v1/')) return false;
     if (!core) { fail(res, 503, 'LEA_UNAVAILABLE', 'LEA 服务端模块未加载。'); return true; }
+    res.setHeader?.('Cache-Control','no-store');
+    const manualM = p.match(/^\/api\/lea\/v1\/keys\/([^/]+)\/manual$/);
     const jobM = p.match(/^\/api\/lea\/v1\/jobs\/([^/]+)$/);
     const cancelM = p.match(/^\/api\/lea\/v1\/jobs\/([^/]+)\/cancel$/);
     const devM = p.match(/^\/api\/lea\/v1\/devices\/([^/]+)\/status$/);
@@ -1726,6 +1883,16 @@ function createLeaRoutes(core, channel, deps) {
     const revokeM = p.match(/^\/api\/lea\/v1\/keys\/([^/]+)\/revoke$/);
     const sbRevokeM = p.match(/^\/api\/lea\/v1\/self-bind\/revoke\/([^/]+)$/);
     try {
+      if (p.startsWith('/api/lea/v1/control/')) {
+        const action=p.slice('/api/lea/v1/control/'.length);
+        const auth=bearerAuth(req,action==='receipt' || action==='close');
+        if (!auth.ok) { fail(res,auth.status,auth.code,auth.msg); return true; }
+        const body=req.method==='POST' ? await readJsonBody(req,16384) : {};
+        await controls.handle({req,res,url:u,action,key:auth.key,body});
+        return true;
+      }
+      if (req.method === 'GET' && p === '/api/lea/v1/me') { handleMe(req,res); return true; }
+      if (req.method === 'GET' && manualM) { await handleManual(req,res,decodeURIComponent(manualM[1])); return true; }
       if (req.method === 'POST' && p === '/api/lea/v1/execute') { await handleExecute(req, res); return true; }
       if (req.method === 'POST' && p === '/api/lea/v1/batches') { await handleBatches(req, res); return true; }
       if (req.method === 'POST' && p === '/api/lea/v1/reconnect/issue') { await handleReconnectIssue(req, res); return true; }
@@ -1767,7 +1934,7 @@ function createLeaRoutes(core, channel, deps) {
     }
   }
 
-  return { handle };
+  return { handle, controls };
 }
 
 module.exports = { createLeaRoutes };

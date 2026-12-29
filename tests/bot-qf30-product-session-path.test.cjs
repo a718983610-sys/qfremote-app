@@ -72,3 +72,23 @@ test('server.js does not require ../product-session', () => {
   assert.equal(src.includes('require("../product-session/'), false);
   assert.equal(src.includes("require('./product-session-path')"), true);
 });
+
+test('Pro authority publisher loads its actual .js gate in both deployment layouts', t => {
+  const {loadProductSession} = require('../server/ext/product-session-path');
+  const repo = path.resolve(__dirname, '../server/ext/server.js');
+  const gate = loadProductSession('fast-lane-gate.js', repo);
+  const wanted = {account:'alice',deviceId:'dev',keyId:'key',nodeId:'node//test',tokenId:'token'};
+  const secret = 'test-only-authority';
+  const now = Date.now();
+  const doc = gate.encodeFastAuthority([wanted],secret,now);
+  assert.equal(gate.inspectFastAuthority(doc,secret,wanted,now).ok,true);
+  assert.equal(gate.inspectFastAuthority(doc,secret,wanted,now+1001).ok,false);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'qfr-authority-'));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const from = path.join(dir,'server.js');
+  write(path.join(dir,'product-session','fast-lane-gate.js'), 'module.exports = 42');
+  assert.equal(loadProductSession('fast-lane-gate.js',from),42);
+  for (const name of ['../fast-lane-gate.js','fallback.js','fast-lane-gate.js?']) {
+    assert.throws(()=>loadProductSession(name,from), {code:'BAD_PRODUCT_SESSION_NAME'});
+  }
+});

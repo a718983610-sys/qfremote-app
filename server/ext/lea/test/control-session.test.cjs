@@ -1,0 +1,179 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {setTimeout:delay}=require('node:timers/promises');
+const {setup,device}=require('./control-fixture.cjs');
+
+const click={kind:'click',opId:'first',x:2,y:3};
+test('LEA HTTP to a real bridge socket keeps the private credential inside the service, stops legacy replay and reuses a connection',async t=>{
+  const {issue,call,b,binding,writes}=await setup(t);
+  const {key}=await issue();
+  const start=await call('/control/connect',key,null,{});
+  assert.equal(start.status,200,JSON.stringify(start));
+  assert.equal(start.channel,'video',JSON.stringify(start));
+  const id=start.control_id;
+  assert.ok(id && !JSON.stringify(start).includes(binding.token));
+  assert.ok(!JSON.stringify(start).includes('observeToken'));
+  const resume=await call('/control/connect',key,null,{});
+  assert.equal(resume.reused,true);
+  assert.equal(resume.control_id,id);
+  assert.equal((await call('/control/keepalive',key,id,{})).lease_ms,120000);
+  assert.equal((await call('/control/input',key,'old',click)).status,409);
+  assert.equal((await call('/control/input',key,id,{...click,device_id:'other'})).status,403);
+  const before=writes.length;
+  const sent=await call('/control/input',key,id,click);
+  assert.equal(sent.status,202,JSON.stringify(sent));
+  assert.equal(sent.hostReceipt,false);
+  assert.equal((await call('/control/input',key,id,click)).status,409);
+  assert.equal(writes.length,before+3); // move, press, release
+  assert.equal((await call('/me',key)).record.quota_used,1);
+  assert.equal((await call('/control/close',key,id,{})).closed,true);
+  assert.equal(b.session,null);
+  assert.equal((await call('/control/input',key,id,{...click,opId:'new'})).status,409);
+});
+
+test('live Pro stream switches to ordinary frames at plan expiry and revocation terminates the old stream on rotation',async t=>{
+  const {issue,call,b,state,tile,routes}=await setup(t);
+  const {key,key_id}=await issue();
+  const start=await call('/control/connect',key,null,{});
+  const id=start.control_id;
+  assert.equal(start.channel,'video',JSON.stringify(start));
+  const stream=await call('/control/stream',key,id,null,true);
+  assert.equal(stream.status,200);
+  const reader=stream.body.getReader();
+  b.session.kvm._feedBinary(tile());
+  assert.match(new TextDecoder().decode((await reader.read()).value),/"type":"frame"/);
+  state.pro={proUntil:1};
+  routes.controls.review();
+  await reader.closed.catch(()=>{});
+  assert.equal((await call('/control/keepalive',key,id,{})).channel,'snapshot');
+  assert.equal((await call('/control/stream',key,id)).status,409);
+  b.session.kvm._feedBinary(tile());
+  assert.equal((await call('/control/frame',key,id)).frame.current,true);
+  state.pro={permanent:true};
+  assert.equal((await call('/control/keepalive',key,id,{})).channel,'video');
+  const next=await call('/control/stream',key,id,null,true);
+  const pump=next.body.pipeTo(new WritableStream()).catch(()=>{});
+  const replacement=await call('/keys',null,null,{replace_key_id:key_id});
+  assert.equal(replacement.status,200);
+  await pump;
+  assert.equal((await call('/control/keepalive',key,id,{})).status,401);
+  assert.equal((await call('/control/input',replacement.key,id,click)).status,409);
+  assert.equal((await call('/control/connect',replacement.key,null,{device_id:device})).channel,'video');
+});
+
+test('permission changes apply to a live connection and release a held key',async t=>{
+  const {call,issue,b,routes}=await setup(t);
+  const {key}=await issue();
+  const id=(await call('/control/connect',key,null,{})).control_id;
+  const settings=items=>call('/permissions',null,null,{items});
+  assert.equal((await settings({mouse:false,video:false})).status,200);
+  assert.equal((await call('/control/input',key,id,click)).status,403);
+  assert.equal(routes.controls.rows().length,0);
+  assert.equal((await call('/control/input',key,id,{kind:'key-down',code:65,opId:'hold'})).status,202);
+  assert.equal(b.session.snapshotControl.held.size(),1);
+  await settings({keyboard:false});
+  for(let i=0;i<20 && b.session;i++) await delay(10);
+  assert.equal(b.session,null);
+  await settings({mouse:true,keyboard:true});
+  const renewed=(await call('/control/connect',key,null,{})).control_id;
+  assert.equal((await call('/control/input',key,renewed,click)).status,202);
+});
+
+test('missing, ambiguous, insecure or cross-account bindings cannot reach the socket',async t=>{
+  const {call,issue,b,binding,save,bindingsFile}=await setup(t);
+  const {key}=await issue();
+  for (const rows of [[],[binding,binding],[{...binding,account:'bob'}],[{...binding,deviceId:'b'.repeat(64)}]]) {
+    save(rows);
+    assert.equal((await call('/control/connect',key,null,{})).status,503);
+  }
+  save([binding]);
+  fs.chmodSync(bindingsFile,0o644);
+  assert.equal((await call('/control/connect',key,null,{})).status,503);
+  assert.equal(b.session,null);
+});
+
+test('API can use a verified live keyboard before first pixels, then receives the first actual picture', {timeout:4500},async t=>{
+  const {issue,call,b,tile}=await setup(t);
+  const {key}=await issue();
+  const factory=b.kvmFactory;
+  let deliver;
+  b.kvmFactory=opts=>{
+    const k=factory(opts);
+    const feed=k._feedBinary.bind(k);
+    k._feedBinary=()=>{};
+    k.settleInitialFrame=async()=>{throw new Error('must not block on first picture');};
+    deliver=()=>{k._feedBinary=feed; feed(tile());};
+    return k;
+  };
+  const start=await call('/control/connect',key,null,{});
+  assert.equal(start.status,200,JSON.stringify(start));
+  assert.equal(start.initial_frame_complete,false);
+  const id=start.control_id;
+  const empty=await call('/control/frame',key,id);
+  assert.equal(empty.status,409);
+  assert.ok(!empty.frame);
+  for (const lock of [true,null]) {
+    b.session.kvm.inputLocked=lock;
+    const refused=await call('/control/input',key,id,{kind:'key',opId:'lock-'+lock,code:65});
+    assert.equal(refused.status,409);
+  }
+  b.session.kvm.inputLocked=false;
+  const sent=await call('/control/input',key,id,{kind:'key',opId:'early',code:65});
+  assert.equal(sent.status,202,JSON.stringify(sent));
+  deliver();
+  const frame=await call('/control/frame',key,id);
+  assert.equal(frame.frame.current,true);
+  assert.equal(frame.frame.complete,true);
+  await call('/control/close',key,id,{});
+});
+
+test('console login links a licensed PC without a token registry, rejects a wrong slot and tears down on expiry',async t=>{
+  const {call,issue,b,binding,state,grantFile,grants,routes}=await setup(t,{automatic:true});
+  const bind=hash=>call('/devices/'+device+'/rebind',null,null,{account_id:'alice',binding_epoch:1,license_pc_hash:hash});
+  assert.equal((await bind('b'.repeat(64))).status,200);
+  const {key}=await issue();
+  assert.equal((await call('/control/connect',key,null,{})).code,'QFR_BRIDGE_NOT_BOUND');
+  assert.equal((await bind(binding.deviceId)).status,200);
+  const opened=await call('/control/connect',key,null,{});
+  assert.equal(opened.channel,'video',JSON.stringify(opened));
+  const id=opened.control_id;
+  const tid=b.session.tokenId;
+  assert.match(tid,/^lea_/);
+  assert.equal(b.tokens.findById(tid),null);
+  assert.equal(grants.find(tid).boundNodeId,binding.nodeId);
+  assert.equal(grants.find(tid,Date.now()+5100),null);
+  const data=fs.readFileSync(grantFile,'utf8');
+  assert.ok(!data.includes(key) && !JSON.stringify(opened).includes(tid));
+  assert.equal((await call('/control/input',key,id,click)).status,202);
+  state.disabled=true;
+  routes.controls.review();
+  for(let i=0;i<50 && grants.find(tid);i++) await delay(10);
+  assert.equal(grants.find(tid),null);
+  assert.equal(b.session,null);
+  assert.equal((await call('/control/connect',key,null,{})).status,503);
+});
+
+test('a local lease works only on a private socket and is invalidated by file replacement or tampering',async t=>{
+  const {grants,grantFile,binding}=await setup(t,{automatic:true});
+  const tokenId='lea_'+'c'.repeat(32);
+  const token=tokenId+'.'+'f'.repeat(64);
+  const row={...binding,tokenId,token,keyId:'k1'};
+  grants.publish([row]);
+  const req={method:'POST',url:'/session/open',socket:{},headers:{authorization:'Bearer '+token}};
+  assert.equal(grants.verify(req,token).id,tokenId);
+  assert.equal(grants.verify({...req,url:'/whitelist'},token),null);
+  assert.equal(grants.verify({...req,socket:{remoteAddress:'127.0.0.1'}},token),null);
+  assert.equal(grants.verify({...req,headers:{}},token),null);
+  assert.equal(grants.find(tokenId).account,'alice');
+  fs.writeFileSync(grantFile,fs.readFileSync(grantFile,'utf8').slice(0,-2)+'zz');
+  assert.equal(grants.find(tokenId),null);
+  grants.publish([row]);
+  assert.equal(grants.find(tokenId).account,'alice');
+  grants.publish([]);
+  assert.equal(grants.find(tokenId),null);
+  grants.publish([row]);
+  fs.chmodSync(grantFile,0o644);
+  assert.equal(grants.find(tokenId),null);
+});

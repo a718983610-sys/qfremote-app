@@ -15,7 +15,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 
-const SVC_WAIT_MS = 400;           // 就绪门（与 lock-bridge 同款）
+const SVC_WAIT_MS = 1800; // allow one quick reconnect after a lost socket
 const SVC_HANDSHAKE_MS = 5000;
 const SVC_BACKOFF_MIN_MS = 1000;
 const SVC_BACKOFF_MAX_MS = 30000;
@@ -74,9 +74,12 @@ function createLeaChannel(opts) {
     ws: null, ready: false, connecting: false, seq: 0,
     pending: new Map(), waiters: [], failStreak: 0, downSince: 0,
     nextAttemptAt: 0, reconnectTimer: null, pendingReason: '',
+    heartbeat: null, stopped: false, inventory: null, inFlight: null,
   };
 
   function scheduleReconnect(reason) {
+    if (svc.stopped) return;
+    if (!svc.downSince) svc.downSince = Date.now();
     const auth = /noauth|auth-failed|bad-credential/.test(String(reason || ''));
     const cap = auth ? SVC_BACKOFF_AUTH_MAX_MS : SVC_BACKOFF_MAX_MS;
     svc.failStreak += 1;
@@ -88,9 +91,9 @@ function createLeaChannel(opts) {
       if (svc.reconnectTimer && svc.reconnectTimer.unref) svc.reconnectTimer.unref();
     }
   }
-  function notifyReady() {
+  function notifyReady(error) {
     const w = svc.waiters.splice(0);
-    for (const cb of w) { try { cb(); } catch (e) {} }
+    for (const cb of w) { try { cb(error); } catch (e) {} }
   }
   // T28：TLS 证书校验只在回环放宽。部署默认 mcUrl 为 wss://127.0.0.1:8443
   // （MeshCentral 与 ext 同机，自签证书），此时 rejectUnauthorized:false
@@ -104,6 +107,7 @@ function createLeaChannel(opts) {
   }
 
   function svcConnect() {
+    if (svc.stopped) return;
     const c = loadCfg();
     if (!c) return;
     if (svc.ws || svc.connecting) return;
@@ -130,23 +134,57 @@ function createLeaChannel(opts) {
       return;
     }
     svc.ws = ws;
-    const handshakeTimer = setTimeout(() => {
-      if (svc.ready) return;
-      svc.pendingReason = 'svc-handshake-timeout';
-      try { ws.close(); } catch (e) {}
-    }, SVC_HANDSHAKE_MS);
-    if (handshakeTimer && handshakeTimer.unref) handshakeTimer.unref();
+    function disconnected(reason) {
+      if (svc.ws !== ws) return;
+      clearTimeout(handshakeTimer);
+      clearInterval(svc.heartbeat);
+      svc.heartbeat = null;
+      svc.inventory = null;
+      svc.inFlight = null;
+      svc.ws = null;
+      svc.connecting = svc.ready = false;
+      // A completed socket write may have reached the host. Never replay it.
+      for (const [,p] of svc.pending) {
+        clearTimeout(p.timer);
+        p.reject(Object.assign(new Error('svc-response-lost'), {uncertain:true}));
+      }
+      svc.pending.clear();
+      notifyReady(new Error('svc-down'));
+      scheduleReconnect(reason);
+    }
+    function terminate(reason) {
+      if (svc.ws !== ws) return;
+      disconnected(reason);
+      try { if (typeof ws.terminate === 'function') ws.terminate(); else ws.close(); } catch {}
+    }
+    svc.terminate = terminate;
+    const handshakeTimer = setTimeout(() => terminate('svc-handshake-timeout'), SVC_HANDSHAKE_MS);
+    handshakeTimer.unref?.();
+    let missed = 0;
+    ws.on('pong', () => { missed = 0; });
+    ws.on('open', () => ws._socket?.setNoDelay?.(true));
     ws.on('message', (raw) => {
+      if (svc.ws !== ws) return;
+      missed = 0;
       let m; try { m = JSON.parse(raw.toString()); } catch (e) { return; }
       if (m && m.action === 'close') {
         const cause = String(m.cause || '') + (m.msg ? '/' + String(m.msg) : '');
         log({ ev: 'lea-channel-rejected', cause });
-        svc.pendingReason = /noauth/.test(cause) ? 'noauth' : 'auth-failed';
-        try { ws.close(); } catch (e) {}
+        terminate(/noauth/.test(cause) ? 'noauth' : 'auth-failed');
         return;
       }
       if (m && m.action === 'userinfo') {
+        if (svc.ready) return;
         const wasDown = svc.downSince;
+        if (typeof ws.ping === 'function') {
+          svc.heartbeat = setInterval(() => {
+            if (svc.ws !== ws) return;
+            if (missed >= 2) return terminate('svc-heartbeat-timeout');
+            missed++;
+            try { ws.ping(); } catch { terminate('svc-ping-failed'); }
+          }, opts.heartbeatMs || 10000);
+          svc.heartbeat.unref?.();
+        }
         svc.ready = true; svc.connecting = false;
         svc.failStreak = 0; svc.downSince = 0; svc.nextAttemptAt = 0; svc.pendingReason = '';
         clearTimeout(handshakeTimer);
@@ -163,24 +201,24 @@ function createLeaChannel(opts) {
         }
       }
     });
-    ws.on('close', () => {
-      clearTimeout(handshakeTimer);
-      const reason = svc.pendingReason || (svc.ready ? 'svc-closed' : 'svc-closed-unready');
-      svc.pendingReason = '';
-      svc.ws = null; svc.connecting = false; svc.ready = false;
-      for (const [, p] of svc.pending) { clearTimeout(p.timer); p.reject(new Error('svc-down')); }
-      svc.pending.clear();
-      scheduleReconnect(reason);
-    });
-    ws.on('error', () => { try { ws.close(); } catch (e) {} });
+    ws.on('close', () => disconnected(svc.ready ? 'svc-closed' : 'svc-closed-unready'));
+    ws.on('error', () => terminate('svc-error'));
+  }
+  function stop() {
+    svc.stopped = true;
+    clearTimeout(svc.reconnectTimer);
+    clearInterval(svc.heartbeat);
+    svc.terminate?.('svc-stopped');
+    notifyReady(new Error('svc-stopped'));
   }
   function svcEnsure(timeoutMs) {
+    if (svc.stopped || !loadCfg() || !WebSocketCtor) return Promise.reject(new Error('svc-down'));
     if (svc.ready && svc.ws) return Promise.resolve();
     const waitMs = Math.max(0, Math.min(timeoutMs == null ? SVC_WAIT_MS : timeoutMs, SVC_WAIT_MS));
     svcConnect();
-    if (!waitMs) return Promise.reject(new Error('svc-down'));
+    if (!waitMs || svc.nextAttemptAt > Date.now() + waitMs) return Promise.reject(new Error('svc-down'));
     return new Promise((resolve, reject) => {
-      const cb = () => { clearTimeout(t); resolve(); };
+      const cb = error => { clearTimeout(t); if (error) reject(error); else resolve(); };
       const t = setTimeout(() => {
         const i = svc.waiters.indexOf(cb);
         if (i >= 0) svc.waiters.splice(i, 1);
@@ -189,22 +227,28 @@ function createLeaChannel(opts) {
       svc.waiters.push(cb);
     });
   }
-  async function svcCall(obj, timeoutMs) {
-    await svcEnsure(SVC_WAIT_MS);
+  async function svcCall(obj, timeoutMs, beforeWrite) {
+    if (!svc.ready || !svc.ws) await svcEnsure(SVC_WAIT_MS);
+    if (beforeWrite && beforeWrite() !== true) throw new Error('dispatch-cancelled');
     if (!svc.ws || !svc.ready) throw new Error('svc-down');
     const rid = 'lea-' + (++svc.seq) + '-' + crypto.randomBytes(3).toString('hex');
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { svc.pending.delete(rid); reject(new Error('svc-timeout')); }, timeoutMs || 15000);
       svc.pending.set(rid, { resolve, reject, timer, action: obj.action });
       try { svc.ws.send(JSON.stringify(Object.assign({}, obj, { responseid: rid }))); }
-      catch (e) { svc.pending.delete(rid); clearTimeout(timer); reject(new Error('svc-down')); }
+      catch (e) {
+        svc.pending.delete(rid);
+        clearTimeout(timer);
+        svc.terminate?.('svc-write-failed');
+        reject(Object.assign(new Error('svc-write-uncertain'), {uncertain:true}));
+      }
     });
   }
 
   // 下发单条命令（与 lock-bridge.runCommand 同款形态）。
-  async function runCommand(nodeId, cmd, timeoutMs) {
+  async function runCommand(nodeId, cmd, timeoutMs, beforeWrite) {
     const r = await svcCall({ action: 'runcommands', nodeids: [nodeId], type: 0, cmds: cmd, reply: true, runAsUser: 0 },
-      timeoutMs || DEFAULT_RUN_TIMEOUT_MS);
+      timeoutMs || DEFAULT_RUN_TIMEOUT_MS, beforeWrite);
     return (r && typeof r.result === 'string') ? r.result : '';
   }
   // 节点清单：供设备在线判定（conn 位）与 status 接口使用。
@@ -219,19 +263,46 @@ function createLeaChannel(opts) {
     }
     return arr;
   }
-  async function nodeOnline(nodeId, timeoutMs) {
+  function onlineIn(nodes, nodeId) {
+    const n = nodes.find(x => nodeMatchesId(x, nodeId));
+    if (!n) return false;
+    return typeof n.conn === 'number' ? (n.conn & 1) === 1 : null;
+  }
+  async function nodeOnline(nodeId, timeoutMs, allowRecent = false) {
     try {
-      const nodes = await listNodes(timeoutMs);
-      const n = nodes.find((x) => nodeMatchesId(x, nodeId));
-      if (!n) return false;
-      // MeshCentral nodes 回包 conn 位：&1 = agent 在线（与 presence 判定同款）。
-      if (typeof n.conn === 'number') return (n.conn & 1) === 1;
-      // T27：无 conn 字段 = 在线状态未知，不得当在线。返回 null 让调用方
-      // 走 fail-closed 503（handleExecute／handleBatches／deviceStatus
-      // 均已按 null → 未知／503 处理）；此前返回 true 会绕过既定 503 门，
-      // 离线设备下发多一次 5 秒往返且谎称在线。
-      return null;
-    } catch (e) { return null; } // 通道不可达 → 未知（调用方 fail-closed）
+      if (!svc.ready || !svc.ws) await svcEnsure(SVC_WAIT_MS);
+      const ws = svc.ws;
+      if (!ws || !svc.ready) return null;
+      const last = svc.inventory;
+      if (allowRecent && last && performance.now() - last.at < 750 && onlineIn(last.nodes, nodeId) === true) return true;
+      // One inventory read per connection, shared across devices. Keep
+      // explicit status calls fresh. No ownership or key data is cached.
+      if (!svc.inFlight) {
+        const pending = listNodes(timeoutMs).then(nodes => {
+          if (svc.ws !== ws) throw Error('svc-replaced');
+          svc.inventory = {nodes, at:performance.now()};
+          return nodes;
+        }).finally(() => { if (svc.inFlight === pending) svc.inFlight = null; });
+        svc.inFlight = pending;
+      }
+      const nodes = await svc.inFlight;
+      return svc.ws === ws ? onlineIn(nodes, nodeId) : null;
+    } catch { return null; }
+  }
+  // Slow node-list telemetry need not delay an already authorized command
+  // on a live socket. Do not claim that the remote host is online.
+  async function checkDispatch(nodeId) {
+    try {
+      if (!svc.ready || !svc.ws) await svcEnsure(SVC_WAIT_MS);
+      const ws = svc.ws;
+      let timer;
+      try {
+        const result = await Promise.race([nodeOnline(nodeId, 3000, true),
+          new Promise(resolve => { timer = setTimeout(() => resolve(null), opts.inventoryWaitMs || 250); })]);
+        if (!ws || ws !== svc.ws || !svc.ready) return null;
+        return result == null ? 'unknown' : result;
+      } finally { clearTimeout(timer); }
+    } catch { return null; }
   }
   // 删 MeshCentral 节点记录（卸载注销用）。
   // 上游依据：MeshCentral master meshuser.js `case 'removedevices'`——
@@ -252,7 +323,7 @@ function createLeaChannel(opts) {
     return { configured: !!loadCfg(), ready: !!(svc.ready && svc.ws), failStreak: svc.failStreak };
   }
 
-  return { runCommand, listNodes, nodeOnline, deleteNode, status, svcCall, bareNodeId, nodeMatchesId, _test: { svc, loadCfg, mcUrlIsLoopback } };
+  return { runCommand, listNodes, nodeOnline, checkDispatch, connect:svcConnect, stop, deleteNode, status, svcCall, bareNodeId, nodeMatchesId, _test: { svc, loadCfg, mcUrlIsLoopback } };
 }
 
 module.exports = { createLeaChannel, bareNodeId, nodeMatchesId };

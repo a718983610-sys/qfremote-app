@@ -19,7 +19,7 @@ function candidateDirs(fromFile) {
 }
 
 function resolveProductSessionFile(name, fromFile) {
-  if (typeof name !== 'string' || !NAME_RE.test(name)) {
+  if (typeof name !== 'string' || (!NAME_RE.test(name) && name !== 'fast-lane-gate.js')) {
     const err = new Error('bad-product-session-name');
     err.code = 'BAD_PRODUCT_SESSION_NAME';
     throw err;

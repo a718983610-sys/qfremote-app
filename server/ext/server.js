@@ -140,10 +140,10 @@ function publishBridgeFastAuthority() {
   const registry=process.env.QFR_FAST_BINDINGS_FILE;
   const destination=process.env.QFR_FAST_AUTHORITY_FILE;
   const secret=process.env.QFR_ENTITLEMENT_SECRET;
-  if (!registry || !destination || !path.isAbsolute(registry) || !path.isAbsolute(destination) || registry===destination) return;
+  if (!destination || !path.isAbsolute(destination) || (registry && (!path.isAbsolute(registry) || registry===destination)) || destination===process.env.QFR_LEA_BRIDGE_BINDINGS_FILE) return;
   try {
-    if (fs.statSync(registry).size>1024*1024) return;
-    const doc=JSON.parse(fs.readFileSync(registry,'utf8'));
+    if (registry && fs.statSync(registry).size>1024*1024) return;
+    const doc=registry ? JSON.parse(fs.readFileSync(registry,'utf8')) : {rows:[]};
     if (!Array.isArray(doc.rows) || doc.rows.length>1000) return;
     const now=Date.now();
     const gate=loadProductSession('fast-lane-gate.js',__filename);
@@ -175,16 +175,16 @@ function publishBridgeFastAuthority() {
       } else if (!lic.ownsFastDeviceHash(row.account,row.deviceId,now)) return false;
       return proAllowed(row.account);
     });
+    // Only export active, verified LEA tuples. Their bridge credential
+    // stays in the private binding store, outside the signed snapshot.
+    for (const row of leaRoutes?.controls?.rows() || []) {
+      if (rows.length<1000 && fastSlots(row.account).has(row.deviceId) && proAllowed(row.account)) rows.push(row);
+    }
     const data=gate.encodeFastAuthority(rows,secret,now);
     const temp=destination+'.tmp-'+process.pid;
     fs.writeFileSync(temp,data,{mode:0o600});
     fs.renameSync(temp,destination);
   } catch { /* prior record expires in one second; never retain an unbounded grant */ }
-}
-if (!process.env.QFEXT_NO_LISTEN && process.env.QFR_FAST_BINDINGS_FILE && process.env.QFR_FAST_AUTHORITY_FILE) {
-  publishBridgeFastAuthority();
-  const authorityTimer=setInterval(publishBridgeFastAuthority,250);
-  authorityTimer.unref();
 }
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
@@ -254,10 +254,47 @@ try {
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
   const _permSettingsMod = require('./permission-settings');
-  leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
+  leaCore = _leaCoreMod.createLeaCore({
+    keyPlanFor: require('./lea/key-plans').configuredPlans({orders:payOrders,lic,
+      file:process.env.QFR_LEA_KEY_PLANS_FILE, quotas:process.env.QFR_LEA_ORDER_QUOTAS}),
+    dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
+  let controlGrants;
+  const grantFile=process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
+  if (grantFile && !process.env.QFR_LEA_BRIDGE_BINDINGS_FILE) {
+    try {
+      if ([process.env.QFR_FAST_AUTHORITY_FILE,process.env.QFR_FAST_BINDINGS_FILE,process.env.QFR_PERMISSION_FILE]
+          .filter(Boolean).some(f=>path.resolve(f)===path.resolve(grantFile))) throw Error('duplicate output');
+      controlGrants=loadProductSession('lea-bridge-grant.cjs',__filename)
+        .createGrantFile(grantFile,process.env.QFR_LEA_BRIDGE_SECRET);
+      controlGrants.publish([]);
+    } catch { controlGrants=null; log({ev:'lea-bridge-grants-unavailable'}); }
+  }
+  const ownsPc=(account,hash)=>lic.ownsFastPcHash(account,hash,Date.now());
   leaRoutes = _leaRoutesMod.createLeaRoutes(leaCore, leaChannel, {
+    ownsPc,
+    proFor: account => lic.proState(account, Date.now()),
+    controlLink: require('./lea/bridge-link').localBridge({
+      socketPath: process.env.QFR_LEA_BRIDGE_SOCKET || '/opt/qfremote-bridge/bridge.sock',
+      bindingsFile: process.env.QFR_LEA_BRIDGE_BINDINGS_FILE,
+      grants:controlGrants,
+      resolveLicensedPc:(account,nodeId)=>{
+        const binding=leaCore.getBinding(nodeId);
+        if (binding?.state!=='ACTIVE' || binding.account_id!==account ||
+            !ownsPc(account,binding.license_pc_hash)) return null;
+        return binding.license_pc_hash;
+      },
+      ownsDevice: (account, hash) => lic.ownsFastDeviceHash(account,hash,Date.now()),
+    }),
+    publishControl: publishBridgeFastAuthority,
+    issueControlTicket: (key,binding) => {
+      if (!process.env.QFR_FAST_AUTHORITY_FILE) return null;
+      const {issueEntitlement}=loadProductSession('ai-guide.cjs',__filename);
+      const now=Date.now();
+      return issueEntitlement({account:key.account_id,deviceId:binding.deviceId,keyId:key.key_id,
+        pro:lic.proState(key.account_id,now),now,secret:process.env.QFR_ENTITLEMENT_SECRET});
+    },
     sendJson, readJsonBody, log,
     verifyPassword: (u, p) => verifyAccountPassword(u, p),
     // MFA（GPT 2026-11-18 裁决 §三）：恢复票据签发全员强制 MFA，由
@@ -278,6 +315,11 @@ try {
   });
   log({ ev: 'lea-mfa-ready', msg: 'MFA core loaded; recovery ticket issuance requires a qualified second factor' });
 } catch (e) { log({ ev: 'lea-unavailable', err: String(e && e.message || e) }); }
+if (!process.env.QFEXT_NO_LISTEN && (process.env.QFR_FAST_BINDINGS_FILE || process.env.QFR_LEA_BRIDGE_BINDINGS_FILE || process.env.QFR_LEA_BRIDGE_GRANTS_FILE) && process.env.QFR_FAST_AUTHORITY_FILE) {
+  publishBridgeFastAuthority();
+  const authorityTimer=setInterval(publishBridgeFastAuthority,250);
+  authorityTimer.unref();
+}
 // 订单一审秒审（主通道）：A1 隔离——require/实例化失败一律降级为 null，ext 照常运行，订单走人工链
 let instantReview = null;
 try {
