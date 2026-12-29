@@ -994,7 +994,6 @@ const BanLock = {
         if (!box) return;
         box.innerHTML = '';
         if (typeof Views !== 'undefined' && Views && typeof Views.support === 'function') {
-  const supportDraftKey = accountDraftKey('support', '', S.user);
           Views.support(box, null, 0, { guest: true });
         }
       });
@@ -5644,7 +5643,7 @@ let forumBoard = null;
 let forumPaintSeq = 0;
 const forumScrollByBoard = {}; // UX-49 各板块列表滚动位置（切板块/进帖返回均恢复）
 function accountDraftKey(kind, id, user) {
-  const legacy = kind === 'forum' ? 'qf-forum-draft' : (kind === 'support' ? supportDraftKey : 'qf-reply-draft:' + id);
+  const legacy = kind === 'forum' ? 'qf-forum-draft' : (kind === 'support' ? 'qf-support-draft' : 'qf-reply-draft:' + id);
   try { sessionStorage.removeItem(legacy); } catch (e) {}
   return 'qf-account-draft:' + encodeURIComponent(user || 'guest') + ':' + kind + ':' + encodeURIComponent(id || '');
 }
@@ -5921,6 +5920,7 @@ Views.post = async function (view, param, seq) {
 
 /* ================= 智能客服（AI 通道 + 知识库兜底 + 转人工） ================= */
 Views.support = async function (view, _p, _s, opts) {
+  const supportDraftKey = accountDraftKey('support', '', S.user);
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
     <div class="note blue">与智能客服的对话不使用端到端加密，内容仅用于客服处理。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
