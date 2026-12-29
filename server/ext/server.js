@@ -831,7 +831,10 @@ function accountDeletionSteps() {
       profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
       return { ok: true, code: 'PROFILE_RESET' };
     },
-    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+    // No approved account-removal port exists. A ban would also block re-registration.
+    'delete-account': Object.assign(async () => ({ ok: false, code: 'BAN_REFUSED' }), {
+      available: () => false,
+    }),
   };
 }
 

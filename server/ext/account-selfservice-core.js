@@ -79,7 +79,7 @@ const DELETION_CHECKLIST = [
   { id: 'void-entitlements', label: '作废/收回名下密钥与 Pro 权益、积分清零', kind: 'purge' },
   { id: 'delete-profile', label: '删除统一档案（昵称/头像/自定义主题图标）', kind: 'purge' },
   { id: 'delete-social', label: '删除好友关系与论坛个人资料（帖子匿名化）', kind: 'purge' },
-  { id: 'delete-account', label: '删除控制台账号本体（mcdb ban 通道）', kind: 'purge' },
+  { id: 'delete-account', label: '删除控制台账号本体（不封禁）', kind: 'purge' },
   { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },
   { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
 ];
