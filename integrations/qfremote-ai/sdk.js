@@ -1,19 +1,342 @@
 'use strict';
-// QFRemote 最小 SDK：无依赖，Node 18+ 全局 fetch。
-function createClient({ baseUrl, apiKey, fetchImpl }) {
-  if (!baseUrl || !apiKey) throw new Error('baseUrl/apiKey 必填');
-  const f = fetchImpl || fetch;
-  const call = async (path, opts = {}) => {
-    const r = await f(baseUrl.replace(/\/$/, '') + path, {
-      ...opts,
-      headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json', ...(opts.headers || {}) },
-    });
-    return { status: r.status, json: await r.json().catch(() => null) };
-  };
+// Dependency-free Node 18.17+ client. Only status/connection requests may be
+// retried. A lost input, batch, command, or charged frame is never replayed.
+const {randomUUID}=require('node:crypto');
+const {setTimeout:delay}=require('node:timers/promises');
+const prefix='/api/lea/v1';
+
+function error(code, message=code) {
+  return Object.assign(new Error(message),{code});
+}
+function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
+    requestTimeoutMs=10000,streamTimeoutMs=16000,onState=()=>{}}={}) {
+  if (!baseUrl || !apiKey) throw Error('baseUrl/apiKey 必填');
+  const base=new URL(baseUrl);
+  if (base.username || base.password || base.search || base.hash ||
+      (base.protocol!=='https:' && !(base.protocol==='http:' && ['127.0.0.1','localhost','[::1]'].includes(base.hostname)))) {
+    throw error('QFR_BAD_ORIGIN','远程 API 只允许 HTTPS');
+  }
+  const root=base.origin+prefix;
+  let lifetime=new AbortController(), key=apiKey, record=null, control=null, renewal=null;
+  let identity=null, opening=null, choice='auto', wanted=false, requiredReplacement=null;
+  let bound={accountId,deviceId,keyId};
+  let watching=null;
+  const recoverable=new Set(['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT','session-closing','session-replaced','session-ending','session-not-live']);
+  const manual=new Set(['USER_DISCONNECT','USER_TAKEOVER']);
+  const lastError=(result)=>error(result.json?.code || 'QFR_HTTP_'+result.status,result.json?.msg);
+  function event(state,code) {
+    try { onState({state,code,deviceId:bound.deviceId,keyId:bound.keyId,channel:control?.channel}); } catch {}
+  }
+  function active(signal) {
+    if (signal.aborted || signal!==lifetime.signal) throw error('QFR_CLIENT_CLOSED','连接已关闭');
+  }
+  function stop(state='closed',code) {
+    wanted=false;
+    clearTimeout(renewal);
+    lifetime.abort();
+    watching=null;
+    control=null;
+    record=null;
+    identity=null;
+    opening=null;
+    event(state,code);
+  }
+  async function call(path,{body,idem,async=false,stream=false,streamSignal,controlId,signal=lifetime.signal,secret=key,
+      timeout=requestTimeoutMs,detached=false}={}) {
+    if (!detached) active(signal);
+    const headers={Authorization:'Bearer '+secret,'X-QFR-Nonce':randomUUID(),
+      'X-QFR-Timestamp':String(Math.floor(Date.now()/1000)),'X-QFR-Request-Id':randomUUID()};
+    if (body) headers['Content-Type']='application/json';
+    if (async) headers.Prefer='respond-async';
+    if (idem) headers['Idempotency-Key']=idem;
+    if (controlId) headers['X-QFR-Control-Id']=controlId;
+    const deadline=new AbortController();
+    const timer=setTimeout(()=>deadline.abort(),timeout);
+    const requestSignal=AbortSignal.any([streamSignal || signal,deadline.signal]);
+    try {
+      const response=await fetchImpl(root+path,{method:body?'POST':'GET',headers,
+        redirect:'error',cache:'no-store',body:body?JSON.stringify(body):undefined,signal:requestSignal});
+      if (!detached) active(signal);
+      if (stream && response.status===200) return response;
+      const json=await response.json().catch(()=>null);
+      if (!detached) active(signal);
+      if (!detached && manual.has(json?.code) && controlId && controlId===control?.control_id) {
+        stop('stopped',json.code);
+      } else if (!detached && ['QFR_API_KEY_EXPIRED','QFR_API_KEY_REVOKED','QFR_GRANT_REVOKED','QFR_BINDING_CHANGED'].includes(json?.code)) {
+        stop('key-required',json.code);
+      } else if (!detached && (json?.code==='QFR_QUOTA_EXHAUSTED' || json?.quota_remaining===0)) {
+        clearTimeout(renewal);
+        wanted=false;
+        event('key-required','QFR_QUOTA_EXHAUSTED');
+      }
+      return {status:response.status,json};
+    } catch (e) {
+      if (signal.aborted) throw error('QFR_CLIENT_CLOSED','连接已关闭');
+      const write=body && !['/control/connect','/control/keepalive','/control/close'].includes(path);
+      const reason=write?'QFR_OUTCOME_UNKNOWN':deadline.signal.aborted?'QFR_TIMEOUT':'QFR_NETWORK';
+      throw Object.assign(error(reason,write?'操作结果不明，请查询结果，不要自动重发。':'暂时无法连接到 API 服务。'),
+        {requestId:headers['X-QFR-Request-Id'],idempotencyKey:idem,opId:body?.opId});
+    } finally {clearTimeout(timer);}
+  }
+  async function verify(signal=lifetime.signal) {
+    const response=await call('/me',{signal});
+    if (response.status!==200) return response;
+    active(signal);
+    const r=response.json?.record;
+    if (!r?.account_id || !r.key_id || !r.device_scope ||
+        (bound.keyId && r.key_id!==bound.keyId) || (bound.accountId && r.account_id!==bound.accountId) ||
+        (bound.deviceId && r.device_scope!==bound.deviceId) ||
+        (requiredReplacement && r.replaces_key_id!==requiredReplacement)) {
+      stop('identity-mismatch','QFR_IDENTITY_MISMATCH');
+      throw error('QFR_IDENTITY_MISMATCH','账号、设备或换钥记录与说明书不符。');
+    }
+    bound={keyId:r.key_id,deviceId:r.device_scope,accountId:r.account_id};
+    record=r;
+    requiredReplacement=null;
+    if (r.status==='quota_exhausted') {
+      clearTimeout(renewal);
+      wanted=false;
+      event('key-required','QFR_QUOTA_EXHAUSTED');
+    } else event('verified');
+    return response;
+  }
+  function connect() {
+    if (lifetime.signal.aborted) lifetime=new AbortController();
+    if (!identity) {
+      const pending=verify().finally(()=>{if(identity===pending) identity=null;});
+      identity=pending;
+    }
+    return identity;
+  }
+  async function ready(signal,allowExhausted=false) {
+    active(signal);
+    if (!record) {
+      const r=await connect();
+      if (r.status!==200) throw lastError(r);
+    }
+    active(signal);
+    if (!allowExhausted && record.status!=='active') throw error('QFR_QUOTA_EXHAUSTED','请更换新密钥和新说明书。');
+  }
+  async function replaceKey(nextKey,{keyId:nextId}={}) {
+    if (!nextKey || !(requiredReplacement || bound.keyId) || !bound.deviceId || !bound.accountId) {
+      throw error('QFR_IDENTITY_REQUIRED','请先校验旧说明书的账号、设备和密钥编号。');
+    }
+    // An unsuccessful replacement did not supersede the verified
+    // predecessor. A corrected secret must still prove the same rotation.
+    const previous=requiredReplacement || bound.keyId;
+    const reopen=wanted;
+    stop('replacing');
+    key=nextKey;
+    requiredReplacement=previous;
+    bound={...bound,keyId:nextId};
+    const pending=connect();
+    const signal=lifetime.signal;
+    const result=await pending;
+    if (result.status===200) active(signal);
+    if (result.status===200 && reopen && record?.status==='active') result.control=await openControl({channel:choice});
+    return result;
+  }
+  async function execute(command,params={},options={}) {
+    const signal=lifetime.signal;
+    await ready(signal);
+    return call('/execute',{signal,async:options.async!==false,idem:options.idempotencyKey||randomUUID(),
+      body:{device_id:bound.deviceId,command,params,confirmed:options.confirmed===true,timeout_ms:options.timeoutMs}});
+  }
+  async function batch(steps,{idempotencyKey=randomUUID(),confirmed=false}={}) {
+    const signal=lifetime.signal;
+    await ready(signal);
+    return call('/batches',{signal,idem:idempotencyKey,body:{device_id:bound.deviceId,steps,confirmed}});
+  }
+  function job(jobId,options) {
+    return call('/jobs/'+encodeURIComponent(jobId),options);
+  }
+  async function waitForJob(jobId,{timeoutMs=30000}={}) {
+    const signal=lifetime.signal, until=Date.now()+timeoutMs;
+    for(let pause=60;Date.now()<until;pause=Math.min(1000,pause*2)) {
+      try {
+        const r=await job(jobId,{signal,timeout:Math.min(requestTimeoutMs,until-Date.now())});
+        if (r.status<500 && (r.status!==200 || !['RUNNING','PENDING'].includes(r.json?.job?.status))) return r;
+      } catch(e) {
+        if (!['QFR_TIMEOUT','QFR_NETWORK'].includes(e.code)) throw e;
+      }
+      await delay(Math.max(0,Math.min(pause,until-Date.now())),null,{signal});
+    }
+    throw error('QFR_JOB_TIMEOUT','任务仍待确认，请用原 job_id 查询。');
+  }
+  function schedule(signal,ms) {
+    clearTimeout(renewal);
+    if (!wanted || signal.aborted) return;
+    renewal=setTimeout(async()=>{
+      try {
+        if (control) await keepalive();
+        else await openControl({channel:choice});
+      } catch (e) {
+        if (signal.aborted || !wanted) return;
+        event('reconnecting',e.code);
+        schedule(signal,3000);
+      }
+    },ms);
+    renewal.unref?.();
+  }
+  function acceptControl(result,signal) {
+    active(signal);
+    const data=result.json;
+    if (result.status===200 && data?.control_id && data.device_id===bound.deviceId && data.key_id===bound.keyId) {
+      control={...data};
+      schedule(signal,Math.min(30000,Math.max(1000,Math.floor((data.lease_ms ?? 120000)/3))));
+      event('connected');
+    } else if (result.status>=500 || recoverable.has(data?.code)) {
+      if (recoverable.has(data?.code)) control=null;
+      if (wanted) {
+        event('reconnecting',data?.code);
+        schedule(signal,750);
+      }
+    } else {
+      wanted=false;
+      clearTimeout(renewal);
+      control=null;
+      event('stopped',data?.code);
+    }
+    return result;
+  }
+  async function openControl({channel='auto'}={}) {
+    const signal=lifetime.signal;
+    await ready(signal);
+    if (opening) return opening;
+    choice=channel;
+    wanted=true;
+    const pending=call('/control/connect',{body:{device_id:bound.deviceId,channel},signal,timeout:17000})
+      .then(r=>acceptControl(r,signal))
+      .catch(e=>{ if (!signal.aborted && wanted) schedule(signal,1500); throw e; })
+      .finally(()=>{if(opening===pending) opening=null;});
+    opening=pending;
+    return pending;
+  }
+  function onControl(path,options={}) {
+    if (!control) throw error('QFR_NO_CONTROL','请先连接原设备。');
+    return call('/control/'+path,{...options,controlId:control.control_id});
+  }
+  async function keepalive() {
+    const signal=lifetime.signal;
+    const old=control;
+    const response=await onControl('keepalive',{body:{},signal});
+    if (signal.aborted || control!==old) return response;
+    return acceptControl(response,signal);
+  }
+  async function input(action,{awaitReceipt=false,confirmed=false}={}) {
+    const opId=action.opId || randomUUID();
+    const id=control?.control_id;
+    const result=await onControl('input',{body:{...action,opId,awaitReceipt,confirmed}});
+    if (recoverable.has(result.json?.code) && wanted && control?.control_id===id) {
+      control=null;
+      schedule(lifetime.signal,0);
+    }
+    return {opId,...result};
+  }
+  async function* frames({signal:external}={}) {
+    if (watching) throw error('QFR_STREAM_ACTIVE','此客户端已有画面订阅。');
+    const owner=watching=Symbol();
+    try {
+      yield* readFrames(external);
+    } finally {
+      if (watching===owner) watching=null;
+    }
+  }
+  async function* chunks(response,controller) {
+    const reader=response.body.getReader();
+    try {
+      for (;;) {
+        // The bridge sends an idle heartbeat every five seconds. Run the
+        // deadline only while awaiting network input, never during yield.
+        const timer=setTimeout(()=>controller.abort(),Math.max(100,streamTimeoutMs));
+        let item;
+        try { item=await reader.read(); } finally { clearTimeout(timer); }
+        if (item.done) return;
+        yield item.value;
+      }
+    } finally { reader.releaseLock(); }
+  }
+  async function* readFrames(external) {
+    const signal=external?AbortSignal.any([external,lifetime.signal]):lifetime.signal;
+    let retry=150;
+    while (wanted && !signal.aborted) {
+      let streamController;
+      try {
+        if (!control) {
+          const opened=await openControl({channel:choice});
+          if (opened.status!==200) {
+            if (opened.status>=500 || recoverable.has(opened.json?.code)) throw error('QFR_NETWORK');
+            throw lastError(opened);
+          }
+        }
+        if (!wanted || signal.aborted || control?.channel!=='video') return;
+        streamController=new AbortController();
+        const response=await onControl('stream',{stream:true,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
+        if (response.status!==200) {
+          if (recoverable.has(response.json?.code)) control=null;
+          else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
+            await keepalive();
+            if (control?.channel!=='video') return;
+          } else if (response.status<500) throw lastError(response);
+          throw error('QFR_NETWORK');
+        }
+        const decoder=new TextDecoder();
+        let text='';
+        for await (const chunk of chunks(response,streamController)) {
+          if (signal.aborted || !wanted) return;
+          text+=decoder.decode(chunk,{stream:true});
+          if (text.length>32*1024*1024) throw error('QFR_FRAME_TOO_LARGE');
+          let index;
+          while ((index=text.indexOf('\n'))>=0) {
+            if (signal.aborted || !wanted) return;
+            const line=text.slice(0,index);
+            text=text.slice(index+1);
+            if (!line) continue;
+            const item=JSON.parse(line);
+            if (item.type==='end') {
+              if (manual.has(item.code)) {
+                stop('stopped',item.code);
+                return;
+              }
+              // Do not wait for the TCP FIN after a terminal stream line.
+              throw error('QFR_NETWORK');
+            }
+            if (item.type==='frame' && item.frame?.current===true && item.frame.complete===true) {
+              retry=150;
+              yield item.frame;
+            }
+          }
+        }
+      } catch (e) {
+        if (signal.aborted || !wanted) return;
+        if (typeof e.code==='string' && e.code.startsWith('QFR_') && !['QFR_NETWORK','QFR_TIMEOUT','QFR_BRIDGE_UNAVAILABLE'].includes(e.code)) throw e;
+      } finally { streamController?.abort(); }
+      if (!wanted || signal.aborted) return;
+      event('reconnecting');
+      await delay(retry,null,{signal}).catch(()=>{});
+      retry=Math.min(5000,retry*2);
+    }
+  }
+  async function close() {
+    const id=control?.control_id;
+    const secret=key;
+    stop();
+    if (!id) return {status:200,json:{ok:true,closed:true}};
+    return call('/control/close',{secret,body:{},controlId:id,detached:true,timeout:3500,signal:new AbortController().signal});
+  }
   return {
-    listKeys: () => call('/api/lea/v1/keys'),
-    revokeKey: (id) => call('/api/lea/v1/keys/' + encodeURIComponent(id) + '/revoke', { method: 'POST' }),
-    devicePresence: () => call('/api/device/presence'),
+    connect,replaceKey,execute,batch,job,waitForJob,openControl,keepalive,input,frames,close,
+    frame:()=>onControl('frame'),
+    receipt:opId=>onControl('receipt?opId='+encodeURIComponent(opId)),
+    cancelJob:jobId=>call('/jobs/'+encodeURIComponent(jobId)+'/cancel',{body:{}}),
+    async devicePresence() {
+      const signal=lifetime.signal;
+      await ready(signal);
+      return call('/devices/'+encodeURIComponent(bound.deviceId)+'/status',{signal});
+    },
+    // Legacy calls require an authenticated console transport.
+    listKeys:()=>call('/keys'),
+    revokeKey:id=>call('/keys/'+encodeURIComponent(id)+'/revoke',{body:{}}),
   };
 }
-module.exports = { createClient };
+module.exports={createClient};

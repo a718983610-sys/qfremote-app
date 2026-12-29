@@ -1,12 +1,69 @@
-# QFRemote AI 接入包
+# QFRemote 3.0 个人 API
 
-给可操作 AI 的接入材料：把 API 说明书与本包丢给 AI，AI 持密钥即可操作绑定设备（API 即权限，吊销即失权）。
+密钥必须同说明书一起交付给受信任的 AI。把密钥放进它的密钥管理器，单独导入说明书。不要发账户密码或登录 Cookie。用 Node.js 18.17 及以上版本，推荐 Node 24。SDK 无运行时依赖。
 
-- `connect-schema.json` 连接参数结构
-- `openapi.yaml` 接口描述（密钥管理/设备状态）
-- `mcp.json` MCP 服务器注册描述
-- `sdk.js` 最小 Node SDK（无依赖）
-- `examples/list-keys.js` 示例
-- `tests/sdk.test.mjs` 测试：`node --test tests/`
+## 第一次使用
 
-发布渠道（MCP 注册表/OpenAI 插件目录/Claude 连接器/开发者页）待站长账号操作，未发布。
+1. 电脑登录并显示在线后，在同账号的 API 设置页选中这台设备。有多个已付订单时选一笔。生成密钥并下载专属说明书。页面退出后不再显示密钥明文。
+2. 从说明书填写环境变量 `QFR_KEY_ID`、`QFR_DEVICE_ID`、`QFR_ACCOUNT_ID`，由密钥管理器注入 `QFR_API_KEY`。官方站点之外的部署还要填写可信的 `QFR_BASE_URL`。SDK 只接受 HTTPS，回环地址可用 HTTP 测试。不会跟随重定向。
+3. 运行 `node examples/list-keys.js`。这个保留旧文件名的示例只读本钥资料。核实账号、设备、期限和剩余额度。运行 `node examples/observe.js` 收一帧后关闭，快照可能扣一次额度。
+
+## 复用连接
+
+```js
+const {createClient} = require('./sdk')
+const client = createClient({
+  baseUrl: process.env.QFR_BASE_URL || 'https://app.qfremote.top',
+  apiKey: process.env.QFR_API_KEY,
+  keyId: process.env.QFR_KEY_ID,
+  accountId: process.env.QFR_ACCOUNT_ID,
+  deviceId: process.env.QFR_DEVICE_ID,
+  onState: ({state, code}) => console.log(state, code || '')
+})
+async function readScreen() {
+  try {
+    const {status, json} = await client.openControl({channel: 'auto'})
+    if (status !== 200) throw Error(json.code)
+    if (json.channel === 'video') {
+      for await (const frame of client.frames()) {
+        console.log(frame.seq, frame.width, frame.height)
+        break
+      }
+    } else {
+      const shot = await client.frame()
+      if (shot.json?.frame?.current) console.log(shot.json.frame.seq)
+    }
+  } finally {
+    await client.close()
+  }
+}
+readScreen().catch(e => console.error(e.code || e.message))
+```
+
+实际连续控制时保留一个 client 和一个订阅。等用户决定断开后再调用 close。握手、保活和画面允许恢复，同一操作的键鼠、批次、付费快照不会自动重放。应用必须让 Node 进程保持运行。
+
+| 需要 | 接口 |
+| --- | --- |
+| 核实身份和设置 | `client.connect()` 读取本钥资料。与预期不符时停止 |
+| 普通命令 | `client.execute('sys.ping')`，202 后使用 `client.waitForJob(r.json.job_id)`。整个默认异步路径也只发一次 |
+| 批量和取消 | `client.batch(steps)`、`client.job(id)`、`client.cancelJob(id)`。取消无法撤回已发送的操作 |
+| 键鼠 | `client.input({kind:'move', x:12, y:20})`。每步使用唯一 opId。202 仅代表已发送或待确认 |
+| 支持编号回执的宿主 | `client.receipt(opId)`。hostReceipt 为 true 表示宿主确认。要判定界面变化仍需核对画面 |
+| 无编号回执的宿主 | hostAck 为 false。操作结果不明时核对画面，禁止自动补发 |
+| 连续画面 | `client.frames()` 仅返回当前完整帧。使用 NDJSON 瓦片，非 H.264。静止时正常心跳不计入帧率 |
+| 关闭 | `await client.close()` 停止自动续租和订阅。再次使用先显式 `connect()` |
+
+`QFR_BRIDGE_UNAVAILABLE` 或 `QFR_BRIDGE_NOT_BOUND` 表示当前未接通电脑控制桥。普通 `execute` 和 `ui.snapshot` 走独立通道。Pro 到期且密钥有效时使用普通快照。若原视频迭代器已结束，续费后核对 `keepalive()` 的 channel，再调用 `frames()`。非成功返回请先检查 HTTP 状态和业务码。
+
+## 换钥
+
+关旧钥、填新钥、重连、验证。密钥失效或额度耗尽时暂停操作。用户登录原账号购买或选取新订单，选择原密钥旁的换钥，再把新密钥和新说明书交付给 AI。服务端同步撤销旧钥和票据，权限沿用当前账号值。不要额外生成一把无关联密钥代替换钥。
+
+原客户端可调用 `await client.replaceKey(newSecret,{keyId:newId})`，校验新记录的 replaces_key_id、账号和设备。原先已停止时显式调用 `await client.openControl()`。重启应用后按新说明书创建客户端即可。密钥过期和 Pro 过期分别处理。普通账号套餐不凭空增加 Pro 资格。
+
+## 文件和验证
+
+- `openapi.yaml` 描述 Bearer 控制接口和独立的控制台管理接口。后者仅限账号本人。
+- `connect-schema.json` 约束接入字段。`mcp.json` 仅列 SDK 能力，未注册 MCP 服务或插件。
+- 在仓库根目录执行 `node --test integrations/qfremote-ai/tests/*.mjs`。测试使用隔离账号和模拟主机。
+- 服务配套条件见 [桥接部署补充](../../docs/qf30-bot/16-ai-control.md)。

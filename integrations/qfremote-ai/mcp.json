@@ -1,1 +1,67 @@
-{"name":"qfremote","version":"3.0.0","description":"QFRemote 设备操作（API 密钥即权限）","tools":[{"name":"list_keys","description":"列出 API 密钥"},{"name":"device_presence","description":"查设备在线状态"}]}
+{
+  "name": "qfremote",
+  "version": "3.0.0",
+  "description": "Node SDK 方法清单。接入方提供 MCP 传输，本包不注册常驻服务。",
+  "tools": [
+    {
+      "name": "connect",
+      "description": "核对本钥、设备、权限和额度"
+    },
+    {
+      "name": "devicePresence",
+      "description": "查询本机状态"
+    },
+    {
+      "name": "execute",
+      "description": "提交一条命令"
+    },
+    {
+      "name": "batch",
+      "description": "提交顺序批量操作"
+    },
+    {
+      "name": "job",
+      "description": "查询任务"
+    },
+    {
+      "name": "waitForJob",
+      "description": "轮询当前任务"
+    },
+    {
+      "name": "cancelJob",
+      "description": "取消未执行任务"
+    },
+    {
+      "name": "openControl",
+      "description": "连接本钥绑定电脑"
+    },
+    {
+      "name": "keepalive",
+      "description": "续租"
+    },
+    {
+      "name": "input",
+      "description": "发送单次键鼠动作"
+    },
+    {
+      "name": "receipt",
+      "description": "查询编号回执"
+    },
+    {
+      "name": "frame",
+      "description": "读取快照"
+    },
+    {
+      "name": "frames",
+      "description": "订阅当前完整帧"
+    },
+    {
+      "name": "close",
+      "description": "关闭并停止重试"
+    },
+    {
+      "name": "replaceKey",
+      "description": "校验精确的换钥关系"
+    }
+  ]
+}

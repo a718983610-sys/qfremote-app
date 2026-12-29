@@ -1,11 +1,838 @@
 openapi: 3.0.3
-info: {title: QFRemote API, version: 3.0.0}
-servers: [{url: https://app.qfremote.top}]
+info:
+  title: QFRemote 3.0 个人 API
+  version: 3.0.0
+  description: 普通 AI 使用 Bearer。控制台管理请求另需已登录会话，不应把 Cookie 发给 AI。
+servers:
+- url: https://app.qfremote.top/api/lea/v1
+security:
+- bearer: []
 paths:
-  /api/lea/v1/keys:
-    get: {summary: 列出密钥, responses: {'200': {description: OK}}}
-    post: {summary: 生成密钥（密码二次确认）, responses: {'200': {description: OK}}}
-  /api/lea/v1/keys/{key_id}/revoke:
-    post: {summary: 吊销单把, parameters: [{name: key_id, in: path, required: true, schema: {type: string}}], responses: {'200': {description: OK}}}
-  /api/device/presence:
-    get: {summary: 设备在线状态, responses: {'200': {description: OK}}}
+  /me:
+    get:
+      operationId: me
+      summary: 读取当前账号、密钥、设备、权限、权益、额度和说明书
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+  /devices/{device_id}/status:
+    get:
+      operationId: devicePresence
+      summary: 查询本钥的设备状态
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - name: device_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+  /execute:
+    post:
+      operationId: execute
+      summary: 执行一条命令
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/idem'
+      - name: Prefer
+        in: header
+        schema:
+          type: string
+          enum:
+          - respond-async
+        required: false
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+        '202':
+          description: 待确认。查询原任务或编号回执，不自动重放。
+          content:
+            application/json:
+              schema:
+                type: object
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                command:
+                  type: string
+                  minLength: 1
+                params:
+                  type: object
+                timeout_ms:
+                  type: integer
+                  minimum: 1
+                device_id:
+                  type: string
+                  minLength: 1
+                confirmed:
+                  type: boolean
+              required:
+              - command
+              - device_id
+  /batches:
+    post:
+      operationId: batch
+      summary: 顺序执行 1 至 20 条命令
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/idem'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+        '202':
+          description: 待确认。查询原任务或编号回执，不自动重放。
+          content:
+            application/json:
+              schema:
+                type: object
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: string
+                  minLength: 1
+                steps:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items:
+                    type: object
+                    properties:
+                      command:
+                        type: string
+                        minLength: 1
+                      params:
+                        type: object
+                      timeout_ms:
+                        type: integer
+                        minimum: 1
+                    required:
+                    - command
+                confirmed:
+                  type: boolean
+              required:
+              - device_id
+              - steps
+  /jobs/{job_id}:
+    get:
+      operationId: job
+      summary: 查询任务状态及结果
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - name: job_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+  /jobs/{job_id}/cancel:
+    post:
+      operationId: cancelJob
+      summary: 取消任务
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - name: job_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /control/connect:
+    post:
+      operationId: openControl
+      summary: 连接绑定的电脑，返回 control_id 和实际通道
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                device_id:
+                  type: string
+                  minLength: 1
+                channel:
+                  type: string
+                  enum:
+                  - auto
+                  - snapshot
+                  - video
+  /control/keepalive:
+    post:
+      operationId: keepalive
+      summary: 续租，并重新核对视频权益
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /control/frame:
+    get:
+      operationId: frame
+      summary: 取得单张快照，核对 current 和 complete
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+  /control/stream:
+    get:
+      operationId: frames
+      summary: 订阅 NDJSON 瓦片帧、状态、心跳和结束通知
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/x-ndjson:
+              schema:
+                type: string
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+  /control/input:
+    post:
+      operationId: input
+      summary: 提交一次键鼠。按键带 code，指针带 x 和 y，滚轮加 deltaY
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+        '202':
+          description: 待确认。查询原任务或编号回执，不自动重放。
+          content:
+            application/json:
+              schema:
+                type: object
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum:
+                  - key
+                  - key-up
+                  - key-down
+                  - move
+                  - up
+                  - down
+                  - click
+                  - wheel
+                code:
+                  type: integer
+                  minimum: 1
+                  maximum: 255
+                opId:
+                  type: string
+                  pattern: ^[a-zA-Z0-9._-]{1,128}$
+                x:
+                  type: number
+                y:
+                  type: number
+                deltaY:
+                  type: number
+                awaitReceipt:
+                  type: boolean
+                confirmed:
+                  type: boolean
+              required:
+              - kind
+              - opId
+  /control/receipt:
+    get:
+      operationId: receipt
+      summary: 查询已提交的编号回执
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      - name: opId
+        in: query
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+        '202':
+          description: 待确认。查询原任务或编号回执，不自动重放。
+          content:
+            application/json:
+              schema:
+                type: object
+  /control/close:
+    post:
+      operationId: close
+      summary: 主动停止原设备会话
+      parameters:
+      - $ref: '#/components/parameters/timestamp'
+      - $ref: '#/components/parameters/nonce'
+      - $ref: '#/components/parameters/request'
+      - $ref: '#/components/parameters/control'
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /keys:
+    get:
+      operationId: listKeys
+      summary: 控制台列出密钥、设备和可用订单
+      parameters: []
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+    post:
+      operationId: issueKey
+      summary: 控制台生成或按原编号换钥，密钥仅返回一次
+      parameters: []
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                replace_key_id:
+                  type: string
+                  minLength: 1
+                device_id:
+                  type: string
+                  minLength: 1
+                order_id:
+                  type: string
+                  minLength: 1
+  /keys/{key_id}/manual:
+    get:
+      operationId: manual
+      summary: 控制台读取当前说明书
+      parameters:
+      - name: key_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+  /keys/{key_id}/revoke:
+    post:
+      operationId: revoke
+      summary: 控制台撤销一把密钥
+      parameters:
+      - name: key_id
+        in: path
+        schema:
+          type: string
+          minLength: 1
+        required: true
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /keys/revoke-all:
+    post:
+      operationId: revokeAll
+      summary: 控制台撤销全部密钥
+      parameters: []
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+  /permissions:
+    get:
+      operationId: getPermissions
+      summary: 读取本账号权限
+      parameters: []
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+    post:
+      operationId: setPermissions
+      summary: 保存当前账号的权限
+      parameters: []
+      responses:
+        '200':
+          description: 请求成功。操作效果以回执和实际画面为准。
+          content:
+            application/json:
+              schema:
+                type: object
+        default:
+          description: 检查 code、msg 与 HTTP 状态。身份失效或额度用尽时停止提交。
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    minLength: 1
+                  msg:
+                    type: string
+      security:
+      - console: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                master:
+                  type: boolean
+                items:
+                  type: object
+                  additionalProperties:
+                    type: boolean
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+    console:
+      type: apiKey
+      in: cookie
+      name: xid
+      description: 已登录控制台会话，只由原站控制台调用。
+  parameters:
+    timestamp:
+      name: X-QFR-Timestamp
+      in: header
+      schema:
+        type: integer
+        format: int64
+        description: 当前 Unix 秒
+      required: true
+    nonce:
+      name: X-QFR-Nonce
+      in: header
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+        pattern: ^[a-zA-Z0-9_-]+$
+      required: true
+    request:
+      name: X-QFR-Request-Id
+      in: header
+      schema:
+        type: string
+        minLength: 1
+      required: true
+    idem:
+      name: Idempotency-Key
+      in: header
+      schema:
+        type: string
+        minLength: 1
+      required: true
+    control:
+      name: X-QFR-Control-Id
+      in: header
+      schema:
+        type: string
+        minLength: 1
+      required: true

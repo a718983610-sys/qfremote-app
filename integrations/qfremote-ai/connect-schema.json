@@ -1,1 +1,42 @@
-{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"QFRemoteConnect","type":"object","required":["baseUrl","apiKey"],"properties":{"baseUrl":{"type":"string","format":"uri"},"apiKey":{"type":"string","minLength":8},"deviceId":{"type":"string"}}}
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QFRemoteConnect",
+  "type": "object",
+  "properties": {
+    "baseUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "可信 HTTPS 源，测试可用本机 HTTP"
+    },
+    "apiKey": {
+      "type": "string",
+      "minLength": 8,
+      "writeOnly": true
+    },
+    "accountId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "keyId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "requestTimeoutMs": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "streamTimeoutMs": {
+      "type": "integer",
+      "minimum": 100
+    }
+  },
+  "required": [
+    "baseUrl",
+    "apiKey"
+  ],
+  "additionalProperties": false
+}
