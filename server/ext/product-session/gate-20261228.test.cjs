@@ -130,8 +130,9 @@ test('deletion settlement runs only when every purge adapter is armed', async ()
     if (prev === undefined) delete process.env.QFEXT_SOCIAL_DELETE;
     else process.env.QFEXT_SOCIAL_DELETE = prev;
   }
-  assert.equal(read('server/ext/server.js').includes("QFEXT_SOCIAL_DELETE !== '0'"), true);
-  assert.equal(read('server/ext/server.js').includes("QFEXT_ACCOUNT_DELETE_EXECUTE === '0'"), true);
+  assert.equal(read('server/ext/server.js').includes("QFEXT_SOCIAL_DELETE === '1'"), true);
+  assert.equal(read('server/ext/server.js').includes("QFEXT_ACCOUNT_DELETE_EXECUTE !== '1'"), true);
+  assert.equal(read('server/ext/server.js').includes("runMcdbOp('ban', u)"), false);
   assert.equal(read('windows/installer.nsi').includes('QuietUninstallString'), true);
   assert.equal(read('windows/installer.nsi').includes('DeleteRegValue HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Run" "QFRemote"'), true);
 });

@@ -1366,9 +1366,9 @@ function main() {
         modlog({ actor: 'system', action: 'ban-purge-sessions', author: target, detail: 'ses=' + nSes + ',sso=' + nSso });
         return sendJson(res, 200, { ok: true, cleared: { sessions: nSes, sso: nSso } });
       }
-      if (req.method === 'POST' && sub === '/internal/account-delete-social') {
-        const secret = licInternalSecret();
-        if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+      if (req.method === 'POST' && (sub === '/internal/account-delete-social' || sub === '/internal/account-delete-purge')) {
+        const gate = require('../ext/account-delete-gate.cjs').decideDualKey(req.headers);
+        if (!gate.ok) return sendJson(res, gate.status, { ok: false, code: gate.code });
         const data = await readBody(req);
         const target = String(data.username || '').trim().toLowerCase();
         if (!target) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
@@ -1378,8 +1378,8 @@ function main() {
         savePosts();
         saveReplies();
         saveProfiles();
-        modlog({ actor: 'system', action: 'account-delete-social', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies });
-        return sendJson(res, 200, out);
+        modlog({ actor: 'system', action: 'account-delete-purge', author: social.DELETED_AUTHOR, detail: 'posts=' + out.posts + ',replies=' + out.replies });
+        return sendJson(res, 200, Object.assign({ idempotent: true }, out));
       }
       if (req.method === 'POST' && sub === '/internal/ban-cache-flush') {
         const secret = licInternalSecret();

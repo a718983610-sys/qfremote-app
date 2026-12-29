@@ -94,7 +94,7 @@ test('local social purge writes the file and a missing file is an empty graph', 
   const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(saved.friends['a@b.c'], undefined);
   assert.equal(purgeStoredJson(path.join(dir, 'missing.json'), 'a@b.c', 'forum').code, 'NO_LOCAL_GRAPH');
-  assert.match(read('server/webapp/app.js'), /QFEXT_ACCOUNT_DELETE_EXECUTE 写成 0 才停止扫掠/);
+  assert.match(read('server/webapp/app.js'), /两把密钥都配上并且 QFEXT_SOCIAL_DELETE=1 才清社交/);
 });
 
 test('installer source and agent-heal manifest stay in the windows package list', () => {

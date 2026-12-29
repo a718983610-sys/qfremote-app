@@ -6126,7 +6126,7 @@ Views.purchase = async function (view, param, _s, opts) {
   let timer = null;
   const stopTimer = () => { if (timer) { clearInterval(timer); timer = null; } };
 
-  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">一个密钥可绑定两台电脑与一台手机；购买付费密钥后同时开通网页版。点开套餐查看信息，确认后点击购买创建订单，再在本页付款，付款后提交账单截图等待审核。</p>'}
+  view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">一个密钥可绑定两台电脑与两台移动设备。iPhone 与 iPad 放到 3.0.1，这一版不做。购买付费密钥后开通网页版。点开套餐查看信息，确认后点击购买创建订单，再在本页付款，付款后提交账单截图等待审核。</p>'}
     ${guest ? '' : '<p style="margin-bottom:14px"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
     <div class="planlist" id="purList">${PLANS.map(p => {
@@ -7065,7 +7065,7 @@ Views.profile = async function (view) {
       } }]),
     async () => { const r = await api('/release.json'); toast(r.json ? ('当前控制台版本信息：' + (r.json.version || r.json.latest || '已是最新')) : '暂时无法获取版本信息。', 'info'); },
     () => doLogout(),
-    () => showModal('删除账户', `<p>注销进入冷静期。到期后按 12 项结算：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。社交按本地账本清理；没有本地账本就记为空，不访问远端。把环境变量 QFEXT_ACCOUNT_DELETE_EXECUTE 写成 0 才停止扫掠。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
+    () => showModal('删除账户', `<p>注销进入冷静期。到期后按 12 项结算：会话、设备、权益、档案、社交、API 密钥、反馈、重连票据、文件索引、账号本体。订单和审计留存。确认文字请填写「注销」。扫掠和社交默认全关。两把密钥都配上并且 QFEXT_SOCIAL_DELETE=1 才清社交。任何一步失败都不会报成已注销。删号不会把账号封禁。</p><div class="field"><label>账号密码</label><input id="del-pw" type="password"></div><div class="field"><label>输入「注销」</label><input id="del-cf" placeholder="注销"></div><div id="del-scope" style="font-size:13px;color:var(--sub)"></div>`,
       [{ label: '取消' }, { label: '提交注销', primary: true, onClick: async () => {
         const r = await api('/license/api/account/delete-request', { method: 'POST', json: { password: $('#del-pw').value, confirmText: $('#del-cf').value } });
         toast((r.json && r.json.msg) || (r.json && r.json.ok ? '注销申请已提交。' : '注销未提交。'), r.json && r.json.ok ? 'ok' : 'err');

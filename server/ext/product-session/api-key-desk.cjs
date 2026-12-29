@@ -59,6 +59,15 @@ function manualFor(row, secret) {
   return built.manual;
 }
 
+function resolvePlanQuota(table, plan) {
+  if (table == null) return { ok: true, quotaTotal: null, reason: 'NO_TABLE' };
+  if (typeof table !== 'object' || Array.isArray(table)) return { ok: false, code: 'BAD_TABLE' };
+  if (!Object.prototype.hasOwnProperty.call(table, plan)) return { ok: true, quotaTotal: null, reason: 'PLAN_ABSENT' };
+  const n = Number(table[plan]);
+  if (!Number.isFinite(n) || n < 0) return { ok: false, code: 'BAD_TABLE' };
+  return { ok: true, quotaTotal: n, reason: 'TABLE' };
+}
+
 function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(16).toString('hex'), dataDir = null, lookupDevice = null } = {}) {
   const file = dataDir ? path.join(dataDir, 'self-api-keys.json') : null;
   const rows = new Map();
@@ -118,6 +127,12 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
     const id = String(random()).replace(/[^a-z0-9]/gi, '').slice(0, 16);
     const secret = String(random());
     if (id.length < 8 || secret.length < 8) return { ok: false, code: 'VALIDATION' };
+    let quotaTotal = Number.isFinite(extra.quotaTotal) ? extra.quotaTotal : null;
+    if (extra.plan != null) {
+      const q = resolvePlanQuota(extra.planQuotaTable, String(extra.plan));
+      if (!q.ok) return q;
+      quotaTotal = q.quotaTotal;
+    }
     const row = {
       id,
       account,
@@ -126,7 +141,7 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
       revoked: false,
       at: now(),
       settings: extra.settings ? normalizeSettings(extra.settings) : defaultSettings(),
-      quotaTotal: Number.isFinite(extra.quotaTotal) ? extra.quotaTotal : null,
+      quotaTotal,
       quotaUsed: 0,
       stopped: '',
       pro: { active: !!(extra.pro && extra.pro.active === true) },
@@ -311,4 +326,4 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
   };
 }
 
-module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant };
+module.exports = { createApiKeyDesk, manualFor, DEVICE_RE, decideApiDeviceGrant, resolvePlanQuota };

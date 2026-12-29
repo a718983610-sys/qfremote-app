@@ -3,8 +3,9 @@
 // Account-deletion social purge. Friend graph and forum posts may live in
 // another process. This module can purge a local JSON file when one exists.
 // A missing file is an empty graph, not a failure. MeshCentral is not called.
-// The sweep runs unless QFEXT_ACCOUNT_DELETE_EXECUTE=0. Social stays armed
-// unless QFEXT_SOCIAL_DELETE=0.
+// The ext sweep stays off unless QFEXT_ACCOUNT_DELETE_EXECUTE=1.
+// Social stays off unless QFEXT_SOCIAL_DELETE=1 and both delete keys exist.
+// A missing remote purge is a failure, not an empty success.
 
 const fs = require('node:fs');
 const DELETED_AUTHOR = 'deleted-account';

@@ -1,0 +1,48 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# Subtest: gateway requires production license core and session resolver
+ok 1 - gateway requires production license core and session resolver
+  ---
+  duration_ms: 2.121464
+  type: 'test'
+  ...
+# Subtest: unavailable gateway closes K2 routes with 503 and never leaks identity
+ok 2 - unavailable gateway closes K2 routes with 503 and never leaks identity
+  ---
+  duration_ms: 8.652478
+  type: 'test'
+  ...
+# Subtest: authenticated authorize round trip uses the real license core and rejects forged body identity
+ok 3 - authenticated authorize round trip uses the real license core and rejects forged body identity
+  ---
+  duration_ms: 26.372381
+  type: 'test'
+  ...
+# Subtest: unauthenticated requests are 401 without reaching the authority
+ok 4 - unauthenticated requests are 401 without reaching the authority
+  ---
+  duration_ms: 1.684567
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 100.128454

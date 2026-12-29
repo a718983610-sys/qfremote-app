@@ -818,26 +818,46 @@ function accountSelfServiceDeps() {
     invalidateSessions: invalidateAllSessions,
   };
 }
-// 删号到期处置。扫掠默认会跑，QFEXT_ACCOUNT_DELETE_EXECUTE=0 才停。
-// 社交步骤默认武装，QFEXT_SOCIAL_DELETE=0 才停。本地账本不存在就记为空图，
-// 不因此整单搁置，也不访问 MeshCentral。
+// 删号到期处置默认全关。QFEXT_ACCOUNT_DELETE_EXECUTE=1 才扫。
+// 社交两接口还要 QFEXT_SOCIAL_DELETE=1 且两把密钥都已配置。缺一就整单不跑。
+// 删号步骤不得调用 ban。Pro 只走许可核心已有的收回函数；限时 Pro 收不掉就整单失败。
 function accountDeletionSteps() {
   const reclaim = async (u) => {
     const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
     return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
   };
+  const socialGate = require('./account-delete-gate.cjs');
   return {
     'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
-    'unbind-devices': reclaim,
+    'unbind-devices': async (u) => {
+      const out = await reclaim(u);
+      if (!out.ok) return out;
+      if (boundDevices && typeof boundDevices.forget === 'function') {
+        const forgotten = boundDevices.forget(u);
+        if (!forgotten.ok) return { ok: false, code: 'UNBIND_LEDGER' };
+      }
+      return out;
+    },
     'void-entitlements': async (u) => {
+      const now = Date.now();
+      let proCode = 'NO_PRO';
+      try {
+        const perm = lic.revokePermanentPro(u, 'account-delete', now, { actor: 'self-delete' });
+        if (perm && perm.ok) proCode = 'PRO_REVOKED';
+        else if (perm && perm.code && perm.code !== 'NO_PERMANENT_PRO') return { ok: false, code: perm.code };
+      } catch (e) { return { ok: false, code: 'PRO_VOID' }; }
+      const state = lic.proState(u, now);
+      if (state && state.proActive) return { ok: false, code: 'PRO_STILL_ACTIVE' };
       const r = await reclaim(u);
       if (pointsData.users[u]) { delete pointsData.users[u]; try { savePoints(); } catch (e) { return { ok: false, code: 'POINTS_IO' }; } }
-      return r;
+      return Object.assign({}, r, { pro: proCode });
     },
     'delete-profile': async (u) => {
-      if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
+      if (!profileCore || typeof profileCore.adminReset !== 'function' || typeof profileCore.purgeTheme !== 'function') return { ok: false, code: 'NOT_RUN' };
       profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
-      return { ok: true, code: 'PROFILE_RESET' };
+      const theme = profileCore.purgeTheme(u, Date.now());
+      if (!theme || theme.ok !== true) return { ok: false, code: 'THEME_PURGE' };
+      return { ok: true, code: 'PROFILE_RESET', themeRemoved: theme.removed };
     },
     'revoke-api-keys': async (u) => {
       if (!apiKeyDesk || typeof apiKeyDesk.revokeAccount !== 'function') return { ok: false, code: 'NOT_RUN' };
@@ -857,11 +877,13 @@ function accountDeletionSteps() {
       return fileStage.purgeAccount(u);
     },
     'delete-social': require('./account-social-purge.cjs').createDeleteSocialStep({
-      enabled: () => process.env.QFEXT_SOCIAL_DELETE !== '0',
-      postFriends: (u) => Promise.resolve(require('./account-social-purge.cjs').purgeStoredJson(process.env.QFFRIENDS_STATE || '', u, 'friends')),
-      postForum: (u) => Promise.resolve(require('./account-social-purge.cjs').purgeStoredJson(process.env.QFFORUM_SOCIAL || '', u, 'forum')),
+      enabled: () => process.env.QFEXT_SOCIAL_DELETE === '1' && socialGate.secretsConfigured(),
+      postFriends: (u) => postDeletePurge(SOCIAL_INTERNAL_BASE, '/internal/account-delete-purge', u),
+      postForum: (u) => postDeletePurge(FORUM_INTERNAL_BASE, '/api/forum/internal/account-delete-purge', u),
     }),
-    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+    'delete-account': Object.assign(async () => ({ ok: false, code: 'BAN_REFUSED', ban: false }), {
+      available() { return false; },
+    }),
   };
 }
 
@@ -1586,6 +1608,37 @@ function postInternalJson(urlStr, obj, timeoutMs) {
     });
     rq.on('timeout', () => { rq.destroy(); resolve({ ok: false, code: 'TIMEOUT' }); });
     rq.on('error', (e) => resolve({ ok: false, code: 'NET', msg: String(e && e.message) }));
+    rq.write(data); rq.end();
+  });
+}
+function postDeletePurge(base, pathname, username) {
+  const gate = require('./account-delete-gate.cjs').configuredSecrets();
+  if (!gate.internal || !gate.deletion) return Promise.resolve({ ok: false, code: 'NOT_ARMED' });
+  return new Promise((resolve) => {
+    let u;
+    try { u = new URL(base + pathname); } catch (e) { return resolve({ ok: false, code: 'BAD_URL' }); }
+    const data = Buffer.from(JSON.stringify({ username }));
+    const isHttps = u.protocol === 'https:';
+    const rq = (isHttps ? https : http).request({
+      hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: 5000, rejectUnauthorized: false,
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': data.length,
+        'x-qf-internal-secret': gate.internal,
+        'x-qf-delete-secret': gate.deletion,
+      },
+    }, (rs) => {
+      let b = '';
+      rs.on('data', (c) => { b += c; });
+      rs.on('end', () => {
+        let parsed;
+        try { parsed = JSON.parse(b || '{}'); } catch (e) { return resolve({ ok: false, code: 'BAD_JSON' }); }
+        if (rs.statusCode !== 200 || !parsed || parsed.ok !== true) return resolve({ ok: false, code: (parsed && parsed.code) || 'SOCIAL_INCOMPLETE' });
+        resolve(parsed);
+      });
+    });
+    rq.on('timeout', () => { rq.destroy(); resolve({ ok: false, code: 'TIMEOUT' }); });
+    rq.on('error', () => resolve({ ok: false, code: 'NET' }));
     rq.write(data); rq.end();
   });
 }
@@ -4921,10 +4974,10 @@ async function sealPurgeSweep() {
   } catch (e) { log({ ev: 'seal-purge-error', err: String(e && e.message) }); }
 }
 if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); setTimeout(sealPurgeSweep, 60000); }
-// ⑥删号到期执行扫掠：默认跑。只有明确写成 0 才停。
+// ⑥删号到期执行扫掠：默认关。只有写成 1 才跑。社交接口另有双钥门。
 async function accountDeletionSweep() {
   if (!accountSelfService) return;
-  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE === '0') return;
+  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
   try {
     const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
     if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });

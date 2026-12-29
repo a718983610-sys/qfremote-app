@@ -148,7 +148,7 @@ async function runStrangerChain() {
       del.ok === true && del.authoritySource === 'server-clock' && del.executeAfter !== 2
         && gate.deletionPending === true && svc.deletionScope().length === 12
         ? 'ISOLATED' : 'GAP',
-      '12-item scope is attached. The sweep runs unless QFEXT_ACCOUNT_DELETE_EXECUTE=0. Social purge is armed unless QFEXT_SOCIAL_DELETE=0. This walk did not start the listener and did not delete a production account.'
+      '12-item scope is attached. Sweep and social purge stay off unless explicitly armed. delete-account does not call ban. This walk did not start the listener and did not delete a production account.'
     ));
 
     const roll = planRollback('3.0.0', '2.4.4');

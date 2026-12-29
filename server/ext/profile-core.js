@@ -586,6 +586,21 @@ function createProfileCore(deps) {
     return out;
   }
 
+  function purgeTheme(username, nowMs) {
+    const name = String(username || '').trim().toLowerCase();
+    if (!name) return { ok: false, code: 'VALIDATION' };
+    const rec = profiles.users && profiles.users[name];
+    let removed = 0;
+    if (rec && typeof rec === 'object') {
+      for (const key of ['theme', 'customIcon', 'iconId']) {
+        if (rec[key] != null) { delete rec[key]; removed += 1; }
+      }
+      rec.themePurgedAt = nowMs || Date.now();
+      try { saveProfiles(); } catch (e) { return { ok: false, code: 'PROFILE_IO' }; }
+    }
+    return { ok: true, username: name, removed };
+  }
+
   // ---------- 改名挂钩（DESIGN §5.8 必做）：档案键＋头像文件＋审核行跟随 ----------
   function migrateProfile(oldName, newName) {
     const out = { movedProfile: false, movedAvatar: false, modRows: 0, forumShadow: 'n/a' };
@@ -688,7 +703,7 @@ function createProfileCore(deps) {
   return {
     enabled, viewOf, readAvatar,
     submit, listRecords, appeal, pendingAppeals, getRecordView, getSnapshot, decideAppeal,
-    adminReset, migrateProfile, importNicknames, cleanupSnapshots,
+    adminReset, purgeTheme, migrateProfile, importNicknames, cleanupSnapshots,
     evaluateNickname,
     _files: { profilesFile, modFile, avatarsDir, modAvatarsDir },
   };

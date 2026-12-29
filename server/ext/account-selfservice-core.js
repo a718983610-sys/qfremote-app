@@ -83,7 +83,7 @@ const DELETION_CHECKLIST = [
   { id: 'clear-feedback', label: '删除该账号提交的意见反馈', kind: 'purge' },
   { id: 'drop-reconnect-tickets', label: '作废该账号未消费的重连票据', kind: 'purge' },
   { id: 'delete-owned-files', label: '删除该账号名下的控制台文件索引', kind: 'purge' },
-  { id: 'delete-account', label: '删除控制台账号本体（mcdb ban 通道）', kind: 'purge' },
+  { id: 'delete-account', label: '删除控制台账号本体（禁止借删号执行 ban）', kind: 'purge' },
   { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },
   { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
 ];

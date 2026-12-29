@@ -52,6 +52,13 @@ function createBoundDevices({ dataDir = null } = {}) {
       const ids = byAccount.get(me);
       return ids ? [...ids] : [];
     },
+    forget(account) {
+      const me = String(account || '').trim().toLowerCase();
+      if (!me) return { ok: false, code: 'VALIDATION' };
+      const had = byAccount.delete(me);
+      persist();
+      return { ok: true, account: me, removed: had };
+    },
   };
 }
 

@@ -1,0 +1,106 @@
+TAP version 13
+# Subtest: alignment: ordinary 2+2 and Pro UNLIMITED agree with the current license-core contract
+ok 1 - alignment: ordinary 2+2 and Pro UNLIMITED agree with the current license-core contract
+  ---
+  duration_ms: 3.245775
+  type: 'test'
+  ...
+# Subtest: alignment: server wiring re-authorizes every request (no cached grant), like OPS-09 face
+ok 2 - alignment: server wiring re-authorizes every request (no cached grant), like OPS-09 face
+  ---
+  duration_ms: 6.059455
+  type: 'test'
+  ...
+# Subtest: alignment: AI degradation is never reported as AI success on either surface
+ok 3 - alignment: AI degradation is never reported as AI success on either surface
+  ---
+  duration_ms: 0.386936
+  type: 'test'
+  ...
+# Subtest: alignment: platform vocabulary - server only pc/mobile, qa snapshot windows/android/browser
+ok 4 - alignment: platform vocabulary - server only pc/mobile, qa snapshot windows/android/browser
+  ---
+  duration_ms: 0.377903
+  type: 'test'
+  ...
+# Subtest: guard refuses production and non-isolated endpoints
+ok 5 - guard refuses production and non-isolated endpoints
+  ---
+  duration_ms: 1.966075
+  type: 'test'
+  ...
+# Subtest: host session: open/click/input/elevate/disconnect + not-open deny
+ok 6 - host session: open/click/input/elevate/disconnect + not-open deny
+  ---
+  duration_ms: 1.047657
+  type: 'test'
+  ...
+# Subtest: host reconnect: bounded backoff then success / exhaustion
+ok 7 - host reconnect: bounded backoff then success / exhaustion
+  ---
+  duration_ms: 0.327306
+  type: 'test'
+  ...
+# Subtest: entitlement: 2+2 caps, Pro unlimited, expiry pauses excess earliest-kept
+ok 8 - entitlement: 2+2 caps, Pro unlimited, expiry pauses excess earliest-kept
+  ---
+  duration_ms: 0.321396
+  type: 'test'
+  ...
+# Subtest: ai adapter: closed/invalid/failure degrade, success passes
+ok 9 - ai adapter: closed/invalid/failure degrade, success passes
+  ---
+  duration_ms: 0.377956
+  type: 'test'
+  ...
+# Subtest: moderation: idempotent submit, decide once, records kept
+ok 10 - moderation: idempotent submit, decide once, records kept
+  ---
+  duration_ms: 0.208131
+  type: 'test'
+  ...
+# Subtest: ops09: credential is permission, per-request authorize + audit
+ok 11 - ops09: credential is permission, per-request authorize + audit
+  ---
+  duration_ms: 0.313912
+  type: 'test'
+  ...
+# Subtest: snapshot: valid frame accepted, seq advances, hash change tracked
+ok 12 - snapshot: valid frame accepted, seq advances, hash change tracked
+  ---
+  duration_ms: 1.651574
+  type: 'test'
+  ...
+# Subtest: snapshot: stale seq / stale frame / bad shape rejected, never live
+ok 13 - snapshot: stale seq / stale frame / bad shape rejected, never live
+  ---
+  duration_ms: 0.524128
+  type: 'test'
+  ...
+# Subtest: snapshot: production endpoint refused by guard
+ok 14 - snapshot: production endpoint refused by guard
+  ---
+  duration_ms: 0.49507
+  type: 'test'
+  ...
+# Subtest: tdz: k2-prep modules load in fresh processes in rotated import orders
+ok 15 - tdz: k2-prep modules load in fresh processes in rotated import orders
+  ---
+  duration_ms: 224.924851
+  type: 'test'
+  ...
+# Subtest: tdz: server k2-wiring requires cleanly and exports only the factory
+ok 16 - tdz: server k2-wiring requires cleanly and exports only the factory
+  ---
+  duration_ms: 30.915655
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 435.82361
