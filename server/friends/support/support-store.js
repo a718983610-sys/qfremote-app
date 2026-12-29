@@ -50,13 +50,88 @@ function createStore(dataDir) {
 
   let sessions = readJson(sessionsFile, {});
   let tickets = readJson(ticketsFile, {});
+  const retired = new WeakSet();
+
+  // This path is for one explicitly identified account. Never derive a
+  // deletion set by subtracting an incomplete list of "live" users.
+  function purgeAccount(username) {
+    const normalize = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
+    const target = normalize(username);
+    if (!target) return { ok: false, code: 'VALIDATION' };
+    function read(file, hasRows) {
+      try { return fs.readFileSync(file, 'utf8'); }
+      catch (e) {
+        if (e.code !== 'ENOENT' || hasRows || fs.readdirSync(dataDir).some(name =>
+          name === path.basename(file) || name.startsWith(path.basename(file) + '.'))) throw e;
+        return null;
+      }
+    }
+    function owner(row) {
+      const user = normalize(row.user), verified = normalize(row.verifiedAccount);
+      if (user && verified && user !== verified) throw new Error('ambiguous account');
+      return user || verified;
+    }
+    function parse(file, known) {
+      const table = JSON.parse(read(file, Object.keys(known).length) ?? '{}');
+      if (!table || typeof table !== 'object' || Array.isArray(table) ||
+          !Object.entries(table).every(([id, row]) => row?.id === id)) throw new Error('invalid table');
+      return table;
+    }
+    function filtered(file, remove) {
+      const lines = (read(file, false) || '').split('\n');
+      const kept = lines.filter(line => {
+        if (!line.trim()) return true;
+        const row = JSON.parse(line);
+        if (!row || typeof row !== 'object' || Array.isArray(row)) throw new Error('invalid log entry');
+        return !remove(row);
+      });
+      return () => {
+        if (lines.length === kept.length) return;
+        fs.writeFileSync(file + '.tmp', kept.join('\n'), { mode: 0o600 });
+        fs.renameSync(file + '.tmp', file);
+      };
+    }
+    try {
+      const ss = parse(sessionsFile, sessions), ts = parse(ticketsFile, tickets);
+      const bySession = new Map(Object.entries(ss).map(([id, s]) => [id, owner(s)]));
+      for (const ticket of Object.values(ts)) {
+        const user = owner(ticket), id = ticket.sessionId;
+        if (!user || !id) continue;
+        if (bySession.get(id) && user !== bySession.get(id)) throw new Error('conflicting ticket owner');
+        bySession.set(id, user);
+      }
+      const ids = Object.keys(ss).filter(id => bySession.get(id) === target);
+      const drop = Object.keys(ts).filter(id => owner(ts[id]) === target || bySession.get(ts[id].sessionId) === target);
+      const messages = filtered(messagesFile, m => bySession.get(m.sessionId) === target);
+      const unhits = filtered(unhitsFile, m => owner(m) === target);
+      // Logs first: a failure must not remove the only session-to-owner index.
+      messages();
+      unhits();
+      for (const id of drop) delete ts[id];
+      if (drop.length) writeJson(ticketsFile, ts);
+      for (const id of drop) if (tickets[id]) retired.add(tickets[id]);
+      tickets = ts;
+      for (const id of ids) delete ss[id];
+      if (ids.length) writeJson(sessionsFile, ss);
+      for (const id of ids) if (sessions[id]) retired.add(sessions[id]);
+      sessions = ss;
+      return { ok: true, sessions: ids.length, tickets: drop.length };
+    } catch { return { ok: false, code: 'SUPPORT_IO' }; }
+  }
 
   return {
+    purgeAccount,
     getSession(id) { return sessions[id] || null; },
-    putSession(s) { sessions[s.id] = s; writeJson(sessionsFile, sessions); },
+    putSession(s) {
+      if (retired.has(s)) throw new Error('session retired');
+      sessions[s.id] = s; writeJson(sessionsFile, sessions);
+    },
     allSessions() { return sessions; },
     getTicket(id) { return tickets[id] || null; },
-    putTicket(t) { tickets[t.id] = t; writeJson(ticketsFile, tickets); },
+    putTicket(t) {
+      if (retired.has(t)) throw new Error('ticket retired');
+      tickets[t.id] = t; writeJson(ticketsFile, tickets);
+    },
     allTickets() { return tickets; },
     appendMessage(m) { appendJsonl(messagesFile, m); },
     appendUnhit(u) { appendJsonl(unhitsFile, u); },
