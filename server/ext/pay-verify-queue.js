@@ -103,6 +103,17 @@ function createPayVerifyQueue(opts) {
     return fallback;
   }
 
+  // S02: the durable order is the source of truth for missed queue delivery.
+  function reconcileOrders(t) {
+    if (typeof orders.listAllOrders !== 'function') return;
+    for (const raw of orders.listAllOrders()) {
+      if (raw.status === 'reviewing' && raw.orderNo && !raw.keyId) {
+        enqueue(raw, Number.isFinite(raw.submittedAt) ? raw.submittedAt : t);
+      }
+    }
+  }
+  reconcileOrders(now());
+
   // ---- 启动重载恢复：活动态任务不丢；超 24 小时→ESCALATED ----
   (function recover() {
     const t = now();
@@ -287,6 +298,7 @@ function createPayVerifyQueue(opts) {
   // 同步单步：按任务当前态（先以订单 payState 同步）各走一步。
   function tick(nowMs) {
     const t = Number.isFinite(nowMs) ? nowMs : now();
+    reconcileOrders(t);
     let changed = 0;
     for (const task of Object.values(store.tasks)) {
       if (task.state === 'DONE' || task.state === 'ESCALATED') continue;
