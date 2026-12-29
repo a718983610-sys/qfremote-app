@@ -4100,7 +4100,18 @@ Views.device = async function (view, name, seq) {
   const statsCurrent = () => entryUser === S.user && entryGeneration === S.sessGen && (seq == null || seq === renderSeq);
   if (!S.stats) { try { const st = await api('/home/api/stats'); if (!statsCurrent()) return; if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (!statsCurrent()) return; }
   const devs = (S.stats && S.stats.devices) || [];
-  const d = devs.find(x => x.name === name) || { name, os: '', group: '', online: false };
+  const candidates = devs.filter(x => x.name === name || bareNodeId(x.nodeid || x.nodeId || x.id || '') === bareNodeId(name));
+  if (candidates.length > 1) {
+    view.innerHTML = '<h1 class="pt">请选择设备</h1><p>存在同名设备，请按分组和设备标识选择。</p>' + candidates.map((x, i) => '<button class="row" data-device-choice="' + i + '">' + esc(x.name) + ' · ' + esc(x.group || '') + ' · ' + esc(x.nodeid || x.nodeId || x.id || '标识缺失') + '</button>').join('');
+    view.querySelectorAll('[data-device-choice]').forEach(button => {
+      const device = candidates[Number(button.dataset.deviceChoice)];
+      const id = device.nodeid || device.nodeId || device.id;
+      button.disabled = !id;
+      if (id) button.onclick = () => navigate('device', bareNodeId(id));
+    });
+    return;
+  }
+  const d = candidates[0] || { name, os: '', group: '', online: false };
   // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
   const dis = d.online ? '' : ' disabled';
   view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a href="#devices" data-back>← 返回上一页</a></p>
