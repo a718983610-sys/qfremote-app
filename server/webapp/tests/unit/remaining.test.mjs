@@ -26,3 +26,4 @@ test('B05 API key generation arriving after identity change cannot reveal plaint
  flight.resolve({status:200,json:{ok:true,key:'SYNTHETIC-PLAINTEXT'}});await tick();
  assert.equal(w.document.getElementById('view').textContent,'account-b');assert.equal(w.document.body.textContent.includes('SYNTHETIC-PLAINTEXT'),false);
 });
+test('B04 same-user cache timestamps do not trigger session checks or redraws',async t=>{const {w,run}=loadApp(t);run("S.auth='in';S.user='a';window.calls=0;checkSession=async()=>window.calls++;render=()=>{};renderNavs=()=>{}");for(let n=0;n<5;n++)w.dispatchEvent(new w.StorageEvent('storage',{key:'qf-console-cache',newValue:JSON.stringify({user:'a',at:n})}));await tick();assert.equal(w.calls,0);w.dispatchEvent(new w.StorageEvent('storage',{key:'qf-console-cache',newValue:JSON.stringify({user:'b'})}));await tick();assert.equal(w.calls,1);});

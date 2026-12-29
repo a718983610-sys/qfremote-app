@@ -1853,6 +1853,9 @@ window.addEventListener('storage', (e) => {
     if (S.auth === 'in') { S.sessGen++; S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear(); showAuth('login', { notice: '您已退出登录。' }); }
     return;
   }
+  if (e.key === 'qf-console-cache' && e.newValue) {
+    try { const incoming = JSON.parse(e.newValue); if (S.auth === 'in' && incoming && incoming.user === S.user) return; } catch (_) {}
+  }
   if (S.auth === 'in') checkSession(true).then(() => { if (S.auth === 'in' && !BanLock.active()) { renderNavs(); render(); } }).catch(() => {});
 });
 
