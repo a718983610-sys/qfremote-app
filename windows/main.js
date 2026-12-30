@@ -3577,6 +3577,7 @@ async function maybeInstallSystemServices(force) {
   const inner = "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," +
     q(sysPs1) + ",'-Owner'," + q(owner) + ",'-HelperExe'," + q(helperExe) + ",'-LockDir'," + q(srcDir) +
     (packagedLeaDir ? ",'-LeaDir'," + q(packagedLeaDir) : '') +
+    ",'-MainVersion'," + q(app.getVersion()) +
     (leaScriptHash ? ",'-LeaScriptHash'," + q(leaScriptHash) : '') + " -Verb RunAs -WindowStyle Hidden";
   try {
     const childProcess = require('child_process');
