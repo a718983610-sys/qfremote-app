@@ -3931,7 +3931,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (lic.proState(username, now).permanent) {
           return sendJson(res, 200, { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再兑换限期 Pro，积分未扣除。' });
         }
-        const gate = pointsCore.proPointsRedeemGate(existing || pointsCore.newRecord(now), now);
+        const account = lic.state().accounts[username];
+        const grants = account && Object.hasOwn(account, 'proGrants') ? account.proGrants : [];
+        const gate = pointsCore.proPointsRedeemGate(existing || pointsCore.newRecord(now), now, grants);
         if (!gate.ok) return sendJson(res, 200, gate);
       }
       const commitPoints = (rec) => {
