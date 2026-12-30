@@ -476,3 +476,109 @@ test('a long snapshot interval wakes immediately for video and legacy endpoints 
     await frames.return();
   } finally {await c.close();}
 });
+
+test('input during natural rollover waits for the new ID on the original device and is sent once',{timeout:6500},async t=>{
+  const {baseUrl,issue,b,call}=await setup(t);
+  const {key}=await issue();
+  const ids=[];
+  const arrived=Promise.withResolvers(),release=Promise.withResolvers();
+  let opens=0;
+  const c=createClient({baseUrl,apiKey:key,...identity,fetchImpl:async(url,opts)=>{
+    if(url.endsWith('/control/input')) ids.push(opts.headers['X-QFR-Control-Id']);
+    const r=await fetch(url,opts);
+    if(url.endsWith('/control/connect') && ++opens===2){
+      arrived.resolve();
+      await release.promise;
+    }
+    return r;
+  }});
+  try {
+    const initial=(await c.openControl()).json;
+    b.cfg.maxSessionMs=1;
+    await delay(5);
+    assert.equal((await c.keepalive()).json.code,'QFR_CONTROL_GONE');
+    b.cfg.maxSessionMs=1800000;
+    await arrived.promise;
+    assert.equal(b.session.nodeId,'node//'+device);
+    const input=c.input({kind:'key',code:65});
+    release.resolve();
+    assert.equal((await input).status,202);
+    assert.equal(opens,2);
+    assert.equal(ids.length,1);
+    assert.notEqual(ids[0],initial.control_id);
+    assert.equal((await call('/me',key)).record.quota_used,1);
+  } finally {release.resolve();await c.close();}
+});
+
+test('cancel or a slow reconnect never sends a stale waiting input after the close or deadline',{timeout:7000},async t=>{
+  for(const manual of [false,true]) {
+    const {baseUrl,issue,b}=await setup(t);
+    const {key}=await issue();
+    let opens=0,inputs=0;
+    const arrived=Promise.withResolvers(),release=Promise.withResolvers();
+    const c=createClient({baseUrl,apiKey:key,resumeWaitMs:manual?2000:60,fetchImpl:async(url,opts)=>{
+      if(url.endsWith('/control/input')) inputs++;
+      const r=await fetch(url,opts);
+      if(url.endsWith('/control/connect') && ++opens===2){
+        arrived.resolve();
+        await release.promise;
+      }
+      return r;
+    }});
+    try {
+      await c.openControl();
+      b.cfg.maxSessionMs=1;
+      await delay(5);
+      assert.equal((await c.keepalive()).json.code,'QFR_CONTROL_GONE');
+      b.cfg.maxSessionMs=1800000;
+      const connecting=c.openControl().catch(e=>e);
+      await arrived.promise;
+      const checked=assert.rejects(c.input({kind:'click',x:5,y:6}),e=>
+        manual ? e.code==='QFR_CLIENT_CLOSED' : e.code==='QFR_RESUME_PENDING' && e.dispatched===false);
+      if(manual)await c.close();
+      else await checked;
+      release.resolve();
+      await connecting;
+      await checked;
+      assert.equal(inputs,0);
+    } finally {release.resolve();await c.close();}
+  }
+});
+
+test('a delayed frame or terminal line from a retired stream cannot replace or stop its successor',{timeout:6000},async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const {key}=await issue();
+  let streams=0;
+  const frame=seq=>JSON.stringify({type:'frame',frame:{seq,width:10,height:10,complete:true,current:true,rects:[]}})+'\n';
+  const c=createClient({baseUrl,apiKey:key,fetchImpl:async(url,opts)=>{
+    if(!url.endsWith('/control/stream'))return fetch(url,opts);
+    if(++streams===1)return new Response(frame(1)+frame(2)+'{"type":"end","code":"USER_DISCONNECT"}\n');
+    return new Response(frame(3));
+  }});
+  const initial=await c.openControl();
+  const it=c.frames();
+  try {
+    assert.equal((await it.next()).value.seq,1);
+    await b._closeSession('max-duration',b.session);
+    assert.equal((await c.keepalive()).json.code,'QFR_CONTROL_GONE');
+    const next=await c.openControl();
+    assert.notEqual(next.json.control_id,initial.json.control_id);
+    assert.equal((await it.next()).value.seq,3);
+    assert.equal((await c.keepalive()).json.control_id,next.json.control_id);
+  } finally {await it.return();await c.close();}
+});
+
+test('the SDK validates the wait bound and never opens a control implicitly before first use',async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const {key}=await issue();
+  for(const v of [-1,1.5,2**31,NaN])assert.throws(()=>createClient({baseUrl,apiKey:key,resumeWaitMs:v}),{code:'QFR_BAD_RESUME_WAIT'});
+  const c=createClient({baseUrl,apiKey:key,resumeWaitMs:0});
+  await c.connect();
+  await assert.rejects(c.input({kind:'key',code:65}),{code:'QFR_NO_CONTROL'});
+  assert.equal(b.session,null);
+  await c.openControl();
+  await b._closeSession('max-duration',b.session);
+  assert.equal((await c.keepalive()).json.code,'QFR_CONTROL_GONE');
+  await assert.rejects(c.frame(),{code:'QFR_NO_CONTROL'});
+  await c.close();
+});

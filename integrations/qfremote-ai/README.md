@@ -42,6 +42,8 @@ readScreen().catch(e => console.error(e.code || e.message))
 
 实际连续控制时保留一个 client 和一个订阅。等用户决定断开后再调用 close。握手、保活和画面允许恢复，同一操作的键鼠、批次、付费快照不会自动重放。应用必须让 Node 进程保持运行。
 
+会话自然到期后，刚好在换号期间调用的 `input()` 或 `frame()` 会等待原设备重新连上，默认上限 1500 毫秒。可在 `createClient` 设置 `resumeWaitMs`，填 0 取消等待。首次连接前仍需先调用 `openControl()`。收到 `QFR_RESUME_PENDING` 且 `dispatched === false` 表示本次操作未发出，后台继续恢复。主动关闭或换钥会取消等待。过期的旧连接若已被桥接端明确拒绝，返回 `dispatched: false` 并退回本次预留额度。收到其他错误时不能推断操作未执行。
+
 | 需要 | 接口 |
 | --- | --- |
 | 核实身份和设置 | `client.connect()` 读取本钥资料。与预期不符时停止 |

@@ -373,3 +373,22 @@ test('a Pro renewal while a fallback snapshot is in flight does not debit the ol
   assert.equal((await call('/control/frame?after_seq=0',key,id)).unchanged,true);
   assert.equal((await call('/control/frame',key,id)).quota_remaining,0);
 });
+
+test('an input that finds a retired bridge session never burns the last unit', async t=>{
+  for (const [reason,expected] of [['max-duration','QFR_CONTROL_GONE'],['owner-close','USER_DISCONNECT']]) {
+    const {issue,call,b,writes}=await setup(t,{plan:()=>({quotaLimit:1})});
+    const {key}=await issue();
+    const id=(await call('/control/connect',key,null,{})).control_id;
+    await b._closeSession(reason,b.session);
+    const before=writes.length;
+    const r=await call('/control/input',key,id,click);
+    assert.equal(r.code,expected);
+    assert.equal((await call('/me',key)).record.quota_used,0);
+    assert.equal(r.dispatched,false);
+    assert.equal(writes.length,before);
+    const next=await call('/control/connect',key,null,{});
+    assert.notEqual(next.control_id,id);
+    assert.equal((await call('/control/input',key,next.control_id,{...click,opId:'second'})).status,202);
+    assert.equal((await call('/me',key)).record.quota_used,1);
+  }
+});

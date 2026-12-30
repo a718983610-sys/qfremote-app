@@ -9,8 +9,8 @@ const RETIRE_TRANSPORT = new Set(['session-replaced','session-closing','transpor
 const OP_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const OPENING = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const PATHS = new Set(['POST connect','POST keepalive','POST input','GET receipt','GET frame','GET stream','POST close']);
-function problem(status,code,msg=code) {
-  return Object.assign(new Error(code),{publicFailure:{status,code,msg}});
+function problem(status,code,msg=code,extra) {
+  return Object.assign(new Error(code),{publicFailure:{status,code,msg,...extra}});
 }
 function parseAction(body) {
   const {opId,kind,x,y,code,deltaY} = body;
@@ -185,17 +185,17 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     }
     review();
   }
-  function validate(s,reply) {
+  function validate(s,reply,extra) {
     const reason=reply.json?.code || reply.json?.error;
     if (reason==='USER_DISCONNECT' || reason==='USER_TAKEOVER') {
       rememberStop(s);
       void close(s);
-      throw problem(410,reason);
+      throw problem(410,reason,reason,extra);
     }
     if ((reply.status===404 && reason==='session-not-found') ||
         ['session-ending','session-not-live','session-replaced'].includes(reason)) {
       void close(s);
-      throw problem(409,'QFR_CONTROL_GONE','连接已结束，请重新连接原设备。');
+      throw problem(409,'QFR_CONTROL_GONE','连接已结束，请重新连接原设备。',extra);
     }
     if (reply.status>=400) {
       const code=reply.json?.code || reply.json?.error;
@@ -299,6 +299,17 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     res.once?.('close',cancel);
     try {
       const reply=await link.input(s,input,ticket,abort.signal);
+      // Only the private router's exact *pre-dispatch* errors prove that
+      // the old session no longer existed. A transport timeout or an
+      // interrupted host receipt may still have delivered the operation.
+      const retired=(reply.status===404 && reply.json?.error==='session-not-found') ||
+        (reply.status===410 && reply.json?.error==='USER_DISCONNECT') ||
+        (!ticket && reply.status===409 && reply.json?.error==='session-replaced');
+      if (retired) {
+        charge.releaseUnsent();
+        s.spent=false;
+        validate(s,reply,{dispatched:false});
+      }
       current(s,true);
       check(s.key,command,{...opts,reserved:true});
       const rejected=reply.status===409 && reply.json?.code==='HOST_REJECTED' &&
@@ -489,8 +500,8 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     } catch (err) {
       if (res.destroyed || res.writableEnded) return;
       if (res.headersSent) return res.destroy();
-      const {status,code,msg}=err.publicFailure || {status:503,code:'QFR_BRIDGE_UNAVAILABLE',msg:'视频桥暂不可用，可用普通命令和快照。'};
-      return sendJson(res,status,{ok:false,code,msg,replayed:false});
+      const {status,code,msg,dispatched}=err.publicFailure || {status:503,code:'QFR_BRIDGE_UNAVAILABLE',msg:'视频桥暂不可用，可用普通命令和快照。'};
+      return sendJson(res,status,{ok:false,code,msg,replayed:false,...(dispatched===false?{dispatched:false}:{})});
     }
   }
   return {handle,rows,changed,revoke,review,shutdown:async()=>{

@@ -9,8 +9,11 @@ function error(code, message=code) {
   return Object.assign(new Error(message),{code});
 }
 function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
-    requestTimeoutMs=10000,streamTimeoutMs=16000,tileReferences=true,onState=()=>{}}={}) {
+    requestTimeoutMs=10000,streamTimeoutMs=16000,resumeWaitMs=1500,tileReferences=true,onState=()=>{}}={}) {
   if (!baseUrl || !apiKey) throw Error('baseUrl/apiKey 必填');
+  if (!Number.isSafeInteger(resumeWaitMs) || resumeWaitMs<0 || resumeWaitMs>2147483647) {
+    throw error('QFR_BAD_RESUME_WAIT');
+  }
   const base=new URL(baseUrl);
   if (base.username || base.password || base.search || base.hash ||
       (base.protocol!=='https:' && !(base.protocol==='http:' && ['127.0.0.1','localhost','[::1]'].includes(base.hostname)))) {
@@ -20,7 +23,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   let lifetime=new AbortController(), key=apiKey, record=null, control=null, renewal=null;
   let identity=null, opening=null, openingId=null, choice='auto', wanted=false, requiredReplacement=null;
   let bound={accountId,deviceId,keyId};
-  let watching=null, snapshotWait=null;
+  let watching=null, snapshotWait=null, previouslyConnected=false;
   let resumeOnReplacement=false, retryDelay=350, renewalDue=0;
   const recoverable=new Set(['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT','session-closing','session-replaced','session-ending','session-not-live']);
   const manual=new Set(['USER_DISCONNECT','USER_TAKEOVER']);
@@ -50,6 +53,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     retryDelay=350;
     lifetime.abort();
     watching=null;
+    previouslyConnected=false;
     control=null;
     record=null;
     identity=null;
@@ -215,6 +219,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       if (!wanted || record?.status!=='active') return result;
       resumeOnReplacement=false;
       retryDelay=350;
+      previouslyConnected=true;
       control={...data};
       if (control.channel==='video') snapshotWait?.abort();
       openingId=null;
@@ -266,9 +271,28 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (signal.aborted || control!==old) return response;
     return acceptControl(response,signal);
   }
+  // A dead lease may have been observed by the stream or the heartbeat
+  // while the replacement ID is still in flight. Join that one open before
+  // dispatch. There is no queue of operations to replay after the deadline.
+  async function waitForResume(signal) {
+    const done=new AbortController();
+    const pending=()=>Object.assign(error('QFR_RESUME_PENDING','原设备仍在恢复，本次操作未发出。'),{dispatched:false});
+    const deadline=delay(resumeWaitMs,null,{signal:AbortSignal.any([signal,done.signal])})
+      .then(()=>{throw pending();},()=>active(signal));
+    try {
+      await Promise.race([opening || openControl({channel:choice}),deadline]);
+      active(signal);
+      if (!control || !wanted) throw pending();
+    } finally {done.abort();}
+  }
   async function controlOperation(path,options) {
-    const id=control?.control_id, signal=lifetime.signal;
+    const signal=lifetime.signal;
     if (record?.status==='quota_exhausted') throw error('QFR_QUOTA_EXHAUSTED','请更换新密钥和新说明书。');
+    if (!control && wanted && previouslyConnected && resumeWaitMs>0) {
+      await waitForResume(signal);
+      active(signal);
+    }
+    const id=control?.control_id;
     const current=()=>id && !signal.aborted && signal===lifetime.signal && wanted && control?.control_id===id;
     try {
       const result=await onControl(path,options);
@@ -402,8 +426,10 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
           }
           continue;
         }
+        const streamId=control.control_id;
         streamController=new AbortController();
         const response=await onControl('stream',{stream:true,requestRefs,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
+        if (control?.control_id!==streamId) continue;
         if (response.status!==200) {
           if (recoverable.has(response.json?.code)) control=null;
           else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
@@ -418,13 +444,15 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         const decodeFrame=frameDecoder(requestRefs && response.headers?.get?.('x-qfr-frame-format')==='rect-refs-v1');
         const decoder=new TextDecoder();
         let text='';
-        for await (const chunk of chunks(response,streamController)) {
+        streamData: for await (const chunk of chunks(response,streamController)) {
+          if (control?.control_id!==streamId) break;
           if (signal.aborted || !wanted) return;
           text+=decoder.decode(chunk,{stream:true});
           if (text.length>32*1024*1024) throw error('QFR_FRAME_TOO_LARGE');
           let index;
           while ((index=text.indexOf('\n'))>=0) {
             if (signal.aborted || !wanted) return;
+            if (control?.control_id!==streamId) break streamData;
             const line=text.slice(0,index);
             text=text.slice(index+1);
             if (!line) continue;
