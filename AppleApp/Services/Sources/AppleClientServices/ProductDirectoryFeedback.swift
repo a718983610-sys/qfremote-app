@@ -61,10 +61,7 @@ public enum ProductDirectoryFeedback: Equatable, Sendable {
 
     // Presentation only. Device membership and selection still use device scope.
     public static func deviceNameKey(_ name: String) -> String {
-        // Foundation width folding can leave the ideographic space (U+3000)
-        // unchanged even when the surrounding full-width letters fold.
-        name.replacingOccurrences(of: "\u{3000}", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .widthInsensitive],
                      locale: Locale(identifier: "en_US_POSIX"))
     }

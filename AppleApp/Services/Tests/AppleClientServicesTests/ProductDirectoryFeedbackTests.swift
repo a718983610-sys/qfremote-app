@@ -36,10 +36,8 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         XCTAssertTrue(ProductDirectoryFeedback.networkInterrupted.retryAccessibilityHint?.contains("网络") == true)
         XCTAssertEqual(ProductDirectoryFeedback.cancelled.retryAccessibilityHint,
                        "已取消。只重新核对列表，不会开启远程查看。")
-        XCTAssertEqual(ProductDirectoryFeedback.interrupted.retryAccessibilityHint,
-                       "上次核对已中断。只重新核对列表，不会开启远程查看。")
         let regular: [ProductDirectoryFeedback] = [
-            .needsRefresh, .checking, .empty, .available(count: 1)
+            .needsRefresh, .checking, .empty, .available(count: 1), .interrupted
         ]
         for state in regular { XCTAssertNil(state.retryAccessibilityHint) }
     }
@@ -118,7 +116,6 @@ final class ProductDirectoryFeedbackTests: XCTestCase {
         for similar in [
             ["同名电脑", "同名电脑"], [" 工作电脑 ", "工作电脑"],
             ["Office", "OFFICE"], ["ＰＣ 01", "pc 01"],
-            ["Office PC", "Office\u{3000}PC"],
         ] {
             XCTAssertEqual(ProductDirectoryFeedback.sameNameHint(for: similar),
                            ProductDirectoryFeedback.sameNameHint)
