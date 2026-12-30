@@ -3764,13 +3764,22 @@ function attachDeskGestures(doc, w) {
   const MOVE_PX = opts.movePx || 12, DOUBLE_PX = opts.doublePx || 48;
   const TAP_WAIT_MS = opts.tapWaitMs || 320, DBL_GAP_MS = opts.dblGapMs || 70;
   let cur = null, pendingTap = null, two = null;
+  const gestureGen = Sess.gen;
+  let inputOwner = null;
   const live = () => {
     try {
       const d = w.desktop;
-      return !!(d && d.State === 3 && d.m && !d.m.stopInput && d.m.touchenabled !== 2);
+      const u = new URL(w.location.href, location.href);
+      const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+      return !!(Sess.active && Sess.gen === gestureGen && Sess.frame && Sess.frame.contentWindow === w &&
+        u.origin === location.origin && u.searchParams.getAll('node').length === 1 &&
+        bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame' &&
+        (!current || bareNodeId(current) === Sess.nodeid) && d && bareNodeId(d.nodeid || current) === Sess.nodeid &&
+        d && d.State === 3 && d.m && !d.m.stopInput && d.m.touchenabled !== 2);
     } catch (e) { return false; }
   };
   const send = (action, x, y, which) => {
+    if (!live() || inputOwner !== w.desktop) return false;
     const m = w.desktop.m;
     const ev = { pageX: x, pageY: y, which: which, button: which - 1, preventDefault: () => {}, stopPropagation: () => {} };
     if (typeof m.SendMouseMsg === 'function' && m.KeyAction && m.KeyAction[action] != null) { m.SendMouseMsg(m.KeyAction[action], ev); return true; }
@@ -3782,6 +3791,7 @@ function attachDeskGestures(doc, w) {
   /* 滑动滚页：手指上滑=页面往下滚。引擎 SCROLL 帧 Delta=wheelDelta*3，
      wheelDelta 取手指位移（上滑40px -> -40 -> Delta -120 = 向下1格）。 */
   const sendWheel = (x, y, dy) => {
+    if (!live() || inputOwner !== w.desktop) return false;
     const m = w.desktop.m;
     const ev = { pageX: x, pageY: y, wheelDelta: dy, which: 0, button: 0, preventDefault: () => {}, stopPropagation: () => {} };
     if (typeof m.mousewheel === 'function') { m.mousewheel(ev); return true; }
@@ -3815,6 +3825,8 @@ function attachDeskGestures(doc, w) {
   };
   const onStart = (e) => {
     if (!e || !e.touches || !live() || !isDeskTarget(e)) return;
+    if (inputOwner !== w.desktop) { clearLong(); dropTap(); cur = null; two = null; }
+    inputOwner = w.desktop;
     if (e.touches.length > 1) { /* 双指：同向纵滑=滚页，捏合=放行缩放 */
       if (cur) { clearLong(); if (cur.dragging) send('UP', cur.x, cur.y, 1); cur = null; }
       flushTap();
@@ -3872,7 +3884,7 @@ function attachDeskGestures(doc, w) {
   const onEnd = (e) => {
     if (two && (!e.touches || e.touches.length < 2)) { const wasScroll = two.mode === 'scroll'; two = null; if (wasScroll) { e.preventDefault(); e.stopPropagation(); } if (!cur) return; }
     if (!cur) return;
-    const c = cur; cur = null; clearLong();
+    const c = cur; clearLong(); cur = null;
     e.preventDefault(); e.stopPropagation();
     if (c.consumed) return; /* 长按已发右键，抬起不补左键 */
     if (c.scrolling) return; /* 滚页抬起不补点击 */
@@ -3892,7 +3904,7 @@ function attachDeskGestures(doc, w) {
   };
   const onCancel = (e) => {
     if (!cur) return;
-    const c = cur; cur = null; two = null; clearLong(); flushTap();
+    const c = cur; clearLong(); cur = null; two = null; dropTap();
     if (c.dragging) send('UP', c.x, c.y, 1);
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
