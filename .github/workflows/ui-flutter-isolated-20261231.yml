@@ -1,0 +1,62 @@
+name: Isolated Flutter UI regression (no product build)
+on:
+  push:
+    branches: ["ci/ui-flutter-isolated-20261231"]
+    paths:
+      - ".github/workflows/ui-flutter-isolated-20261231.yml"
+      - "ops/integrate-20261230/ui-flutter-probe_test.dart"
+permissions:
+  contents: read
+jobs:
+  flutter-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: "3.47.8"
+          channel: stable
+          cache: true
+      - name: Pin only UI source and prepare isolated Flutter package
+        shell: bash
+        run: |
+          set -eu
+          printf 'HEAD='; git rev-parse HEAD
+          test "$(git rev-parse HEAD:android-app/lib/ui/theme.dart)" = 5d0d20d46ce60ea52c988a2ce452d64b20db87e9
+          test "$(git rev-parse HEAD:server/ext/license-core.js)" = fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37
+          dir="$RUNNER_TEMP/qf-ui-probe"
+          mkdir -p "$dir/lib" "$dir/test"
+          cp android-app/lib/ui/theme.dart "$dir/lib/theme.dart"
+          cp ops/integrate-20261230/ui-flutter-probe_test.dart "$dir/test/theme_probe_test.dart"
+          cat > "$dir/pubspec.yaml" <<'YAML'
+          name: qf_ui_probe
+          publish_to: none
+          environment:
+            sdk: ">=3.8.0 <4.0.0"
+          dependencies:
+            flutter:
+              sdk: flutter
+          dev_dependencies:
+            flutter_test:
+              sdk: flutter
+          YAML
+          echo "UI_PROBE_DIR=$dir" >> "$GITHUB_ENV"
+          echo 'Pinned visual source; no product modules admitted to this project'
+      - name: Install isolated SDK dependencies
+        shell: bash
+        run: |
+          cd "$UI_PROBE_DIR"
+          flutter pub get
+      - name: Flutter analyze (isolated UI package)
+        shell: bash
+        run: |
+          cd "$UI_PROBE_DIR"
+          flutter analyze --no-pub
+      - name: Flutter test (all isolated UI tests)
+        shell: bash
+        run: |
+          cd "$UI_PROBE_DIR"
+          flutter test --no-pub --reporter expanded
