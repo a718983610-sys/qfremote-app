@@ -1467,16 +1467,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     controller.addJavaScriptHandler(
       handlerName: 'qfSessionStage',
       callback: (args) {
-        if (args.isEmpty) return;
+        if (args.isEmpty || !mounted || !identical(controller, _web)) return;
         final first = args.first;
         String? stageName;
         if (first is Map) {
           stageName = first['stage']?.toString();
           final nid = first['nodeid']?.toString();
-          if (nid != null && nid.isNotEmpty) _sessionNodeid = nid;
-        } else if (first is String) {
-          stageName = first;
-        }
+          if (nid == null || _sessionNodeid == null ||
+              bareNodeId(nid) != bareNodeId(_sessionNodeid!)) return;
+        } else { return; }
         final stage = switch (stageName) {
           'iframe-attach' => SessionStage.iframeAttach,
           'iframe-load' => SessionStage.iframeLoad,
