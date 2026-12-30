@@ -50,7 +50,8 @@ param(
   [string]$MainVersion = '',
   [string]$ProtocolVersion = '1',
   [string]$Rollback = '',
-  [switch]$TasksOnly
+  [switch]$TasksOnly,
+  [string]$InstallAttempt = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -411,30 +412,9 @@ function Register-AllUshTasks {
     try {
       Register-UshTaskForUser $u $taskName $ushTarget
       Write-LeaLog ("USH task registered for user: " + $u)
-    } catch { Write-LeaLog ("USH task registration failed for user (non-blocking): " + $u + " " + $_.Exception.Message) }
+    } catch { $mainOk = $false; Write-LeaLog ("USH task registration failed for user (non-blocking): " + $u + " " + $_.Exception.Message) }
   }
   return $mainOk
-}
-
-# ---- A1 -TasksOnly 模式：只注册 USH 登录任务（首装内层安装器调用） ----
-# 服务安装／版本绑定／自检一律不管（那是 QFRLEA.exe --install-service 的活）。
-# USH 在 $installDir（安装器已解压落地）；任务注册失败即 exit 1（调用方
-# 据此写 ushTasksState=failed，安装本身不因此失败——服务已起是 A1 验收项）。
-if ($TasksOnly) {
-  if (Register-AllUshTasks) {
-    Write-LeaLog 'TasksOnly ok'
-    try {
-      New-Item -ItemType Directory -Force -Path 'HKLM:\SOFTWARE\QFR\LEA' | Out-Null
-      New-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -Name 'ushTasksState' -Value 'ok' -PropertyType String -Force | Out-Null
-    } catch { Write-LeaLog ('TasksOnly: ushTasksState registry write failed (non-fatal): ' + $_.Exception.Message) }
-    exit 0
-  }
-  Write-LeaLog 'TasksOnly failed: main USH task registration failed'
-  try {
-    New-Item -ItemType Directory -Force -Path 'HKLM:\SOFTWARE\QFR\LEA' | Out-Null
-    New-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -Name 'ushTasksState' -Value 'failed' -PropertyType String -Force | Out-Null
-  } catch { }
-  exit 1
 }
 
 # 载荷期望哈希（H17）：拷文件前逐件验 SHA-256。块内由
@@ -717,6 +697,27 @@ function Register-UshTaskForUser([string]$userName, [string]$taskName, [string]$
   Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
 }
 
+# ---- A1 -TasksOnly 模式：只注册 USH 登录任务（首装内层安装器调用） ----
+# 服务安装／版本绑定／自检一律不管（那是 QFRLEA.exe --install-service 的活）。
+# USH 在 $installDir（安装器已解压落地）；任务注册失败即 exit 1（调用方
+# 据此写 ushTasksState=failed，安装本身不因此失败——服务已起是 A1 验收项）。
+if ($TasksOnly) {
+  if (Register-AllUshTasks) {
+    Write-LeaLog 'TasksOnly ok'
+    try {
+      New-Item -ItemType Directory -Force -Path 'HKLM:\SOFTWARE\QFR\LEA' | Out-Null
+      New-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -Name 'ushTasksState' -Value 'ok' -PropertyType String -Force | Out-Null
+    } catch { Write-LeaLog ('TasksOnly: ushTasksState registry write failed (non-fatal): ' + $_.Exception.Message) }
+    exit 0
+  }
+  Write-LeaLog 'TasksOnly failed: main USH task registration failed'
+  try {
+    New-Item -ItemType Directory -Force -Path 'HKLM:\SOFTWARE\QFR\LEA' | Out-Null
+    New-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -Name 'ushTasksState' -Value 'failed' -PropertyType String -Force | Out-Null
+  } catch { }
+  exit 1
+}
+
 function Test-LeaSelfCheck([string]$pendingVersion = '') {
   # 自检清单（DESIGN §9.3，服务端联调前以本机可验项为准）：
   # 服务 Running、命名管道可连接、安装目录与版本绑定齐全。
@@ -737,7 +738,15 @@ function Test-LeaSelfCheck([string]$pendingVersion = '') {
   $checks.service_present = Test-Path -LiteralPath (Join-Path $installDir $serviceExeName)
   $checks.ush_present = Test-Path -LiteralPath (Join-Path $installDir $ushExeName)
   $checks.version_bound = ((Test-Path -LiteralPath (Join-Path $installDir 'version.json')) -or ($pendingVersion -ne ''))
-  $checks.all_ok = $checks.service_running -and $checks.client_present -and $checks.service_present -and $checks.version_bound
+  $checks.core_ok = $checks.service_running -and $checks.client_present -and $checks.service_present -and $checks.version_bound
+  $checks.ush_tasks = ($script:ushTasksOk -eq $true)
+  if ($null -eq $script:ushTasksOk) {
+    try {
+      $task = Get-ScheduledTask -TaskName 'QFRLEA User Helper' -ErrorAction Stop
+      $checks.ush_tasks = ($task.State -ne 'Disabled' -and $task.Actions.Execute -contains (Join-Path $installDir $ushExeName))
+    } catch { $checks.ush_tasks = $false }
+  }
+  $checks.all_ok = $checks.core_ok -and $checks.ush_present -and $checks.ush_tasks
   return $checks
 }
 
@@ -761,6 +770,7 @@ function Write-InstallReport([hashtable]$checks, [string]$status, [string]$detai
     # 回滚结果。早期失败路径上 $leaVersion/$oldVersion 尚未赋值时对应
     # versions 值为 null（ConvertTo-Json 正常输出 null，不报错）。
     $report = @{
+      attempt_id = $InstallAttempt
       trace_id = $traceId
       status = $status
       detail = $detail
@@ -1031,14 +1041,15 @@ try {
   # ⑤ 注册用户登录启动 USH（计划任务，触发器"用户登录"）
   # A1：逻辑已抽到 Register-AllUshTasks（完整安装与 -TasksOnly 共用）；
   # 主任务失败只记日志、不阻塞安装（原语义不变）。
-  if (-not (Register-AllUshTasks)) { Write-LeaLog 'USH task registration failed for install user (non-blocking, continuing)'; Add-InstallStep 'ush-tasks' 'failed' 'non-blocking, continuing' } else { Add-InstallStep 'ush-tasks' 'ok' 'USH logon tasks registered' }
+  $script:ushTasksOk = Register-AllUshTasks
+  if (-not $script:ushTasksOk) { Write-LeaLog 'USH task registration failed for install user (non-blocking, continuing)'; Add-InstallStep 'ush-tasks' 'failed' 'non-blocking, continuing' } else { Add-InstallStep 'ush-tasks' 'ok' 'USH logon tasks registered' }
 
   # ⑥ 自检（S-019：版本绑定不再先写，改在自检通过后提交）
   $checks = Test-LeaSelfCheck $leaVersion
-  if ($checks.all_ok) {
+  if ($checks.core_ok) {
     # S-019 提交：写版本绑定＋lea-manifest.json，再实核绑定与清单哈希；
     # 提交不过按安装失败处理（回滚＋degraded），不谎报 ok。
-    Add-InstallStep 'self-check' 'ok' 'all checks passed'
+    Add-InstallStep 'self-check' 'ok' 'core checks passed'
     Write-VersionBinding $leaVersion $MainVersion $ProtocolVersion
     $manifestOk = Write-LeaManifest $leaVersion $MainVersion $ProtocolVersion $oldVersion
     if (-not $manifestOk -or -not (Test-LeaCommit)) {
@@ -1057,6 +1068,16 @@ try {
     # degraded（标记残留时 leaServiceInstalled() 恒 false，报 ok 是谎报）。
     # 顺序是先写报告、后删标记（DS 评审意见）：报告写失败时标记还在，
     # wrapper 凭标记判 degraded，不会因“标记已删＋报告没写成”误判已装。
+    # Keep the working core running when optional helper registration
+    # failed. Never report full installation or erase its repair marker.
+    if (-not $checks.all_ok -or [string]::IsNullOrWhiteSpace($MainVersion)) {
+      $reason = if (-not $checks.all_ok) { 'ush-unavailable' } else { 'main-version-missing' }
+      Write-LeaLog ('LEA core running, repair required: ' + $reason)
+      $null = Write-Degraded $reason
+      $null = Write-InstallReport $checks 'degraded' $reason
+      if ($script:ushWasStopped) { Start-LeaUshTask | Out-Null }
+      exit 1
+    }
     $reportOk = Write-InstallReport $checks 'ok' ("lea " + $leaVersion)
     if (-not $reportOk) {
       # r10：报告写不进即改判 degraded——必须补写 LEA_DEGRADED 标记。旧代码

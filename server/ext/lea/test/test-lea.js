@@ -1523,8 +1523,13 @@ const mockChannel = {
   {
     const repoRoot = path.join(__dirname, '..', '..', '..', '..');
     const sysSvcPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-system-services.ps1'), 'utf8');
-    t('T21 wrapper 读 LEA_DEGRADED 标记并记明确失败行', sysSvcPs1.includes('LEA_DEGRADED') && sysSvcPs1.includes('LEA install FAILED (install-lea exit='));
-    t('T21 wrapper 读 install-report.json', sysSvcPs1.includes('install-report.json'));
+    t('T21 wrapper 仅接受本次报告，降级标记和退出码均参与判定',
+      sysSvcPs1.includes("Join-Path $leaDataDir 'LEA_DEGRADED'") &&
+      sysSvcPs1.includes('Get-LeaInstallResult $leaReportFile $leaMarkerFile $leaInvokeAt $leaExit $MainVersion $leaAttempt') &&
+      sysSvcPs1.includes("$state -eq 'ok' -and $ExitCode -eq 0 -and -not $marker") &&
+      sysSvcPs1.includes('if (-not $result.Ok)'));
+    t('T21 wrapper 核对 install-report.json 和安装编号', sysSvcPs1.includes('install-report.json') &&
+      sysSvcPs1.includes('$row.attempt_id -cne $Attempt'));
     const leaPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-lea.ps1'), 'utf8');
     t('T21 install-lea.ps1 失败返回 exit 1（5ad5bc6 口径：LEA 段失败非零，wrapper 自身仍 exit 0 不阻塞主程序）', leaPs1.includes('exit 1 # P2-02 问题 6'));
     const mainJs = fs.readFileSync(path.join(repoRoot, 'windows', 'main.js'), 'utf8');
