@@ -1,0 +1,25 @@
+name: Offline feedback evidence schema check
+on:
+  push:
+    branches: ["candidate/feedback-evidence-20261231"]
+    paths:
+      - ".github/workflows/feedback-evidence-check-20261231.yml"
+      - "ops/integrate-20261230/feedback_evidence_check.py"
+permissions:
+  contents: read
+jobs:
+  evidence-schema:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Verify fixed head and run only offline validator self-tests
+        shell: bash
+        run: |
+          set -eu
+          printf 'HEAD='; git rev-parse HEAD
+          test "$(git rev-parse HEAD:server/ext/license-core.js)" = fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37
+          python3 ops/integrate-20261230/feedback_evidence_check.py --self-test
+          echo "No relay, Inbox, credentials, product execution or production acceptance"
