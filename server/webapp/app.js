@@ -3771,15 +3771,15 @@ function deskWin() {
 function sendDeskText(text) {
   const w = deskWin(); if (!w || !text) return false;
   try {
-    if (typeof w.showDeskTypeEx === 'function') { w.showDeskTypeEx(text); return true; }
-    if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') { w.desktop.m.SendStringUnicode(text); return true; }
+    if (typeof w.showDeskTypeEx === 'function') return w.showDeskTypeEx(text) !== false;
+    if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') return w.desktop.m.SendStringUnicode(text) !== false;
   } catch (e) {}
   return false;
 }
 function setDeskClipboard(text) {
   const w = deskWin(); if (!w || !text) return false;
   try {
-    if (w.desktop.m && typeof w.desktop.m.setClipboard === 'function') { w.desktop.m.setClipboard(text); return true; }
+    if (w.desktop.m && typeof w.desktop.m.setClipboard === 'function') return w.desktop.m.setClipboard(text) !== false;
     if (w.meshserver && w.currentNode) { w.meshserver.send({ action: 'msg', type: 'setclip', nodeid: w.currentNode._id, data: text }); return true; }
   } catch (e) {}
   return false;
@@ -3787,7 +3787,7 @@ function setDeskClipboard(text) {
 function copyDeskClipboard() {
   const w = deskWin(); if (!w) return false;
   try {
-    if (typeof w.deskClipboardInFunction === 'function') { w.deskClipboardInFunction(); return true; }
+    if (typeof w.deskClipboardInFunction === 'function') return w.deskClipboardInFunction() !== false;
   } catch (e) {}
   return false;
 }
