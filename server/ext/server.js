@@ -1,8 +1,7 @@
 'use strict';
 /*
  * QFRemote 扩展服务（qfremote-ext，2.2.0 新服务，零改动旧文件）
- * ================================================================
- * 监听 127.0.0.1:8448（只经 nginx 本机反代对外），systemd 以 root 运行
+ * ========================================================= * 监听 127.0.0.1:8448（只经 nginx 本机反代对外），systemd 以 root 运行
  * （要调 systemctl / mcdb / appeal-admin）。数据只落在自家 data/ 目录。
  *
  * 两摊功能：
@@ -31,7 +30,9 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFile } = require('child_process');
+const { loadProductSession } = require('./product-session-path');
 const pointsCore = require('./points-core');
+const { settleWelfare, settleProWelfare } = require('./points-welfare-settlement');
 const { adminPageHtml } = require('./page');
 // ===== 许可核心（阶段 C-2）：单一数据源 /opt/qfremote-license/，本进程为唯一写者 =====
 let _licCoreMod, _licPagesMod;
@@ -54,6 +55,10 @@ try { _profileCoreMod = require('./profile-core'); _profileImageMod = require('.
 catch (e) { try { _profileCoreMod = require('../ext-svc/profile-core'); _profileImageMod = require('../ext-svc/profile-imagemod'); _profileReviewMod = require('../ext-svc/profile-review'); } catch (e2) {} }
 try { _profileWordsFallback = require('./words-data.json'); } catch (e) { try { _profileWordsFallback = require('../ext-svc/words-data.json'); } catch (e2) {} }
 const homePageHtml = _homePageMod ? _homePageMod.homePageHtml : null;
+let _themeMod = null;
+try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = require('../ext-svc/theme-core'); } catch (e2) {} }
+let _themeAiMod = null;
+try { _themeAiMod = require('./theme-ai-core'); } catch (e) { try { _themeAiMod = require('../ext-svc/theme-ai-core'); } catch (e2) {} }
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
 const lic = createLicenseCore({ dir: LIC_DIR });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
@@ -100,12 +105,65 @@ const MCDB = process.env.QFEXT_MCDB || '/opt/meshcentral/account-kit/mcdb.js';
 const RENAME_SH = process.env.QFEXT_RENAME_SH || '/opt/meshcentral/account-kit/rename-account.sh';
 
 const payOrders = createOrdersCore({ dir: LIC_DIR, lic, log });
+const themeCore = _themeMod ? _themeMod.createThemeCore({ dataDir: DATA_DIR }) : null;
+// 主题 AI 生成：真实通道经环境变量注入（endpoint+密钥），未配置如实未接通，不冒充。
+const themeAiCore = (_themeAiMod && themeCore) ? _themeAiMod.createThemeAiCore({
+  dataDir: DATA_DIR, themeCore,
+  // Re-read the same license authority at each asynchronous boundary; no
+  // second entitlement cache or fallback to the submission-time snapshot.
+  proFor: (user) => {
+    const view = lic.buildStatusView(user, Date.now());
+    return !view.activeBan && view.entitlement?.proActive === true;
+  },
+  adapter: (process.env.QF_THEME_AI_ENDPOINT && process.env.QF_THEME_AI_API_KEY)
+    ? _themeAiMod.createHttpAdapter({ endpoint: process.env.QF_THEME_AI_ENDPOINT, apiKey: process.env.QF_THEME_AI_API_KEY })
+    : _themeAiMod.createUnavailableAdapter(),
+}) : null;
+// ⑥自助改密删号（2026-12-13 隔离实现）：核心纯逻辑+依赖注入，
+// 真实副作用在下方 accountSelfServiceDeps；删号到期执行默认关
+// （QFEXT_ACCOUNT_DELETE_EXECUTE=1 才跑，生产数据处置另行批准）。
+let _acctSelfMod = null, _acctSelfPageMod = null;
+try { _acctSelfMod = require('./account-selfservice-core'); _acctSelfPageMod = require('./account-selfservice-page'); }
+catch (e) { try { _acctSelfMod = require('../ext-svc/account-selfservice-core'); _acctSelfPageMod = require('../ext-svc/account-selfservice-page'); } catch (e2) {} }
+const accountSelfService = _acctSelfMod ? _acctSelfMod.createAccountSelfService({ dataDir: DATA_DIR, audit: (ev) => lic.audit(ev) }) : null;
+let apiKeyDesk = null;
+try {
+  apiKeyDesk = loadProductSession('api-key-desk.cjs', __filename).createApiKeyDesk({
+    dataDir: DATA_DIR,
+    lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
+  });
+} catch (e) { apiKeyDesk = null; }
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
   // reconcile 的「一审已落定」标记同源同口径）；非 order 类型恒放行。
   // payOrders 已于上一行先行实例化，无时序问题。
   resolveGuard: (type, refId) => { if (type !== 'order') return true; const o = payOrders.getRaw(refId); return !!(o && o.review1); } });
+// ===== 邀请活动落账 + 每日三轮审核（2026-12-13 补改线2）=====
+// 默认未上线：QF_GROWTH_LAUNCHED=1 才开放活动（正式上线授权绑定），
+// 未上线入口/直达一律「活动已结束」、不发码不绑定不累计奖励。
+let growthLedger = null, reviewSchedule = null;
+try {
+  const _growthMod = require('./growth-ledger');
+  growthLedger = _growthMod.createGrowthLedger({
+    dataDir: DATA_DIR, lic, log,
+    isLaunched: () => process.env.QF_GROWTH_LAUNCHED === '1',
+    enqueueReview: (type, refId, summary) => reviewEvents.enqueue(type, refId, summary),
+  });
+} catch (e) { log({ ev: 'growth-ledger-load-error', err: String(e && e.message || e) }); }
+try {
+  const _schedMod = require('./review-schedule-core');
+  reviewSchedule = _schedMod.createReviewSchedule({ dataDir: DATA_DIR, log });
+} catch (e) { log({ ev: 'review-schedule-load-error', err: String(e && e.message || e) }); }
+// 有效邀请可信体验事件钩子：首次设备绑定/上报成功即确认（防刷信号
+// 待审关系不在此自动通过，confirmEffective 内已拦截 pending_review）。
+function growthConfirmExperience(username, evidence) {
+  if (!growthLedger || process.env.QF_GROWTH_LAUNCHED !== '1') return;
+  try {
+    const out = growthLedger.confirmEffective(username, evidence, Date.now(), { name: 'experience-hook' });
+    if (out && out.ok && !out.duplicated) log({ ev: 'growth-effective-confirmed', user: username, evidence });
+  } catch (e) { log({ ev: 'growth-confirm-error', user: username, err: String(e && e.message || e) }); }
+}
 // D2：设备可见性查询（供 LEA 路由注入，GPT D1–D4 裁决 §三；全面复审
 // §二.1／整改第 2 步）。数据来源＝该账号用自己的控制台会话向 MeshCentral
 // 请求的 nodes 清单：mcFetchNodes 以用户自己的 xid/xid.sig 开控制通道，
@@ -141,18 +199,19 @@ try {
   const _leaCoreMod = require('./lea/lea-core');
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
+  const _leaMfaMod = require('./lea/mfa-core');
   leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
+  const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
   leaRoutes = _leaRoutesMod.createLeaRoutes(leaCore, leaChannel, {
     sendJson, readJsonBody, log,
     verifyPassword: (u, p) => verifyAccountPassword(u, p),
-    // T31：本站暂无 MFA 校验入口（全仓无 TOTP/MFA 实现；VERIFY-STAGE1 已列
-    // 为已知未完成项），故显式声明 verifyMfa: null，不注入伪造的校验函数——
-    // 恒真会虚构 MFA 校验、恒假会锁死 Key 生成／全部吊销，两者都不可接受。
-    // lea-routes 未注入时只走密码二次确认（confirmMethod='password'，见
-    // server/ext/lea/README.md 未完成项第 5 条）。MFA 上线后在此注入真实
-    // 校验函数即可。
+    // MFA（GPT 2026-11-18 裁决 §三）：恢复票据签发全员强制 MFA，由
+    // deps.mfa（mfa-core，TOTP）执行。verifyMfa 仍为 null——Key 生成／
+    // 吊销等操作按裁决边界只须密码二次确认，不强制 MFA；恢复票据不走
+    // verifyMfa，改走 requireRecoveryMfa 全员强制门。
     verifyMfa: null,
+    mfa: leaMfa,
     resolveConsoleAuth: (req) => validateConsoleCookie(req.headers.cookie || '', clientIpFromReq(req)),
     isSiteAdmin: (a) => isAdmin(a),
     // D2：显式注入设备可见性查询（GPT D1–D4 裁决 §三；必注）。路由层
@@ -162,7 +221,7 @@ try {
     // 其可见节点；只传 auth（{user, siteadmin}）取不到会话，无法查询。
     listVisibleDeviceIds: (a, req) => listVisibleDeviceIds(a, req),
   });
-  log({ ev: 'lea-mfa-unavailable', msg: 'no MFA verifier configured; LEA key operations use password-only confirmation' });
+  log({ ev: 'lea-mfa-ready', msg: 'MFA core loaded; recovery ticket issuance requires a qualified second factor' });
 } catch (e) { log({ ev: 'lea-unavailable', err: String(e && e.message || e) }); }
 // 订单一审秒审（主通道）：A1 隔离——require/实例化失败一律降级为 null，ext 照常运行，订单走人工链
 let instantReview = null;
@@ -217,6 +276,16 @@ try {
   log({ ev: 'pay-verify-ready' });
 } catch (e) { log({ ev: 'pay-verify-unavailable', err: String(e && e.message || e) }); }
 
+// ===== K2 生产网关（QFR-300：k2-wiring 隔离层接进生产路径）=====
+// A1 隔离：require/实例化失败只让 K2 路由回 503 K2_UNAVAILABLE，
+// ext 其余面不受影响；不静默降级为匿名放行。
+let k2Gateway = null;
+try {
+  const _k2Mod = require('./k2-gateway');
+  k2Gateway = _k2Mod.createK2Gateway({ lic, log, sendJson, readJsonBody, resolveAuth, dataDir: DATA_DIR });
+  log({ ev: 'k2-gateway-ready', available: k2Gateway.available() });
+} catch (e) { log({ ev: 'k2-gateway-unavailable', err: String(e && e.message || e) }); }
+
 // ---------- 全站统一档案（昵称＋头像，2.3.2；设计 v232/profile-avatar-nickname/DESIGN.md） ----------
 // 冻结判定与论坛同口径（冻结位＋站长精确豁免；全权账号源码豁免锁定）；
 // 封禁判定读许可台账现行封禁。判定只在提交时用，展示面不拦。
@@ -251,6 +320,58 @@ const profileCore = (_profileCoreMod && _profileReviewMod) ? _profileCoreMod.cre
   imageMod: profileImageMod,
 }) : null;
 const fileStage = createFilesCore({ dir: LIC_DIR, lic, log });
+// L5 画面与传输（RC-03/07/08/09/10）：协议＋服务端模块。加载失败不
+// 拖垮整服务——对应端点回 503（见下），启动日志留痕。
+let l5 = null;
+try {
+  const relayMod = require('./relay-core');
+  const idrMod = require('./idr-core');
+  const qualityMod = require('./quality-core');
+  const transferMod = require('./transfer-core');
+  const recordingMod = require('./recording-core');
+  const qualitySessions = new Map(); // sessionId -> { qs, owner, createdAt, lastSeenAt }（U2：owner=创建者登录用户）
+  // U3：IDR agent 归属校验器——LEA 绑定台账为准（leaCore.getBinding）。
+  // 绑定须存在、account_id 等于登录用户、state 为 ACTIVE；任一不满足即拒绝；
+  // leaCore 不可用（LEA 模块未加载）时一律拒绝（fail-closed）。台账读失败
+  // 按未通过处理（不把异常当放行）。
+  const verifyIdrAgent = (userId, agentId) => {
+    if (!leaCore) return false;
+    try {
+      const b = leaCore.getBinding(agentId);
+      return !!(b && b.account_id === String(userId) && b.state === 'ACTIVE');
+    } catch (e) { return false; }
+  };
+  const idrGate = idrMod.createIdrGate({ log, verifyAgent: verifyIdrAgent });
+  const transferCore = transferMod.createTransferCore({ dir: LIC_DIR, log, stageBuffer: fileStage.stageBuffer, limits: fileStage.limits });
+  const recordingCore = recordingMod.createRecordingCore({ dir: LIC_DIR, log, readConfig: () => lic.readConfig() || {} });
+  // U2/U3 闲置过期（默认值；测试可用环境变量调小以便端到端验证过期行为）：
+  const QUALITY_SESSION_IDLE_MS = Number(process.env.QFEXT_QUALITY_IDLE_MS) > 0 ? Number(process.env.QFEXT_QUALITY_IDLE_MS) : 10 * 60 * 1000;
+  const IDR_BINDING_IDLE_MS = Number(process.env.QFEXT_IDR_IDLE_MS) > 0 ? Number(process.env.QFEXT_IDR_IDLE_MS) : 30 * 60 * 1000;
+  const L5_SWEEP_MS = Number(process.env.QFEXT_L5_SWEEP_MS) > 0 ? Number(process.env.QFEXT_L5_SWEEP_MS) : 60000;
+  const l5SweepTimer = setInterval(() => {
+    try { transferCore.sweep(Date.now()); } catch (e) { log({ ev: 'l5-transfer-sweep-error', err: String(e && e.message || e) }); }
+    try { recordingCore.sweep(Date.now()); } catch (e) { log({ ev: 'l5-recording-sweep-error', err: String(e && e.message || e) }); }
+    try {
+      const nowS = Date.now();
+      let droppedQ = 0;
+      for (const [sid, ent] of qualitySessions) {
+        if (nowS - (ent.lastSeenAt || ent.createdAt) > QUALITY_SESSION_IDLE_MS) { qualitySessions.delete(sid); droppedQ++; }
+      }
+      if (droppedQ) log({ ev: 'quality-sweep', dropped: droppedQ });
+      idrGate.sweep(nowS, IDR_BINDING_IDLE_MS);
+    } catch (e) { log({ ev: 'l5-quality-idr-sweep-error', err: String(e && e.message || e) }); }
+  }, L5_SWEEP_MS);
+  if (l5SweepTimer && typeof l5SweepTimer.unref === 'function') l5SweepTimer.unref();
+  l5 = { relayMod, idrMod, qualityMod, transferMod, recordingMod, qualitySessions, idrGate, transferCore, recordingCore };
+  log({ ev: 'l5-modules-loaded', items: ['RC-03', 'RC-07', 'RC-08', 'RC-09', 'RC-10'] });
+} catch (e) {
+  log({ ev: 'l5-modules-load-failed', err: String(e && e.stack || e) });
+}
+function l5Guard(res) {
+  if (l5) return true;
+  sendJson(res, 503, { ok: false, code: 'L5_UNAVAILABLE', msg: '画面与传输模块未加载。' });
+  return false;
+}
 const EXT_ASSETS_DIR = process.env.QFEXT_ASSETS_DIR || '/opt/qfremote-ext/assets';
 
 // ===== 互联窗观察（2.3.2 线 D，决策 #42）：只记录、不拒服 =====
@@ -455,6 +576,10 @@ async function mcForceCloseUserSessions(username) {
       const cur = u.siteadmin || 0;
       if (cur === SITEADMIN_FULL) return { pushed: false, detail: 'skipped-guarded-admin' };
       if (cur & SITEADMIN_LOCKED_BIT) return { pushed: true, detail: 'already-locked' };
+      const closeDecision = (_acctSelfMod && typeof _acctSelfMod.decideWebForceClose === 'function')
+        ? _acctSelfMod.decideWebForceClose(u)
+        : { action: 'toggle-lock' };
+      if (closeDecision && closeDecision.action === 'return' && closeDecision.result) return closeDecision.result;
       const lockRes = await cmd({ action: 'edituser', userid: u._id, siteadmin: (cur | SITEADMIN_LOCKED_BIT), responseid: 'qf-force-lock' }, (m) => m.responseid === 'qf-force-lock');
       if (!lockRes.ok) return { pushed: false, detail: 'lock-cmd-failed' };
       let unlockRes = await cmd({ action: 'edituser', userid: u._id, siteadmin: cur, responseid: 'qf-force-unlock' }, (m) => m.responseid === 'qf-force-unlock');
@@ -582,6 +707,37 @@ async function setLockBit(username, locking, opts) {
   const out = await enqueueOp(() => runMcdbOp(locking ? 'freeze' : 'unfreeze', String(username).toLowerCase(), opts.adminOverride ? { adminOverride: true } : undefined));
   return Object.assign({}, out, { via: 'mcdb' });
 }
+// 强制下线回执文案（X2 第七轮 §2 末修复）：已做动作与未确认结果分开
+// 呈现。executeClaimForceLogout 内部三步（撤销已知 xid、清本站会话、
+// 在线网页 WS 关闭推送）任一步未确认，文案不得宣称「已强制下线」：
+// webPush.pushed=false（推送失败/护栏跳过）、closed-restore-unconfirmed
+// （已推送关闭但权限位恢复未确认）、already-locked（未执行关闭推送）
+// 与顶层 error/null 均如实报未确认。detail 只透传内部代码，异常原文
+// （可能含服务器路径）不进文案。
+function forceLogoutFeedback(exec) {
+  if (!exec || exec.error) {
+    return '注意：强制下线未确认完成，已登录会话可能仍可用，请重试收回或封禁。';
+  }
+  const done = '已撤销已知登录凭证 ' + (Number(exec.revokedXids) || 0) + ' 条、清除本站会话 ' + (Number(exec.extSessionsCleared) || 0) + ' 条';
+  const wp = exec.webPush || {};
+  const detail = /^[a-z0-9][a-z0-9-]{0,63}$/.test(String(wp.detail || '')) ? String(wp.detail) : '原因未明';
+  if (wp.pushed === true && wp.detail === 'closed-and-restored') {
+    return done + '，并已推送关闭在线网页会话、账号权限位已恢复。';
+  }
+  if (wp.pushed === true && wp.detail === 'closed-restore-unconfirmed') {
+    return done + '，并已推送关闭在线网页会话；但账号权限位恢复未确认（可能仍处于锁定状态），请核查后重试恢复。';
+  }
+  if (wp.pushed === true && wp.detail === 'already-locked') {
+    return done + '；在线账号已处于锁定状态，未执行关闭推送，已登录网页会话的最终状态未确认。';
+  }
+  if (wp.pushed === true) {
+    return done + '，并已推送关闭在线网页会话（' + detail + '）；账号权限位恢复状态未确认，请核查。';
+  }
+  if (wp.detail === 'skipped-guarded-admin') {
+    return done + '；在线网页会话关闭推送因护栏跳过，已登录网页会话可能仍可用，未确认下线。';
+  }
+  return done + '；但在线网页会话关闭推送未成功（' + detail + '），已登录网页会话可能仍可用，未确认下线，请重试收回或封禁。';
+}
 // 领取成功后的强制下线执行（三路同步落地，结果只写服务日志与响应，
 // 许可台账的完整事件已由许可核心在领取落盘时记下，不在此另起事件）：
 async function executeClaimForceLogout(fromUser) {
@@ -595,6 +751,88 @@ async function executeClaimForceLogout(fromUser) {
   summary.softwareSignal = 'forceLogout flag via login-check/device-report/points-heartbeat (transferOutGate)';
   log({ ev: 'transfer-force-logout', target: fromUser, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush });
   return summary;
+}
+
+// ⑥自助改密删号：全会话失效（口径同 executeClaimForceLogout，独立日志事件）
+async function invalidateAllSessions(username) {
+  const summary = { target: username, at: Date.now() };
+  const xidIds = [];
+  for (const [hash, hit] of validateCache.entries()) {
+    if (hit && hit.user === username && typeof hash === 'string' && hash) xidIds.push(hash);
+  }
+  const extIds = [];
+  for (const h of Object.keys(sessions)) {
+    if (sessions[h] && sessions[h].user === username) extIds.push(h);
+  }
+  summary.revokedXids = revokeXidsForUser(username);
+  let cleared = 0;
+  for (const h of Object.keys(sessions)) { if (sessions[h].user === username) { delete sessions[h]; cleared += 1; } }
+  if (cleared) saveSessions();
+  summary.extSessionsCleared = cleared;
+  summary.webPush = await mcForceCloseUserSessions(username);
+  if (_acctSelfMod && typeof _acctSelfMod.buildInvalidationReceipt === 'function') {
+    const receipt = _acctSelfMod.buildInvalidationReceipt({ xidIds, extIds, webPush: summary.webPush });
+    summary.revokedCount = receipt.revokedCount;
+    summary.allRevoked = receipt.allRevoked === true;
+  } else {
+    summary.revokedCount = null;
+    summary.allRevoked = false;
+  }
+  log({ ev: 'account-sessions-invalidated', target: username, revokedXids: summary.revokedXids, extSessionsCleared: cleared, webPush: summary.webPush, allRevoked: summary.allRevoked, revokedCount: summary.revokedCount });
+  return summary;
+}
+// 设密通道：复用申诉改密 spool+setpass 脚本（salt/hash 落 spool 600，
+// 脚本停服窗写账号库）；脚本/目录可 env 覆盖。生产实测 NOT_RUN。
+const SETPASS_CMD = process.env.QFEXT_SETPASS_CMD || '/usr/local/bin/qfremote-appeal-setpass';
+const RESET_SPOOL_DIR = process.env.QFEXT_RESET_SPOOL_DIR || '/opt/qfremote-loginshim/data/reset-spool';
+function setPasswordHashViaSpool(username, salt, hash) {
+  return new Promise((resolve) => {
+    const token = crypto.randomBytes(24).toString('hex');
+    let spoolFile;
+    try {
+      fs.mkdirSync(RESET_SPOOL_DIR, { recursive: true });
+      spoolFile = path.join(RESET_SPOOL_DIR, token + '.json');
+      fs.writeFileSync(spoolFile, JSON.stringify({ username, salt, hash }), { mode: 0o600 });
+    } catch (e) { return resolve({ ok: false, code: 'SPOOL_IO' }); }
+    execFile(SETPASS_CMD, [token], { timeout: 90000 }, (err) => {
+      if (err) { try { fs.unlinkSync(spoolFile); } catch (e) {} return resolve({ ok: false, code: 'SETPASS_EXEC' }); }
+      resolve({ ok: true });
+    });
+  });
+}
+function accountSelfServiceDeps() {
+  return {
+    verifyPassword: (u, p) => verifyAccountPassword(u, p),
+    hashPassword: (p) => new Promise((resolve, reject) => {
+      if (!passmod) return reject(new Error('passmod-unavailable'));
+      passmod.hash(String(p), (err, salt, hash) => (err ? reject(err) : resolve({ salt, hash })));
+    }),
+    setPasswordHash: setPasswordHashViaSpool,
+    invalidateSessions: invalidateAllSessions,
+  };
+}
+// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用；
+// delete-social 无现成接口故缺席记 NOT_RUN，绝不假报全删）
+function accountDeletionSteps() {
+  const reclaim = async (u) => {
+    const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
+    return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
+  };
+  return {
+    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
+    'unbind-devices': reclaim,
+    'void-entitlements': async (u) => {
+      const r = await reclaim(u);
+      if (pointsData.users[u]) { delete pointsData.users[u]; try { savePoints(); } catch (e) { return { ok: false, code: 'POINTS_IO' }; } }
+      return r;
+    },
+    'delete-profile': async (u) => {
+      if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
+      profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
+      return { ok: true, code: 'PROFILE_RESET' };
+    },
+    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+  };
 }
 
 // ===== 封禁功能门（P5-010，主稿＝DeepSeek 实现稿 §1，偏差见 ds-draft/ADOPTION.md DEV 表）=====
@@ -771,6 +1009,11 @@ function denyIfBanned(res, username) {
   return true;
 }
 
+// 在途校验单飞表：cacheKey -> Promise<auth|null>。管理页首刷 8 个接口并行
+// 到达时，同一 xid 原先各开一条 MC 控制 WS 校验（MC 挂起时 8 条连接各等
+// 16 秒、还放大 MC 负载）；现共享同一份在途校验，语义不变（等值结果、
+// 失败仍不缓存——X-06 口径不动），只省掉重复开通道。
+const validateInflight = new Map();
 async function validateConsoleCookie(cookieHeader, clientIpHint) {
   if (!cookieHeader) return null;
   // 只摘 xid / xid.sig（照好友服务 trySso 的拼法，不把其他 cookie 带给控制通道）
@@ -788,32 +1031,39 @@ async function validateConsoleCookie(cookieHeader, clientIpHint) {
   if (rv && rv.exp > Date.now()) return null;
   const hit = validateCache.get(key);
   if (hit && Date.now() - hit.at < 30000) return hit.user ? { user: hit.user, siteadmin: hit.siteadmin } : null;
-  const parts = ['xid=' + jar.xid];
-  if (jar['xid.sig']) parts.push('xid.sig=' + jar['xid.sig']);
-  const cookieStr = parts.join('; ');
-  let out = null;
-  let lastErrMsg = '';
-  for (let attempt = 0; attempt < 2 && !out; attempt++) {
-    let sess = null;
-    try {
-      sess = await mcConnectCookie(cookieStr, 8000, [clientIpHint]);
-      const info = sess.userinfo || {};
-      const user = String(info._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
-      if (user) out = { user, siteadmin: info.siteadmin || 0 };
-    } catch (e) {
-      lastErrMsg = (e && e.message) || 'unknown';
-      if (e && e.message === 'mc-session-rejected') break; // 明确拒绝不再重试
-    } finally { if (sess) { try { sess.ws.close(); } catch (e) {} } }
-  }
-  pruneValidateCache(Date.now());
-  // X-06 缓存口径（2.4.5 定版，三类失败分开处理）：
-  //  成功 → 缓存 30 秒；明确拒绝（mc-session-rejected，真无效会话）→ 缓存 30 秒，防反复打 MC；
-  //  网络类失败（mc-connect-timeout / mc-conn-error / mc-auth-failed 等）→ 一律不缓存，
-  //  防一次服务端抖动放大成 30 秒全站 401（与 checkSession「网络异常不踢下线」口径对齐）。
-  if (out) validateCache.set(key, { at: Date.now(), user: out.user, siteadmin: out.siteadmin });
-  else if (lastErrMsg === 'mc-session-rejected') validateCache.set(key, { at: Date.now(), user: null, siteadmin: 0 });
-  else log({ ev: 'validate-not-cached', reason: lastErrMsg || 'unknown' });
-  return out;
+  const inflight = validateInflight.get(key);
+  if (inflight) return inflight;
+  const p = (async () => {
+    const parts = ['xid=' + jar.xid];
+    if (jar['xid.sig']) parts.push('xid.sig=' + jar['xid.sig']);
+    const cookieStr = parts.join('; ');
+    let out = null;
+    let lastErrMsg = '';
+    for (let attempt = 0; attempt < 2 && !out; attempt++) {
+      let sess = null;
+      try {
+        sess = await mcConnectCookie(cookieStr, 8000, [clientIpHint]);
+        const info = sess.userinfo || {};
+        const user = String(info._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
+        if (user) out = { user, siteadmin: info.siteadmin || 0 };
+      } catch (e) {
+        lastErrMsg = (e && e.message) || 'unknown';
+        if (e && e.message === 'mc-session-rejected') break; // 明确拒绝不再重试
+      } finally { if (sess) { try { sess.ws.close(); } catch (e) {} } }
+    }
+    pruneValidateCache(Date.now());
+    // X-06 缓存口径（2.4.5 定版，三类失败分开处理）：
+    //  成功 → 缓存 30 秒；明确拒绝（mc-session-rejected，真无效会话）→ 缓存 30 秒，防反复打 MC；
+    //  网络类失败（mc-connect-timeout / mc-conn-error / mc-auth-failed 等）→ 一律不缓存，
+    //  防一次服务端抖动放大成 30 秒全站 401（与 checkSession「网络异常不踢下线」口径对齐）。
+    if (out) validateCache.set(key, { at: Date.now(), user: out.user, siteadmin: out.siteadmin });
+    else if (lastErrMsg === 'mc-session-rejected') validateCache.set(key, { at: Date.now(), user: null, siteadmin: 0 });
+    else log({ ev: 'validate-not-cached', reason: lastErrMsg || 'unknown' });
+    return out;
+  })().catch((e) => { log({ ev: 'validate-unexpected-error', err: String((e && e.message) || e) }); return null; });
+  validateInflight.set(key, p);
+  try { return await p; }
+  finally { if (validateInflight.get(key) === p) validateInflight.delete(key); }
 }
 
 // ---------- 本站会话（qfr_ext，落盘，重启不丢） ----------
@@ -827,31 +1077,6 @@ function saveSessions() {
     fs.writeFileSync(SESSIONS_FILE + '.tmp', JSON.stringify(sessions), { mode: 0o600 });
     fs.renameSync(SESSIONS_FILE + '.tmp', SESSIONS_FILE);
   } catch (e) { log({ ev: 'sessions-save-error', err: String(e && e.message) }); }
-}
-// ---------- QFClash 内嵌登录记录（2.0.3 更新 3） ----------
-// 登录垫片在带 qfr_src=qfclash 标记的 /qf-login 成功时经内网接口记一笔；
-// 个人中心「登录设备」据此显示「在QFClash应用登录中」＋登录时间，下线时
-// 标记 revoked 并经 mcForceCloseUserSessions 终止该账号控制台会话。
-const QFCLASH_LOGINS_FILE = path.join(DATA_DIR, 'qfclash-logins.json');
-let qfclashLogins = [];
-try { const v = JSON.parse(fs.readFileSync(QFCLASH_LOGINS_FILE, 'utf8')); if (Array.isArray(v)) qfclashLogins = v; } catch (e) {}
-function saveQfclashLogins() {
-  try {
-    fs.mkdirSync(DATA_DIR, { recursive: true });
-    fs.writeFileSync(QFCLASH_LOGINS_FILE + '.tmp', JSON.stringify(qfclashLogins), { mode: 0o600 });
-    fs.renameSync(QFCLASH_LOGINS_FILE + '.tmp', QFCLASH_LOGINS_FILE);
-  } catch (e) { log({ ev: 'qfclash-logins-save-error', err: String(e && e.message) }); }
-}
-function noteQfclashLogin(user, ua, xidHash) {
-  // DS-R02-③：记录该次登录的 xid 哈希（与 validateCache 键同构造 sha256(xid+'.'+xid.sig)，不存明文），
-  // 使撤销可按条靶向；loginshim 未上报哈希的旧记录落 null，撤销时回落全账号口径（保持旧行为）。
-  qfclashLogins.push({ id: crypto.randomBytes(8).toString('hex'), user, at: Date.now(), ua: String(ua || '').slice(0, 120), xidHash: /^[0-9a-f]{64}$/.test(String(xidHash || '')) ? String(xidHash) : null, revokedAt: 0 });
-  const mine = qfclashLogins.filter((r) => r.user === user);
-  if (mine.length > 20) {
-    const drop = mine.slice(0, mine.length - 20).map((r) => r.id);
-    qfclashLogins = qfclashLogins.filter((r) => !drop.includes(r.id));
-  }
-  saveQfclashLogins();
 }
 function issueSession(res, auth) {
   const tok = crypto.randomBytes(32).toString('hex');
@@ -923,8 +1148,90 @@ function isAdmin(auth) {
 // ---------- 积分数据（data/points.json，原子写） ----------
 const {createJsonStore, record: jsonRecord} = require('./json-store');
 const pointsStore = createJsonStore(POINTS_FILE, () => ({users:{}}), v => jsonRecord(v.users));
-let pointsData = pointsStore.read();
-function savePoints() { pointsStore.save(pointsData); }
+let pointsStorageAvailable = true;
+let durablePoints;
+try {
+  if (!fs.existsSync(POINTS_FILE) && fs.existsSync(POINTS_FILE + '.tmp')) throw new Error('points-incomplete');
+  durablePoints = pointsStore.read();
+} catch (_) { pointsStorageAvailable = false; }
+let pointsData = durablePoints || { users:{} };
+function savePoints() {
+  if (!pointsStorageAvailable) throw new Error('points-ledger-unavailable');
+  try {
+    pointsStore.save(pointsData, durablePoints);
+    durablePoints = pointsData;
+  }
+  catch (e) { pointsStorageAvailable = false; throw e; }
+}
+function pointsSnapshot(username, now, checkin = false) {
+  if (!pointsStorageAvailable) return null;
+  const object = v => !!v && typeof v === 'object' && !Array.isArray(v);
+  const count = v => Number.isSafeInteger(v) && v >= 0;
+  const fresh = !Object.hasOwn(pointsData.users, username);
+  const rec = fresh ? pointsCore.newRecord(now) : structuredClone(pointsData.users[username]);
+  if (!object(rec) || !Number.isFinite(rec.totalSeconds) || rec.totalSeconds < 0) return null;
+  if (Object.hasOwn(rec, 'earn')) {
+    const e = rec.earn;
+    if (!object(e) || !count(e.balance) || !object(e.days) || !Array.isArray(e.ledger) ||
+        typeof e.checkinDay !== 'string' || !e.ledger.every(x => object(x) &&
+          typeof x.kind === 'string' && Number.isSafeInteger(x.at) && x.at > 0 && x.at <= 8640000000000000 &&
+          Number.isSafeInteger(x.delta) && (x.kind !== 'spend' || (x.delta < 0 && (x.note == null || typeof x.note === 'string'))))) return null;
+  }
+  const device = (pointsData.devices && pointsData.devices[username]) || ('acct:' + username);
+  const days = pointsData.deviceDays;
+  if (days !== undefined && !object(days)) return null;
+  // earnCheckin/earnView 会更新账号及共享设备两个桶；只拷贝这一台的桶，
+  // 以免失败的签到继续占用当日设备上限，或被后续心跳写回。
+  const staged = days && Object.hasOwn(days, device) ? { [device]: structuredClone(days[device]) } : {};
+  let out, earn;
+  try {
+    if (checkin) out = pointsCore.earnCheckin(rec, device, now, staged);
+    earn = pointsCore.earnView(rec, device, now, (days || checkin) ? staged : undefined);
+  } catch (_) { return null; }
+  if (!count(earn.balance) || !count(earn.todayGranted) || earn.todayGranted > earn.todayCap ||
+      (earn.checkinDone && earn.todayGranted === 0) || !count(earn.deviceGrantedToday) || earn.deviceGrantedToday > earn.todayCap) return null;
+  if (fresh || checkin) {
+    // 同步原子替换之前不发回成功；失败恢复完整旧快照（含首次建档）。
+    const before = pointsData;
+    pointsData = { ...before, users: { ...before.users, [username]: rec } };
+    if (days || checkin) pointsData.deviceDays = { ...days, ...staged };
+    try { savePoints(); }
+    catch (_) {
+      pointsData = before;
+      log({ ev: 'points-save-error', action: checkin ? 'checkin' : 'first-read' });
+      return null;
+    }
+  } else {
+    // PT-D1：与旧读路径一样，在校验完成后保留日高水位和迁移状态。
+    // 否则读到次日后再回拨，签到可能落回前一日，随后又可再签。
+    pointsData.users[username].earn = rec.earn;
+    if (days) days[device] = staged[device];
+  }
+  return { rec, earn, out };
+}
+function pointsUnavailable(res) {
+  return sendJson(res, 503, { ok: false, code: 'POINTS_UNAVAILABLE', msg: '积分账本暂不可用，请稍后重新查询。' });
+}
+function welfareSpends(rec, username) {
+  const ledger = rec.earn.ledger;
+  // 保持旧接口的最近 20 笔支出及原金额；只标注同一笔的确证状态。
+  // 没有退款或待对账凭据不等于已发放。按入账顺序，不按可回拨的时钟。
+  return ledger.filter(x => x.kind === 'spend').slice(-20).reverse().map(x => {
+    const row = { ...x };
+    delete row.welfareState;
+    const id = x.welfareId;
+    if (typeof id !== 'string' || !/^welfare-[0-9a-f]{32}$/.test(id)) return row;
+    const linked = ledger.filter(entry => entry.welfareId === id);
+    const pending = rec.welfarePending;
+    if (linked.length === 1 && pending && pending.id === id && pending.username === username && pending.cost === -x.delta) {
+      row.welfareState = 'pending';
+    } else if (linked.length === 2 && linked[0] === x && linked[1].kind === 'welfare_refund' &&
+               linked[1].delta === -x.delta && (!pending || pending.id !== id)) {
+      row.welfareState = 'refunded';
+    }
+    return row;
+  });
+}
 // X-17：心跳写盘 5 秒合并窗口——同一进程 5 秒内多次心跳只落盘一次，其余的
 // 记一次延时落盘（5 秒窗口一到即补写，不丢分）。只改落盘节奏，不改积分计算
 // 口径。写盘失败时调用方在响应里带 persisted:false，前端下次心跳重带一次。
@@ -1245,7 +1552,7 @@ function readJsonBody(req, maxBytes) {
 }
 function forbiddenPage(res) {
   sendHtml(res, 403, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>无法打开 · QFRemote</title>'
-    + '<style>body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F4F7FB;color:#1c2733}.wrap{max-width:430px;margin:0 auto;padding:40px 16px}.card{background:#fff;border:1px solid #DFE7F2;border-radius:14px;padding:24px 20px}h1{font-size:18px;color:#0B2B5B;margin:0 0 10px}p{font-size:14px;line-height:1.8;color:#43536a}</style></head>'
+    + '<style>body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F7F7F8;color:#09090B}.wrap{max-width:430px;margin:0 auto;padding:40px 16px}.card{background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px}h1{font-size:18px;color:#000000;margin:0 0 10px}p{font-size:14px;line-height:1.8;color:#52525B}</style></head>'
     + '<body><div class="wrap"><div class="card"><h1>本页面仅站长可打开</h1><p>请先使用站长账号登录 QFRemote，再从软件中打开站长管理页。普通账号没有此权限。</p></div></div></body></html>');
 }
 
@@ -1895,7 +2202,7 @@ async function buildHomeStats(req, auth) {
         const obs = presenceObsFor(auth.user, nid);
         const stale = on && obs.lastAgentPongAgeMs != null && obs.lastAgentPongAgeMs > PRESENCE_FRESH_MS;
         // 只回名称/系统/分组/在线：不回 host/ip 等地址字段（公开面红线）
-        devices.push({ name: n.name || n.rname || '', os: n.osdesc || '', group: gname, online: on, stale: !!stale, lastAgentPong: obs.lastAgentPong, lastAgentPongAgeMs: obs.lastAgentPongAgeMs, agentConnectedAt: (typeof n.agct === 'number' && n.agct > 0) ? n.agct : null });
+        devices.push({ nodeid: nid, name: n.name || n.rname || '', os: n.osdesc || '', group: gname, online: on, stale: !!stale, lastAgentPong: obs.lastAgentPong, lastAgentPongAgeMs: obs.lastAgentPongAgeMs, agentConnectedAt: (typeof n.agct === 'number' && n.agct > 0) ? n.agct : null });
       }
     }
     onlineCount = online;
@@ -1916,6 +2223,46 @@ async function buildHomeStats(req, auth) {
 // ---------- 设备解析（网页 SPA 点设备进会话的服务端兜底，根除 name→nodeid 竞态） ----------
 // 只读解析：按设备名精确查 nodeid。nodeid 在 MeshCentral 里有 node//、node/
 // 两种带前缀写法与裸 id 写法，对外一律归一为裸 id，免得调用方再猜格式。
+// 删除设备判定（用户面，2026-12-13 详版实查 D；同日老蒋复核订正）：
+// 可见≠归属——共享设备可见、站长全可见，以可见清单作删除授权会误删
+// 他人节点。删除授权改以节点归属为准：MeshCentral DB 中 node/mesh 文档
+// links 里本人条目具 MESHRIGHT_UNINSTALL（0x8000）或全权（0xFFFFFFFF）
+// 才可删；归属数据源不可用/节点无 links 证据一律 503 fail-closed；
+// 有证据但非本人归属回 404 防枚举。站长在此用户面端点同样不豁免。
+const MESHRIGHT_UNINSTALL = 0x8000;
+function linkRightsFor(links, username) {
+  if (!links || typeof links !== 'object') return null;
+  const want = String(username || '').toLowerCase();
+  if (!want) return null;
+  for (const k of Object.keys(links)) {
+    const bare = k.replace(/^user\/\//, '').replace(/^user\//, '').toLowerCase();
+    if (bare !== want) continue;
+    const v = links[k];
+    const rights = (v && typeof v === 'object') ? v.rights : v;
+    return Number.isFinite(rights) ? rights : null;
+  }
+  return undefined; // links 存在但无本人条目
+}
+function decideDeviceDeleteOwned(docs, username, nodeid) {
+  const nid = normalizeNodeId(nodeid);
+  if (!nid) return { ok: false, status: 400, code: 'VALIDATION', msg: '请提供要删除的设备标识。' };
+  const unavailable = { ok: false, status: 503, code: 'QFR_OWNERSHIP_UNAVAILABLE', msg: '设备归属查询失败，暂不能删除，请稍后再试。' };
+  if (!docs || typeof docs.get !== 'function') return unavailable;
+  const node = docs.get('node//' + nid) || docs.get('node/' + nid) || null;
+  if (!node) return unavailable;
+  let sawEvidence = false;
+  const candidates = [node];
+  if (node.meshid && docs.get(node.meshid)) candidates.push(docs.get(node.meshid));
+  for (const doc of candidates) {
+    const rights = linkRightsFor(doc.links, username);
+    if (rights === undefined) { sawEvidence = true; continue; }
+    if (rights === null) continue;
+    sawEvidence = true;
+    if (rights === 0xFFFFFFFF || (rights & MESHRIGHT_UNINSTALL) !== 0) return { ok: true, nodeid: nid };
+  }
+  if (!sawEvidence) return unavailable;
+  return { ok: false, status: 404, code: 'NOT_FOUND', msg: '这台设备不在你的设备列表中。' };
+}
 function normalizeNodeId(raw) {
   return String(raw || '').replace(/^node\/\//, '').replace(/^node\//, '');
 }
@@ -1956,11 +2303,188 @@ function resolveDeviceByName(nodesByMesh, queryName) {
   return { ok: true, nodeid: one.nodeid, name: one.name, online: true };
 }
 
+
+// 补改线3（W-040 六类全审核 / W-055 二审通知站长）：订单裁定结果统一
+// 通知与二审入队。修复前：一审通过只 resolve 一审事件、不生成二审
+// 待审事件（站长二审队列靠 instant-review 一条路才有事件）；二审裁定
+// 不 resolve 二审事件（pending 泄漏）；判假/驳回/通过无站长通知事件。
+// 现：任何成功裁定 → owner_notice 事件（refId 带阶段+结论+时刻防去重
+// 吞并）；一审通过 → 另入队 order stage2 待站长二审；二审裁定 →
+// resolve order 事件。失败只记日志，不回滚已落账裁定。
+function notifyOwnerOrderResult(order, out, actor, decision, now) {
+  try {
+    if (!order || !out || !out.ok) return;
+    const stage = out.stage || null;
+    reviewEvents.enqueue('owner_notice', order.id + ':s' + stage + ':' + decision + ':' + now, {
+      kind: 'order-review-result', orderId: order.id, username: order.username || null,
+      stage, decision, actor, fake: !!out.fake, issued: !!out.issued,
+      awaitingOwnerReview: stage === 1 && decision === 'approve',
+    });
+    if (stage === 1 && decision === 'approve') {
+      reviewEvents.enqueue('order', order.id, { stage: 2, awaitingOwnerReview: true, username: order.username || null, planName: order.planName || null, amount: order.amount });
+    }
+    if (stage === 2) reviewEvents.resolve('order', order.id, actor, 'review2-' + decision);
+    log({ ev: 'owner-notified-order-result', orderId: order.id, stage, decision, actor });
+  } catch (e) { log({ ev: 'owner-notify-order-failed', orderId: order && order.id, err: String(e && e.message || e) }); }
+}
+
 // ---------- 路由 ----------
-const server = http.createServer(async (req, res) => {
+// Isolated product assembly point. No implicit authority, environment-driven
+// plugin loading, legacy SSO fallback or dependency on the P29 gateway.
+function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeLoginAssembly) {
+  let product = null, nativeProduct = null;
+  try {
+    const { createProductGateway } = loadProductSession('gateway.cjs', __filename);
+    product = createProductGateway(productConfig, hash => Object.hasOwn(sessions, hash) ? sessions[hash] : null);
+  } catch (_) { /* the reserved namespace remains unavailable */ }
+  // A separate composition input, never created from browser auth, config
+  // requests, environment, or the existing product gateway.
+  if (nativeConfig !== undefined) {
+    try {
+      const { createProductNativeGateway } = loadProductSession('native-gateway.cjs', __filename);
+      nativeProduct = createProductNativeGateway(nativeConfig);
+    } catch (e) {
+      log({ ev: 'native-gateway-unavailable', err: String(e && e.message || e) });
+    }
+  }
+  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly));
+  // Optional in-process receipt composition only; no HTTP route or input sender.
+  // The default launcher passes no ports and remains view-only.
+  if (typeof touchReceiptPorts?.permits === 'function' &&
+      typeof touchReceiptPorts?.isTrusted === 'function') {
+    const { createReceiptMatcher } = loadProductSession('touch5-receipt.cjs', __filename);
+    const { randomUUID } = require('node:crypto');
+    const { performance } = require('node:perf_hooks');
+    const now = () => Math.floor(performance.timeOrigin + performance.now());
+    const policy = Object.freeze({ permits: touchReceiptPorts.permits, isTrusted: touchReceiptPorts.isTrusted });
+    Object.defineProperty(server, 'beginTouchReceipt', { value: intent => {
+      const id = randomUUID();
+      const pending = createReceiptMatcher({
+        account: intent?.account, device: intent?.device, session: intent?.session,
+        revision: intent?.revision, action: intent?.action, id, deadline: now() + 4000
+      }, policy);
+      return Object.freeze({ id, consume: receipt => pending(receipt, now()) });
+    } });
+  }
+  if (touchReceiptPorts?.sessionAuthority && touchReceiptPorts?.hostInput &&
+      typeof touchReceiptPorts.hostOwnerFor === 'function') {
+    const { createTouchSessionBroker } = loadProductSession('touch5-session.cjs', __filename);
+    const { requireHostControl } = loadProductSession('host-control-consent.cjs', __filename);
+    const ports = new WeakMap();
+    const gate = requireHostControl(touchReceiptPorts.sessionAuthority, touchReceiptPorts.hostOwnerFor, handle => {
+      ports.get(handle)?.close();
+      ports.delete(handle);
+    });
+    const create = gate && createTouchSessionBroker({ authority: gate.authority, host: touchReceiptPorts.hostInput });
+    if (create) Object.defineProperty(server, 'createTouchSession', { value: handle => {
+      const port = create(handle);
+      if (!port) return null;
+      const previous=ports.get(handle);
+      if(previous)return previous;
+      const bound=Object.freeze({...port,watchRevocation:(binding,listener)=>gate.watch(handle,binding,listener)});
+      ports.set(handle,bound);
+      return bound;
+    } });
+  }
+  return server;
+}
+// Native login + gateway assembly (A3 issuer + A4 signed authority):
+// mounted only when the deployment provisions all three of
+// QFR_NATIVE_CONFIG_FILE, QFR_NATIVE_SIGNING_KEY_FILE and
+// QFR_NATIVE_AUTHORITY_CONFIG_FILE. Unconfigured keeps the namespace at
+// 503 exactly as today; partial/invalid configuration logs loudly and
+// also stays 503 rather than issuing unbound tickets. Device ownership
+// comes from the LEA binding ledger; softwareView stays unprovisioned
+// until a QFCore readonly worker exists, so view refuses honestly.
+let nativeLoginAssembly = null, nativeGatewayConfig = undefined;
+try {
+  const nativeEnv = [process.env.QFR_NATIVE_CONFIG_FILE,
+    process.env.QFR_NATIVE_SIGNING_KEY_FILE,
+    process.env.QFR_NATIVE_AUTHORITY_CONFIG_FILE];
+  if (nativeEnv.some(Boolean)) {
+    if (!nativeEnv.every(Boolean)) {
+      throw new Error('QFR_NATIVE_CONFIG_FILE, ' +
+        'QFR_NATIVE_SIGNING_KEY_FILE and ' +
+        'QFR_NATIVE_AUTHORITY_CONFIG_FILE must be set together');
+    }
+    if (!leaCore) throw new Error('LEA binding ledger unavailable');
+    const { loadNativeProdConfig, createNativeProdAssembly } =
+      loadProductSession('native-prod-assembly.cjs', __filename);
+    const { loadNativeAuthorityConfig, createNativeAuthorityAssembly } =
+      loadProductSession('native-authority-assembly.cjs', __filename);
+    const { config, signingKey } = loadNativeProdConfig(
+      process.env.QFR_NATIVE_CONFIG_FILE,
+      process.env.QFR_NATIVE_SIGNING_KEY_FILE);
+    const authorityConfig = loadNativeAuthorityConfig(
+      process.env.QFR_NATIVE_AUTHORITY_CONFIG_FILE);
+    if (authorityConfig.deployment !== config.deployment ||
+        authorityConfig.origin !== config.origin ||
+        authorityConfig.issuer !== config.issuer) {
+      throw new Error('native authority config deployment/origin/issuer ' +
+        'must match native prod config');
+    }
+    const { createPublicKey } = require('crypto');
+    const authorityAssembly = createNativeAuthorityAssembly(
+      authorityConfig, {
+        ledger: lic,
+        issuerPublicKey: createPublicKey(signingKey),
+        listBoundDevices: (username) =>
+          leaCore.devicesForAccount(username).map((deviceId) => {
+            const b = leaCore.getBinding(deviceId);
+            return { deviceId, epoch: (b && b.binding_epoch) || 0,
+              state: (b && b.state) || 'ACTIVE' };
+          }),
+        onSyncError: (deviceId, err) => log({
+          ev: 'native-authority-sync-error', device: deviceId,
+          err: String(err && err.message || err) }),
+      });
+    nativeLoginAssembly = createNativeProdAssembly({
+      config, signingKey,
+      verifyPassword: (u, p) => verifyAccountPassword(u, p),
+      evaluateAccount: (u) => lic.evaluate(u, Date.now(),
+        { channel: 'software' }),
+      resolveIdentity: (u) => authorityAssembly.resolveIdentity(u),
+    });
+    nativeGatewayConfig = nativeLoginAssembly.gatewayConfig(
+      authorityAssembly.gatewayRest());
+    log({ ev: 'native-login-assembly-ready' });
+  }
+} catch (e) {
+  log({ ev: 'native-login-assembly-unavailable', err: String(e && e.message || e) });
+  nativeLoginAssembly = null;
+  nativeGatewayConfig = undefined;
+}
+const server = createExtServer(undefined, nativeGatewayConfig, undefined, nativeLoginAssembly);
+
+async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly) {
   try {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
+
+    // Native login issuer paths, before the qfcore product namespace that
+    // would otherwise swallow them (native-login/native-marker are not
+    // under native/).
+    if (p === '/license/api/qfcore/native-login/v1' ||
+        p === '/license/api/qfcore/native-marker/v1') {
+      res.setHeader('Cache-Control','no-store, private');
+      if (!nativeLoginAssembly) return sendJson(res,503,{ok:false,code:'NATIVE_AUTHORITY_UNAVAILABLE'});
+      return await nativeLoginAssembly.handle(req,res);
+    }
+
+    // Reserved separately, before the browser gateway or legacy resolver.
+    if (p === '/license/api/qfcore/native' || p.startsWith('/license/api/qfcore/native/')) {
+      res.setHeader('Cache-Control','no-store, private');
+      if (p !== '/license/api/qfcore/native/v1') return sendJson(res,404,{ok:false,code:'NOT_FOUND'});
+      if (!nativeProduct) return sendJson(res,503,{ok:false,code:'NATIVE_AUTHORITY_UNAVAILABLE'});
+      return await nativeProduct.handle(req,res);
+    }
+
+    // Reserve this namespace BEFORE resolveAuth, version recording and Mesh.
+    if (p === '/license/api/qfcore' || p.startsWith('/license/api/qfcore/') ||
+        /^\/license\/api\/qfcore(?:[\/?#\\]|%|$)/.test(req.url)) {
+      if (!product) return sendJson(res, 503, { ok: false, code: 'QFCORE_UNAVAILABLE' });
+      return await product.handle(req, res);
+    }
 
     if (req.method === 'GET' && p === '/health') return sendJson(res, 200, { ok: true });
 
@@ -2019,7 +2543,11 @@ const server = http.createServer(async (req, res) => {
           const r = (lic.state().deviceReviews || []).find((x) => x.id === ev.refId);
           if (r) detail.review = { id: r.id, accounts: r.accounts, platform: r.platform, status: r.status, createdAt: r.createdAt, evidence: r.evidence };
         } else if (ev.type === 'profile_mod') {
+          const unavailable = profileCore?.reviewLedgerFailure();
+          if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
           if (profileCore) detail.profileMod = profileCore.getRecordView(ev.refId);
+        } else if (ev.type === 'growth' && growthLedger) {
+          detail.growth = growthLedger.adminOverview(nowA);
         }
         return sendJson(res, 200, detail);
       }
@@ -2040,6 +2568,8 @@ const server = http.createServer(async (req, res) => {
       // 资料申诉快照：助手核验被驳回的昵称/头像原文（头像按审核时快照 MIME 回）
       const pmShotM = p.match(/^\/assistant-api\/profile-mod\/([^/]+)\/snapshot$/);
       if (req.method === 'GET' && pmShotM) {
+        const unavailable = profileCore?.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         const snapId = decSeg(pmShotM[1]);
         const snap = (profileCore && snapId !== null) ? profileCore.getSnapshot(snapId) : null;
         if (!snap) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -2068,9 +2598,14 @@ const server = http.createServer(async (req, res) => {
           if (action !== 'approve' && action !== 'reject' && action !== 'fake') return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
           // #37：助手一审可判假（action=fake）——orders-core 一审判假分支直接
           // 驳回关单、不封号不到二审，并累计当日判假计数/入口冻结。
-          const out = payOrders.decide(refId, action, ACTOR, nowA, {});
+          // 阶段守卫（与站长后台同款）：调用方声明 stage 时强制核对，不符
+          // 即 409 零变更；未声明时沿旧口径（助手外部调用兼容）。
+          const wantStageA = Number(body.stage);
+          const hooksA = (wantStageA === 1 || wantStageA === 2) ? { expectStage: wantStageA } : {};
+          const out = payOrders.decide(refId, action, ACTOR, nowA, hooksA);
           if (out.ok) {
             if (out.stage === 1) reviewEvents.resolve('order', refId, ACTOR, 'review1-' + action);
+            notifyOwnerOrderResult(o, out, ACTOR, action, nowA); // 补改线3：二审入队+任何结果通知站长
             // owner 通道 stage2 判假：核心已封禁＋回收钥，补 MC 锁定位联动（与后台口径齐；stage1 判假不补，守 #37）
             // DS 门二 P1-01：联动加异常边界——核心裁定已落账，联动失败只记日志待补锁，绝不让 decide 响应 500/悬挂。
             if (tokenRole === 'owner' && out.fake && out.stage === 2) {
@@ -2143,7 +2678,66 @@ const server = http.createServer(async (req, res) => {
           log({ ev: tokenRole === 'owner' ? 'owner-decide' : 'assistant-decide', type, refId, action, actor: ACTOR, role: tokenRole, ok: !!(out && out.ok) });
           return sendJson(res, out && out.ok ? 200 : 409, out || { ok: false });
         }
+        if (type === 'growth') {
+          // 邀请活动审核：关系判定/售后可由助手辅助；永久 Pro 终审与
+          // 重大处罚须独立管理主体（合同第八章）——助手令牌不得终审，
+          // 仅站长令牌（owner）可裁终审。
+          if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+          let outG;
+          if (refId.startsWith('final-review:')) {
+            if (tokenRole !== 'owner') return sendJson(res, 409, { ok: false, code: 'OWNER_FINAL_REVIEW', msg: '永久 Pro 终审须由站长独立处理，助手接口不能终审。' });
+            if (action !== 'approve' && action !== 'revoke') return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            outG = growthLedger.decideFinalReview(refId.slice('final-review:'.length), action, body.reason, nowA, ACTOR);
+          } else if (refId.startsWith('case_')) {
+            if (action !== 'approve' && action !== 'reject') return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            outG = growthLedger.decideCase(refId, action, body.remedy || {}, nowA, ACTOR);
+          } else if (refId.startsWith('eligibility:')) {
+            return sendJson(res, 200, { ok: true, note: '资格已登记，等待用户手动领取后进终审。' });
+          } else {
+            if (!['approve', 'invalidate', 'penalize-inviter'].includes(action)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+            if (action === 'penalize-inviter' && tokenRole !== 'owner') return sendJson(res, 409, { ok: false, code: 'OWNER_PENALTY', msg: '活动处罚须由站长独立处理。' });
+            outG = growthLedger.reviewRelation(refId, action, body, nowA, ACTOR);
+          }
+          if (outG && outG.ok) reviewEvents.resolve('growth', refId, ACTOR, 'growth-' + action);
+          log({ ev: 'assistant-decide', type, refId, action, ok: !!(outG && outG.ok), role: tokenRole });
+          return sendJson(res, outG && outG.ok ? 200 : 409, outG || { ok: false });
+        }
         return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: 'type 不正确。' });
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
+    // ===== 邀请活动/三轮审核内网接口（仅回环 + 密钥文件鉴权）=====
+    if (p.startsWith('/internal/growth/') || p.startsWith('/internal/review/')) {
+      if (!isInternal(req)) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+      const bodyI = await readJsonBody(req);
+      const nowI = Date.now();
+      if (req.method === 'POST' && p === '/internal/growth/confirm-effective') {
+        if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+        return sendJson(res, 200, growthLedger.confirmEffective(String(bodyI.username || ''), String(bodyI.evidence || 'internal'), nowI, { name: 'internal' }));
+      }
+      if (req.method === 'GET' && p === '/internal/review/rounds/status') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        return sendJson(res, 200, Object.assign(reviewSchedule.status(nowI), { pendingCounts: reviewEvents.counts() }));
+      }
+      // 三轮批次认领：外部自动化按 09:00/15:00/21:00 触发；同轮防重，
+      // 任务身份保留 events 队列原 id。旧 09:30/20:30 触发一律拒绝并留痕。
+      if (req.method === 'POST' && p === '/internal/review/round-claim') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        const schedMod = require('./review-schedule-core');
+        if (schedMod.isLegacyRoundTime(bodyI.roundTime)) {
+          log({ ev: 'review-round-legacy-rejected', roundTime: String(bodyI.roundTime) });
+          return sendJson(res, 409, { ok: false, code: 'LEGACY_ROUND_DEPRECATED', msg: '旧两轮审核（09:30/20:30）已废止，请按每日三轮 09:00/15:00/21:00 触发。' });
+        }
+        const pending = reviewEvents.list(0, { status: 'pending', limit: 200 }).events;
+        const out = reviewSchedule.claimRound(nowI, String(bodyI.actor || 'scheduler'), pending.map((e) => e.id), { force: bodyI.force === true });
+        if (!out.ok) return sendJson(res, out.code === 'REVIEW_SCHEDULE_UNAVAILABLE' ? 503 : 409, out);
+        return sendJson(res, 200, { ok: true, round: out.round, tasks: pending });
+      }
+      if (req.method === 'POST' && p === '/internal/review/round-complete') {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        const out = reviewSchedule.completeRound(String(bodyI.roundId || ''), bodyI.result || null, nowI, String(bodyI.actor || 'scheduler'));
+        return sendJson(res, out.code === 'REVIEW_SCHEDULE_UNAVAILABLE' ? 503 : 200, out);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }
@@ -2157,18 +2751,13 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/internal/license/login-check') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        const d = lic.evaluate(username, now, { channel: body.channel === 'web' ? 'web' : (body.channel === 'qfclash' ? 'qfclash' : 'software'), deviceCode: body.deviceCode || null, platform: body.platform || null });
+        const d = lic.evaluate(username, now, { channel: body.channel === 'web' ? 'web' : 'software', deviceCode: body.deviceCode || null, platform: body.platform || null });
         d.enforce = licEnforce(cfg, username);
         if (!d.allow && cfg.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username, code: d.code, channel: body.channel || 'software' });
         if (!d.allow) lic.save();
-        return sendJson(res, 200, Object.assign({ ok: true }, d));
-      }
-      if (req.method === 'POST' && p === '/internal/license/qfclash-login-note') {
-        const username = String(body.username || '').trim().toLowerCase();
-        if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        noteQfclashLogin(username, body.ua || '', body.xidHash || null);
-        log({ ev: 'qfclash-login-note', target: username });
-        return sendJson(res, 200, { ok: true });
+        // ⑥删号冷静期标记（附加字段，不改 allow 判定：撤销入口须可达）
+        const delGate = accountSelfService ? accountSelfService.deletionGate(username) : { deletionPending: false };
+        return sendJson(res, 200, Object.assign({ ok: true }, d, delGate));
       }
       if (req.method === 'POST' && p === '/internal/license/ban-event') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -2255,26 +2844,48 @@ const server = http.createServer(async (req, res) => {
       if (req.method === 'POST' && p === '/internal/license/register-success') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        lic.registerSuccess(username, String(body.deviceHash || ''), String(body.ip || ''), now);
-        return sendJson(res, 200, { ok: true });
+        const registrationIP = lic.registrationLedgerIP(body.ip);
+        lic.registerSuccess(username, String(body.deviceHash || ''), registrationIP, now);
+        // 注册时填邀请码：绑定失败不影响注册成功（补填窗内可再绑）
+        let invite = null;
+        if (growthLedger && body.inviteCode) {
+          try {
+            const reg = lic.state().regLedger || { byDevice: {}, byIp: {} };
+            const codeRec = growthLedger._store().codes[String(body.inviteCode).trim().toUpperCase()];
+            const inviter = codeRec ? (codeRec.official ? codeRec.beneficiary : codeRec.owner) : null;
+            const dh = String(body.deviceHash || ''), ip = registrationIP;
+            invite = growthLedger.bindInvite({
+              invitee: username, code: body.inviteCode, registeredAt: now,
+              sameDeviceAsInviter: !!(inviter && dh && reg.byDevice[dh] && reg.byDevice[dh].username === inviter),
+              sameIpAsInviter: !!(inviter && ip && reg.byIp[ip] && reg.byIp[ip].username === inviter),
+              deviceSeenForOtherAccount: !!(dh && reg.byDevice[dh] && reg.byDevice[dh].username !== username),
+            }, now);
+          } catch (e) { log({ ev: 'growth-register-bind-error', user: username, err: String(e && e.message || e) }); }
+        }
+        return sendJson(res, 200, { ok: true, invite });
       }
       if (req.method === 'POST' && p === '/internal/license/issue') {
         // 内网发码（代审/协调工具与测试用；与站长后台同一口径：来源必选无默认）
         const username = String(body.username || '').trim().toLowerCase();
         const plan = String(body.plan || '');
         if (!LIC_PLANS[plan]) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: '套餐不正确。' });
+        if (plan === 'permanent') return sendJson(res, 400, { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。' });
         if (body.source !== 'paid' && body.source !== 'free') return sendJson(res, 400, { ok: false, code: 'SOURCE_REQUIRED', msg: '必须选择密钥来源。' });
         const docs = loadDb();
         if (!findDbUser(docs, username)) return sendJson(res, 404, { ok: false, msg: '账号不存在。' });
         let orderId = null;
         if (body.source === 'paid') { const o = lic.createOrder(username, plan, now); o.status = 'paid'; o.channel = 'admin-paid-record'; o.paidAt = now; lic.save(); orderId = o.id; }
+        // 与站长后台同口径：发放并立即激活默认开（activateNow:false 才待兑换），
+        // 付费入账激活后网页版随之开通（2026-12-13 站长实测修复）。
         if (body.source === 'paid') {
           const g = lic.grantPurchase(username, plan, body.source, now, { actor: 'internal', orderId });
           if (g.alreadyPermanent) return sendJson(res, 400, { ok: false, code: 'ALREADY_PERMANENT' });
-          return sendJson(res, 200, { ok: true, keyId: g.key.id, maskedKey: licMaskKey(g.key.str), swapped: !!g.swapped, stacked: !!g.stacked });
+          const actI = body.activateNow === false ? null : lic.activateIssuedKey(username, g.key.id, now, { actor: 'internal' });
+          return sendJson(res, 200, { ok: true, keyId: g.key.id, maskedKey: licMaskKey(g.key.str), swapped: !!g.swapped, stacked: !!g.stacked, upgradedWeb: !!g.upgradedWeb, lifecycle: actI ? actI.lifecycle : g.key.lifecycle, webEnabled: lic.buildStatusView(username, now).webEnabled });
         }
         const rec = lic.issueKey(username, plan, body.source, now, { actor: 'internal', orderId });
-        return sendJson(res, 200, { ok: true, keyId: rec.id, maskedKey: licMaskKey(rec.str) });
+        const actI2 = body.activateNow === false ? null : lic.activateIssuedKey(username, rec.id, now, { actor: 'internal' });
+        return sendJson(res, 200, { ok: true, keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: actI2 ? actI2.lifecycle : rec.lifecycle, webEnabled: lic.buildStatusView(username, now).webEnabled });
       }
       if (req.method === 'POST' && p === '/internal/license/test-set-trial') {
         if (!lic.readConfig().testHooks) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -2314,6 +2925,51 @@ const server = http.createServer(async (req, res) => {
         const st = lic.state();
         const masked = Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, plan: k.plan, source: k.source, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, createdAt: k.createdAt }));
         return sendJson(res, 200, { ok: true, mirrorPublish: lic.mirrorStats(), config: cfg, keys: masked, bans: st.bans.slice(-30), orders: Object.values(st.orders).slice(-30), shadowEvents: st.shadowEvents.slice(-30), accounts: st.accounts });
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+    }
+
+    // ===== 主题（2026-12-13 补做）：列表/选择/保存/Pro自定义上传 =====
+    if (p.startsWith('/theme/api/')) {
+      if (!themeCore) return sendJson(res, 500, { ok: false, msg: '主题模块未加载。' });
+      const auth = await resolveAuth(req);
+      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      const me = String(auth.user).toLowerCase();
+      const entitlement = lic.buildStatusView(me, Date.now()).entitlement || {};
+      const proActive = !!entitlement.proActive;
+      if (req.method === 'GET' && p === '/theme/api/list') return sendJson(res, 200, { ok: true, proActive, themes: themeCore.list(proActive), ...themeCore.viewOf(me, proActive) });
+      if (req.method === 'GET' && p === '/theme/api/me') return sendJson(res, 200, {
+        ok: true, ...themeCore.viewOf(me, proActive), username: me, proActive, proUntil: entitlement.proUntil ?? null
+      });
+      if (req.method === 'POST' && p === '/theme/api/select') {
+        const body = await readJsonBody(req);
+        const out = themeCore.select(me, body.themeId, proActive);
+        return sendJson(res, out.status, out.json);
+      }
+      if (req.method === 'POST' && p === '/theme/api/custom') {
+        const body = await readJsonBody(req, 1024 * 1024);
+        const out = themeCore.uploadCustom(me, body.dataUrl, proActive);
+        return sendJson(res, out.status, out.json);
+      }
+      if (p.startsWith('/theme/api/ai/')) {
+        if (!themeAiCore) return sendJson(res, 500, { ok: false, msg: '主题 AI 模块未加载。' });
+        if (req.method === 'GET' && p === '/theme/api/ai/me') return sendJson(res, 200, { ok: true, ...themeAiCore.status(me, proActive) });
+        if (req.method === 'GET' && p === '/theme/api/ai/job') {
+          const out = themeAiCore.getJob(me, u.searchParams.get('id'));
+          return sendJson(res, out.status, out.json);
+        }
+        if (req.method === 'POST' && p === '/theme/api/ai/generate') {
+          const body = await readJsonBody(req, 3 * 1024 * 1024);
+          const out = themeAiCore.submit(me, { dataUrl: body.dataUrl, prompt: body.prompt }, proActive);
+          return sendJson(res, out.status, out.json);
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
+      if (req.method === 'GET' && p === '/theme/api/custom/icon') {
+        const got = themeCore.readCustomIcon(me);
+        if (!got) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+        res.writeHead(200, { 'Content-Type': got.mime, 'Content-Length': got.bytes.length, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(got.bytes);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }
@@ -2374,7 +3030,11 @@ const server = http.createServer(async (req, res) => {
         const out = await profileCore.submit(me, body, Date.now());
         return sendJson(res, out.status, out.json);
       }
-      if (req.method === 'GET' && p === '/profile/mod/records') return sendJson(res, 200, { ok: true, records: profileCore.listRecords(me, Number(u.searchParams.get('limit')) || 50) });
+      if (req.method === 'GET' && p === '/profile/mod/records') {
+        const unavailable = profileCore.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
+        return sendJson(res, 200, { ok: true, records: profileCore.listRecords(me, Number(u.searchParams.get('limit')) || 50) });
+      }
       const apM = p.match(/^\/profile\/mod\/([^/]+)\/appeal$/);
       if (req.method === 'POST' && apM) {
         const body = await readJsonBody(req);
@@ -2400,20 +3060,29 @@ const server = http.createServer(async (req, res) => {
     // 品牌付款卡与示例图（#21 资产：pay-cards 终版 8 张＋示例图 v5，部署于 EXT_ASSETS_DIR）
     const cardM = p.match(/^\/license\/pay-cards\/(pay-(?:wechat|alipay)-(?:2|6|9\.9|18)\.png)$/);
     if (req.method === 'GET' && cardM) {
-      const fp = path.join(EXT_ASSETS_DIR, 'pay-cards', cardM[1]);
+      let fp = path.join(EXT_ASSETS_DIR, 'pay-cards', cardM[1]);
+      if (!fs.existsSync(fp)) fp = path.join(__dirname, 'assets', 'pay-cards', cardM[1]); // 仓内资产兜底，部署未同步 EXT_ASSETS_DIR 时不 404
       if (!fs.existsSync(fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       const buf = fs.readFileSync(fp);
       res.writeHead(200, { 'Content-Type': 'image/png', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
       return res.end(buf);
     }
     if (req.method === 'GET' && p === '/license/assets/pay-example.jpg') {
-      const fp = path.join(EXT_ASSETS_DIR, 'pay-example.jpg');
+      let fp = path.join(EXT_ASSETS_DIR, 'pay-example.jpg');
+      if (!fs.existsSync(fp)) fp = path.join(__dirname, 'assets', 'pay-example.jpg'); // 仓内资产兜底（pay-example.jpg 随仓，289,492 B）
       if (!fs.existsSync(fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
       const buf = fs.readFileSync(fp);
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Content-Length': buf.length, 'Cache-Control': 'public, max-age=86400' });
       return res.end(buf);
     }
     if (req.method === 'GET' && p === '/license/status') return sendHtml(res, 200, statusPageHtml());
+    // ⑥账号安全页（自助改密/注销入口，须登录）
+    if (req.method === 'GET' && p === '/account/security') {
+      const auth = await resolveAuth(req);
+      if (!auth) { res.writeHead(302, { Location: '/?return=/account/security', 'Cache-Control': 'no-store' }); return res.end(); }
+      if (!_acctSelfPageMod) return sendJson(res, 500, { ok: false, msg: '账号安全页模块未加载。' });
+      return sendHtml(res, 200, _acctSelfPageMod.accountSecurityPageHtml());
+    }
     if (req.method === 'GET' && p === '/license/rebind') {
       if (!rebindPageHtml) return sendJson(res, 500, { ok: false, msg: '换绑申诉页模块未加载。' });
       return sendHtml(res, 200, rebindPageHtml({ deviceCode: u.searchParams.get('dc') || '', platform: u.searchParams.get('platform') || '', channel: u.searchParams.get('ch') || 'web' }));
@@ -2434,6 +3103,91 @@ const server = http.createServer(async (req, res) => {
       // 状态查询核验（裁决批③：全站统一账号＋密码，废止账号＋注册邮箱
       // 路径——本站注册不采邮箱、无邮箱验证码）。失败统一提示不透露账号
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
+      // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
+      // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (p.startsWith('/license/api/self-api-key/')) {
+        if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const me = String(auth.user).toLowerCase();
+        if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
+          const body = await readJsonBody(req);
+          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
+          if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
+          const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
+          return sendJson(res, 200, {
+            ok: true,
+            id: out.id,
+            secret: out.secret,
+            shownOnce: true,
+            deviceId: out.deviceId,
+            account: out.account,
+            manual: out.manual,
+            guide: guide.guide,
+            fast: guide.fast === true,
+          });
+        }
+        if (req.method === 'GET' && p === '/license/api/self-api-key/manual') {
+          const out = apiKeyDesk.downloadManual(me, u.searchParams.get('id') || '');
+          if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
+          const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
+          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
+          const body = await readJsonBody(req);
+          const out = apiKeyDesk.revoke(me, body && body.id);
+          if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
+          return sendJson(res, 200, { ok: true, revoked: true });
+        }
+        if (req.method === 'POST' && p === '/license/api/self-api-key/entitlement') {
+          const body = await readJsonBody(req);
+          const verified = apiKeyDesk.verify(me, body && body.id, body && body.secret);
+          if (!verified.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+          const { issueEntitlement, buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
+          const now = Date.now();
+          const pro = lic.proState(me, now);
+          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
+          return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
+            ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',
+            fast: issued.fast === true,
+            fallback: issued.fallback || null,
+            code: issued.code,
+            ticket: issued.ticket || null,
+            guide: guide.guide,
+          });
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
+      if (p.startsWith('/license/api/account/')) {
+        if (!accountSelfService) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: '账号自助服务暂未开通。' });
+        const auth = await resolveAuth(req).catch(() => null);
+        if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+        const me = String(auth.user).toLowerCase();
+        if (req.method === 'GET' && p === '/license/api/account/deletion-status') {
+          const status = accountSelfService.deletionStatus(me);
+          if (status.ok === false) return sendJson(res, 503, status);
+          return sendJson(res, 200, Object.assign({ ok: true }, status));
+        }
+        if (req.method === 'POST' && p === '/license/api/account/change-password') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.changePassword({ username: me, currentPassword: body.currentPassword, newPassword: body.newPassword, newPassword2: body.newPassword2, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/license/api/account/delete-request') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.requestDeletion({ username: me, password: body.password, confirmText: body.confirmText, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/license/api/account/delete-cancel') {
+          const body = await readJsonBody(req);
+          const out = await accountSelfService.cancelDeletion({ username: me, password: body.password, ip: clientIpFromReq(req) }, accountSelfServiceDeps());
+          return sendJson(res, 200, out);
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
       if (req.method === 'POST' && p === '/license/api/status/query') {
         const body = await readJsonBody(req);
         const username = String(body.username || '').trim().toLowerCase();
@@ -2577,7 +3331,7 @@ const server = http.createServer(async (req, res) => {
           const gateAfterClaim = lic.forceLogoutState ? lic.forceLogoutState(out.from, Date.now()) : null;
           if (gateAfterClaim) {
             try { fl = await executeClaimForceLogout(out.from); } catch (e) { log({ ev: 'transfer-force-logout-error', target: out.from, err: String((e && e.message) || e) }); }
-            return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: fl, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效，其在线会话已强制下线。登录后在软件端重新绑定即可使用。' }));
+            return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: fl, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效。' + forceLogoutFeedback(fl) + '登录后在软件端重新绑定即可使用。' }));
           }
           return sendJson(res, 200, Object.assign({}, out, { forceLogoutExec: { skipped: 'sender-retains-other-valid-key' }, msg: '领取成功，密钥已转入您的账号，原主人一侧该密钥已失效。登录后在软件端重新绑定即可使用。' }));
         }
@@ -2637,6 +3391,11 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!req._cvLogged) recordClientVersion(req, p, auth ? auth.user : null);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
+      // ===== K2 生产路径（授权/会话/回复；身份只认控制台会话） =====
+      if (req.method === 'POST' && (p === '/license/api/k2/authorize' || p === '/license/api/k2/session' || p === '/license/api/k2/reply')) {
+        if (!k2Gateway) return sendJson(res, 503, { ok: false, code: 'K2_UNAVAILABLE', msg: 'K2 服务暂时不可用，请稍后再试。' });
+        return k2Gateway.handle(req, res, p);
+      }
       if (req.method === 'GET' && p === '/license/api/me') {
         const fls2 = lic.forceLogoutState ? lic.forceLogoutState(auth.user, now) : null;
         // enforce 与内网 login-check 同口径补填（阶段 D 缺口修复）：enforce＝
@@ -2648,18 +3407,6 @@ const server = http.createServer(async (req, res) => {
         if (!decisionMe.allow && cfgMe.shadow && !decisionMe.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: decisionMe.code, channel: 'software' });
         if (!decisionMe.allow) lic.save();
         return sendJson(res, 200, Object.assign({ ok: true }, lic.buildStatusView(auth.user, now), { decision: decisionMe }, fls2 ? { forceLogout: true, gateCode: 'G1' } : {}));
-      }
-      if (req.method === 'GET' && p === '/license/api/qfclash-access') {
-        // QFClash 内嵌渠道准入（2.0.3 更新 3）：按 qfclash 渠道判许可——
-        // 有效密钥/试用在期放行进控制台，未激活/过期回 G 类码供客户端
-        // 自动打开购买页；不判槽位、不记绑定（evaluate 内已隔离）。
-        const cfgQc = lic.readConfig();
-        const decisionQc = lic.evaluate(auth.user, now, { channel: 'qfclash' });
-        decisionQc.enforce = licEnforce(cfgQc, auth.user);
-        if (!decisionQc.allow && cfgQc.shadow && !decisionQc.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: decisionQc.code, channel: 'qfclash' });
-        if (!decisionQc.allow) lic.save();
-        const viewQc = lic.buildStatusView(auth.user, now);
-        return sendJson(res, 200, { ok: true, allow: decisionQc.allow, code: decisionQc.code, msgCode: decisionQc.msgCode || null, keyExpiresMs: decisionQc.keyExpiresMs || null, trialExpiresMs: decisionQc.trialExpiresMs || null, planName: viewQc.planName, displayStatus: viewQc.displayStatus, webEnabled: viewQc.webEnabled });
       }
       if (req.method === 'POST' && p === '/license/api/device-report') {
         const body = await readJsonBody(req);
@@ -2678,6 +3425,7 @@ const server = http.createServer(async (req, res) => {
         d.enforce = licEnforce(cfgDr, auth.user);
         if (!d.allow && cfgDr.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: d.code, channel: 'software' });
         if (!d.allow) lic.save();
+        if (d.allow) growthConfirmExperience(auth.user, 'device-report');
         return sendJson(res, 200, { ok: true, device: r, decision: d });
       }
       if (req.method === 'POST' && p === '/license/api/bind') {
@@ -2690,6 +3438,7 @@ const server = http.createServer(async (req, res) => {
         // 即非影子或名单内账号且已写入统一台账封禁）才联动 mcdb 冻结；
         // 影子拟处置不得真冻结控制台账号。
         if (out.offense && out.offenseApplied) await licLockAccount(auth.user);
+        if (out.ok) growthConfirmExperience(auth.user, 'device-bind');
         return sendJson(res, out.ok ? 200 : 200, out);
       }
       if (req.method === 'POST' && p === '/license/api/transfer/initiate') {
@@ -2720,12 +3469,26 @@ const server = http.createServer(async (req, res) => {
         // incoming 只含待接受（密钥过期终结的单不出现，17:14 定版）；
         // outgoing 含我发起的全部近单与终结状态/事由，供转出方看撤销入口与结果。
         const lists = lic.listTransfers(auth.user, now);
-        const mine = lic.accountKeys(auth.user).map((k) => ({ keyId: k.id, planName: k.planName, masked: licMaskKey(k.str), transferredOnce: !!k.transferredOnce, transferable: k.source === 'paid' && !k.transferredOnce && (k.lifecycle === 'unactivated' || k.lifecycle === 'activated') }));
+        // listTransfers has already expired old rows. Its outgoing history is
+        // capped at 20; use the full current list to avoid offering a second
+        // transfer of an in-flight key. The write-side check stays authoritative.
+        const pending = new Set(lic.state().transfers.filter((t) => t.from === auth.user && t.status === 'pending').map((t) => t.keyId));
+        const mine = lic.accountKeys(auth.user).map((k) => ({
+          keyId: k.id, planName: k.planName, masked: licMaskKey(k.str), transferredOnce: !!k.transferredOnce,
+          transferable: k.source === 'paid' && !k.transferredOnce && !pending.has(k.id) &&
+            (k.lifecycle === 'unactivated' || k.lifecycle === 'activated')
+        }));
         return sendJson(res, 200, { ok: true, incoming: lists.incoming, outgoing: lists.outgoing, keys: mine });
       }
       if (req.method === 'POST' && p === '/license/api/order') {
         const body = await readJsonBody(req);
         const cfg3 = lic.readConfig();
+        // 买 Pro 前置校验（会员合同 RF-Q09）：下单即拦
+        const planReq = LIC_PLANS[String(body.plan || '')];
+        if (planReq && planReq.pro) {
+          const gate = lic.proPurchaseGate(auth.user, now);
+          if (!gate.ok) return sendJson(res, 200, gate);
+        }
         try {
           const order = lic.createOrder(auth.user, String(body.plan || ''), now);
           return sendJson(res, 200, { ok: true, orderId: order.id, amount: order.amount, status: order.status, payUnavailable: !cfg3.payEnabled });
@@ -2739,6 +3502,8 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, { ok: true, order: out.order, pay: payOrders.payViewData(payOrders.getRaw(out.order.id), now), reused: !!out.reused });
       }
       if (req.method === 'GET' && p === '/license/api/pay/orders') {
+        // 核心在坏账时可能保有空集或旧快照，不能把任一视为已确认的订单列表。
+        if (payOrders.healthy() !== true) return sendJson(res, 503, { ok: false, code: 'STORE_UNAVAILABLE', msg: '订单服务暂时不可用，请稍后再试。' });
         return sendJson(res, 200, { ok: true, orders: payOrders.listUser(auth.user, now) });
       }
       // V2（方案 B）：买家本人查单支付状态（到账确认进度；只认订单本人，非本人 404）
@@ -2828,7 +3593,17 @@ const server = http.createServer(async (req, res) => {
         try {
           if (!got || !fs.existsSync(got.fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '文件不存在或已过期。' });
           const buf = fs.readFileSync(got.fp);
-          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'Content-Disposition': 'attachment; filename="' + encodeURIComponent(got.it.filename) + '"', 'Cache-Control': 'no-store' });
+          // L5 RC-08（QF-STREAM-1）：Range 分片续传；无 Range 头时行为与旧版一致。
+          let range = null;
+          if (l5 && typeof req.headers.range === 'string') {
+            try { range = l5.transferMod.parseRange(req.headers.range, buf.length); } catch (e) { range = null; }
+          }
+          if (range) {
+            const slice = buf.subarray(range.start, range.end + 1);
+            res.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Length': slice.length, 'Content-Range': 'bytes ' + range.start + '-' + range.end + '/' + buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': 'attachment; filename="' + encodeURIComponent(got.it.filename) + '"', 'Cache-Control': 'no-store' });
+            return res.end(slice);
+          }
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'Accept-Ranges': 'bytes', 'Content-Disposition': 'attachment; filename="' + encodeURIComponent(got.it.filename) + '"', 'Cache-Control': 'no-store' });
           return res.end(buf);
         } finally {
           if (got) got.release();
@@ -2837,6 +3612,184 @@ const server = http.createServer(async (req, res) => {
       const fileAckM = p.match(/^\/license\/api\/files\/([^/]+)\/ack$/);
       if (req.method === 'POST' && fileAckM) {
         return sendJson(res, 200, fileStage.ack(auth.user, decodeURIComponent(fileAckM[1]), now));
+      }
+      // ===== L5 画面与传输（RC-03/07/08/09/10，协议见 L5-DESIGN-CONFIRMATION.md）=====
+      // RC-07：服务端宣告中继白名单（GET /license/api/relays）
+      if (req.method === 'GET' && p === '/license/api/relays') {
+        if (!l5Guard(res)) return;
+        const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+        const origin = host ? 'https://' + host : '';
+        return sendJson(res, 200, { ok: true, relays: l5.relayMod.announceRelays(lic.readConfig() || {}, origin) });
+      }
+      // RC-09：探针上报＋降档决策＋背压（POST /license/api/session/probe）
+      if (req.method === 'POST' && p === '/license/api/session/probe') {
+        if (!l5Guard(res)) return;
+        if (denyIfBanned(res, auth.user)) return;
+        const body = await readJsonBody(req);
+        const sessionId = String(body.sessionId || '');
+        if (!sessionId) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '缺少 sessionId。' });
+        // U2：会话首次创建即绑定 owner=当前登录用户；他人 sessionId 一律拒绝，
+        // 不创建、不摄入（跨用户干扰）。过期后重建为全新会话（旧档位/待 ACK 不复活）。
+        let ent = l5.qualitySessions.get(sessionId);
+        if (!ent) {
+          const qs = l5.qualityMod.createQualitySession({ log, initialTier: String(body.tier || ''), tierTable: (lic.readConfig() || {}).qualityTiers });
+          ent = { qs, owner: auth.user, createdAt: now, lastSeenAt: now };
+          l5.qualitySessions.set(sessionId, ent);
+        } else if (ent.owner !== auth.user) {
+          log({ ev: 'quality-forbidden', sessionId, owner: ent.owner, caller: auth.user });
+          return sendJson(res, 200, { ok: false, code: 'FORBIDDEN', msg: '会话不属于当前用户。' });
+        }
+        ent.lastSeenAt = now;
+        const qs = ent.qs;
+        const out = qs.ingestProbe(body.probe || {}, now);
+        // HTTP 探针不持有媒体发送队列。客户端自报 serverSignal 不是独立测量；
+        // 仅保留连续样本策略，不能从本请求推断编码器执行结果。
+        const bp = { ...qs.backpressure(body.probe || {}, null, now),
+          executionScope: 'policy-only', encoderApplied: null };
+        qs.sweepAcks(now);
+        return sendJson(res, 200, { ok: true, tier: qs.tier(), decision: out, backpressure: bp });
+      }
+      // RC-09：手动升档 / 档位决策 ACK
+      if (req.method === 'POST' && p === '/license/api/session/quality/upgrade') {
+        if (!l5Guard(res)) return;
+        if (denyIfBanned(res, auth.user)) return;
+        const body = await readJsonBody(req);
+        const ent = l5.qualitySessions.get(String(body.sessionId || ''));
+        if (!ent) return sendJson(res, 200, { ok: false, code: 'NOT_FOUND', msg: '会话不存在（须先上报探针）。' });
+        if (ent.owner !== auth.user) {
+          log({ ev: 'quality-forbidden', sessionId: String(body.sessionId || ''), owner: ent.owner, caller: auth.user });
+          return sendJson(res, 200, { ok: false, code: 'FORBIDDEN', msg: '会话不属于当前用户。' });
+        }
+        ent.lastSeenAt = now;
+        return sendJson(res, 200, ent.qs.requestUpgrade(now));
+      }
+      if (req.method === 'POST' && p === '/license/api/session/quality/ack') {
+        if (!l5Guard(res)) return;
+        if (denyIfBanned(res, auth.user)) return;
+        const body = await readJsonBody(req);
+        const ent = l5.qualitySessions.get(String(body.sessionId || ''));
+        if (!ent) return sendJson(res, 200, { ok: false, code: 'NOT_FOUND', msg: '会话不存在。' });
+        if (ent.owner !== auth.user) {
+          log({ ev: 'quality-forbidden', sessionId: String(body.sessionId || ''), owner: ent.owner, caller: auth.user });
+          return sendJson(res, 200, { ok: false, code: 'FORBIDDEN', msg: '会话不属于当前用户。' });
+        }
+        // Use the time of the accepted receipt, not the earlier request-entry
+        // timestamp: the body and authorization must both be complete.
+        const receivedAt = Date.now();
+        ent.lastSeenAt = receivedAt;
+        return sendJson(res, 200, ent.qs.ack(String(body.decisionId || ''), receivedAt));
+      }
+      // RC-03：IDR 请求准入（POST /license/api/session/idr-request）
+      // 绑定说明（U3；GPT A4）：绑定只认服务端验证过的身份——agentId 须经 LEA
+      // 绑定台账校验（绑定存在、account_id 等于登录用户、state 为 ACTIVE），
+      // 否则不建立绑定（idrGate.bind 返回 null → AGENT_NOT_BOUND）；每次请求
+      // 重验归属（换绑/解绑后旧绑定立即失效）；闲置过期后重建须重新校验。
+      // 先到先得只发生在“同一 (sessionId, user, agent)”之内，不接受自报
+      // agent 抢占他人会话。业务拒绝一律回 200＋结构化 code（与 L5 其余端点
+      // 同口径；Windows 客户端按 code 查表，不按 HTTP 状态判拒绝原因）。
+      if (req.method === 'POST' && p === '/license/api/session/idr-request') {
+        if (!l5Guard(res)) return;
+        if (denyIfBanned(res, auth.user)) return;
+        const body = await readJsonBody(req);
+        const sessionId = String(body.sessionId || '');
+        const agentId = normalizeNodeId(String(body.agentId || ''));
+        if (!sessionId || !agentId) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '缺少 sessionId/agentId。' });
+        const bound = l5.idrGate.bind(sessionId, auth.user, agentId, now);
+        if (!bound) return sendJson(res, 200, { ok: false, code: 'AGENT_NOT_BOUND', msg: '设备归属校验未通过（设备未绑定到当前账号，或绑定已失效）。' });
+        const out = l5.idrGate.request({ sessionId, userId: auth.user, agentId, seq: Number(body.seq), reason: String(body.reason || ''), nowMs: now });
+        return sendJson(res, 200, Object.assign({ ok: out.decision === 'forward' || out.decision === 'coalesced' }, out));
+      }
+      // RC-08：分片文件流（QF-STREAM-1）
+      if (req.method === 'POST' && p === '/license/api/files/stream/init') {
+        if (!l5Guard(res)) return;
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, l5.transferCore.init(auth.user, body, now));
+      }
+      const streamChunkM = p.match(/^\/license\/api\/files\/stream\/([^/]+)\/chunk$/);
+      if (req.method === 'POST' && streamChunkM) {
+        if (!l5Guard(res)) return;
+        const body = await readJsonBody(req, BODY_LIMIT_FILE);
+        if (body.__tooLarge) return sendJson(res, 200, { ok: false, code: 'TOO_LARGE', msg: '分片过大。' });
+        let buf = null;
+        try { buf = Buffer.from(String(body.contentBase64 || ''), 'base64'); } catch (e) { buf = null; }
+        if (!buf) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '分片内容不正确。' });
+        return sendJson(res, 200, l5.transferCore.putChunk(auth.user, decodeURIComponent(streamChunkM[1]), Number(body.index), buf, now));
+      }
+      const streamMissingM = p.match(/^\/license\/api\/files\/stream\/([^/]+)\/missing$/);
+      if (req.method === 'GET' && streamMissingM) {
+        if (!l5Guard(res)) return;
+        return sendJson(res, 200, l5.transferCore.missingChunks(auth.user, decodeURIComponent(streamMissingM[1])));
+      }
+      const streamCommitM = p.match(/^\/license\/api\/files\/stream\/([^/]+)\/commit$/);
+      if (req.method === 'POST' && streamCommitM) {
+        if (!l5Guard(res)) return;
+        return sendJson(res, 200, l5.transferCore.commit(auth.user, decodeURIComponent(streamCommitM[1]), now));
+      }
+      const streamCancelM = p.match(/^\/license\/api\/files\/stream\/([^/]+)\/cancel$/);
+      if (req.method === 'POST' && streamCancelM) {
+        if (!l5Guard(res)) return;
+        return sendJson(res, 200, l5.transferCore.cancel(auth.user, decodeURIComponent(streamCancelM[1]), now));
+      }
+      // RC-08：传输审计（只返回本人记录）
+      if (req.method === 'GET' && p === '/license/api/files/audit') {
+        if (!l5Guard(res)) return;
+        let audit;
+        try { audit = l5.transferCore.listAudit(auth.user, Number(u.searchParams.get('limit')) || 50); }
+        catch (e) { return sendJson(res, 503, { ok: false, code: 'TRANSFER_AUDIT_UNAVAILABLE' }); }
+        return sendJson(res, 200, { ok: true, audit });
+      }
+      // RC-10：录像（QF-REC-1；默认不录，策略见 config.json recording）
+      if (req.method === 'POST' && p === '/license/api/recordings/start') {
+        if (!l5Guard(res)) return;
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, l5.recordingCore.startSession({ sessionId: body.sessionId, username: auth.user, deviceId: body.deviceId, groupId: body.groupId, tier: body.tier }, now));
+      }
+      const recEventM = p.match(/^\/license\/api\/recordings\/([^/]+)\/event$/);
+      if (req.method === 'POST' && recEventM) {
+        if (!l5Guard(res)) return;
+        const id = decodeURIComponent(recEventM[1]);
+        // QF-REC-1 鉴权补齐（2026-11-15）：写路径与 index/download 同口径——
+        // 只许本人（canAccess）；无权限与不存在同一 HTTP 404，不泄露录制会话存在性。
+        // 检查放在读请求体之前：未授权请求不解析、不落盘。
+        const acc = l5.recordingCore.canAccess(auth.user, id);
+        if (!acc.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '录像不存在。' });
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, l5.recordingCore.appendEvent(id, body.event || {}, now));
+      }
+      const recEndM = p.match(/^\/license\/api\/recordings\/([^/]+)\/end$/);
+      if (req.method === 'POST' && recEndM) {
+        if (!l5Guard(res)) return;
+        const id = decodeURIComponent(recEndM[1]);
+        const acc = l5.recordingCore.canAccess(auth.user, id);
+        if (!acc.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '录像不存在。' });
+        return sendJson(res, 200, l5.recordingCore.endSession(id, now));
+      }
+      if (req.method === 'GET' && p === '/license/api/recordings') {
+        if (!l5Guard(res)) return;
+        let recordings;
+        try { recordings = l5.recordingCore.listRecordings(auth.user); }
+        catch (_) { return sendJson(res, 503, { ok: false, code: 'RECORDINGS_UNAVAILABLE', msg: '录像列表暂时无法读取。' }); }
+        return sendJson(res, 200, { ok: true, recordings });
+      }
+      const recIndexM = p.match(/^\/license\/api\/recordings\/([^/]+)\/index$/);
+      if (req.method === 'GET' && recIndexM) {
+        if (!l5Guard(res)) return;
+        const id = decodeURIComponent(recIndexM[1]);
+        const acc = l5.recordingCore.canAccess(auth.user, id);
+        if (!acc.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '录像不存在。' });
+        return sendJson(res, 200, { ok: true, index: l5.recordingCore.readIndex(id) });
+      }
+      const recDlM = p.match(/^\/license\/api\/recordings\/([^/]+)\/download$/);
+      if (req.method === 'GET' && recDlM) {
+        if (!l5Guard(res)) return;
+        const id = decodeURIComponent(recDlM[1]);
+        const acc = l5.recordingCore.canAccess(auth.user, id);
+        if (!acc.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '录像不存在。' });
+        const fp = l5.recordingCore.filePath(id);
+        if (!fs.existsSync(fp)) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '录像不存在。' });
+        const buf = fs.readFileSync(fp);
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': buf.length, 'Content-Disposition': 'attachment; filename="' + encodeURIComponent(id + '.qfrec') + '"', 'Cache-Control': 'no-store' });
+        return res.end(buf);
       }
       return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '该接口不存在。' });
     }
@@ -2889,43 +3842,32 @@ const server = http.createServer(async (req, res) => {
       const nodesByMesh = await mcFetchNodesBudgeted(req.headers.cookie, clientIpFromReq(req), auth.user, 8000);
       return sendJson(res, 200, resolvePresence(nodesByMesh, String(qid).trim(), Date.now(), auth.user));
     }
-    if (req.method === 'GET' && p === '/home/api/login-devices') {
-      const auth = await resolveAuth(req);
-      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
-      if (denyIfBanned(res, auth.user)) return;
-      const devices = qfclashLogins
-        .filter((r) => r.user === auth.user && !r.revokedAt)
-        .sort((a, b) => b.at - a.at)
-        .map((r) => ({ id: r.id, source: 'qfclash', label: '在QFClash应用登录中', loginAt: r.at }));
-      return sendJson(res, 200, { ok: true, devices });
-    }
-    if (req.method === 'POST' && p === '/home/api/login-devices/revoke') {
+    // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
+    // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户
+    // 在控制台无删除入口。本端点：会话鉴权＋封禁门→以节点 links 归属校验
+    // （可见≠归属，fail-closed）→deleteNode 删 MeshCentral 节点记录→审计留痕。
+    // 只删设备登记，不动账号、付费密钥、其他设备（与卸载注销同红线）。
+    if (req.method === 'POST' && p === '/api/device/delete') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
       if (denyIfBanned(res, auth.user)) return;
       const body = await readJsonBody(req);
-      const rec = qfclashLogins.find((r) => r.id === String(body.id || '') && r.user === auth.user && !r.revokedAt);
-      if (!rec) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND', msg: '这条登录记录不存在或已下线。' });
-      rec.revokedAt = Date.now();
-      saveQfclashLogins();
-      // DS-R02-③（2026-10-26 修复批）：按渠道隔离撤销面——本路由是 QFClash 登录记录的
-      // 「下线这一条」，有该次登录的 xid 哈希时只撤这一条会话（登记撤销＋清验真缓存，
-      // 本站一切验真接口即时拒）。边界：MeshCentral 控制通道无「按会话关闭」原语
-      // （其会话按用户聚合、关会话原语即账号级），故 MC 侧在线连接不在本路由处理——
-      // 该 xid 已被登记撤销且有效期与 xid 同寿（30 天），残余连接随 xid 自然到期消亡；
-      // 需要连 MC 在线会话一并清的场景走转赠认领的账号级强制下线（定版语义，另有其路）。
-      // 无哈希的历史记录回落旧口径（全账号双路），行为与修复前一致。
-      if (rec.xidHash) {
-        revokeSingleXid(rec.xidHash, auth.user);
-        log({ ev: 'qfclash-login-revoke', target: auth.user, id: rec.id, mode: 'targeted', revokedXids: 1, closed: 0 });
-      } else {
-        const revoked = revokeXidsForUser(auth.user);
-        const closed = await mcForceCloseUserSessions(auth.user).catch(() => null);
-        log({ ev: 'qfclash-login-revoke', target: auth.user, id: rec.id, mode: 'legacy-account-wide', revokedXids: revoked, closed: closed ? 1 : 0 });
+      let docs = null;
+      try { docs = loadDb(); } catch (e) { docs = null; }
+      const verdict = decideDeviceDeleteOwned(docs, auth.user, body && body.nodeid);
+      if (!verdict.ok) return sendJson(res, verdict.status, { ok: false, code: verdict.code, msg: verdict.msg });
+      if (!leaChannel || typeof leaChannel.deleteNode !== 'function') {
+        return sendJson(res, 503, { ok: false, code: 'DELETE_UNAVAILABLE', msg: '删除服务暂未就绪，请稍后再试。' });
       }
-      return sendJson(res, 200, { ok: true });
+      let r = null;
+      try { r = await leaChannel.deleteNode(verdict.nodeid); } catch (e) { r = null; }
+      if (!r || r.ok !== true) {
+        log({ ev: 'device-delete-failed', user: auth.user, nodeid: verdict.nodeid, result: String((r && r.result) || 'channel-error') });
+        return sendJson(res, 502, { ok: false, code: 'DELETE_FAILED', msg: '删除未成功，请稍后再试。' });
+      }
+      log({ ev: 'device-deleted', user: auth.user, nodeid: verdict.nodeid });
+      return sendJson(res, 200, { ok: true, deleted: true });
     }
-
     // ===== 一次性令牌（双挂路由，总装裁定 2026-10-25：安卓用 /admin/api/sso-token，原 brief 用 /points/api/sso-token，同一处理、都回 {token}） =====
     if (req.method === 'POST' && (p === '/points/api/sso-token' || p === '/admin/api/sso-token')) {
       const auth = await resolveAuth(req);
@@ -2961,65 +3903,146 @@ const server = http.createServer(async (req, res) => {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      // 无心跳记录时先建档再计算：首次打开积分页即显示「已经 1 天」，不再出现 0 天（F 线 ⑥，总线收口落地）
-      let meRec = pointsData.users[auth.user];
-      if (!meRec) {
-        meRec = pointsCore.newRecord(Date.now());
-        pointsData.users[auth.user] = meRec;
-        try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      }
-      const devKey = (pointsData.devices && pointsData.devices[auth.user]) || ('acct:' + auth.user);
-      return sendJson(res, 200, Object.assign({ ok: true }, pointsCore.computeMe(auth.user, meRec, Date.now()), { earn: pointsCore.earnView(meRec, devKey, Date.now(), pointsData.deviceDays) }));
+      const now = Date.now(), snapshot = pointsSnapshot(auth.user, now);
+      if (!snapshot) return pointsUnavailable(res);
+      return sendJson(res, 200, { ok: true, ...pointsCore.computeMe(auth.user, snapshot.rec, now), earn: snapshot.earn });
     }
     // ===== 赚取积分：每日签到（#23） =====
     if (req.method === 'POST' && p === '/points/api/checkin') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; }
-      const devKey = (pointsData.devices && pointsData.devices[auth.user]) || ('acct:' + auth.user);
-      const out = pointsCore.earnCheckin(rec, devKey, now, (pointsData.deviceDays = pointsData.deviceDays || {}));
-      try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      log({ ev: 'points-checkin', target: auth.user, ok: !!out.ok });
-      return sendJson(res, 200, Object.assign({}, out, { earn: pointsCore.earnView(rec, devKey, now, pointsData.deviceDays) }));
+      const snapshot = pointsSnapshot(auth.user, Date.now(), true);
+      if (!snapshot) return pointsUnavailable(res);
+      log({ ev: 'points-checkin', target: auth.user, ok: !!snapshot.out.ok });
+      return sendJson(res, 200, { ...snapshot.out, earn: snapshot.earn });
     }
     // ===== 福利中心（#23/#24）：兑换密钥入本人「待兑换」列表，兑换动作在兑换KEY页完成激活 =====
     if (req.method === 'GET' && p === '/points/api/welfare') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
-      const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; try { savePoints(); } catch (e) {} }
-      const ev2 = pointsCore.ensureEarn(rec, now);
-      const records = ev2.ledger.filter((x) => x.kind === 'spend').slice(-20).reverse();
-      return sendJson(res, 200, { ok: true, balance: ev2.balance, offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }], records });
+      const snapshot = pointsSnapshot(auth.user, Date.now());
+      if (!snapshot) return pointsUnavailable(res);
+      const { balance, todayGranted, todayCap, checkinDone } = snapshot.earn;
+      return sendJson(res, 200, { ok: true, balance, summary: { balance, todayGranted, todayCap, checkinDone },
+        offers: [{ plan: 'd1', planName: 'QFRemote 1日套餐', cost: 200 }, { plan: 'd7', planName: 'QFRemote 7日套餐', cost: 500 }, { plan: 'pro7', planName: 'QFRemote Pro 7日', cost: 2000 }],
+        records: welfareSpends(snapshot.rec, auth.user) });
     }
     if (req.method === 'POST' && p === '/points/api/welfare/redeem') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
+      if (!pointsStorageAvailable) return sendJson(res, 503, { ok: false, code: 'WELFARE_PENDING', msg: '积分账本暂不可用，本次未发起扣分。' });
       const body = await readJsonBody(req);
       const plan = String(body.plan || '');
-      const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : 0);
+      const cost = plan === 'd1' ? 200 : (plan === 'd7' ? 500 : (plan === 'pro7' ? 2000 : 0));
       if (!cost) return sendJson(res, 200, { ok: false, code: 'VALIDATION', msg: '兑换档位不正确。' });
       const now = Date.now();
-      let rec = pointsData.users[auth.user];
-      if (!rec) { rec = pointsCore.newRecord(now); pointsData.users[auth.user] = rec; }
-      const spend = pointsCore.earnSpend(rec, cost, '福利兑换 ' + LIC_PLANS[plan].name, now);
-      if (!spend.ok) return sendJson(res, 200, { ok: false, code: spend.code, msg: spend.msg || '兑换失败。', balance: spend.balance });
-      const key = lic.issueKey(auth.user, plan, 'points', now, { actor: 'points-welfare' }); // DS-R01 B3：积分兑换独立来源，不再冒用 free（sourceNote 旁注保留与存量同字）
-      const stK = lic.state(); if (stK.keys[key.id]) { stK.keys[key.id].sourceNote = '积分兑换（免费）'; lic.save(); }
-      try { savePoints(); } catch (e) { log({ ev: 'points-save-error', err: String(e && e.message) }); }
-      log({ ev: 'welfare-redeemed', target: auth.user, plan, keyId: key.id, cost });
-      return sendJson(res, 200, { ok: true, keyId: key.id, maskedKey: licMaskKey(key.str), planName: key.planName, balance: spend.balance, msg: '兑换成功，密钥已进入您的「待兑换」列表，在「兑换KEY」页一键兑换即可激活。' });
+      const username = auth.user;
+      // 已有 pending 时本次请求只对账原兑换（不重扣、不重发），档位以 pending 为准；
+      // 永久 Pro 与限兑 gate 只拦新兑换，不挡对账重试。
+      const existing = pointsData.users[username] || null;
+      const pendingPlan = existing && existing.welfarePending ? existing.welfarePending.plan : null;
+      if (pendingPlan && !['d1', 'd7', 'pro7'].includes(pendingPlan)) {
+        return sendJson(res, 503, { ok: false, code: 'WELFARE_PENDING', msg: '兑换正在对账，请稍后重试。此时不会重复扣分。' });
+      }
+      const effectivePlan = pendingPlan || plan;
+      if (!pendingPlan && plan === 'pro7') {
+        if (lic.proState(username, now).permanent) {
+          return sendJson(res, 200, { ok: false, code: 'ALREADY_PERMANENT_PRO', msg: '您已拥有永久 Pro，无需再兑换限期 Pro，积分未扣除。' });
+        }
+        const gate = pointsCore.proPointsRedeemGate(existing || pointsCore.newRecord(now), now);
+        if (!gate.ok) return sendJson(res, 200, gate);
+      }
+      const commitPoints = (rec) => {
+        const old = pointsData.users[username];
+        pointsData.users[username] = rec;
+        try { savePoints(); }
+        catch (err) {
+          if (old) pointsData.users[username] = old;
+          else delete pointsData.users[username];
+          throw err;
+        }
+      };
+      const outcome = effectivePlan === 'pro7'
+        ? settleProWelfare({
+          now, username,
+          get: () => pointsData.users[username] || null,
+          commit: commitPoints,
+          lookup: (id) => lic.lookupProGrant(username, id),
+          issue: (id) => lic.grantPro(username, 'pro7', 'points', now, { redemptionId: id }),
+        })
+        : settleWelfare({
+          now, username, plan: effectivePlan, cost: effectivePlan === 'd1' ? 200 : 500, planName: LIC_PLANS[effectivePlan].name,
+          get: () => pointsData.users[username] || null,
+          commit: commitPoints,
+          lookup: (id) => lic.lookupWelfareKey(username, id),
+          issue: (id) => lic.issueWelfareKey(username, effectivePlan, now, id),
+          mask: licMaskKey,
+          success: (key, balance) => key.stacked
+            ? { ok: true, stacked: true, stackedDays: key.stackedDays, newExpiresMs: key.newExpiresMs ?? null, balance, msg: '兑换成功，' + key.stackedDays + ' 天已叠加到您现有会员上' + (key.newExpiresMs ? '，到期时间已顺延。' : '，激活时一并起算。') }
+            : { ok: true, keyId: key.id, maskedKey: licMaskKey(key.str), planName: key.planName, balance, msg: '兑换成功，密钥已进入您的「待兑换」列表，在「兑换KEY」页一键兑换即可激活。' },
+        });
+      log({ ev: 'welfare-redeem-settlement', target: username, plan: effectivePlan, ok: outcome.ok, code: outcome.code || 'OK' });
+      return sendJson(res, (outcome.code === 'WELFARE_PENDING' || (effectivePlan === 'pro7' && outcome.code === 'WELFARE_REFUNDED')) ? 503 : 200, outcome);
     }
     if (req.method === 'GET' && p === '/points/welfare') {
       const auth = await resolveAuth(req);
       if (!auth) { res.writeHead(302, { Location: '/?return=/points/welfare', 'Cache-Control': 'no-store' }); return res.end(); }
       return sendHtml(res, 200, welfarePageHtml());
+    }
+    // 公开只读状态：入口和账本动作使用同一活动开关及截止，不能由备用
+    // 计算路径在账本不可用时宣布开放。只读路由不创建邀请码或写入奖励。
+    // BEGIN growth-public-read
+    if (req.method === 'GET' && (p === '/growth/api/activity' || p === '/growth/activity')) {
+      const st = growthLedger ? growthLedger.activity(Date.now()) : null;
+      const unavailable = !st;
+      if (p === '/growth/api/activity') {
+        return unavailable
+          ? sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' })
+          : sendJson(res, 200, { ok: true, ...st });
+      }
+      const body = unavailable
+        ? '<h1>活动状态暂不可用</h1><p>请稍后刷新，不会因此生成邀请码或发放奖励。</p>'
+        : st.state === 'open'
+          ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01（北京时间，含当天）。</p>'
+          : '<div role="alert" style="border:2px solid #D92D20;color:#B42318;border-radius:10px;padding:14px 16px;font-weight:700">活动已结束</div>';
+      return sendHtml(res, unavailable ? 503 : 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
+    }
+    // END growth-public-read
+
+    // 其他活动入口保留原身份、封禁与落账门，不能由公开状态路由转发。
+    if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
+      if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '邀请活动账本暂不可用，请稍后再试。' });
+      const nowG = Date.now();
+      const authG = await resolveAuth(req);
+      if (!authG) return sendJson(res, 401, { ok: false, error: '请先登录后再使用。' });
+      if (denyIfBanned(res, authG.user)) return;
+      if (req.method === 'GET' && p === '/growth/api/me') {
+        const error = growthLedger.availabilityError();
+        if (error) return sendJson(res, 503, error);
+        // 活动开放时确保邀请码已生成（一人一码幂等）；未上线/已结束只回记录视图
+        if (growthLedger.activity(nowG).state === 'open') growthLedger.ensureInviteCode(authG.user, nowG);
+        return sendJson(res, 200, growthLedger.viewOf(authG.user, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/bind') {
+        const body = await readJsonBody(req);
+        const out = growthLedger.bindInvite({ invitee: authG.user, code: body.code }, nowG);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'POST' && p === '/growth/api/claim-permanent-pro') {
+        return sendJson(res, 200, growthLedger.claimPermanentPro(authG.user, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/badge/display') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, growthLedger.setBadgeDisplay(authG.user, body.optIn === true, nowG));
+      }
+      if (req.method === 'POST' && p === '/growth/api/after-sales') {
+        const body = await readJsonBody(req);
+        return sendJson(res, 200, growthLedger.createCase(authG.user, body, nowG));
+      }
+      return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
     }
 
     // ===== 一次性令牌换本站会话 =====
@@ -3028,7 +4051,7 @@ const server = http.createServer(async (req, res) => {
       const entry = ssoTokens.get(token);
       if (entry) ssoTokens.delete(token); // 单次使用：取到即作废
       if (!entry || Date.now() > entry.exp) {
-        return sendHtml(res, 401, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>链接已失效 · QFRemote</title></head><body style="font-family:sans-serif;background:#F4F7FB"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #DFE7F2;border-radius:14px;padding:24px 20px"><h1 style="font-size:18px;color:#0B2B5B">这个入口链接已经失效</h1><p style="line-height:1.8;color:#43536a">入口链接只能用一次，而且只有一分钟有效。请回到 QFRemote 软件里重新打开站长管理页。</p></div></body></html>');
+        return sendHtml(res, 401, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>链接已失效 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px"><h1 style="font-size:18px;color:#000000">这个入口链接已经失效</h1><p style="line-height:1.8;color:#52525B">入口链接只能用一次，而且只有一分钟有效。请回到 QFRemote 软件里重新打开站长管理页。</p></div></body></html>');
       }
       issueSession(res, entry);
       res.writeHead(302, { Location: '/admin', 'Cache-Control': 'no-store' });
@@ -3047,7 +4070,7 @@ const server = http.createServer(async (req, res) => {
       destroySession(req, res);
       log({ ev: 'admin-logout' });
       return sendHtml(res, 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>已退出 · QFRemote</title>'
-        + '<style>body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F4F7FB;color:#1c2733}.wrap{max-width:430px;margin:0 auto;padding:40px 16px}.card{background:#fff;border:1px solid #DFE7F2;border-radius:14px;padding:24px 20px}h1{font-size:18px;color:#0B2B5B;margin:0 0 10px}p{font-size:14px;line-height:1.8;color:#43536a}a{color:#2470E0}</style></head>'
+        + '<style>body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#F7F7F8;color:#09090B}.wrap{max-width:430px;margin:0 auto;padding:40px 16px}.card{background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px}h1{font-size:18px;color:#000000;margin:0 0 10px}p{font-size:14px;line-height:1.8;color:#52525B}a{color:#09090B}</style></head>'
         + '<body><div class="wrap"><div class="card"><h1>已退出站长管理</h1><p>本次登录已经结束。需要再进来时，请回到 QFRemote 软件里重新打开站长管理页。</p><p><a href="/">返回控制台</a></p></div></div></body></html>');
     }
 
@@ -3061,6 +4084,51 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin') return sendHtml(res, 200, adminPageHtml());
       if (req.method === 'GET' && p === '/admin/api/me') return sendJson(res, 200, { ok: true, user: auth.user });
+      // ===== 邀请活动管理（官方码/关系判定/终审/售后/处罚，站长面）=====
+      if (p.startsWith('/admin/api/growth/')) {
+        if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+        const nowGA = Date.now();
+        const error = growthLedger.availabilityError();
+        if (error) return sendJson(res, 503, error);
+        if (req.method === 'GET' && p === '/admin/api/growth/overview') return sendJson(res, 200, growthLedger.adminOverview(nowGA));
+        if (req.method === 'GET' && p === '/admin/api/growth/official-codes') return sendJson(res, 200, { ok: true, officialCodes: growthLedger.listOfficialCodes() });
+        const bodyGA = await readJsonBody(req);
+        if (req.method === 'POST' && p === '/admin/api/growth/official-codes/create') return sendJson(res, 200, growthLedger.createOfficialCode(bodyGA, nowGA, auth.user));
+        if (req.method === 'POST' && p === '/admin/api/growth/official-codes/disable') return sendJson(res, 200, growthLedger.disableOfficialCode(bodyGA.code, nowGA, auth.user));
+        if (req.method === 'POST' && p === '/admin/api/growth/relations/decide') {
+          const out = growthLedger.reviewRelation(String(bodyGA.relationId || ''), String(bodyGA.action || ''), bodyGA, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', String(bodyGA.relationId || ''), '站长接口', 'relation-' + String(bodyGA.action || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/final-review/decide') {
+          const out = growthLedger.decideFinalReview(String(bodyGA.username || '').trim().toLowerCase(), String(bodyGA.decision || ''), bodyGA.reason, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', 'final-review:' + String(bodyGA.username || '').trim().toLowerCase(), '站长接口', 'final-review-' + String(bodyGA.decision || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/after-sales/decide') {
+          const out = growthLedger.decideCase(String(bodyGA.caseId || ''), String(bodyGA.decision || ''), bodyGA.remedy || {}, nowGA, auth.user);
+          if (out.ok) reviewEvents.resolve('growth', String(bodyGA.caseId || ''), '站长接口', 'case-' + String(bodyGA.decision || ''));
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/penalty') {
+          const target = String(bodyGA.username || '').trim().toLowerCase();
+          const out = bodyGA.action === 'lift'
+            ? growthLedger.liftPenalty(target, nowGA, auth.user)
+            : growthLedger.penalize(target, bodyGA, nowGA, auth.user);
+          return sendJson(res, 200, out);
+        }
+        if (req.method === 'POST' && p === '/admin/api/growth/settle-pending') return sendJson(res, 200, growthLedger.settlePendingRewards(nowGA));
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
+      // ===== 每日三轮审核调度面（09:00/15:00/21:00 北京时间）=====
+      if (p.startsWith('/admin/api/review-rounds')) {
+        if (!reviewSchedule) return sendJson(res, 503, { ok: false, code: 'REVIEW_SCHEDULE_UNAVAILABLE' });
+        const nowRS = Date.now();
+        if (req.method === 'GET' && p === '/admin/api/review-rounds/status') {
+          return sendJson(res, 200, Object.assign(reviewSchedule.status(nowRS), { pendingCounts: reviewEvents.counts() }));
+        }
+        return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
+      }
       if (req.method === 'GET' && p === '/admin/api/users') {
         try { return sendJson(res, 200, { ok: true, users: buildUsersList() }); }
         catch (e) { log({ ev: 'users-list-error', err: String(e && e.message) }); return sendJson(res, 500, { ok: false, msg: '账号列表暂时无法读取，请稍后再试。' }); }
@@ -3126,9 +4194,54 @@ const server = http.createServer(async (req, res) => {
         if (out && out.ok === false && out.code === 'CREATE_FAILED' && out.msg) return sendJson(res, 200, { ok: false, code: 'CREATE_FAILED', msg: out.msg });
         return sendJson(res, 200, { ok: false, msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
       }
+      // 独立站长页按栏读取；默认接口仍保留 SPA 的混合、按提交时间取 20 条的合同。
+      if (req.method === 'GET' && p === '/admin/api/appeals' && u.searchParams.get('history') === 'split') {
+        const fail = () => sendJson(res, 503, { ok: false, code: 'APPEALS_UNAVAILABLE', msg: '申诉列表暂时无法确认，请稍后重试。' });
+        let data;
+        try { data = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); } catch (_) { return fail(); }
+        if (!data || !Array.isArray(data.appeals)) return fail();
+        const history = { login: { pending: 0, closed: 0 }, rebind: { pending: 0, closed: 0 } };
+        const pending = [], closed = { login: [], rebind: [] }, ids = new Set();
+        // 提交时间为毫秒，裁定时间通常为 ISO 字符串；B1 完成改密与裁定是两个时点。
+        const stamp = v => {
+          const ms = typeof v === 'string' && /^\d{4}-\d\d-\d\dT/.test(v) ? Date.parse(v) : v;
+          return Number.isSafeInteger(ms) && ms > 0 && ms <= 8640000000000000 ? ms : null;
+        };
+        for (const a of data.appeals) {
+          if (!a || typeof a.username !== 'string' || !a.username.trim() ||
+              !['pending','approved','rejected','done'].includes(a.status) ||
+              ['id','type','reasonCode','email','desc','platform','channel','oldDeviceCode','newDeviceCodeHash','executionNote']
+                .some(k => a[k] != null && typeof a[k] !== 'string')) return fail();
+          const rebind = a.type === 'rebind', kind = rebind ? 'rebind' : 'login';
+          if (rebind !== (a.reasonCode === 'REBIND') || (rebind && !['mobile','pc'].includes(a.platform)) ||
+              (a.reasonCode && !(a.id || '').trim()) || (a.id && ids.has(a.id))) return fail();
+          if (a.id) ids.add(a.id);
+          const createdAt = stamp(a.createdAt), decidedAt = stamp(a.decidedAt), doneAt = stamp(a.doneAt);
+          if (!createdAt || (a.decidedAt != null && !decidedAt) || (a.doneAt != null && !doneAt) ||
+              (a.status === 'pending' && decidedAt) || (a.status !== 'done' && doneAt)) return fail();
+          // 只传本页使用的字段。避免在分栏时额外传出整段设备标识和执行详情。
+          const row = { id: a.id || '', username: a.username, type: a.type || '', status: a.status,
+            createdAt, decidedAt, doneAt, reasonCode: a.reasonCode || '', email: a.email || '',
+            desc: a.desc || '', executionNote: a.executionNote || '' };
+          if (rebind) Object.assign(row, { platform: a.platform, channel: a.channel || '',
+            oldDeviceCode: (a.oldDeviceCode || '').slice(0, 12), newDeviceCodeHash: (a.newDeviceCodeHash || '').slice(0, 12) });
+          if (a.status === 'pending') { history[kind].pending++; pending.push(row); }
+          else { history[kind].closed++; closed[kind].push(row); }
+        }
+        pending.sort((a,b) => b.createdAt - a.createdAt);
+        const when = a => a.decidedAt || a.doneAt || a.createdAt;
+        const recent = ['login','rebind'].flatMap(kind => closed[kind]
+          .sort((a,b) => when(b) - when(a) || b.createdAt - a.createdAt).slice(0, 20));
+        return sendJson(res, 200, { ok: true, pending, recent, history });
+      }
       if (req.method === 'GET' && p === '/admin/api/appeals') {
-        let data = { appeals: [] };
-        try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); if (v && Array.isArray(v.appeals)) data = v; } catch (e) {}
+        // 只有明确返回的空数组才能判定零待办。缺件或半条记录不能伪装成已处理。
+        let data;
+        try { data = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); } catch (_) { data = null; }
+        if (!data || !Array.isArray(data.appeals) || !data.appeals.every(a => a && typeof a.username === 'string'
+            && a.username.trim() && ['pending','approved','rejected','done'].includes(a.status))) {
+          return sendJson(res, 503, { ok: false, code: 'APPEALS_UNAVAILABLE', msg: '申诉列表暂时无法确认，请稍后重试。' });
+        }
         const pick = (a) => ({ id: a.id, username: a.username, email: a.email || '', desc: a.desc || '', freezeDay: a.freezeDay || '', status: a.status, createdAt: a.createdAt, decidedAt: a.decidedAt || null, reason: a.reason || '', reasonCode: a.reasonCode || '', banId: a.banId || '', decidedBy: a.decidedBy || '', type: a.type || '', platform: a.platform || '', channel: a.channel || '', oldDeviceCode: a.oldDeviceCode || '', newDeviceCodeHash: a.newDeviceCodeHash || '', executionNote: a.executionNote || '', rebindExec: a.rebindExec || null });
         const pending = data.appeals.filter((a) => a.status === 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map(pick);
         const recent = data.appeals.filter((a) => a.status !== 'pending').sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 20).map(pick);
@@ -3141,6 +4254,7 @@ const server = http.createServer(async (req, res) => {
         const plan = String(body.plan || '');
         if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, msg: '账号格式不正确，请检查后重试。' });
         if (!LIC_PLANS[plan]) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: '套餐不正确。' });
+        if (plan === 'permanent') return sendJson(res, 400, { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。已持有的旧永久密钥仍然有效。' });
         if (body.source !== 'paid' && body.source !== 'free') return sendJson(res, 400, { ok: false, code: 'SOURCE_REQUIRED', msg: '必须选择密钥来源（付费购买入账 / 免费发放），不设默认。' });
         const docs = loadDb();
         if (!findDbUser(docs, username)) return sendJson(res, 404, { ok: false, msg: '账号不存在：' + username });
@@ -3151,12 +4265,22 @@ const server = http.createServer(async (req, res) => {
           const g = lic.grantPurchase(username, plan, body.source, Date.now(), { actor: auth.user, orderId });
           if (g.alreadyPermanent) return sendJson(res, 400, { ok: false, code: 'ALREADY_PERMANENT', msg: '该账号已持有永久套餐，不可重复发放/购买永久档。' });
           const rec2 = g.key;
-          log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec2.id });
-          return sendJson(res, 200, { ok: true, msg: '密钥已发放到 ' + username + '（' + rec2.planName + '，来源：付费购买入账）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str) });
+          const act2 = body.activateNow === false ? null : lic.activateIssuedKey(username, rec2.id, Date.now(), { actor: auth.user });
+          const life2 = act2 ? act2.lifecycle : rec2.lifecycle;
+          const exp2 = act2 && act2.expiresMs ? '，计时至 ' + new Date(act2.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+          const state2 = life2 === 'activated' ? '已发放并激活' + exp2 : (life2 === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
+          log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec2.id, lifecycle: life2, activateNow: body.activateNow !== false });
+          const web2 = lic.buildStatusView(username, Date.now()).webEnabled;
+          return sendJson(res, 200, { ok: true, msg: '密钥' + state2 + '：' + username + '（' + rec2.planName + '，来源：付费购买入账，网页版' + (web2 ? '已开通' : '未开通（激活后开通）') + '）。', keyId: rec2.id, maskedKey: licMaskKey(rec2.str), lifecycle: life2, webEnabled: web2, expiresMs: act2 ? act2.expiresMs : null });
         }
         const rec = lic.issueKey(username, plan, body.source, Date.now(), { actor: auth.user, orderId });
-        log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec.id });
-        return sendJson(res, 200, { ok: true, msg: '密钥已发放到 ' + username + '（' + rec.planName + '，来源：' + (body.source === 'paid' ? '付费购买入账' : (body.source === 'points' ? '积分兑换' : '免费发放')) + '）。', keyId: rec.id, maskedKey: licMaskKey(rec.str) });
+        const act = body.activateNow === false ? null : lic.activateIssuedKey(username, rec.id, Date.now(), { actor: auth.user });
+        const life = act ? act.lifecycle : rec.lifecycle;
+        const expTxt = act && act.expiresMs ? '，计时至 ' + new Date(act.expiresMs).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) : '';
+        const stateTxt = life === 'activated' ? '已发放并激活' + expTxt : (life === 'revoked' ? '已发放但因封禁处于已收回状态，未激活' : '已发放，未激活，用户兑换后起算');
+        log({ ev: 'license-issue', target: username, plan, source: body.source, keyId: rec.id, lifecycle: life, activateNow: body.activateNow !== false });
+        const webF = lic.buildStatusView(username, Date.now()).webEnabled;
+        return sendJson(res, 200, { ok: true, msg: '密钥' + stateTxt + '：' + username + '（' + rec.planName + '，来源：免费发放，网页版' + (webF ? '已开通（既有付费权益）' : '未开通') + '）。', keyId: rec.id, maskedKey: licMaskKey(rec.str), lifecycle: life, webEnabled: webF, expiresMs: act ? act.expiresMs : null });
       }
       // ===== 许可：站长生成不绑账号钥串（站长 2026-10-26 13:54 令）=====
       // 与「给账号发放」分开：生成钥不绑任何账号，入许可台账为未激活，
@@ -3202,6 +4326,7 @@ const server = http.createServer(async (req, res) => {
         lic.expireDeadPausedKeys(username, now); // 暂停态死钥同批落账（门二复核 S1 整改）
         const statusText = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
         const slotPc = (k) => (k.slots && Array.isArray(k.slots.pc) ? k.slots.pc.filter(Boolean).length : (k.slots && k.slots.pc ? 1 : 0));
+        const slotMobile = (k) => (k.slots && Array.isArray(k.slots.mobile) ? k.slots.mobile.filter(Boolean).length : (k.slots && k.slots.mobile ? 1 : 0));
         const raw = lic.accountKeys(username).slice().sort((a, b) => {
           const la = (a.lifecycle === 'unactivated' || a.lifecycle === 'activated') ? 0 : 1;
           const lb = (b.lifecycle === 'unactivated' || b.lifecycle === 'activated') ? 0 : 1;
@@ -3212,7 +4337,7 @@ const server = http.createServer(async (req, res) => {
           source: k.source, sourceNote: k.sourceNote || null, lifecycle: k.lifecycle, statusText: statusText[k.lifecycle] || k.lifecycle,
           expiresMs: k.expiresBaseMs ? lic.effectiveExpiry(k, now) : null,
           remainText: lic.remainTextForKey(k, now),
-          slots: { pc: slotPc(k), mobile: k.slots && k.slots.mobile ? 1 : 0 },
+          slots: { pc: slotPc(k), mobile: slotMobile(k) },
           reclaimable: k.lifecycle === 'unactivated' || k.lifecycle === 'activated',
         }));
         return sendJson(res, 200, { ok: true, username, liveCount: keys.filter((k) => k.reclaimable).length, keys });
@@ -3228,11 +4353,19 @@ const server = http.createServer(async (req, res) => {
         if (guard) return sendJson(res, 400, { ok: false, msg: guard });
         const r = lic.reclaimAccountKeys(username, Date.now(), { actor: auth.user });
         if (!r.ok) return sendJson(res, 400, { ok: false, code: r.code, msg: r.msg });
-        log({ ev: 'admin-reclaim-keys', target: username, keyIds: r.reclaimed.map((x) => x.keyId), by: auth.user });
+        // 2026-12-13 修复：收回同步强制下线已登录会话（同转赠口径），
+        // 否则已打开网页版继续可用。失败明示回执，不假报。
+        let forceLogoutExec = null;
+        try { forceLogoutExec = await executeClaimForceLogout(username); }
+        catch (e) { forceLogoutExec = { error: String((e && e.message) || e) }; log({ ev: 'admin-reclaim-force-logout-error', target: username, err: forceLogoutExec.error }); }
+        log({ ev: 'admin-reclaim-keys', target: username, keyIds: r.reclaimed.map((x) => x.keyId), trialEnded: !!r.trialEnded, forceLogoutExec, by: auth.user });
         // 回执带释放名额数：与台账 key-admin-reclaimed 的 releasedSlots 同源
         // （同为逐钥 releasedSlots 之和，C-05 口径），站长在回执即可核对。
         const relTot = r.reclaimed.reduce((a, x) => ({ pc: a.pc + ((x.releasedSlots && x.releasedSlots.pc) || 0), mobile: a.mobile + ((x.releasedSlots && x.releasedSlots.mobile) || 0) }), { pc: 0, mobile: 0 });
-        return sendJson(res, 200, { ok: true, msg: '已收回「' + username + '」名下的 ' + r.reclaimed.length + ' 把密钥，立即失效，账号回到未激活状态。释放设备名额：电脑 ' + relTot.pc + ' · 手机 ' + relTot.mobile + '。', reclaimed: r.reclaimed });
+        const flTxt = forceLogoutFeedback(forceLogoutExec);
+        const trialTxt = r.trialEnded ? '试用已同步结束。' : '';
+        const proTxt = r.proUntil ? 'Pro 独立权益仍在（至 ' + new Date(r.proUntil).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }) + '），未随普通密钥收回清零。' : '';
+        return sendJson(res, 200, { ok: true, msg: '已收回「' + username + '」名下的 ' + r.reclaimed.length + ' 把密钥，立即失效，账号回到未激活状态。' + trialTxt + flTxt + proTxt + '释放设备名额：电脑 ' + relTot.pc + ' · 手机 ' + relTot.mobile + '。', reclaimed: r.reclaimed, trialEnded: !!r.trialEnded, proUntil: r.proUntil || null, forceLogoutExec });
       }
       if (req.method === 'POST' && p === '/admin/api/license/review-decide') {
         const body = await readJsonBody(req);
@@ -3354,12 +4487,40 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin/api/license/overview') {
         const st = lic.state();
+        // The SPA uses deviceReviews as a 20-entry sample. Only the dedicated
+        // admin view needs the full pending queue, with a bounded history.
+        const extra = {};
+        if (u.searchParams.get('deviceQueue') === '1') {
+          const seen = new Set(), pending = [], closed = [];
+          const text = v => typeof v === 'string' && v.trim().length > 0;
+          const valid = Array.isArray(st.deviceReviews) && st.deviceReviews.every(r => {
+            if (!r || !text(r.id) || seen.has(r.id) || !text(r.deviceHash) ||
+                !Array.isArray(r.accounts) || r.accounts.length < 2 || !r.accounts.every(text) ||
+                new Set(r.accounts).size !== r.accounts.length ||
+                (r.escalated !== undefined && typeof r.escalated !== 'boolean') ||
+                !(r.status === 'pending' ? r.decision == null :
+                  r.status === 'closed' && ['dismissed', 'violation'].includes(r.decision))) return false;
+            seen.add(r.id);
+            (r.status === 'pending' ? pending : closed).push(r);
+            return true;
+          });
+          if (!valid) return sendJson(res, 503, { ok: false, code: 'DEVICE_REVIEWS_UNAVAILABLE', msg: '无法确认设备异常待审队列，请重新查询。' });
+          // Use insertion order for pending work, decision time for history.
+          const history = closed.reverse().sort((a,b) => (Number(b.decidedAt) || 0) - (Number(a.decidedAt) || 0)).slice(0,20);
+          extra.deviceReviewSummary = { pending: pending.length, closed: closed.length, shownClosed: history.length };
+          extra.deviceReviewQueue = pending.concat(history).map(r => ({
+            id: r.id, accounts: r.accounts, status: r.status, decision: r.decision || null,
+            escalated: !!r.escalated, deviceHashShort: r.deviceHash.slice(0,12)
+          }));
+        }
         const banActiveByTarget = {};
         for (const b of st.bans) { if (b.status === 'active') { const tk = b.targetType + '|' + b.target; banActiveByTarget[tk] = (banActiveByTarget[tk] || 0) + 1; } }
-        return sendJson(res, 200, { ok: true, config: lic.readConfig(), keys: Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, unbound: !!k.unbound, planName: k.planName, source: k.source, sourceNote: k.sourceNote || null, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, transferredOnce: !!k.transferredOnce })), bans: st.bans, banActiveByTarget, orders: Object.values(st.orders).slice(-30), deviceReviews: (st.deviceReviews || []).slice(-20) });
+        return sendJson(res, 200, { ok: true, config: lic.readConfig(), keys: Object.values(st.keys).map((k) => ({ id: k.id, username: k.username, unbound: !!k.unbound, planName: k.planName, source: k.source, sourceNote: k.sourceNote || null, masked: licMaskKey(k.str), lifecycle: k.lifecycle, link: k.link, timing: k.timing, everBanned: !!k.everBanned, transferredOnce: !!k.transferredOnce })), bans: st.bans, banActiveByTarget, orders: Object.values(st.orders).slice(-30), deviceReviews: (st.deviceReviews || []).slice(-20), ...extra });
       }
       // ===== 截图付款订单审核（#21：站长侧含二审到账核对；一审亦可在此处理） =====
       if (req.method === 'GET' && p === '/admin/api/orders') {
+        // 核心在坏账时可能保有空集或旧快照，不能把任一视为已确认的订单列表。
+        if (payOrders.healthy() !== true) return sendJson(res, 503, { ok: false, code: 'STORE_UNAVAILABLE', msg: '订单服务暂时不可用，请稍后再试。' });
         return sendJson(res, 200, Object.assign({ok:true,enabled:payOrders.enabled(),recent:payOrders.listRecent(16)},payOrders.listPending(u.searchParams.get('cursor'),50)));
       }
       if (req.method === 'POST' && p === '/admin/api/orders/decide') {
@@ -3371,6 +4532,7 @@ const server = http.createServer(async (req, res) => {
         const out = payOrders.decide(o.id, decision, '站长', Date.now(), {expectStage:body.expectStage,expectRevision:body.expectRevision});
         if (out.ok) {
           if (out.stage === 1) reviewEvents.resolve('order', o.id, '站长', 'review1-' + decision);
+          notifyOwnerOrderResult(o, out, '站长', decision, Date.now()); // 补改线3：二审入队+任何结果通知站长（站长跨审核留痕）
           if (out.fake) { await licLockAccount(o.username); }
         }
         log({ ev: 'admin-order-decide', orderId: o.id, decision, ok: !!out.ok });
@@ -3475,6 +4637,10 @@ const server = http.createServer(async (req, res) => {
         const username = String(body.username || '').trim();
         if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, msg: '账号格式不正确，请检查后重试。' });
         const action = p.replace('/admin/api/', '');
+        // 管理员不能封/冻结自己（详版 W-058）：自封会把站长管理通道一并锁死。
+        if ((action === 'ban' || action === 'freeze') && username.toLowerCase() === String(auth.user || '').toLowerCase()) {
+          return sendJson(res, 400, { ok: false, code: 'SELF_BAN_FORBIDDEN', msg: '不能封禁或冻结自己的账号。' });
+        }
         if (action === 'rename') {
           const newName = String(body.newName || '').trim();
           if (!ACCOUNT_RE.test(newName)) return sendJson(res, 400, { ok: false, msg: '新账号名格式不正确，请检查后重试。' });
@@ -3571,6 +4737,8 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'GET' && p === '/admin/api/profile-appeals') {
         if (!profileCore) return sendJson(res, 500, { ok: false, msg: '个人资料功能模块未加载。' });
+        const unavailable = profileCore.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         return sendJson(res, 200, { ok: true, appeals: profileCore.pendingAppeals(50) });
       }
       if (req.method === 'POST' && p === '/admin/api/profile-appeals/decide') {
@@ -3581,6 +4749,8 @@ const server = http.createServer(async (req, res) => {
       }
       const admSnapM = p.match(/^\/admin\/api\/profile-mod\/([^/]+)\/snapshot$/);
       if (req.method === 'GET' && admSnapM) {
+        const unavailable = profileCore?.reviewLedgerFailure();
+        if (unavailable) return sendJson(res, unavailable.status, unavailable.json);
         const admSnapId = decSeg(admSnapM[1]);
         const snap = (profileCore && admSnapId !== null) ? profileCore.getSnapshot(admSnapId) : null;
         if (!snap) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
@@ -3602,7 +4772,7 @@ const server = http.createServer(async (req, res) => {
     log({ ev: 'handler-error', err: String(e && e.message) });
     try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e2) {}
   }
-});
+}
 
 // 封禁保留期清除任务（16:53 裁决）：B9/永封封禁满 1 年、无在审申诉 → 数据清除
 // （mcdb ban 删除动作仅在此清除路径使用）并回写台账。每 6 小时扫一次。
@@ -3636,6 +4806,17 @@ async function sealPurgeSweep() {
   } catch (e) { log({ ev: 'seal-purge-error', err: String(e && e.message) }); }
 }
 if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); setTimeout(sealPurgeSweep, 60000); }
+// ⑥删号到期执行扫掠：默认关（生产数据处置须另行批准后置
+// QFEXT_ACCOUNT_DELETE_EXECUTE=1）；关时只记日志不处置。
+async function accountDeletionSweep() {
+  if (!accountSelfService) return;
+  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
+  try {
+    const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
+    if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });
+  } catch (e) { log({ ev: 'account-delete-sweep-error', err: String(e && e.message) }); }
+}
+if (!process.env.QFEXT_NO_LISTEN) { const _delSweepT = setInterval(accountDeletionSweep, 3600000); if (_delSweepT && _delSweepT.unref) _delSweepT.unref(); setTimeout(accountDeletionSweep, 90000); }
 // 资料申诉快照字节到期清理（结案 30 天，行保留，2.3.2 §5.4）
 function profileSnapshotSweep() { try { if (profileCore) profileCore.cleanupSnapshots(Date.now()); } catch (e) { log({ ev: 'profile-snapshot-sweep-error', err: String(e && e.message) }); } }
 if (!process.env.QFEXT_NO_LISTEN) { const _profileSweepT = setInterval(profileSnapshotSweep, 24 * 3600000); if (_profileSweepT && _profileSweepT.unref) _profileSweepT.unref(); setTimeout(profileSnapshotSweep, 120000); }
@@ -3649,4 +4830,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, noteQfclashLogin, qfclashLogins: () => qfclashLogins, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds };
+module.exports = { createExtServer, buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };

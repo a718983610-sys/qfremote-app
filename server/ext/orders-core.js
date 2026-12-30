@@ -375,7 +375,14 @@ function createOrdersCore(deps) {
   function createOrder(username, planId, method, now) {
     const sg = storeGuard(); if (sg) return sg; // FIX-B1-3
     const plan = planOf(planId);
-    if (!plan || planId === 'trial') return { ok: false, code: 'VALIDATION', msg: '套餐不正确。' };
+    if (!plan || planId === 'trial' || plan.rewardOnly) return { ok: false, code: 'VALIDATION', msg: '套餐不正确。' };
+    if (planId === 'permanent') return { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。在售普通档是 1 日 ¥2、7 日 ¥6、30 日 ¥9.9。¥18 不是新的永久档。已持有的旧永久密钥仍然有效。' };
+    // 买 Pro 前置校验（会员合同 RF-Q09）：首次付费 Pro 须有效付费普通会员；
+    // 永久 Pro 已拥有不再开放限期购买。下单即拦，不让用户付款后才发现。
+    if (plan.pro && lic && typeof lic.proPurchaseGate === 'function') {
+      const gate = lic.proPurchaseGate(username, now);
+      if (!gate.ok) return gate;
+    }
     if (method !== 'wechat' && method !== 'alipay') return { ok: false, code: 'VALIDATION', msg: '请选择支付方式。' };
     if (!cfg().enabled) return { ok: false, code: 'CHANNEL_CLOSED', msg: '付款通道暂未开放。' };
     // 影子纪律（与全站一致）：影子期本通道只对测试名单开放，现网用户不受影响
@@ -787,6 +794,10 @@ function createOrdersCore(deps) {
     try {
       g = lic.grantPurchase(o.username, o.plan, 'paid', now, { actor: actor || 'pay-verify', orderId: o.id });
     } catch (e) {
+      if (e && e.message === 'plan-retired') {
+        log({ ev: 'pay-order-issue-plan-retired', orderId: o.id, target: o.username, actor });
+        return { ok: false, code: 'PLAN_RETIRED', msg: '永久套餐已下架，不能新购。这笔订单不要发永久密钥。已持有的旧永久密钥仍然有效。' };
+      }
       // 发放抛错（如 license save 失败）：订单侧零变更，调用方可重试；
       // grantPurchase 自身幂等保证重试不双发。返回错误对象（不抛错），
       // 便于队列 tick 按返回码重试；审计留痕。

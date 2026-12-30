@@ -118,6 +118,103 @@ jobs:
           echo "已装 build-tools："
           ls "$ANDROID_HOME/build-tools"
 
+      # 构建环境修正（2026-12-28 实证 run 52239557289）：windows-latest
+      # 现行镜像的 Git Bash PATH 内无 unzip，flutter-action 缓存未命中
+      # 下载 Flutter 后调用 unzip 解压即 exit 127，后面验包步的
+      # unzip -l 同样依赖它。此步仅补构建环境：已有 unzip 则不动；
+      # 没有则在 RUNNER_TEMP 放一个 Python zipfile 实现的 unzip shim
+      # （支持 -q/-o/-d 解压与 -l 清单，清单列序与真 unzip 一致：
+      # Length Date Time Name）并加入 GITHUB_PATH。不改业务代码、
+      # 构建语义与未签名判定口径。
+      - name: 补 unzip（构建环境，windows-latest 无 unzip 时用 Python shim）
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then
+            echo "unzip 已存在：$(command -v unzip)"
+            unzip -v | head -1 || true
+            exit 0
+          fi
+          echo "unzip 不存在，安装 Python zipfile shim"
+          SHIM_DIR="$RUNNER_TEMP/unzip-shim"
+          mkdir -p "$SHIM_DIR"
+          cat > "$SHIM_DIR/unzip.py" <<'PYEOF'
+          import fnmatch, os, sys, zipfile
+          args = sys.argv[1:]
+          list_mode = False
+          dest = "."
+          quiet = False
+          positional = []
+          i = 0
+          while i < len(args):
+              a = args[i]
+              if a == "-d":
+                  i += 1
+                  dest = args[i]
+              elif a.startswith("-") and a != "-":
+                  for ch in a[1:]:
+                      if ch == "l":
+                          list_mode = True
+                      elif ch == "q":
+                          quiet = True
+                      elif ch in "oCjn":
+                          pass
+                      else:
+                          sys.stderr.write("unzip shim: unsupported option -%s\n" % ch)
+                          sys.exit(2)
+              else:
+                  positional.append(a)
+              i += 1
+          if not positional:
+              sys.stderr.write("unzip shim: no archive given\n")
+              sys.exit(2)
+          archive = positional[0]
+          patterns = positional[1:]
+          def wanted(name):
+              return not patterns or any(fnmatch.fnmatch(name, p) for p in patterns)
+          z = zipfile.ZipFile(archive)
+          if list_mode:
+              print("Archive:  %s" % archive)
+              print("  Length      Date    Time    Name")
+              print("---------  ---------- -----   ----")
+              total = 0
+              count = 0
+              for info in z.infolist():
+                  if not wanted(info.filename):
+                      continue
+                  y, mo, d, h, mi, s = info.date_time
+                  print("%9d  %04d-%02d-%02d %02d:%02d   %s" % (
+                      info.file_size, y, mo, d, h, mi, info.filename))
+                  total += info.file_size
+                  count += 1
+              print("---------                     -------")
+              print("%9d                     %d files" % (total, count))
+          else:
+              os.makedirs(dest, exist_ok=True)
+              for info in z.infolist():
+                  if not wanted(info.filename):
+                      continue
+                  z.extract(info, dest)
+                  if not quiet:
+                      print("  inflating: %s" % os.path.join(dest, info.filename))
+          PYEOF
+          cat > "$SHIM_DIR/unzip" <<EOF2
+          #!/usr/bin/env bash
+          exec python "$SHIM_DIR/unzip.py" "\$@"
+          EOF2
+          chmod +x "$SHIM_DIR/unzip"
+          echo "$SHIM_DIR" >> "$GITHUB_PATH"
+          export PATH="$SHIM_DIR:$PATH"
+          # 自检：造一个小 zip，验解压与 -l 清单列序（awk 第 4 列为文件名）
+          # 路径走环境变量传给 Python：RUNNER_TEMP 是 D:\a\_temp 这类
+          # Windows 路径，拼进 python -c 字符串字面量会把 \a 当转义符
+          # （run 52241034900 实证 Errno 22）。
+          python -c "import os, zipfile; z=zipfile.ZipFile(os.path.join(os.environ['RUNNER_TEMP'],'unzip-shim-test.zip'),'w'); z.writestr('META-INF/MANIFEST.MF','x'); z.close()"
+          unzip -l "$RUNNER_TEMP/unzip-shim-test.zip"
+          unzip -l "$RUNNER_TEMP/unzip-shim-test.zip" | awk '{print $4}' | grep -qx 'META-INF/MANIFEST.MF'
+          unzip -q -o "$RUNNER_TEMP/unzip-shim-test.zip" -d "$RUNNER_TEMP/unzip-shim-test-out"
+          test -f "$RUNNER_TEMP/unzip-shim-test-out/META-INF/MANIFEST.MF"
+          echo "unzip shim 自检通过：$SHIM_DIR/unzip"
+
       - name: Flutter ${{ env.FLUTTER_VERSION }}（Dart 3.13.7）
         uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:

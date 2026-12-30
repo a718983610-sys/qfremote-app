@@ -29,8 +29,10 @@ function createJsonStore(file, initial, validate) {
     versions.set(value, raw);
     return value;
   }
-  function save(value) {
-    if (!versions.has(value) || !validate(value)) throw error('STORE_INVALID_SNAPSHOT');
+  // A staged replacement must be committed against the snapshot it was
+  // derived from. Never mutate the rollback object while preparing a save.
+  function save(value, previous = value) {
+    if (!versions.has(previous) || !record(value) || !validate(value)) throw error('STORE_INVALID_SNAPSHOT');
     fs.mkdirSync(path.dirname(file), {recursive:true});
     const lockFile = file + '.lock';
     let lock;
@@ -39,10 +41,11 @@ function createJsonStore(file, initial, validate) {
     const temporary = file + '.tmp-' + process.pid + '-' + crypto.randomBytes(8).toString('hex');
     try {
       const current = readBytes();
-      if (current !== versions.get(value)) throw error('STORE_CONFLICT');
+      if (current !== versions.get(previous)) throw error('STORE_CONFLICT');
       const raw = JSON.stringify(value, null, 1);
       fs.writeFileSync(temporary, raw, {flag:'wx',mode:0o600});
       fs.renameSync(temporary, file);
+      if (previous !== value) versions.delete(previous);
       versions.set(value, raw);
       mark();
     } finally {

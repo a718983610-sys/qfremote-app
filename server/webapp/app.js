@@ -6665,7 +6665,15 @@ Views.apikeys = async function (view) {
     return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${k.created_at ? fmtDate(k.created_at) : '—'} · ${k.last_used_at ? '最后使用 ' + fmtDate(k.last_used_at) : '未使用过'}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}">撤销</button></span>` : ''}</div>`).join('');
   };
   const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
+  const permItems = [['screen','画面'],['input','键鼠'],['clipboard','剪贴板'],['files','文件'],['audio','音频'],['system','系统层级']];
   box.innerHTML = `
+    <div class="card"><h3>权限开关</h3>
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">关闭总开关会保留分项选择。一键全开会同时开启总开关和所有分项，包含系统层级。</p>
+      ${[['master','权限总开关'], ...permItems].map(([k,label])=>`<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-perm="${k}" disabled></label>`).join('')}
+      <button type="button" class="btn sm" id="ak-perm-all" disabled>一键全开</button>
+      <button type="button" class="btn sm" id="ak-perm-retry" hidden>重新读取</button>
+      <span id="ak-perm-status" role="status">正在读取权限…</span>
+    </div>
     <div class="card"><h3>生成 API 密钥</h3>
       <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">点“生成”即手动授权 Muse 使用你的设备。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
@@ -6681,6 +6689,53 @@ Views.apikeys = async function (view) {
       <button class="btn red" id="ak-revoke-all">吊销全部密钥</button>
       <div id="ak-all-out" style="margin-top:10px"></div>
     </div>`;
+  const permEls = box.querySelectorAll('[data-perm]');
+  const allPerms = $('#ak-perm-all', box), retryPerms = $('#ak-perm-retry', box);
+  const permStatus = $('#ak-perm-status', box);
+  let loading = false, known = false;
+  function enablePermControls(enabled) {
+    allPerms.disabled = !enabled;
+    permEls.forEach(el => { el.disabled = !enabled; el.indeterminate = !enabled; });
+  }
+  function applyPerm(rr) {
+    const st = rr && rr.status === 200 && rr.json && rr.json.ok && rr.json.settings;
+    if (!st || typeof st.master !== 'boolean' || !st.items ||
+        !permItems.every(([key]) => typeof st.items[key] === 'boolean')) return false;
+    permEls.forEach(el => { el.checked = el.dataset.perm === 'master' ? st.master : st.items[el.dataset.perm]; });
+    return true;
+  }
+  async function updatePerms(patch) {
+    if (!alive() || loading || (patch && !known)) return;
+    loading = true;
+    retryPerms.hidden = true;
+    enablePermControls(false);
+    permStatus.textContent = patch ? '正在保存…' : '正在读取权限…';
+    const path = '/api/lea/v1/permissions';
+    let reply;
+    try { reply = await api(path, patch ? {method: 'POST', json: patch} : undefined); }
+    catch (_) { /* A failed POST may have been committed. Read it back once. */ }
+    if (!alive()) return;
+    known = applyPerm(reply);
+    let message = patch ? '权限已保存。' : '';
+    if (patch && !known) {
+      message = '未收到保存确认，已重新读取当前权限。';
+      let actual;
+      try { actual = await api(path); } catch (_) {}
+      if (!alive()) return;
+      known = applyPerm(actual);
+    }
+    permStatus.textContent = known ? message : '暂时无法确认权限，请重新读取。';
+    retryPerms.hidden = known;
+    loading = false;
+    enablePermControls(known);
+  }
+  retryPerms.onclick = () => updatePerms();
+  allPerms.onclick = () => updatePerms({ master:true, items:Object.fromEntries(permItems.map(([key]) => [key,true])) });
+  permEls.forEach(el => { el.onchange = () => {
+    const key = el.dataset.perm;
+    return updatePerms(key === 'master' ? { master:el.checked } : { items:{[key]:el.checked} });
+  }; });
+  updatePerms();
   const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);

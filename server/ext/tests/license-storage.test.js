@@ -8,7 +8,7 @@ const {createLicenseCore} = require('../license-core');
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-ledger-'));
   t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
-  return {dir, mirrorFile:path.join(dir,'mirror.json')};
+  return {dir, allowEmptyState:true, mirrorFile:path.join(dir,'mirror.json')};
 }
 for (const invalid of ['{', '{"version":2,"accounts":{"old":{}},"keys":{}}', '{"version":1,"keys":{}}', '{"version":1,"accounts":{},"keys":{},"bans":{}}']) {
   test('D01 refuses invalid ledger without changing bytes: ' + invalid, t => {
@@ -53,4 +53,12 @@ test('D01 missing entitlement tables are not silently reconstructed', t => {
     assert.throws(()=>createLicenseCore(opts),{code:'LICENSE_STATE_UNAVAILABLE'});
     assert.equal(fs.readFileSync(file,'utf8'),original);
   }
+});
+
+test('D01 empty provisioning must be explicit and refuses an interrupted first write',t=>{
+  const opts=fixture(t);
+  assert.throws(()=>createLicenseCore({...opts,allowEmptyState:false}),{code:'LICENSE_STATE_UNAVAILABLE'});
+  fs.writeFileSync(path.join(opts.dir,'state.json.tmp-1'),'partial');
+  assert.throws(()=>createLicenseCore(opts),{code:'LICENSE_STATE_UNAVAILABLE'});
+  assert.equal(fs.existsSync(path.join(opts.dir,'state.json')),false);
 });

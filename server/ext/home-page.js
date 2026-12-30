@@ -9,11 +9,11 @@
  * 组件对应设计系统映射：AppShell / SideNav / TopBar / ProfileHero /
  * TrialBar / Panel / FeatureRow / FileShortcut / DeviceRow /
  * StorageUsage / LicenseRows / Toast / ConfirmDialog。
- * 设计令牌集中在本文件顶部 <style> 的 :root（主蓝暂用现行 #2470E0
- * 基线，站长色值裁决后只改这一处）。
+ * 设计令牌集中在本文件顶部 <style> 的 :root（主色已按 2026-11-18
+ * 黑白收口定为纯黑／纯白，不再用品牌蓝；改色只改这一处）。
  * 数据口径：全部真实接口——/license/api/me（许可）、/license/api/
  * transfers（转赠）、/home/api/stats（设备/在线/最近登录/存储）、
- * /points/api/me（积分）、/release.json（版本）；拿不到的显示空状态，
+ * /points/api/me（积分）、/release.json（版本）；读不到与确认为空分开显示，
  * 绝不填假数字。好友/聊天/论坛/客服在本页同框面板（iframe）打开，
  * 不整页跳转（2.3.0 口径不回归）。
  */
@@ -26,45 +26,55 @@ function homePageHtml() {
 <title>首页 · QFRemote</title>
 <style>
 :root{
-  --qf-navy-title:#0B2B5B; --qf-sidebar:#081F47; --qf-canvas:#F4F7FB; --qf-surface:#FFFFFF;
-  --qf-surface-tint:#F7FAFE; --qf-brand:#2470E0; --qf-accent:#FF8A1E; --qf-text:#1F2D47;
-  --qf-text-row-title:#16345F; --qf-text-secondary:#6B7A90; --qf-text-faint:#93A5BE;
-  --qf-line:#DFE7F2; --qf-icon-chip:#EAF1FD; --qf-online-dot:#22B573; --qf-online-text:#1F9D63;
-  --qf-offline:#93A5BE; --qf-danger:#E5484D; --qf-danger-text:#D92D20; --qf-danger-bg:#FDECEA;
+  --qf-navy-title:#000000; --qf-sidebar:#000000; --qf-canvas:#F7F7F8; --qf-surface:#FFFFFF;
+  --qf-surface-tint:#FFFFFF; --qf-brand:#000000; --qf-text:#09090B;
+  --qf-text-row-title:#09090B; --qf-text-secondary:#52525B; --qf-text-faint:#71717A;
+  --qf-line:#E4E4E7; --qf-icon-chip:#EFEFF1; --qf-online-dot:#22B573; --qf-online-text:#1F9D63;
+  --qf-offline:#71717A; --qf-danger:#E5484D; --qf-danger-text:#D92D20; --qf-danger-bg:#FDECEA;
   --qf-radius-card:20px; --qf-radius-row:14px; --qf-radius-dialog:14px; --qf-radius-pill:999px;
   --qf-font:"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif;
   --qf-font-hand:"Kaiti SC","STKaiti","KaiTi","Segoe Script",cursive;
 }
 body.dark{
-  --qf-canvas:#10141C; --qf-surface:#22262E; --qf-surface-tint:#2B3038; --qf-text:#ECEFF3;
-  --qf-text-row-title:#ECEFF3; --qf-text-secondary:#9AA1AB; --qf-text-faint:#9AA1AB;
-  --qf-line:rgba(255,255,255,.09); --qf-icon-chip:#2B3038; --qf-navy-title:#ECEFF3;
+  --qf-canvas:#08090A; --qf-surface:#111113; --qf-surface-tint:#1F2023; --qf-text:#F7F7F8;
+  --qf-text-row-title:#F7F7F8; --qf-text-secondary:#A1A1AA; --qf-text-faint:#A1A1AA;
+  --qf-line:rgba(255,255,255,.09); --qf-icon-chip:#1F2023; --qf-navy-title:#F7F7F8; --qf-brand:#FFFFFF;
 }
+/* 2026-11-18 黑白收口：品牌底＋白字在深色下反为白底黑字（body.dark 机制） */
+body.dark .gobtn,body.dark .mini.primary,body.dark .gchip.on,body.dark .switch.on,body.dark .dbtns .ok{background:#FFFFFF;color:#000000;border-color:#FFFFFF}
+body.dark .switch.on i{background:#000000}
+body.dark .uava{color:#000000}
+body.dark :focus-visible{outline-color:rgba(255,255,255,.55)}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{background:var(--qf-canvas);color:var(--qf-text);font-family:var(--qf-font);font-size:14.5px}
 a{color:inherit;text-decoration:none;cursor:pointer}
 button{font-family:inherit;cursor:pointer}
-:focus-visible{outline:2px solid rgba(36,112,224,.55);outline-offset:2px}
+:focus-visible{outline:2px solid rgba(0,0,0,.55);outline-offset:2px}
 .app{display:flex;min-height:100vh}
 /* ===== SideNav ===== */
-.side{width:248px;flex:0 0 248px;background:linear-gradient(180deg,rgba(8,31,71,.96),rgba(8,31,71,.88) 45%,rgba(8,31,71,.94));color:#DCE7F7;position:sticky;top:0;height:100vh;overflow-y:auto;padding:20px 14px;display:flex;flex-direction:column;z-index:60}
+.side{width:248px;flex:0 0 248px;background:linear-gradient(180deg,rgba(0,0,0,.96),rgba(0,0,0,.88) 45%,rgba(0,0,0,.94));color:#F7F7F8;position:sticky;top:0;height:100vh;overflow-y:auto;padding:20px 14px;display:flex;flex-direction:column;z-index:60}
 .brand{display:flex;align-items:center;gap:10px;padding:2px 8px 16px}
 .brand .mark{width:38px;height:38px;flex:0 0 auto}
 .brand b{font-size:17px;color:#fff;display:block;line-height:1.15}
-.brand small{font-size:8.5px;letter-spacing:2.6px;color:#9DB8DC}
+.brand small{font-size:8.5px;letter-spacing:2.6px;color:#A1A1AA}
 .navs{display:flex;flex-direction:column;gap:2px}
-.nav{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:10px;color:#DCE7F7;font-size:14.5px;border:0;background:none;text-align:left;width:100%}
+.nav{display:flex;align-items:center;gap:11px;padding:9px 10px;border-radius:10px;color:#F7F7F8;font-size:14.5px;border:0;background:none;text-align:left;width:100%}
 button[data-nav="admin"],button[data-quick="admin"]{display:none}
 button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .nav:hover{background:rgba(255,255,255,.08)}
-.nav.on{background:rgba(36,112,224,.35);color:#fff}
-.nav.red{color:#FFB3AE}
+.nav.on{background:rgba(255,255,255,.14);color:#fff}
+/* 第 4 项（2026-11-13 大肥鱼定夺，7 项）：删除账户复用第 3 项同一危险态——红底白字，红图标放白底圆片；
+   hover 保持红底＋下划线，覆盖通用 .nav:hover；--danger-bg 作用域收在本规则内 */
+.nav.nav-danger{--danger-bg:#C62828;background-color:var(--danger-bg);color:#FFFFFF}
+.nav.nav-danger svg{color:#C62828;background:#FFFFFF;border-radius:50%}
+.nav.nav-danger:hover{background-color:var(--danger-bg);color:#FFFFFF;text-decoration:underline}
+.nav.nav-danger:focus-visible{outline:3px solid #FFFFFF;outline-offset:2px}
 .nav svg{width:20px;height:20px;flex:0 0 auto}
 .side-div{height:1px;background:rgba(255,255,255,.16);margin:14px 4px}
-.side-group{font-size:12px;color:#8FA9CC;padding:0 10px 6px}
+.side-group{font-size:12px;color:#A1A1AA;padding:0 10px 6px}
 .side-foot{margin-top:auto;padding:16px 10px 4px}
-.hand{font-family:var(--qf-font-hand);font-size:15px;color:#BFD3F2}
+.hand{font-family:var(--qf-font-hand);font-size:15px;color:#D4D4D8}
 .hand.dark{color:var(--qf-navy-title)}
 /* ===== Main / TopBar ===== */
 .main{flex:1 1 auto;min-width:0;padding:18px 30px 30px;max-width:1180px;margin:0 auto;width:100%}
@@ -79,11 +89,11 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .uchip{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .uava{width:30px;height:30px;border-radius:50%;background:var(--qf-navy-title);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:14px}
 /* ===== ProfileHero ===== */
-.banner{display:flex;align-items:center;gap:16px;background:linear-gradient(90deg,rgba(9,38,84,.88),rgba(9,38,84,.55) 55%,rgba(36,112,224,.45));border-radius:var(--qf-radius-card);padding:22px 24px;color:#fff;margin-bottom:16px}
-.bava{width:58px;height:58px;border-radius:50%;background:#3D7BD6;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex:0 0 auto}
+.banner{display:flex;align-items:center;gap:16px;background:linear-gradient(90deg,rgba(0,0,0,.88),rgba(0,0,0,.55) 55%,rgba(0,0,0,.45));border-radius:var(--qf-radius-card);padding:22px 24px;color:#fff;margin-bottom:16px}
+.bava{width:58px;height:58px;border-radius:50%;background:#FFFFFF;color:#000000;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex:0 0 auto}
 .bname{font-size:26px;font-weight:800;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.badge{font-size:11px;font-weight:600;background:#2E7CD6;border-radius:var(--qf-radius-pill);padding:3px 10px}
-.banner p{margin:5px 0 0;color:#D6E4F8;font-size:13.5px}
+.badge{font-size:11px;font-weight:600;background:#FFFFFF;color:#000000;border-radius:var(--qf-radius-pill);padding:3px 10px}
+.banner p{margin:5px 0 0;color:#D4D4D8;font-size:13.5px}
 .editbtn{margin-left:auto;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:var(--qf-radius-pill);padding:9px 17px;font-size:14px;white-space:nowrap}
 /* ===== TrialBar ===== */
 .trial{display:none;align-items:center;gap:14px;background:var(--qf-surface);border:1px solid var(--qf-line);border-radius:var(--qf-radius-card);padding:16px 20px;margin-bottom:16px;flex-wrap:wrap}
@@ -106,7 +116,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .row{display:flex;align-items:center;gap:13px;background:var(--qf-surface);border:1px solid var(--qf-line);border-radius:var(--qf-radius-row);padding:13px 15px;width:100%;text-align:left;font-size:inherit;color:inherit}
 .card .row{border:0;border-radius:0;padding-left:2px;padding-right:2px}
 .grid2>.row{margin-bottom:12px}
-.row:hover{border-color:#C5DAFE}
+.row:hover{border-color:#D4D4D8}
 .card .row:hover{border-color:transparent;background:var(--qf-surface-tint)}
 .tile{width:46px;height:46px;border-radius:13px;background:var(--qf-icon-chip);color:var(--qf-brand);display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto}
 .tile svg{width:23px;height:23px}
@@ -116,9 +126,9 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .row-t b{display:block;font-size:15.5px;font-weight:700;color:var(--qf-text-row-title);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row-t small{display:block;font-size:12.5px;color:var(--qf-text-secondary);margin-top:2px;line-height:1.45}
 .row.red .row-t b,.row.red{color:var(--qf-danger-text)}
-.chev{width:18px;height:18px;color:#B7C3D6;flex:0 0 auto}
+.chev{width:18px;height:18px;color:#D4D4D8;flex:0 0 auto}
 .hr{height:1px;background:var(--qf-line);margin:4px 0}
-.switch{width:46px;height:26px;border-radius:var(--qf-radius-pill);background:#C3CFE0;border:0;position:relative;flex:0 0 auto}
+.switch{width:46px;height:26px;border-radius:var(--qf-radius-pill);background:#D4D4D8;border:0;position:relative;flex:0 0 auto}
 .switch i{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}
 .switch.on{background:var(--qf-brand)}
 .switch.on i{left:23px}
@@ -142,7 +152,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .cbadge{font-style:normal;font-size:11px;font-weight:600;color:var(--qf-brand);background:var(--qf-icon-chip);border-radius:var(--qf-radius-pill);padding:2px 8px;margin-left:8px;vertical-align:2px}
 .onoff{display:inline-flex;align-items:center;gap:6px}
 .onoff i{width:8px;height:8px;border-radius:50%;background:var(--qf-online-dot);display:inline-block}
-.onoff.off i{background:#C3CFE0}
+.onoff.off i{background:#D4D4D8}
 .onoff.off{color:var(--qf-offline)}
 .devacts{display:flex;gap:10px;margin-top:13px;flex-wrap:wrap}
 .devacts button{flex:1 1 130px;height:42px;border:1px solid var(--qf-line);background:var(--qf-surface-tint);border-radius:10px;font-size:14px;color:var(--qf-text-row-title);display:inline-flex;align-items:center;justify-content:center;gap:7px}
@@ -156,11 +166,12 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .ft-ic.q{width:42px;height:42px;border-radius:12px;background:var(--qf-icon-chip);color:var(--qf-brand)}
 .stat{display:flex;align-items:center;gap:12px;padding:9px 0}
 .stat .num{font-size:15.5px;font-variant-numeric:tabular-nums}
-.brandcard{border-radius:var(--qf-radius-card);background:linear-gradient(135deg,#BFD8F5,#EAF3FE 55%,#FDEBD2);padding:22px;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:170px}
+#statLogin:focus{outline:2px solid var(--qf-navy-title);outline-offset:3px;border-radius:3px}
+.brandcard{border-radius:var(--qf-radius-card);background:linear-gradient(135deg,#E4E4E7,#F7F7F8 55%,#FDEBD2);padding:22px;display:flex;flex-direction:column;justify-content:center;gap:12px;min-height:170px}
 .brandcard .hand{font-size:21px}
 .bc-brand{display:flex;align-items:center;gap:9px;color:var(--qf-navy-title)}
 .bc-brand b{font-size:16px;display:block;line-height:1.1}
-.bc-brand small{font-size:8px;letter-spacing:2.2px;color:#5F7ea6}
+.bc-brand small{font-size:8px;letter-spacing:2.2px;color:#71717A}
 /* ===== Admin strip / License ===== */
 .adminstrip{display:none;align-items:center;gap:14px;background:var(--qf-surface);border:1px solid var(--qf-line);border-radius:var(--qf-radius-card);padding:16px 20px;margin-bottom:26px;flex-wrap:wrap}
 .adminstrip.on{display:flex}
@@ -180,7 +191,7 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 .mini.danger{border-color:var(--qf-danger);color:var(--qf-danger-text)}
 .mini:disabled{opacity:.45;cursor:not-allowed}
 .tform{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-.tform select,.tform input{height:42px;border:1px solid #c9d6e8;border-radius:9px;padding:0 11px;font-size:14px;font-family:inherit;background:var(--qf-surface);color:var(--qf-text)}
+.tform select,.tform input{height:42px;border:1px solid #E4E4E7;border-radius:9px;padding:0 11px;font-size:14px;font-family:inherit;background:var(--qf-surface);color:var(--qf-text)}
 .tform input{flex:1 1 170px}
 .note{font-size:12.5px;color:var(--qf-text-secondary);line-height:1.7}
 .foot{text-align:center;color:var(--qf-text-faint);font-size:13px;padding:8px 0 4px}
@@ -193,25 +204,42 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 #qfHomePanel .ptab.on{color:var(--qf-brand);border-bottom-color:var(--qf-brand);font-weight:600}
 #qfHomePanel iframe{flex:1;width:100%;border:0;background:#fff;display:none}
 #qfHomePanel iframe.on{display:block}
-.mask{position:fixed;inset:0;background:rgba(15,35,70,.45);z-index:300;display:none;align-items:center;justify-content:center;padding:16px}
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;display:none;align-items:center;justify-content:center;padding:16px}
 .mask.on{display:flex}
 .dialog{background:var(--qf-surface);border-radius:var(--qf-radius-dialog);max-width:460px;width:100%;padding:22px;max-height:86vh;overflow-y:auto}
 .dialog h3{margin:0 0 10px;font-size:17px;color:var(--qf-navy-title)}
 .dialog p{font-size:14px;line-height:1.75;color:var(--qf-text-secondary);margin:6px 0}
-.dialog input{box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:9px;padding:11px;font-size:15px;margin-top:10px;min-height:44px;font-family:inherit;background:var(--qf-surface);color:var(--qf-text)}
+.dialog input{box-sizing:border-box;width:100%;border:1px solid #E4E4E7;border-radius:9px;padding:11px;font-size:15px;margin-top:10px;min-height:44px;font-family:inherit;background:var(--qf-surface);color:var(--qf-text)}
 .dbtns{display:flex;gap:10px;margin-top:16px}
 .dbtns button{flex:1;height:42px;border-radius:10px;font-size:14px}
 .dbtns .cancel{border:1px solid var(--qf-line);background:var(--qf-surface);color:var(--qf-text)}
 .dbtns .ok{border:0;background:var(--qf-brand);color:#fff;font-weight:700}
 .dbtns .ok.danger{background:var(--qf-danger)}
-#qfToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#142B51;color:#fff;font-size:14px;border-radius:12px;padding:11px 18px;display:none;z-index:400;max-width:92vw;text-align:center;line-height:1.6}
+#qfToast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000000;color:#fff;font-size:14px;border-radius:12px;padding:11px 18px;display:none;z-index:400;max-width:92vw;text-align:center;line-height:1.6}
 .skl{color:var(--qf-text-faint)}
 .noresult{display:none;font-size:14px;color:var(--qf-text-secondary);padding:10px 2px}
 @media (max-width:1020px){.grid3{grid-template-columns:1fr 1fr}.brandcard{grid-column:1/-1}}
+.drawer-close,.drawer-shade,.drawer-empty{display:none}
+.side .nav{min-height:44px;overflow-wrap:anywhere}
+.side .nav span{min-width:0}
+#qfSide button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (max-width:720px) and (prefers-reduced-motion:no-preference){
+  .side.open{transition:transform 180ms ease-out}
+}
 @media (max-width:720px){
-  .side{position:fixed;left:0;top:0;transform:translateX(-105%);transition:transform .2s}
-  .side.open{transform:none;box-shadow:0 24px 60px rgba(16,42,80,.35)}
-  .burger{display:inline-flex;align-items:center;justify-content:center}
+  html.drawer-open,html.drawer-open body{overflow:hidden;overscroll-behavior:none}
+  .drawer-shade:not([hidden]){display:block;position:fixed;inset:0;background:rgba(0,0,0,.44);z-index:55;touch-action:none}
+  .side{position:fixed;left:0;top:0;width:min(304px,calc(100vw - 44px));height:100dvh;max-height:100vh;
+    padding:0 14px max(18px,env(safe-area-inset-bottom));background:var(--qf-sidebar);border-radius:0 18px 18px 0;
+    visibility:hidden;pointer-events:none;transform:translateX(-105%);overscroll-behavior:contain;scroll-padding:86px 0 14px}
+  .side.open{visibility:visible;pointer-events:auto;transform:none;box-shadow:0 18px 54px rgba(0,0,0,.32)}
+  .side>*{flex-shrink:0}
+  .side-head{display:flex;align-items:center;gap:6px;padding:calc(12px + env(safe-area-inset-top)) 0 12px;position:sticky;top:0;background:var(--qf-sidebar);z-index:1}
+  .side-head .brand{min-width:0;overflow-wrap:anywhere;padding:0 0 0 6px}
+  .drawer-close,.burger{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 44px}
+  .drawer-close{margin-left:auto;border-radius:12px;background:rgba(255,255,255,.1);color:#fff;border:0}
+  .drawer-close:hover{background:rgba(255,255,255,.18)}
+  .drawer-empty:not([hidden]){display:block;line-height:1.6;margin:0 10px 12px;color:#D4D4D8}
   .main{padding:14px 14px 26px}
   .grid2,.grid3{grid-template-columns:1fr}
   .bname{font-size:22px}
@@ -220,49 +248,73 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
   .card{padding:18px}
   .ftiles{grid-template-columns:repeat(4,1fr);gap:2px}
 }
+/* Narrow cards keep their own labels and retry affordances inside the page. */
+.search,.search input,.top-r,.uchip,.banner>div,.grid2>*,.grid3>*,.qgrid>*,.tform>*{min-width:0}
+.uchip{max-width:24vw}
+.uava,.burger,.kv>span,.online,.top-r{flex-shrink:0}
+#chipName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#heroName,.dev .row-t,.trow .grow,.gchip,.kv b,.dialog p,.stat b{overflow-wrap:anywhere;min-width:0}
+.tform select,.tform input,.gchip{max-width:100%}
+.kv b{word-break:normal}
+.snapshot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.snapshot .mini,.gchip,.devacts button{min-height:44px}
+.online:not(.synced) i{background:var(--qf-offline)}
+[data-lic][hidden]{display:none}
+@media(max-width:440px){
+  .ftiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .qgrid{grid-template-columns:minmax(0,1fr)}
+  .topbar{gap:8px}.top-r{gap:6px}.uchip{display:none}
+  .online{white-space:nowrap}.search{padding:0 8px}
+  .card,.subbox,.banner{padding:14px}
+  .kv{flex-wrap:wrap;gap:5px}.kv b{margin-left:auto}
+}
+@media(prefers-reduced-motion:reduce){.side{transition:none}}
 </style>
 </head>
 <body>
 <div class="app">
-  <aside class="side" id="qfSide" aria-label="主导航">
-    <div class="brand"><span class="mark"><svg viewBox="0 0 240 240"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#FFFFFF" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="17" fill="#FF8A1E"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>
-    <nav class="navs" id="navMain"></nav>
+  <div id="drawerShade" class="drawer-shade" aria-hidden="true" hidden></div>
+  <div class="side" id="qfSide" role="complementary" aria-label="主导航">
+    <div class="side-head">
+    <div class="brand"><span class="mark"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" fill="#FFFFFF"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#000000" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#000000"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></div>
+      <button id="drawerClose" class="drawer-close" type="button" aria-label="关闭导航"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18L18 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+    </div>
+    <p id="drawerEmpty" class="drawer-empty" role="status" hidden>没有匹配的导航项。关闭导航后可调整搜索内容。</p>
+    <nav class="navs" id="navMain" aria-label="主要功能"></nav>
     <div class="side-div"></div>
     <div class="side-group">账户功能</div>
-    <nav class="navs" id="navAcct"></nav>
+    <nav class="navs" id="navAcct" aria-label="账户功能"></nav>
     <div class="side-div"></div>
     <div class="side-group">系统</div>
-    <nav class="navs" id="navSys"></nav>
+    <nav class="navs" id="navSys" aria-label="系统"></nav>
     <div class="side-foot"><span class="hand">安全 · 便捷 · 远程连接</span></div>
-  </aside>
+  </div>
 
   <main class="main" id="top">
     <div class="topbar">
-      <button class="burger" id="burger" type="button" aria-label="打开导航">☰</button>
+      <button class="burger" id="burger" type="button" aria-label="打开导航" aria-controls="qfSide" aria-haspopup="dialog" aria-expanded="false"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       <label class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="qfSearch" type="search" placeholder="搜索功能或关键词…" aria-label="搜索功能或关键词"></label>
-      <div class="top-r"><span class="online"><i></i>在线</span><span class="uchip"><span class="uava" id="chipAva">?</span><span id="chipName">…</span></span></div>
+      <div class="top-r"><span class="online" id="homeSync" role="status"><i></i><span id="syncText">同步中</span></span><span class="uchip"><span class="uava" id="chipAva">?</span><span id="chipName">…</span></span></div>
     </div>
     <div class="noresult" id="noResult">没有找到相关功能，请换个关键词试试。</div>
 
     <section class="banner" data-search="账号 用户 横幅">
       <div class="bava" id="heroAva">?</div>
-      <div><div class="bname"><span id="heroName">…</span><span class="badge" id="heroStatus">普通用户</span></div>
+      <div><div class="bname"><span id="heroName">…</span><span class="badge" id="heroStatus">核对中</span></div>
       <p>欢迎使用 QFRemote，享受安全稳定的远程控制服务</p></div>
       <button class="editbtn" type="button" data-goto="/">编辑资料</button>
     </section>
 
     <section class="trial" id="trialBar" aria-label="试用提示">
       <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span>
-      <span class="row-t"><b id="trialTitle">免费试用中</b><small>试用期内，电脑、手机与网页版均可使用；试用结束后，需购买密钥激活后继续使用。</small></span>
+      <span class="row-t"><b id="trialTitle">免费试用中</b><small>试用不含网页版远程控制。试用结束后，请按账户状态办理激活或续费。</small></span>
       <span style="display:flex;gap:10px;flex-wrap:wrap"><button class="gobtn ghost" type="button" id="trialActivate">输入密钥激活</button><button class="gobtn" type="button" data-goto="/purchase">购买密钥</button></span>
     </section>
 
     <div class="grid2">
       <section class="card" aria-label="账户安全">
         <h3><span class="hicon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/></svg></span>账户安全</h3>
-        <button class="row" type="button" data-goto="/" data-search="本地化设置 地区 语言"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></span><span class="row-t"><b>本地化设置</b><small>设置你的地区、语言等偏好</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
-        <div class="hr"></div>
-        <button class="row" type="button" data-goto="/" data-search="身份验证器 双重验证 安全"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="M9 11.5l2 2 4-4.5"/></svg></span><span class="row-t"><b>管理身份验证器应用</b><small>启用双重验证，提升账户安全</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button class="row" type="button" data-goto="/#profile" data-search="账号 账户 安全"><span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="M9 11.5l2 2 4-4.5"/></svg></span><span class="row-t"><b>账号与安全</b><small>前往控制台查看账号与安全选项</small></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg></button>
       </section>
 
       <section class="card" aria-label="我的文件">
@@ -278,15 +330,10 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       <div class="grid2" id="acctActions"></div>
     </section>
 
-    <section class="sect" style="margin-top:26px" aria-label="登录设备">
-      <h2 class="stitle">登录设备</h2>
-      <div id="loginDevices"><p class="empty">正在读取登录设备…</p></div>
-    </section>
-
     <section class="sect" aria-label="我的设备">
       <div style="display:flex;align-items:center"><h2 class="stitle" style="margin:0">我的设备</h2><a class="go" data-goto="/">管理设备 ›</a></div>
       <div class="groups" id="devGroups" style="margin-top:14px"></div>
-      <div id="devList"><p class="empty">正在读取设备…</p></div>
+      <div id="devList" aria-live="polite"><p class="empty">正在读取设备…</p></div>
     </section>
 
     <div class="grid3">
@@ -296,15 +343,15 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       </section>
       <section class="card" aria-label="使用统计">
         <h3>使用统计</h3>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>已连接设备</small><b class="num" id="statOnline">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>在线设备</small><b class="num" id="statOnline">—</b></span></div>
         <div class="hr"></div>
         <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span class="row-t"><small>存储空间</small><b class="num" id="statStorage">—</b></span></div>
         <div class="hr"></div>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small>最近登录</small><b class="num" id="statLogin">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small id="statLoginLabel">最近登录</small><b class="num" id="statLogin" tabindex="-1" aria-describedby="statLoginLabel">—</b></span></div>
       </section>
       <section class="brandcard" aria-label="品牌">
         <span class="hand dark">让远程连接更简单</span>
-        <span class="bc-brand"><span class="mark" style="width:34px;height:34px"><svg viewBox="0 0 240 240"><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#0B2B5B" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="17" fill="#FF8A1E"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></span>
+        <span class="bc-brand"><span class="mark" style="width:34px;height:34px"><svg viewBox="0 0 240 240" aria-hidden="true"><rect x="0" y="0" width="240" height="240" rx="56" fill="#FFFFFF"/><path d="M 197.2 130.9 A 78 78 0 1 1 161.3 53.9" fill="none" stroke="#000000" stroke-width="25" stroke-linecap="round"/><circle cx="190.1" cy="85.8" r="16" fill="#000000"/></svg></span><span><b>QFRemote</b><small>REMOTE CONTROL</small></span></span>
       </section>
     </div>
 
@@ -323,11 +370,12 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
         <div class="kv"><span>剩余时长</span><b id="licRemain">—</b></div>
         <div class="kv"><span>设备名额</span><b id="licSlots">—</b></div>
         <div class="kv"><span>网页版权益</span><b id="licWeb">—</b></div>
+        <div class="snapshot"><span class="note" role="status" id="licNote"></span><button class="mini" id="licRetry" type="button" hidden>重新核对会员信息</button></div>
       </div>
       <div class="grid2" id="licRows"></div>
       <div class="card" style="margin-top:14px" aria-label="密钥转赠">
         <h3 style="font-size:17px">密钥转赠</h3>
-        <p class="note">只有付费购买的密钥可以转赠，每把仅限一次。转赠发出后、对方领取前，密钥仍归您所有，可以照常使用，也可以随时撤销（撤销不计次数）；对方 3 天内未领取将自动取消。对方凭完整密钥串粘贴领取的那一刻，密钥才转到对方账号，您一侧同时失效，绑定会清空、由对方重新绑定。</p>
+        <p class="note">只有付费购买的密钥可以转赠，每把仅限一次。转赠发出后、对方领取前，密钥仍归您所有，可以照常使用，也可以随时撤销（撤销不计次数）；领取期限以转赠记录为准，逾期自动取消。对方凭完整密钥串粘贴领取的那一刻，密钥才转到对方账号，您一侧同时失效，绑定会清空、由对方重新绑定。</p>
         <div class="subbox"><h4>领取转赠密钥</h4>
           <p class="note">如有人向您转赠密钥：先在登录页点「查询密钥」，凭账号和密码核验后复制完整密钥串，再粘贴到这里领取。领取成功后密钥即转入您的账号。</p>
           <div class="tform"><input id="claimKeyInp" type="text" placeholder="请输入 QFRemote 激活密钥" aria-label="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><button class="mini primary" type="button" id="claimBtn">领取</button></div>
@@ -336,8 +384,8 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
         <div class="subbox"><h4>收到的转赠（待领取）</h4><div id="trIn"><p class="empty">正在读取…</p></div></div>
         <div class="subbox"><h4>我发起的转赠</h4><div id="trOut"><p class="empty">正在读取…</p></div></div>
         <div class="subbox"><h4>发起转赠</h4>
-          <div class="tform"><select id="trKeySel" aria-label="选择密钥"></select><input id="trTo" type="text" placeholder="对方账号" aria-label="对方账号" maxlength="64"><button class="mini primary" type="button" id="trSend">发起转赠</button></div>
-          <p class="note" id="trSendNote" style="margin-top:8px"></p>
+          <div class="tform"><select disabled id="trKeySel" aria-label="选择密钥"></select><input id="trTo" type="text" placeholder="对方账号" aria-label="对方账号" maxlength="64"><button class="mini primary" type="button" id="trSend" disabled>发起转赠</button></div>
+          <div class="snapshot" style="margin-top:8px"><span class="note" role="status" id="trSendNote"></span><button type="button" class="mini" id="trRetry" hidden>重新读取转赠</button></div>
         </div>
       </div>
     </section>
@@ -364,6 +412,29 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
 function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function api(path, body){ var opt={method: body?'POST':'GET', headers:{'Content-Type':'application/json'}}; if(body) opt.body=JSON.stringify(body); var ctl=(typeof AbortController!=='undefined')?new AbortController():null; if(ctl) opt.signal=ctl.signal; var timer=ctl?setTimeout(function(){ try{ctl.abort();}catch(e){} },30000):null; function done(){ if(timer){ clearTimeout(timer); timer=null; } } return fetch(path,opt).then(function(r){return r.json().catch(function(){return {ok:false,msg:'服务器没有返回内容，请稍后再试。'};});}).then(function(j){ done(); return j; }).catch(function(){ done(); return {ok:false,networkError:true,msg:'网络连接失败，请检查网络后重试。'}; }); }
+// Read-only snapshots. A 2xx envelope is necessary, not sufficient. No
+// retry or automatic POST: a failed read cannot prove any write occurred.
+var readTurns=Object.create(null);
+function isLabel(v){ return typeof v==='string' && !!v.trim(); }
+function count(v){ return Number.isSafeInteger(v) && v>=0; }
+async function readSnapshot(path, render, unavailable){
+  var turn=(readTurns[path]||0)+1; readTurns[path]=turn;
+  var ctl=typeof AbortController==='function'?new AbortController():null, timer;
+  try{
+    var timeout=new Promise(function(resolve, reject){
+      timer=setTimeout(function(){ reject(new Error('timeout')); if(ctl) ctl.abort(); },20000);
+    });
+    var response=fetch(path,{cache:'no-store',signal:ctl?ctl.signal:undefined}).then(function(r){
+      if(!r.ok || r.redirected) throw new Error('unconfirmed');
+      return r.json();
+    });
+    var data=await Promise.race([response,timeout]);
+    if(readTurns[path]!==turn) return;
+    if(!data || (path!=='/release.json' && data.ok!==true)) return unavailable();
+    render(data);
+  }catch(e){ if(readTurns[path]===turn) unavailable(); }
+  finally{ clearTimeout(timer); }
+}
 var qfToastTimer=null;
 function toast(msg){ var t=$('qfToast'); t.textContent=msg; t.style.display='block'; if(qfToastTimer) clearTimeout(qfToastTimer); qfToastTimer=setTimeout(function(){t.style.display='none';},4200); }
 function fmtTime(ms){ if(!ms || !Number.isFinite(ms) || ms<0) return '—'; try{ return new Date(ms).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}); }catch(e){ return '—'; } }
@@ -403,24 +474,84 @@ function bindGoto(scope){ (scope||document).querySelectorAll('[data-goto]').forE
 
 /* ----- 侧栏 ----- */
 var NAV_MAIN=[['首页',IC.home,'home'],['我的文件',IC.file,'console'],['我的设备',IC.dev,'console'],['好友',IC.friends,'friends'],['聊天',IC.chat,'chat'],['论坛',IC.forum,'forum'],['账号安全',IC.shield,'console'],['站长管理',IC.gear,'admin']];
-var NAV_ACCT=[['查看以前的登录',IC.history],['更改邮件地址',IC.mail],['更改密码',IC.lock],['删除账户',IC.trash,'red'],['设置深色模式',IC.moon],['个人笔记',IC.note]];
+var NAV_ACCT=[['账号与安全',IC.shield,'profile'],['查看最近登录',IC.history,'login-summary'],['切换深色模式',IC.moon,'theme']];
 var NAV_SYS=[['检查更新',IC.refresh,'update'],['官方网站',IC.globe,'site'],['退出登录',IC.out,'logout']];
 function navHtml(list){ return list.map(function(n){ return '<button class="nav'+(n[3]==='red'?' red':'')+(n[2]==='home'?' on':'')+'" type="button" data-nav="'+esc(n[2]||'console')+'" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join(''); }
 $('navMain').innerHTML=navHtml(NAV_MAIN);
-$('navAcct').innerHTML=NAV_ACCT.map(function(n){ return '<button class="nav'+(n[2]==='red'?' red':'')+'" type="button" data-nav="console" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
+$('navAcct').innerHTML=NAV_ACCT.map(function(n){ return '<button class="nav" type="button" data-nav="'+n[2]+'" data-search="'+esc(n[0])+'"'+(n[2]==='theme'?' aria-pressed="false"':'')+'>'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
 $('navSys').innerHTML=NAV_SYS.map(function(n){ return '<button class="nav" type="button" data-nav="'+n[2]+'" data-search="'+esc(n[0])+'">'+n[1]+'<span>'+esc(n[0])+'</span></button>'; }).join('');
+// Share one navigation tree with the desktop sidebar. Only its mobile
+// presentation is modal; filtering never makes the close button disappear.
+var side=$('qfSide'), burger=$('burger'), dismiss=$('drawerClose'), shade=$('drawerShade');
+var narrow=matchMedia('(max-width:720px)'), panelFromDrawer=false, dialogFromDrawer=false;
+function visibleDestinations(){
+  return Array.from(side.querySelectorAll('[data-nav]:not(:disabled)')).filter(function(b){ return b.getClientRects().length; });
+}
+function drawer(open,restore){
+  var wasOpen=side.classList.contains('open'), inside=side.contains(document.activeElement);
+  open=!!open && narrow.matches;
+  burger.setAttribute('aria-expanded',String(open));
+  if(!open){
+    $('top').removeAttribute('inert');
+    $('top').removeAttribute('aria-hidden');
+    if(restore && narrow.matches && (inside || wasOpen)) burger.focus({preventScroll:true});
+  }
+  document.documentElement.classList.toggle('drawer-open',open);
+  side.classList.toggle('open',open);
+  shade.hidden=!open;
+  side.setAttribute('role',open?'dialog':'complementary');
+  if(open) side.setAttribute('aria-modal','true'); else side.removeAttribute('aria-modal');
+  if(narrow.matches && !open){
+    side.setAttribute('inert','');
+    side.setAttribute('aria-hidden','true');
+  } else {
+    side.removeAttribute('inert');
+    side.removeAttribute('aria-hidden');
+  }
+  if(open){
+    side.scrollTop=0;
+    $('drawerEmpty').hidden=visibleDestinations().length>0;
+    dismiss.focus({preventScroll:true});
+    $('top').setAttribute('inert','');
+    $('top').setAttribute('aria-hidden','true');
+  } else if(!narrow.matches && wasOpen && (document.activeElement===dismiss || document.activeElement===document.body)){
+    (visibleDestinations()[0] || $('qfSearch')).focus({preventScroll:true});
+  }
+  return wasOpen;
+}
+burger.addEventListener('click',function(){ drawer(true); });
+[dismiss,shade].forEach(function(el){ el.addEventListener('click',function(){ drawer(false,true); }); });
+side.addEventListener('keydown',function(e){
+  if(!side.classList.contains('open') || e.defaultPrevented || e.isComposing) return;
+  if(e.key==='Escape'){ e.preventDefault(); drawer(false,true); return; }
+  if(e.key!=='Tab') return;
+  var links=visibleDestinations(), last=links[links.length-1]||dismiss;
+  if((e.shiftKey && document.activeElement===dismiss) || (!e.shiftKey && document.activeElement===last)){
+    e.preventDefault();
+    (e.shiftKey?last:dismiss).focus();
+  }
+});
+function resetDrawer(){ drawer(false,true); }
+if(narrow.addEventListener) narrow.addEventListener('change',resetDrawer); else narrow.addListener(resetDrawer);
+window.addEventListener('pagehide',resetDrawer);
+window.addEventListener('pageshow',function(e){ if(e.persisted) resetDrawer(); });
+drawer(false);
 document.querySelectorAll('[data-nav]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-nav');
-  $('qfSide').classList.remove('open');
-  if(k==='home'){ window.scrollTo({top:0,behavior:'smooth'}); return; }
+  var fromDrawer=drawer(false,true);
+  if(k==='home'){ window.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}); return; }
+  if(k==='profile'){ goto('/#profile'); return; }
+  if(k==='login-summary'){ focusLoginSummary(); return; }
+  if(k==='theme'){ toggleDark(); return; }
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
   if(k==='update'){ checkUpdate(true); return; }
   if(k==='logout'){ doLogout(); return; }
+  panelFromDrawer=fromDrawer;
   openPanel(k);
+  if(fromDrawer) $('pBack').focus();
 });});
-$('burger').addEventListener('click',function(){ $('qfSide').classList.toggle('open'); });
 
 /* ----- 同框面板（好友/聊天/论坛/客服） ----- */
 var panelFrames={}, panelTab=null;
@@ -441,11 +572,16 @@ function setTab(t){
   Object.keys(panelFrames).forEach(function(k){ panelFrames[k].classList.toggle('on', k===t); });
 }
 document.querySelectorAll('#qfHomePanel .ptab').forEach(function(b){ b.addEventListener('click',function(){ setTab(b.getAttribute('data-t')); }); });
-$('pBack').addEventListener('click',function(){ $('qfHomePanel').classList.remove('on'); });
+$('pBack').addEventListener('click',function(){
+  $('qfHomePanel').classList.remove('on');
+  if(panelFromDrawer && narrow.matches) burger.focus({preventScroll:true});
+  panelFromDrawer=false;
+});
 
 /* ----- 对话框 ----- */
-var dlgCb=null;
+var dialogTurn=0;
 function showDialog(title, bodyHtml, btns){
+  dialogTurn++;
   $('dTitle').textContent=title; $('dBody').innerHTML=bodyHtml;
   var box=$('dBtns'); box.innerHTML='';
   (btns||[{label:'知道了'}]).forEach(function(b){
@@ -453,9 +589,17 @@ function showDialog(title, bodyHtml, btns){
     btn.addEventListener('click',function(){ closeDialog(); if(b.onClick) b.onClick(); });
     box.appendChild(btn);
   });
+  // A pending read may finish after the user has reopened the drawer.
+  dialogFromDrawer=side.classList.contains('open') || document.activeElement===burger;
+  if(dialogFromDrawer) drawer(false,true);
   $('qfMask').classList.add('on');
+  if(dialogFromDrawer){ $('dTitle').tabIndex=-1; $('dTitle').focus(); }
 }
-function closeDialog(){ $('qfMask').classList.remove('on'); }
+function closeDialog(){
+  $('qfMask').classList.remove('on');
+  if(dialogFromDrawer && narrow.matches) burger.focus({preventScroll:true});
+  dialogFromDrawer=false;
+}
 $('qfMask').addEventListener('click',function(e){ if(e.target===$('qfMask')) closeDialog(); });
 
 /* ----- 退出登录（同源级联子服务后回控制台退出，与控制台口径一致） ----- */
@@ -472,64 +616,86 @@ function doLogout(){
 /* ----- 检查更新（真实版本清单） ----- */
 var releaseInfo=null;
 function checkUpdate(manual){
-  fetch('/release.json',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(j){
-    releaseInfo=j;
-    var v=j.version||(j.windows&&j.windows.version)||'';
-    var row=document.querySelector('[data-more="update"] .row-t small'); if(row&&v) row.textContent='当前版本 '+v+'，已是最新版本';
-    if(manual) showDialog('检查更新','<p>当前版本 ' + esc(v||'未知') + '，已是最新版本。</p>');
-  }).catch(function(){
-    var row=document.querySelector('[data-more="update"] .row-t small'); if(row) row.textContent='版本信息读取失败，点击重试';
-    if(manual) toast('检查更新失败，请稍后再试。');
-  });
+  var row=document.querySelector('[data-more="update"] .row-t small'), dialog=dialogTurn;
+  releaseInfo=null;
+  if(row) row.textContent='正在读取发布清单…';
+  function failed(){
+    if(row) row.textContent='版本信息未确认，点击重试';
+    if(manual && dialog===dialogTurn) toast('暂时无法确认发布版本。');
+  }
+  return readSnapshot('/release.json',function(j){
+    var v=j.version||(j.windows&&j.windows.version);
+    if(typeof v!=='string' || !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(v)) return failed();
+    releaseInfo=v;
+    if(row) row.textContent='发布清单版本 '+v;
+    if(manual && dialog===dialogTurn) showDialog('检查更新','<p>发布清单版本 '+v+'。网页无法确认本机安装版本，请在客户端检查更新。</p>');
+  },failed);
 }
 
 /* ----- 文件四砖 ----- */
-var FTILES=[['我的文件',IC.doc,'#EAF1FD','#2470E0'],['我的收藏',IC.star,'#E5F6EE','#1F9D63'],['最近打开',IC.clock,'#F0EBFE','#7C5CFC'],['回收站',IC.trash,'#FDECEA','#E5484D']];
+var FTILES=[['我的文件',IC.doc,'#EFEFF1','#000000'],['我的收藏',IC.star,'#E5F6EE','#1F9D63'],['最近打开',IC.clock,'#F0EBFE','#7C5CFC'],['回收站',IC.trash,'#FDECEA','#E5484D']];
 $('fileTiles').innerHTML=FTILES.map(function(f){ return '<button class="ftile" type="button" data-goto="/" data-search="'+f[0]+'"><span class="ft-ic" style="background:'+f[2]+';color:'+f[3]+'">'+f[1]+'</span><span>'+f[0]+'</span></button>'; }).join('');
 
 /* ----- 账户动作 ----- */
 var ACTIONS=[
- ['查看以前的登录',IC.history,'查看账户历史登录记录',''],
- ['删除账户',IC.trash,'永久删除你的账户','red'],
- ['更改邮件地址',IC.mail,'更新你的邮箱地址',''],
- ['设置深色模式',IC.moon,'切换界面显示模式','dark'],
- ['更改密码',IC.lock,'设置新的登录密码',''],
- ['个人笔记',IC.note,'记录你的想法与重要信息','']];
+ ['查看最近登录',IC.history,'查看本账号最近一次登录时间','login-summary'],
+ ['申请删除账户',IC.trash,'在账号页了解人工申请流程，本页不会删除账户','delete-info'],
+ ['切换深色模式',IC.moon,'只改变本页显示','theme'],
+ ['改密协助',IC.lock,'在账号页查看人工改密指引','password-info']];
 $('acctActions').innerHTML=ACTIONS.map(function(a){
-  return '<button class="row'+(a[3]==='red'?' red':'')+'" type="button" data-act="'+a[3]+'" data-search="'+a[0]+'"><span class="tile">'+a[1]+'</span><span class="row-t"><b>'+a[0]+'</b><small>'+a[2]+'</small></span>'+(a[3]==='dark'?'<span class="switch" id="darkSwitch"><i></i></span>':CHEV)+'</button>';
+  return '<button class="row'+(a[3]==='delete-info'?' red':'')+'" type="button" data-act="'+a[3]+'" data-search="'+a[0]+'"'+(a[3]==='theme'?' aria-pressed="false"':'')+'><span class="tile">'+a[1]+'</span><span class="row-t"><b>'+a[0]+'</b><small>'+a[2]+'</small></span>'+(a[3]==='theme'?'<span class="switch" id="darkSwitch" aria-hidden="true"><i></i></span>':CHEV)+'</button>';
 }).join('');
 document.querySelectorAll('#acctActions [data-act]').forEach(function(el){ el.addEventListener('click',function(){
-  if(el.getAttribute('data-act')==='dark'){ toggleDark(); return; }
-  goto('/');
+  var k=el.getAttribute('data-act');
+  if(k==='theme'){ toggleDark(); return; }
+  if(k==='login-summary'){ focusLoginSummary(); return; }
+  goto('/#profile');
 });});
+function focusLoginSummary(){ $('statLogin').focus(); }
+function paintTheme(on){
+  document.body.classList.toggle('dark',on);
+  var sw=$('darkSwitch'); if(sw) sw.classList.toggle('on',on);
+  document.querySelectorAll('[data-nav="theme"],[data-act="theme"]').forEach(function(b){ b.setAttribute('aria-pressed',String(on)); });
+}
 function toggleDark(){
-  var on=document.body.classList.toggle('dark');
-  var sw=$('darkSwitch'); if(sw) sw.classList.toggle('on', on);
+  var on=!document.body.classList.contains('dark');
+  paintTheme(on);
   try{ localStorage.setItem('qfhome-theme', on?'dark':'light'); }catch(e){}
 }
-try{ if(localStorage.getItem('qfhome-theme')==='dark'){ document.body.classList.add('dark'); var sw0=$('darkSwitch'); if(sw0) sw0.classList.add('on'); } }catch(e){}
+try{ paintTheme(localStorage.getItem('qfhome-theme')==='dark'); }catch(e){}
 
 /* ----- 快速入口 ----- */
-var QUICK=[['我的文件',IC.file,'console','管理你的文件'],['我的设备',IC.dev,'console','查看设备信息'],['好友',IC.friends,'friends','管理好友'],['聊天',IC.chat,'chat','与好友聊天'],['论坛',IC.forum,'forum','讨论与公告'],['智能客服',IC.support,'support','问题自助查询'],['积分',IC.medal,'points','查看我的积分'],['隐私锁',IC.lock,'lock','锁定设备屏幕'],['站长管理',IC.gear,'admin','进入管理后台'],['账号安全',IC.shield,'console','保护账户安全']];
+var QUICK=[['我的文件',IC.file,'console','管理你的文件'],['我的设备',IC.dev,'console','查看设备信息'],['好友',IC.friends,'friends','管理好友'],['聊天',IC.chat,'chat','与好友聊天'],['论坛',IC.forum,'forum','讨论与公告'],['智能客服',IC.support,'support','问题自助查询'],['积分',IC.medal,'points','查看我的积分'],['隐私锁',IC.lock,'lock','锁定设备屏幕'],['站长管理',IC.gear,'admin','进入管理后台'],['账号安全',IC.shield,'profile','前往控制台查看账号与安全选项']];
 $('quickGrid').innerHTML=QUICK.map(function(q){ return '<button class="qtile" type="button" data-quick="'+q[2]+'" data-search="'+q[0]+'"><span class="ft-ic q">'+q[1]+'</span><span class="row-t"><b style="font-size:14.5px">'+q[0]+'</b><small>'+q[3]+'</small></span></button>'; }).join('');
 document.querySelectorAll('[data-quick]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-quick');
+  if(k==='profile'){ goto('/#profile'); return; }
   if(k==='console'){ goto('/'); return; }
   if(k==='admin'){ goto('/admin'); return; }
-  if(k==='points'){ api('/points/api/me').then(function(j){ if(j.ok){ showDialog('我的积分','<p>当前积分：<b style="color:var(--qf-navy-title)">'+esc(j.points!=null?j.points:(j.balance!=null?j.balance:'—'))+'</b></p><p>积分按实际使用累计，详情以积分为准。</p>'); } else toast(j.error||j.msg||'积分暂时无法读取。'); }).catch(function(){ toast('积分暂时无法读取。'); }); return; }
+  if(k==='points'){
+    var dialog=dialogTurn;
+    function failed(){ if(dialog===dialogTurn) toast('积分暂时无法确认，请稍后再查。'); }
+    readSnapshot('/points/api/me',function(j){
+      if(dialog!==dialogTurn) return;
+      if(j.persisted===false || j.forceLogout || !isLabel(j.user) || !count(j.points) || (j.earn && j.earn.balance!==j.points) ||
+         (window.__qfMe && j.user!==window.__qfMe.username)) return failed();
+      showDialog('我的积分','<p>当前积分：<b style="color:var(--qf-navy-title)">'+j.points+'</b></p><p>签到和使用明细请查看福利中心。</p>');
+    },failed);
+    return;
+  }
   if(k==='lock'){ showDialog('隐私锁','<p>隐私锁在好友页与软件端使用：打开好友页，选择设备后即可锁定对方设备屏幕。</p>',[{label:'取消'},{label:'打开好友页',primary:true,onClick:function(){ openPanel('friends'); }}]); return; }
   openPanel(k);
 });});
 
 /* ----- 付费与激活行 ----- */
 var LICROWS=[
- ['activate','输入密钥激活',IC.key,'密钥与账号绑定，可开通两台电脑与一部手机'],
- ['buy','购买激活密钥',IC.crown,'18 元一次性购买永久套餐，另有 1 天 / 7 天 / 30 天套餐'],
+ ['activate','输入密钥激活',IC.key,'密钥与账号绑定；普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准'],
+ ['buy','购买激活密钥',IC.crown,'在售普通档 ¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购。¥18 不是新的永久档。常规付费没有永久 Pro。2000 积分兑换 7 天 Pro。'],
  ['redeem','兑换KEY',IC.key,'粘贴密钥兑换激活；福利兑换的密钥可在此一键兑换'],
  ['orders','我的订单',IC.file,'截图付款订单：待支付、审核进度与历史订单'],
  ['welfare','福利中心',IC.medal,'签到与使用计时赚积分，积分兑换密钥'],
- ['slots','我的设备名额',IC.dev,'电脑 0 / 2 · 手机 0 / 1'],
- ['web','网页版权益',IC.globe,'购买后免费开通，不受密钥与设备名额限制']];
+ ['slots','我的设备名额',IC.dev,'正在核对设备名额…'],
+ ['web','网页版权益',IC.globe,'正在核对网页版权益…']];
 $('licRows').innerHTML=LICROWS.map(function(r){ return '<button class="row" type="button" data-lic="'+r[0]+'" data-search="'+r[1]+'"><span class="tile">'+r[2]+'</span><span class="row-t"><b>'+r[1]+'</b><small data-licsub="'+r[0]+'">'+r[3]+'</small></span>'+CHEV+'</button>'; }).join('');
 document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListener('click',function(){
   var k=el.getAttribute('data-lic');
@@ -548,14 +714,17 @@ document.querySelectorAll('[data-lic]').forEach(function(el){ el.addEventListene
     return;
   }
   if(k==='activate'){
-    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备（两台电脑与一部手机）。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
+    showDialog('输入密钥激活','<p>如需领取他人转赠的密钥，请把在「查询密钥」页核验后复制的完整密钥串粘贴到下方，提交即完成领取；领取后在电脑端或手机端软件里重新绑定当前设备。普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；实际可绑定数量以账号当前额度为准。</p><input id="dlgClaimKey" type="text" placeholder="请输入 QFRemote 激活密钥" maxlength="40" autocomplete="off"><p>您也可以先核对密钥状态：</p>',[{label:'关闭'},{label:'查看密钥状态',primary:true,onClick:function(){ goto('/license/status'); }},{label:'领取',primary:true,onClick:function(){ var v=(document.getElementById('dlgClaimKey')||{}).value||''; /* 对话框已关闭取不到值时走下方领取框 */ if(!v){ var inp=$('claimKeyInp'); if(inp) inp.focus(); toast('请在「领取转赠密钥」框中粘贴密钥串后领取。'); return; } doClaim(v); }}]);
     /* 注：对话框按钮点击会先关闭对话框，故上方领取分支以页面领取框为正式落点 */
     var ck=$('claimKeyInp'); if(ck){ ck.scrollIntoView({behavior:'smooth',block:'center'}); }
     return;
   }
-  if(k==='slots'){ var m=window.__qfMe||{}; var s=m.slots||{pc:0,mobile:0}; showDialog('我的设备名额','<p>电脑：'+s.pc+' / '+(s.pcMax||2)+' · 手机：'+s.mobile+' / '+(s.mobileMax||1)+'</p><p>一枚密钥可绑定两台电脑与一部手机；超出名额的设备需另行购买密钥。</p>'); return; }
-  // DS-R23 P2-2：webBy 缺失/未知时只述开通事实，不再断言已付费购买
-  if(k==='web'){ var m2=window.__qfMe||{}; var webBody = m2.webEnabled ? (m2.webBy==='trial' ? '您的账号处于免费试用期，网页版已开通，可在任意设备登录使用；试用到期后，网页版需真实付费购买密钥后继续使用。' : (m2.webBy==='paid' ? '您的账号已真实付费购买密钥，网页版已开通，可在任意设备登录使用。' : '您的账号已开通网页版，可在任意设备登录使用。')) : '网页版为真实付费购买密钥后开通的权益。您当前尚未开通，真实付费购买后即可在任意设备登录使用。'; showDialog('网页版权益','<p>'+webBody+'</p>'); return; }
+  if(k==='slots'){
+    showDialog('我的设备名额','<p>'+esc($('licSlots').textContent)+'</p><p>普通会员名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）。Pro 不限绑定台数，不代表不限并发。</p>'); return;
+  }
+  if(k==='web'){
+    showDialog('网页版权益','<p>'+esc($('licWeb').textContent)+'</p><p>网页版远程控制须激活符合条件的付费密钥并具备有效授权。试用或 Pro 身份本身不代表网页版资格。</p>'); return;
+  }
 });});
 
 /* ----- #49 付费入口分流（按 keyPlan/keyLifecycle 调整 activate/buy 两行，幂等） ----- */
@@ -563,14 +732,14 @@ function applyLicEntryState(j){
   j=j||window.__qfMe||{};
   var act=document.querySelector('[data-lic="activate"]');
   var buy=document.querySelector('[data-lic="buy"]');
-  if(act) act.style.display='';
-  if(buy){ buy.style.display=''; var bt0=buy.querySelector('.row-t b'); if(bt0) bt0.textContent='购买激活密钥'; }
+  if(act) act.hidden=false;
+  if(buy){ buy.hidden=false; var bt0=buy.querySelector('.row-t b'); if(bt0) bt0.textContent='购买激活密钥'; }
   var plan=j.keyPlan, life=j.keyLifecycle;
   if(plan==='permanent'&&life==='activated'){
-    if(act) act.style.display='none';
-    if(buy) buy.style.display='none';
+    if(act) act.hidden=true;
+    if(buy) buy.hidden=true;
   } else if(life==='activated'&&(plan==='d1'||plan==='d7'||plan==='d30')){
-    if(act) act.style.display='none';
+    if(act) act.hidden=true;
     if(buy){ var bt1=buy.querySelector('.row-t b'); if(bt1) bt1.textContent='购买叠加'; }
   }
 }
@@ -583,72 +752,193 @@ document.querySelectorAll('[data-more]').forEach(function(el){ el.addEventListen
   var k=el.getAttribute('data-more');
   if(k==='update'){ checkUpdate(true); return; }
   if(k==='site'){ window.open('https://qfremote.top/','_blank','noopener'); return; }
-  if(k==='about'){ var v=releaseInfo?(releaseInfo.version||''):''; showDialog('关于 QFRemote','<p>QFRemote · 让远程连接更简单</p><p>当前版本：'+esc(v||'读取中')+'</p>'); return; }
+  if(k==='about'){ showDialog('关于 QFRemote','<p>QFRemote · 让远程连接更简单</p><p>发布清单版本：'+esc(releaseInfo||'未确认')+'</p>'); return; }
   if(k==='logout'){ doLogout(); return; }
 });});
 
 /* ----- 数据加载 ----- */
+function slotText(j){
+  var s=j.slots, e=j.entitlement;
+  if(!s) return null;
+  function category(k){
+    var n=s[k+'Used']===undefined?s[k]:s[k+'Used'], max=s[k+'Max'];
+    if(!count(n) || (s[k]!==undefined && s[k]!==n)) return null;
+    if(e && e[k+'Max']!==undefined && e[k+'Max']!==max) return null;
+    if(max===null && (!e || e.proActive!==true || e[k+'Max']!==null ||
+        (e.proUntil!=null && (!count(e.proUntil) || e.proUntil<=Date.now())))) return null;
+    if(max!==null && !count(max)) return null;
+    return n+' / '+(max===null?'不限':max);
+  }
+  var pc=category('pc'), mobile=category('mobile');
+  return pc && mobile?'电脑 '+pc+' · 移动设备 '+mobile:null;
+}
+function licenseValues(slots,web){
+  $('licSlots').textContent=slots;
+  $('licWeb').textContent=web;
+  document.querySelector('[data-licsub="slots"]').textContent=slots;
+  document.querySelector('[data-licsub="web"]').textContent=web;
+}
+var licenseDeadline=null;
+function watchLicense(j){
+  var now=Date.now();
+  var limits=[j.keyExpiresMs, j.planName==='QFRemote 试用套餐'?j.trialExpiresMs:null,
+    j.entitlement && j.entitlement.proActive===true?j.entitlement.proUntil:null]
+    .filter(function(ms){return count(ms) && ms>now;});
+  if(!limits.length) return;
+  var end=Math.min.apply(Math,limits);
+  function expire(){
+    if(window.__qfMe!==j) return;
+    if(Date.now()<end){
+      licenseDeadline=setTimeout(expire,Math.min(end-Date.now(),2147483647));
+      return;
+    }
+    // A local deadline invalidates the old display, never grants or revokes.
+    resetLicense(false);
+    $('licNote').textContent='已到上次记录的有效期，请重新核对会员信息。';
+    if($('dTitle').textContent==='我的设备名额' || $('dTitle').textContent==='网页版权益')
+      $('dBody').textContent=$('licNote').textContent;
+  }
+  expire();
+}
+function resetLicense(pending){
+  clearTimeout(licenseDeadline);
+  window.__qfMe=null;
+  applyLicEntryState({});
+  $('trialBar').classList.remove('on');
+  $('heroStatus').textContent=pending?'核对中':'未确认';
+  $('licPlan').textContent=pending?'正在读取…':'未确认';
+  ['licStatus','licKey','licRemain'].forEach(function(id){ $(id).textContent='—'; });
+  licenseValues(pending?'正在核对设备名额…':'设备名额未确认',pending?'正在核对网页版权益…':'网页版权益未确认');
+  $('licNote').textContent=pending?'':'暂时无法确认会员信息。';
+  $('licRetry').hidden=pending;
+}
 function loadMe(){
-  return api('/license/api/me').then(function(j){
-    if(!j.ok){ toast(j.msg||'许可信息读取失败。'); return; }
+  resetLicense(true);
+  return readSnapshot('/license/api/me',function(j){
+    if(!isLabel(j.username) || !isLabel(j.planName) || !isLabel(j.displayStatus) || j.forceLogout) return resetLicense(false);
     window.__qfMe=j;
     applyLicEntryState(j);
-    $('licPlan').textContent=j.planName||'—';
-    $('licStatus').textContent=j.displayStatus||'—';
-    $('licKey').textContent=j.maskedKey||'—';
-    var now=Date.now(), remain='长期有效';
-    if(j.remainText){ remain=j.remainText; }
-    else if(j.keyExpiresMs){ remain=fmtRemain(j.keyExpiresMs-now); }
-    else if(j.planName==='QFRemote 试用套餐' && j.trialExpiresMs){ remain=fmtRemain(j.trialExpiresMs-now); }
-    else if(!j.hasKey){ remain='—'; }
-    $('licRemain').textContent=remain;
-    $('licSlots').textContent='电脑 '+(j.slots?j.slots.pc:0)+' / '+(j.slots?(j.slots.pcMax||2):2)+' · 手机 '+(j.slots?j.slots.mobile:0)+' / '+(j.slots?(j.slots.mobileMax||1):1);
-    $('licWeb').textContent=j.webEnabled?(j.webBy==='trial'?'已开通（试用期内）':'已开通'):'未开通（真实付费购买后开通）';
-    $('heroStatus').textContent=j.displayStatus||'普通用户';
-    var ss=document.querySelector('[data-licsub="slots"] small')||document.querySelector('[data-licsub="slots"]');
-    var slotEl=document.querySelector('[data-licsub="slots"]'); if(slotEl) slotEl.textContent='电脑 '+(j.slots?j.slots.pc:0)+' / '+(j.slots?(j.slots.pcMax||2):2)+' · 手机 '+(j.slots?j.slots.mobile:0)+' / '+(j.slots?(j.slots.mobileMax||1):1)+'；超出名额的设备需另行购买';
-    var webEl=document.querySelector('[data-licsub="web"]'); if(webEl) webEl.textContent=j.webEnabled?(j.webBy==='trial'?'已开通（试用期内），可在任意设备登录使用':'已开通，可在任意设备登录使用'):'尚未开通，真实付费购买后开通';
-    // TrialBar：试用套餐且试用未到期才显示
-    if(j.trialExpiresMs && j.trialExpiresMs>now && (j.planName==='QFRemote 试用套餐')){
+    $('licPlan').textContent=j.planName;
+    $('licStatus').textContent=$('heroStatus').textContent=j.displayStatus;
+    $('licKey').textContent=isLabel(j.maskedKey)?j.maskedKey:'—';
+    var now=Date.now(), trial=j.planName==='QFRemote 试用套餐' && count(j.trialExpiresMs) && j.trialExpiresMs>0;
+    // A missing expiry is not proof of a permanent membership.
+    $('licRemain').textContent=isLabel(j.remainText)?j.remainText:
+      count(j.keyExpiresMs)&&j.keyExpiresMs>0?fmtRemain(j.keyExpiresMs-now):
+      trial?fmtRemain(j.trialExpiresMs-now):'—';
+    var slots=slotText(j), web=typeof j.webEnabled==='boolean'?(j.webEnabled?'已开通':'未开通'):null;
+    licenseValues(slots||'设备名额未确认',web||'网页版权益未确认');
+    $('licRetry').hidden=!!(slots&&web);
+    $('licNote').textContent=slots&&web?'':'部分权益尚未确认。';
+    if(trial && j.trialExpiresMs>now){
       $('trialTitle').textContent='免费试用中 · 剩余 '+fmtRemain(j.trialExpiresMs-now);
       $('trialBar').classList.add('on');
-    } else { $('trialBar').classList.remove('on'); }
-  }).catch(function(){ toast('许可信息读取失败，请刷新重试。'); });
+    }
+    watchLicense(j);
+  },function(){ resetLicense(false); });
 }
+$('licRetry').addEventListener('click',loadMe);
 $('trialActivate').addEventListener('click',function(){ document.querySelector('[data-lic="activate"]').click(); });
 
-var allDevices=[], curGroup='';
+// null distinguishes an unconfirmed source from an authoritative empty list.
+// Never reconstruct a supposedly current list from old search results.
+var allDevices=null, curGroup='';
 function renderDevices(){
-  var box=$('devList');
-  var list=allDevices.filter(function(d){ return !curGroup || d.group===curGroup; });
-  if(!list.length){ box.innerHTML='<p class="empty">暂无设备。在电脑或手机上安装 QFRemote 并登录后，设备会显示在这里。</p>'; return; }
+  if(!allDevices) return;
+  var box=$('devList'), q=$('qfSearch').value.trim().toLowerCase();
+  var list=allDevices.filter(function(d){
+    return (!curGroup || d.group===curGroup) && (!q || (d.name+' '+d.os).toLowerCase().indexOf(q)>=0);
+  });
+  if(!list.length){
+    box.innerHTML='<p class="empty">'+(allDevices.length?'当前筛选下没有匹配的设备。':'暂无设备。在电脑或手机上安装 QFRemote 并登录后，设备会显示在这里。')+'</p>';
+    return;
+  }
   box.innerHTML=list.map(function(d){
-    return '<div class="devwrap"><div class="dev"><span class="tile big">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.name)+'</b><small>'+esc(d.os||'—')+'</small><small class="onoff'+(d.online?'':' off')+'"><i></i>'+(d.online?'在线':'离线')+'</small></span></div>'
-    +'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button></div></div>';
+    var state=d.stale?'状态待确认':(d.online?'在线':'离线');
+    var row='<div class="devwrap"><div class="dev"><span class="tile big">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.name||'未命名设备')+'</b><small>'+esc(d.os||'—')+'</small><small class="onoff'+(d.online&&!d.stale?'':' off')+'"><i></i>'+state+'</small></span></div>';
+    if(d.stale) return row+'<p class="note">上次在线信号已过期，请刷新设备列表。</p></div>';
+    return row+'<div class="devacts"><button type="button" data-goto="/">远程桌面</button><button type="button" data-goto="/">文件管理</button><button type="button" data-goto="/">远程终端</button>'+(d.nodeid?'<button type="button" data-deldev="'+esc(d.nodeid)+'" data-delname="'+esc(d.name)+'">删除设备</button>':'')+'</div></div>';
   }).join('');
   bindGoto(box);
+  box.querySelectorAll('[data-deldev]').forEach(function(b){ b.addEventListener('click',function(){
+    var nid=b.getAttribute('data-deldev'), nm=b.getAttribute('data-delname')||'这台设备';
+    showDialog('删除设备','<p>确定要删除「'+esc(nm)+'」吗？删除后这台设备将从你的设备列表移除，需要重新安装登录才能再次使用；账号与已购买的密钥不受影响。</p>',[{label:'取消'},{label:'确认删除',primary:true,onClick:function(){
+      api('/api/device/delete',{nodeid:nid}).then(function(r){ toast(r.ok?'设备已删除。':(r.msg||'删除未成功，请稍后再试。')); if(r.ok) loadStats(); });
+    }}]);
+  }); });
+}
+function resetStats(pending){
+  allDevices=null;
+  $('devGroups').textContent='';
+  $('noResult').style.display='none';
+  $('statOnline').textContent=pending?'—':'未确认';
+  $('syncText').textContent=pending?'同步中':'未同步';
+  $('homeSync').classList.remove('synced');
+  $('devList').innerHTML=pending?'<p class="empty">正在读取设备…</p>':
+    '<div class="snapshot"><p class="empty">设备列表尚未确认。</p><button id="devRetry" class="mini" type="button">刷新设备列表</button></div>';
+  if(!pending) $('devRetry').addEventListener('click',loadStats);
+}
+function validDevices(j){
+  if(!Array.isArray(j.devices) || !Array.isArray(j.groups) || !j.groups.every(isLabel)
+     || j.deviceCount!==j.devices.length || !count(j.onlineCount)) return false;
+  var ids=new Set(), online=0;
+  for(var d of j.devices){
+    if(!d || typeof d.name!=='string' || typeof d.os!=='string' || typeof d.group!=='string' ||
+       typeof d.online!=='boolean' || typeof d.stale!=='boolean' || !isLabel(d.nodeid) || ids.has(d.nodeid)) return false;
+    ids.add(d.nodeid);
+    if(d.online) online++;
+  }
+  return j.onlineCount===online;
 }
 function loadStats(){
-  return api('/home/api/stats').then(function(j){
-    if(!j.ok){ $('devList').innerHTML='<p class="empty">设备信息暂时无法读取，请刷新重试。</p>'; return; }
-    var name=j.displayName||j.user||'';
-    $('heroName').textContent=name; $('chipName').textContent=name;
-    var av=(name||'?').slice(0,1).toUpperCase(); $('heroAva').textContent=av; $('chipAva').textContent=av;
-    if(j.isAdmin){ $('adminStrip').classList.add('on'); document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.add('on'); }); }
-    allDevices=j.devices||[]; window.__qfAllDevices=allDevices;
-    var groups=j.groups||[];
-    var gb=$('devGroups');
-    if(groups.length){ gb.innerHTML='<span class="glabel">设备组</span>'+[''].concat(groups).map(function(g){ return '<button class="gchip'+(g===curGroup?' on':'')+'" type="button" data-group="'+esc(g)+'">'+(g||'全部设备')+'</button>'; }).join('');
-      gb.querySelectorAll('[data-group]').forEach(function(c){ c.addEventListener('click',function(){ curGroup=c.getAttribute('data-group'); gb.querySelectorAll('.gchip').forEach(function(x){ x.classList.toggle('on', x===c); }); renderDevices(); }); });
-    } else gb.innerHTML='';
-    applyCurrentSearch();
-    $('statOnline').textContent=(j.onlineCount==null?'暂无数据':(j.onlineCount+' 台'));
+  resetStats(true);
+  $('heroName').textContent=$('chipName').textContent='…';
+  $('heroAva').textContent=$('chipAva').textContent='?';
+  $('adminStrip').classList.remove('on');
+  document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.remove('on'); });
+  ['statStorage','storageText','statLogin'].forEach(function(id){ $(id).textContent='—'; });
+  $('storageNote').textContent='';
+  function failed(){
+    resetStats(false);
+    $('heroName').textContent=$('chipName').textContent='未确认';
+    $('storageText').textContent=$('statLogin').textContent=$('statStorage').textContent='未确认';
+  }
+  return readSnapshot('/home/api/stats',function(j){
+    if(!isLabel(j.user)) return failed();
+    var name=isLabel(j.displayName)?j.displayName:j.user;
+    $('heroName').textContent=$('chipName').textContent=name;
+    $('heroAva').textContent=$('chipAva').textContent=Array.from(name)[0].toUpperCase();
+    if(j.isAdmin===true){
+      $('adminStrip').classList.add('on');
+      document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.add('on'); });
+    }
     var sb=fmtBytes(j.storageBytes);
     $('statStorage').textContent=sb==null?'暂无数据':sb;
     $('storageText').textContent=sb==null?'暂无数据':('已用 '+sb);
     $('storageNote').textContent=sb==null?'暂时没有可统计的存储数据。':'已用空间为您的个人文件实际占用。';
     $('statLogin').textContent=j.lastLoginMs?fmtTime(j.lastLoginMs):'暂无记录';
-  }).catch(function(){ $('devList').innerHTML='<p class="empty">设备信息暂时无法读取，请刷新重试。</p>'; });
+    if(!validDevices(j)){ resetStats(false); return; }
+    allDevices=j.devices;
+    var groups=j.groups, gb=$('devGroups');
+    if(!groups.includes(curGroup)) curGroup='';
+    var stale=allDevices.some(function(d){ return d.stale; });
+    if(groups.length) gb.innerHTML='<span class="glabel">设备组</span>'+[''].concat(groups).map(function(g){
+      return '<button class="gchip'+(g===curGroup?' on':'')+'" type="button" data-group="'+esc(g)+'">'+esc(g||'全部设备')+'</button>';
+    }).join('');
+    if(stale) gb.insertAdjacentHTML('beforeend','<button type="button" class="mini" id="devRetry">刷新设备列表</button>');
+    gb.querySelectorAll('[data-group]').forEach(function(c){
+      c.addEventListener('click',function(){
+        curGroup=c.getAttribute('data-group');
+        gb.querySelectorAll('.gchip').forEach(function(x){ x.classList.toggle('on', x===c); });
+        applyCurrentSearch();
+      });
+    });
+    if(stale) $('devRetry').addEventListener('click',loadStats);
+    $('syncText').textContent=stale?'部分待确认':'已同步';
+    $('homeSync').classList.toggle('synced',!stale);
+    $('statOnline').textContent=stale?'待确认':j.onlineCount+' 台';
+    applyCurrentSearch();
+  },failed);
 }
 
 /* ----- 转赠 ----- */
@@ -662,22 +952,40 @@ function trRow(t, mine){
   if(t.status==='key-expired') extra=' · 密钥已过期';
   var btns='';
   /* 17:23：受赠方不再有点接受/拒绝；incoming 只展示（掩码），领取走粘贴框 */
-  if(t.status==='pending'&&mine) btns='<button class="mini danger" type="button" data-trcancel="'+t.id+'">撤销</button>';
+  if(t.status==='pending'&&mine) btns='<button class="mini danger" type="button" data-trcancel="'+esc(t.id)+'">撤销</button>';
   return '<div class="trow"><span class="grow">'+meta+extra+'</span><span class="tag '+st[1]+'">'+st[0]+'</span>'+btns+'</div>';
 }
+function resetTransfers(pending){
+  $('trIn').textContent=$('trOut').textContent=pending?'正在读取…':'转赠记录尚未确认。';
+  $('trKeySel').textContent='';
+  $('trKeySel').disabled=$('trSend').disabled=true;
+  $('trSendNote').textContent=pending?'正在核对可转赠密钥…':'未能核对可转赠密钥，请重新读取。';
+  $('trRetry').hidden=pending;
+}
 function loadTransfers(){
-  return api('/license/api/transfers').then(function(j){
-    if(!j.ok){ $('trIn').innerHTML='<p class="empty">转赠信息暂时无法读取。</p>'; $('trOut').innerHTML=''; return; }
+  resetTransfers(true);
+  function validRow(t){
+    return t && isLabel(t.id) && isLabel(t.keyId) && isLabel(t.from) && isLabel(t.to) &&
+      count(t.createdAt) && t.createdAt>0 && Object.prototype.hasOwnProperty.call(TR_STATUS,t.status);
+  }
+  return readSnapshot('/license/api/transfers',function(j){
+    if(!Array.isArray(j.incoming) || !j.incoming.every(function(t){return validRow(t) && t.status==='pending';}) ||
+       !Array.isArray(j.outgoing) || !j.outgoing.every(validRow) ||
+       !Array.isArray(j.keys) || !j.keys.every(function(k){
+         return k && isLabel(k.keyId) && isLabel(k.planName) && isLabel(k.masked) && typeof k.transferable==='boolean';
+       })) return resetTransfers(false);
     $('trIn').innerHTML=j.incoming&&j.incoming.length?j.incoming.map(function(t){ return trRow(t,false); }).join('')+'<p class="note" style="margin-top:8px">完整密钥串不在此处显示：请在登录页「查询密钥」核验后复制，再粘贴到上方领取框。</p>':'<p class="empty">暂无待领取的转赠。</p>';
     $('trOut').innerHTML=j.outgoing&&j.outgoing.length?j.outgoing.map(function(t){ return trRow(t,true); }).join(''):'<p class="empty">您还没有发起过转赠。</p>';
     var sel=$('trKeySel');
-    var keys=(j.keys||[]).filter(function(k){ return k.transferable; });
+    var pending=new Set(j.outgoing.filter(function(t){return t.status==='pending';}).map(function(t){return t.keyId;}));
+    var keys=j.keys.filter(function(k){return k.transferable===true && !pending.has(k.keyId);});
     sel.innerHTML=keys.length?keys.map(function(k){ return '<option value="'+esc(k.keyId)+'">'+esc(k.planName)+' · '+esc(k.masked)+'</option>'; }).join(''):'<option value="">暂无可转赠的密钥</option>';
-    $('trSend').disabled=!keys.length;
-    $('trSendNote').textContent=keys.length?'':'只有付费购买、尚未转赠过的密钥可以转赠；试用与免费获得的密钥不能转赠。';
+    sel.disabled=$('trSend').disabled=!keys.length;
+    $('trSendNote').textContent=keys.length?'':'转赠中、已转赠、已失效或免费获得的密钥不可再次发起转赠。';
     document.querySelectorAll('[data-trcancel]').forEach(function(b){ b.addEventListener('click',function(){ transferAct('/license/api/transfer/cancel', b.getAttribute('data-trcancel'), '确定撤销这笔转赠吗？撤销不计次数，之后仍可再次发起。'); }); });
-  }).catch(function(){ $('trIn').innerHTML='<p class="empty">转赠信息暂时无法读取。</p>'; });
+  },function(){resetTransfers(false);});
 }
+$('trRetry').addEventListener('click',loadTransfers);
 function transferAct(path, id, confirmText){
   showDialog('请确认','<p>'+esc(confirmText)+'</p>',[{label:'取消'},{label:'确定',primary:true,onClick:function(){
     api(path,{transferId:id}).then(function(j){ toast(j.msg||(j.ok?'操作完成。':'操作未成功，请稍后再试。')); loadTransfers(); loadMe(); }).catch(function(){ toast('操作未成功，请稍后再试。'); });
@@ -719,51 +1027,29 @@ $('trSend').addEventListener('click',function(){
 });
 
 /* ----- 搜索（筛选功能名/设备；清空恢复；无结果提示） ----- */
-$('qfSearch').addEventListener('input',function(){
-  var q=this.value.trim().toLowerCase();
-  var visible=0;
+$('qfSearch').addEventListener('input',applyCurrentSearch);
+function applyCurrentSearch(){
+  var q=$('qfSearch').value.trim().toLowerCase(), visible=0;
   document.querySelectorAll('[data-search]').forEach(function(el){
     var hit=!q||(el.getAttribute('data-search')+' '+(el.textContent||'')).toLowerCase().indexOf(q)>=0;
     el.style.display=hit?'':'none';
-    if(hit) visible+=1;
+    if(hit && !el.hidden && getComputedStyle(el).display!=='none') visible++;
   });
-  if(q){
-    allDevicesFiltered(q);
-  } else if(window.__qfAllDevices){ allDevices=window.__qfAllDevices; renderDevices(); }
-  var devShown=allDevices.filter(function(d){ return !curGroup || d.group===curGroup; }).length;
-  $('noResult').style.display=(q&&visible===0&&devShown===0)?'block':'none';
-});
-function applyCurrentSearch(){
-  var s=$('qfSearch'); var q=s? s.value.trim().toLowerCase() : '';
-  if(q) allDevicesFiltered(q); else renderDevices();
-}
-function allDevicesFiltered(q){
-  if(!window.__qfAllDevices) window.__qfAllDevices=allDevices;
-  allDevices=window.__qfAllDevices.filter(function(d){ return (d.name+' '+(d.os||'')).toLowerCase().indexOf(q)>=0; });
   renderDevices();
+  $('noResult').style.display=(q&&visible===0&&allDevices&&!$('devList').querySelector('.devwrap'))?'block':'none';
 }
+// A cached document must not revive a prior snapshot or its pending callbacks.
+window.addEventListener('pagehide',function(){
+  Object.keys(readTurns).forEach(function(path){readTurns[path]++;});
+  dialogTurn++; closeDialog();
+  resetLicense(true); resetTransfers(true); resetStats(true);
+});
+window.addEventListener('pageshow',function(event){
+  if(event.persisted){loadMe(); loadStats(); loadTransfers(); checkUpdate(false);}
+});
 
 bindGoto(document);
-/* ----- 登录设备（QFClash 内嵌登录记录，2.0.3 更新 3） ----- */
-function loadLoginDevices(){
-  api('/home/api/login-devices').then(function(j){
-    var box=$('loginDevices'); if(!box) return;
-    if(j.networkError){ box.innerHTML='<p class="empty">登录设备读取失败，请稍后再试。</p>'; return; }
-    if(!j.ok||!j.devices||!j.devices.length){ box.innerHTML='<p class="empty">暂无其他设备的登录记录。</p>'; return; }
-    box.innerHTML=j.devices.map(function(d){
-      var t=new Date(d.loginAt);
-      var ts=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0')+'-'+String(t.getDate()).padStart(2,'0')+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
-      return '<div class="row"><span class="tile">'+IC.dev+'</span><span class="row-t"><b>'+esc(d.label)+'</b><small>登录时间：'+ts+'</small></span><button type="button" class="btn ghost" data-revoke="'+esc(d.id)+'">下线</button></div>';
-    }).join('');
-    box.querySelectorAll('[data-revoke]').forEach(function(el){ el.addEventListener('click',function(){
-      var id=el.getAttribute('data-revoke');
-      showDialog('下线这台设备','<p>下线后，该设备上的 QFClash 需要重新登录 QFRemote 账号。</p>',[{label:'取消'},{label:'确认下线',primary:true,onClick:function(){
-        api('/home/api/login-devices/revoke',{id:id}).then(function(r){ toast(r.ok?'已下线。':'下线未成功，请稍后再试。'); loadLoginDevices(); }).catch(function(){ toast('下线未成功，请稍后再试。'); });
-      }}]);
-    });});
-  }).catch(function(){ var box=$('loginDevices'); if(box) box.innerHTML='<p class="empty">登录设备读取失败，请稍后再试。</p>'; });
-}
-loadMe(); loadStats(); loadTransfers(); checkUpdate(false); loadLoginDevices();
+loadMe(); loadStats(); loadTransfers(); checkUpdate(false);
 })();
 </` + 'script></body></html>';
 }

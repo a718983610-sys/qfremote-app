@@ -266,7 +266,7 @@ function main() {
     log({ ev: 'success', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
     try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'self-reg' }) + '\n'); } catch (e) {}
     saveState();
-    return sendJson(res, 200, { ok: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录。设备与权限由管理员后续为您分配。' });
+    return sendJson(res, 200, { ok: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录，登录后即可绑定本机设备并自助生成 API 密钥。' });
   }
 
   // ===== 站长创建账号（内网口，站长 2026-10-26 15:18 令）=====
