@@ -21,9 +21,20 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   let identity=null, opening=null, choice='auto', wanted=false, requiredReplacement=null;
   let bound={accountId,deviceId,keyId};
   let watching=null;
+  let resumeOnReplacement=false, retryDelay=350, renewalDue=0;
   const recoverable=new Set(['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT','session-closing','session-replaced','session-ending','session-not-live']);
   const manual=new Set(['USER_DISCONNECT','USER_TAKEOVER']);
-  const lastError=(result)=>error(result.json?.code || 'QFR_HTTP_'+result.status,result.json?.msg);
+  const lastError=(result)=>Object.assign(error(result.json?.code || 'QFR_HTTP_'+result.status,result.json?.msg),{status:result.status});
+  const temporaryStatus=status=>status>=500 || status===408 || status===429;
+  const temporaryError=e=>temporaryStatus(e?.status) || ['QFR_NETWORK','QFR_TIMEOUT','QFR_BRIDGE_UNAVAILABLE'].includes(e?.code);
+  function exhausted() {
+    resumeOnReplacement ||= wanted;
+    wanted=false;
+    clearTimeout(renewal);
+    renewalDue=0;
+    if (record) record={...record,status:'quota_exhausted',quota_remaining:0};
+    event('key-required','QFR_QUOTA_EXHAUSTED');
+  }
   function event(state,code) {
     try { onState({state,code,deviceId:bound.deviceId,keyId:bound.keyId,channel:control?.channel}); } catch {}
   }
@@ -31,8 +42,12 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (signal.aborted || signal!==lifetime.signal) throw error('QFR_CLIENT_CLOSED','连接已关闭');
   }
   function stop(state='closed',code) {
+    if (state==='key-required') resumeOnReplacement ||= wanted;
+    else if (state!=='replacing' && state!=='identity-mismatch') resumeOnReplacement=false;
     wanted=false;
     clearTimeout(renewal);
+    renewalDue=0;
+    retryDelay=350;
     lifetime.abort();
     watching=null;
     control=null;
@@ -65,9 +80,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       } else if (!detached && ['QFR_API_KEY_EXPIRED','QFR_API_KEY_REVOKED','QFR_GRANT_REVOKED','QFR_BINDING_CHANGED'].includes(json?.code)) {
         stop('key-required',json.code);
       } else if (!detached && (json?.code==='QFR_QUOTA_EXHAUSTED' || json?.quota_remaining===0)) {
-        clearTimeout(renewal);
-        wanted=false;
-        event('key-required','QFR_QUOTA_EXHAUSTED');
+        exhausted();
       }
       return {status:response.status,json};
     } catch (e) {
@@ -94,9 +107,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     record=r;
     requiredReplacement=null;
     if (r.status==='quota_exhausted') {
-      clearTimeout(renewal);
-      wanted=false;
-      event('key-required','QFR_QUOTA_EXHAUSTED');
+      exhausted();
     } else event('verified');
     return response;
   }
@@ -124,7 +135,8 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     // An unsuccessful replacement did not supersede the verified
     // predecessor. A corrected secret must still prove the same rotation.
     const previous=requiredReplacement || bound.keyId;
-    const reopen=wanted;
+    const reopen=resumeOnReplacement || wanted;
+    resumeOnReplacement=reopen;
     stop('replacing');
     key=nextKey;
     requiredReplacement=previous;
@@ -164,51 +176,75 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     throw error('QFR_JOB_TIMEOUT','任务仍待确认，请用原 job_id 查询。');
   }
   function schedule(signal,ms) {
+    if (!wanted || signal.aborted || signal!==lifetime.signal) return;
     clearTimeout(renewal);
-    if (!wanted || signal.aborted) return;
+    renewalDue=performance.now()+ms;
     renewal=setTimeout(async()=>{
+      renewalDue=0;
       try {
         if (control) await keepalive();
         else await openControl({channel:choice});
       } catch (e) {
-        if (signal.aborted || !wanted) return;
-        event('reconnecting',e.code);
-        schedule(signal,3000);
+        if (signal.aborted || !wanted || !control) return;
+        if (temporaryError(e)) retry(signal,e.code);
+        else stop('stopped',e.code);
       }
     },ms);
     renewal.unref?.();
   }
+  function retry(signal,code) {
+    if (signal.aborted || signal!==lifetime.signal || !wanted) return;
+    // A busy caller may report many lost replies in a row. Do not keep
+    // postponing the first lease probe behind every subsequent failure.
+    if (renewalDue && renewalDue<=performance.now()+retryDelay) return;
+    event('reconnecting',code);
+    schedule(signal,retryDelay);
+    retryDelay=Math.min(8000,retryDelay*2);
+  }
   function acceptControl(result,signal) {
     active(signal);
     const data=result.json;
-    if (result.status===200 && data?.control_id && data.device_id===bound.deviceId && data.key_id===bound.keyId) {
+    if (result.status===200) {
+      if (data?.ok!==true || typeof data.control_id!=='string' || !data.control_id ||
+          data.device_id!==bound.deviceId || data.key_id!==bound.keyId || !['snapshot','video'].includes(data.channel)) {
+        stop('identity-mismatch','QFR_CONTROL_IDENTITY_MISMATCH');
+        throw error('QFR_CONTROL_IDENTITY_MISMATCH','控制会话缺少有效编号或与原账号设备不符。');
+      }
+      if (!wanted || record?.status!=='active') return result;
+      resumeOnReplacement=false;
+      retryDelay=350;
       control={...data};
       schedule(signal,Math.min(30000,Math.max(1000,Math.floor((data.lease_ms ?? 120000)/3))));
       event('connected');
-    } else if (result.status>=500 || recoverable.has(data?.code)) {
+    } else if (temporaryStatus(result.status) || recoverable.has(data?.code)) {
       if (recoverable.has(data?.code)) control=null;
-      if (wanted) {
-        event('reconnecting',data?.code);
-        schedule(signal,750);
-      }
-    } else {
-      wanted=false;
-      clearTimeout(renewal);
-      control=null;
-      event('stopped',data?.code);
+      retry(signal,data?.code);
+    } else if (wanted) {
+      stop('stopped',data?.code);
     }
     return result;
   }
   async function openControl({channel='auto'}={}) {
     const signal=lifetime.signal;
-    await ready(signal);
+    active(signal);
     if (opening) return opening;
+    if (record?.status==='quota_exhausted') throw error('QFR_QUOTA_EXHAUSTED','请更换新密钥和新说明书。');
     choice=channel;
     wanted=true;
-    const pending=call('/control/connect',{body:{device_id:bound.deviceId,channel},signal,timeout:17000})
-      .then(r=>acceptControl(r,signal))
-      .catch(e=>{ if (!signal.aborted && wanted) schedule(signal,1500); throw e; })
-      .finally(()=>{if(opening===pending) opening=null;});
+    // Coalesce verification as well as the open. A dropped first /me is
+    // recoverable, even when there is no control ID or renewal timer yet.
+    const pending=(async()=>{
+      await ready(signal);
+      const result=await call('/control/connect',{body:{device_id:bound.deviceId,channel},signal,timeout:17000});
+      if (signal.aborted) return result;
+      return acceptControl(result,signal);
+    })().catch(e=>{
+      if (!signal.aborted && wanted) {
+        if (temporaryError(e)) retry(signal,e.code);
+        else stop('stopped',e.code);
+      }
+      throw e;
+    }).finally(()=>{if(opening===pending) opening=null;});
     opening=pending;
     return pending;
   }
@@ -223,14 +259,31 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (signal.aborted || control!==old) return response;
     return acceptControl(response,signal);
   }
+  async function controlOperation(path,options) {
+    const id=control?.control_id, signal=lifetime.signal;
+    if (record?.status==='quota_exhausted') throw error('QFR_QUOTA_EXHAUSTED','请更换新密钥和新说明书。');
+    const current=()=>id && !signal.aborted && signal===lifetime.signal && wanted && control?.control_id===id;
+    try {
+      const result=await onControl(path,options);
+      if (current()) {
+        if (recoverable.has(result.json?.code)) {
+          control=null;
+          retry(signal,result.json.code);
+        } else if (temporaryStatus(result.status)) {
+          // Probe the existing lease. Only a proven dead session can be
+          // replaced. Neither a charged frame nor a write is ever repeated.
+          retry(signal,result.json?.code);
+        }
+      }
+      return result;
+    } catch (e) {
+      if (current() && (temporaryError(e) || e.code==='QFR_OUTCOME_UNKNOWN')) retry(signal,e.code);
+      throw e;
+    }
+  }
   async function input(action,{awaitReceipt=false,confirmed=false}={}) {
     const opId=action.opId || randomUUID();
-    const id=control?.control_id;
-    const result=await onControl('input',{body:{...action,opId,awaitReceipt,confirmed}});
-    if (recoverable.has(result.json?.code) && wanted && control?.control_id===id) {
-      control=null;
-      schedule(lifetime.signal,0);
-    }
+    const result=await controlOperation('input',{body:{...action,opId,awaitReceipt,confirmed}});
     return {opId,...result};
   }
   async function* frames({signal:external}={}) {
@@ -265,7 +318,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         if (!control) {
           const opened=await openControl({channel:choice});
           if (opened.status!==200) {
-            if (opened.status>=500 || recoverable.has(opened.json?.code)) throw error('QFR_NETWORK');
+            if (temporaryStatus(opened.status) || recoverable.has(opened.json?.code)) throw error('QFR_NETWORK');
             throw lastError(opened);
           }
         }
@@ -277,7 +330,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
           else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
             await keepalive();
             if (control?.channel!=='video') return;
-          } else if (response.status<500) throw lastError(response);
+          } else if (!temporaryStatus(response.status)) throw lastError(response);
           throw error('QFR_NETWORK');
         }
         const decoder=new TextDecoder();
@@ -326,7 +379,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   }
   return {
     connect,replaceKey,execute,batch,job,waitForJob,openControl,keepalive,input,frames,close,
-    frame:()=>onControl('frame'),
+    frame:()=>controlOperation('frame'),
     receipt:opId=>onControl('receipt?opId='+encodeURIComponent(opId)),
     cancelJob:jobId=>call('/jobs/'+encodeURIComponent(jobId)+'/cancel',{body:{}}),
     async devicePresence() {

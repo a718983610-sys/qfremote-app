@@ -53,13 +53,13 @@ readScreen().catch(e => console.error(e.code || e.message))
 | 连续画面 | `client.frames()` 仅返回当前完整帧。使用 NDJSON 瓦片，非 H.264。静止时正常心跳不计入帧率 |
 | 关闭 | `await client.close()` 停止自动续租和订阅。再次使用先显式 `connect()` |
 
-`QFR_BRIDGE_UNAVAILABLE` 或 `QFR_BRIDGE_NOT_BOUND` 表示当前未接通电脑控制桥。普通 `execute` 和 `ui.snapshot` 走独立通道。Pro 到期且密钥有效时使用普通快照。若原视频迭代器已结束，续费后核对 `keepalive()` 的 channel，再调用 `frames()`。非成功返回请先检查 HTTP 状态和业务码。
+`QFR_BRIDGE_UNAVAILABLE` 或 `QFR_BRIDGE_NOT_BOUND` 表示当前未接通电脑控制桥。普通 `execute` 和 `ui.snapshot` 走独立通道。Pro 到期且密钥有效时使用普通快照。若原视频迭代器已结束，续费后核对 `keepalive()` 的 channel，再调用 `frames()`。首次身份核对或连接遇到网络中断时，SDK 在进程运行期间自动重试，等待从 350 毫秒逐步增至 8 秒。输入丢回复后只探测原连接，不重发动作。非成功返回请先检查 HTTP 状态和业务码。
 
 ## 换钥
 
 关旧钥、填新钥、重连、验证。密钥失效或额度耗尽时暂停操作。用户登录原账号购买或选取新订单，选择原密钥旁的换钥，再把新密钥和新说明书交付给 AI。服务端同步撤销旧钥和票据，权限沿用当前账号值。不要额外生成一把无关联密钥代替换钥。
 
-原客户端可调用 `await client.replaceKey(newSecret,{keyId:newId})`，校验新记录的 replaces_key_id、账号和设备。原先已停止时显式调用 `await client.openControl()`。重启应用后按新说明书创建客户端即可。密钥过期和 Pro 过期分别处理。普通账号套餐不凭空增加 Pro 资格。
+原客户端可调用 `await client.replaceKey(newSecret,{keyId:newId})`，校验新记录的 replaces_key_id、账号和设备。因额度耗尽或密钥过期而暂停时，换钥验证通过后接回原设备和原通道，检查返回的 control。用户主动断开后换钥只验证身份，需要再次控制时显式调用 `await client.openControl()`。重启应用后按新说明书创建客户端即可。密钥过期和 Pro 过期分别处理。普通账号套餐不凭空增加 Pro 资格。
 
 ## 文件和验证
 

@@ -211,3 +211,86 @@ test('a wrong replacement secret can be corrected without losing the previously 
   assert.equal((await client.replaceKey(next.key,{keyId:next.key_id})).json.record.key_id,next.key_id);
   await client.close();
 });
+
+test('open retries transient identity lookups on the original key and stops on explicit close',{timeout:9000},async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const k=await issue();
+  let lookups=0,opens=0;
+  const client=createClient({baseUrl,apiKey:k.key,...identity,fetchImpl:(url,options)=>{
+    if(url.endsWith('/me') && ++lookups===1) throw Error('temporary transport failure');
+    if(url.endsWith('/control/connect')) opens++;
+    return fetch(url,options);
+  }});
+  t.after(()=>client.close());
+  await assert.rejects(client.openControl(),{code:'QFR_NETWORK'});
+  for(let i=0;i<60 && !b.session;i++) await delay(50);
+  assert.equal(lookups,2);
+  assert.equal(opens,1);
+  assert.equal(b.session?.nodeId,'node//'+device);
+  await client.close();
+  assert.equal(b.session,null);
+});
+
+test('the SDK will not accept a successful connect with the wrong identity or incomplete data',async()=>{
+  for(const data of [{},{control_id:'different',device_id:'other',channel:'video',key_id:'k1'}]) {
+    const calls=[];
+    const client=createClient({baseUrl:'https://mock.invalid',apiKey:'fixture',...identity,fetchImpl:async url=>{
+      calls.push(url);
+      return {status:200,json:async()=>url.endsWith('/me')?
+        {record:{account_id:'alice',device_scope:device,key_id:'k1',status:'active'}}:data};
+    }});
+    await assert.rejects(client.openControl(),{code:'QFR_CONTROL_IDENTITY_MISMATCH'});
+    await assert.rejects(client.input({kind:'key',code:65}));
+    assert.equal(calls.length,2);
+  }
+});
+
+test('after an ambiguous input the SDK probes the lease promptly without replaying the action', {timeout:6500},async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const k=await issue();
+  let writes=0,leases=0;
+  const client=createClient({baseUrl,apiKey:k.key,...identity,fetchImpl:async(url,opts)=>{
+    if(url.endsWith('/control/keepalive'))leases++;
+    const response=await fetch(url,opts);
+    if(url.endsWith('/control/input')){
+      writes++;
+      await response.text();
+      throw Error('response lost after write');
+    }
+    return response;
+  }});
+  t.after(()=>client.close());
+  await client.openControl({channel:'snapshot'});
+  const original=b.session.id;
+  await assert.rejects(client.input({kind:'key',code:65}),{code:'QFR_OUTCOME_UNKNOWN'});
+  for(let i=0;i<40 && !leases;i++) await delay(40);
+  assert.equal(leases,1);
+  assert.equal(writes,1);
+  assert.equal(original,b.session.id);
+  assert.equal((await client.close()).status,200);
+  assert.equal(b.session,null);
+});
+
+test('explicit key replacement resumes the last requested device after exhaustion, but never after manual close', {timeout:7500},async t=>{
+  let order=0;
+  const {baseUrl,issue,b,call}=await setup(t,{plan:()=>({planId:'order-'+(++order),quotaLimit:1})});
+  const first=await issue();
+  const states=[];
+  const client=createClient({baseUrl,apiKey:first.key,...identity,onState:e=>states.push(e.state)});
+  t.after(()=>client.close());
+  await client.openControl({channel:'snapshot'});
+  assert.equal((await client.input({kind:'key',code:65})).json.quota_remaining,0);
+  assert.equal(states.at(-1),'key-required');
+  await assert.rejects(client.execute('sys.ping'),{code:'QFR_QUOTA_EXHAUSTED'});
+  const second=await call('/keys',null,null,{replace_key_id:first.key_id});
+  const next=await client.replaceKey(second.key,{keyId:second.key_id});
+  assert.equal(next.control?.json?.key_id,second.key_id);
+  assert.equal(next.control.json.channel,'snapshot');
+  assert.equal(b.session?.nodeId,'node//'+device);
+  await client.close();
+  const third=await call('/keys',null,null,{replace_key_id:second.key_id});
+  const verified=await client.replaceKey(third.key,{keyId:third.key_id});
+  assert.equal(verified.json.record.key_id,third.key_id);
+  assert.equal(verified.control,undefined);
+  assert.equal(b.session,null);
+});
