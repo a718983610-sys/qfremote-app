@@ -174,6 +174,11 @@ function main() {
     });
   }
 
+  // The production creator always carries its durable registration claim store.
+  // Unit-level creators can provide their own isolated implementation.
+  createAccount.reservations = require('./registration-reservations.cjs')
+    .createRegistrationReservations(stateFile + '.pending-registration.json');
+
   function clientIp(req) {
     // 只认本机回环来的 X-Forwarded-For（将来若挂反代在本机），其余一律用连接地址
     const remote = req.socket.remoteAddress || '';
@@ -273,6 +278,20 @@ function main() {
      * The username, device and IP are registration-policy resources.
      * A claim prevents duplicate creation; it never proves account ownership.
      */
+    const reservations = createAccount.reservations;
+    const claim = reservations?.claim({ username: vu.name, ip, deviceHash: did ? licDeviceHash : '',
+      inviteCode: typeof data.inviteCode === 'string' ? data.inviteCode.trim().toUpperCase() : '' });
+    if (claim && claim.ok !== true) return sendJson(res, claim.code === 'REGISTRATION_PENDING' ? 409 : 503,
+      { ok: false, pending: true, code: claim.code, msg: '已有注册操作待核对，本次未再次创建账号，请稍后重试或联系站长。' });
+    if (claim) {
+      const current = await licInternal('/internal/license/register-check', { deviceHash: did ? licDeviceHash : '', ip });
+      if (current?.ok !== true || current.allow !== true) {
+        if (reservations.release(claim.id).ok !== true) return sendJson(res, 503,
+          { ok: false, pending: true, code: 'REGISTRATION_PENDING', msg: '注册预留待核对，本次未创建账号。' });
+        return sendJson(res, current?.ok === true && current.allow === false ? 200 : 503,
+          { ok: false, code: 'REGISTRATION_GATE_CHANGED', msg: '注册条件已变化，本次未创建账号，请核对后再试。' });
+      }
+    }
 
     /* Remote account creation.
      * MeshCentral remains the account creator.
@@ -280,6 +299,13 @@ function main() {
      */
     const created = await createAccount(vu.name, String(data.password));
     if (!created.ok) {
+      if (claim) {
+        if (!['User already exists', 'Invalid password', 'Invalid username', 'maxUsersExceed'].includes(created.result)) return sendJson(res, 503, {
+          ok: false, pending: true, code: 'REGISTRATION_CREATE_UNCONFIRMED',
+          msg: '建号结果尚未确认，请联系站长核对，请勿重复创建。' });
+        if (reservations.release(claim.id).ok !== true) return sendJson(res, 503,
+          { ok: false, pending: true, code: 'REGISTRATION_PENDING', msg: '注册预留待核对，请联系站长。' });
+      }
       if (created.result === 'User already exists') return fail('username-taken', '该账号已被注册', { exact: true });
       if (created.result === 'Invalid password') return fail('password-weak', '密码至少 8 位，请检查后重试。');
       if (created.result === 'Invalid username') return fail('username-format', '账号须为字母与数字的组合，至少 8 位，请检查后重试。');
@@ -290,6 +316,9 @@ function main() {
      * Record a known remote success before the following service call.
      * A missing receipt requires reconciliation rather than another create.
      */
+    if (claim && reservations.created(claim.id).ok !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_CREATE_RECEIPT_PENDING',
+      msg: '账号已创建，建号回执尚未保存，请联系站长核对。' });
 
     /* License completion payload.
      * The extension service owns the license and trial ledger.
@@ -336,6 +365,9 @@ function main() {
      * Release resources only after the completion writes finish.
      * An uncertain release remains pending for reconciliation.
      */
+    if (claim && reservations.release(claim.id).ok !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_RECEIPT_PENDING',
+      msg: '账号已创建，注册完成回执尚未确认，请联系站长核对。' });
 
     /* Invitation result response.
      * A completed account may still have an unresolved invitation.
