@@ -10,11 +10,11 @@ const LEGACY = Object.freeze(['screen', 'input', 'clipboard', 'files', 'audio', 
 const ITEMS = Object.freeze([...LEGACY, 'mouse', 'keyboard', 'screenshot', 'snapshot', 'video', 'touch', 'command', 'dangerousConfirmation']);
 const SUBITEMS = Object.freeze({
   'ui.click': ['mouse'], 'ui.input': ['keyboard'], 'ui.touch': ['touch'],
-  'ui.snapshot': ['screenshot', 'snapshot'], 'ui.tree': ['snapshot'],
+  'ui.snapshot': ['screenshot'], 'screen.snapshot': ['snapshot'], 'ui.tree': ['snapshot'],
   'script.run': ['command'], 'screen.video': ['video'],
 });
 const COMMAND_ITEM = Object.freeze({
-  'screen.video': 'screen', 'ui.snapshot': 'screen', 'ui.tree': 'screen',
+  'screen.video': 'screen', 'screen.snapshot': 'screen', 'ui.snapshot': 'screen', 'ui.tree': 'screen',
   'ui.click': 'input', 'ui.input': 'input', 'app.open': 'input', 'app.close': 'input',
   'file.read': 'files', 'file.write': 'files',
   'script.run': 'system',

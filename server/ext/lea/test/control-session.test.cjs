@@ -256,3 +256,28 @@ test('definite local refusal returns its reservation exactly once, unknown deliv
   assert.equal((await call('/control/input',key,id,{...click,opId:'lost'})).code,'QFR_INPUT_UNKNOWN');
   assert.equal((await call('/me',key)).record.quota_used,1);
 });
+
+test('screenshot command, frame snapshots and video each have an independent live switch',async t=>{
+  const {issue,call,exec,device,b,tile}=await setup(t);
+  const {key}=await issue();
+  const id=(await call('/control/connect',key,null,{})).control_id;
+  const screenshot=()=>exec(key,{body:{device_id:device,command:'ui.snapshot'}});
+  const set=async items=>assert.equal((await call('/permissions',null,null,{items})).status,200);
+  await set({screenshot:false});
+  b.session.kvm._feedBinary(tile());
+  assert.equal((await screenshot()).status,403);
+  assert.equal((await call('/control/frame',key,id)).status,200);
+  assert.equal((await call('/control/keepalive',key,id,{})).channel,'video');
+  await set({screenshot:true,snapshot:false});
+  assert.equal((await screenshot()).status,200);
+  assert.equal((await call('/control/frame',key,id)).status,403);
+  assert.equal((await call('/control/keepalive',key,id,{})).channel,'video');
+  await set({snapshot:true,video:false});
+  assert.equal((await call('/control/keepalive',key,id,{})).channel,'snapshot');
+  assert.equal((await call('/control/frame',key,id)).status,200);
+  assert.equal((await screenshot()).status,200);
+  await set({screen:false});
+  assert.equal((await screenshot()).status,403);
+  assert.equal((await call('/control/frame',key,id)).status,403);
+  assert.equal((await call('/control/input',key,id,click)).status,202);
+});

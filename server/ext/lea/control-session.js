@@ -81,11 +81,11 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     if (!binding) throw problem(503,'QFR_BRIDGE_NOT_BOUND','该设备尚无可用的视频桥绑定，可用普通命令和快照。');
     return binding;
   }
-  function check(key, command='ui.snapshot', {reserved=false,params,confirmed}={}) {
+  function check(key, command='ui.snapshot', {reserved=false,params,confirmed,permission=command}={}) {
     const a=core.admit({key,deviceId:key.device_scope,command,params,quotaReserved:reserved});
     if (!a.ok) throw problem(a.status,a.code,a.msg);
     if (command!=='ui.snapshot' || params) {
-      const setting=permissionFor(key.account_id,command,params,confirmed);
+      const setting=permissionFor(key.account_id,permission,params,confirmed);
       if (!setting.ok) throw problem(setting.status,setting.code,setting.msg);
     } else if (!permissionStore.get(key.account_id).settings.master) throw problem(403,'QFR_PERMISSION_OFF');
   }
@@ -387,10 +387,10 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
         return sendJson(res,200,describe(s,{lease_ms:reply.json.lease?.expiresInMs,fallback_reason:s.fallback}));
       }
       if (action==='frame') {
-        check(s.key,'ui.snapshot',{params:{}});
+        check(s.key,'ui.snapshot',{params:{},permission:'screen.snapshot'});
         const reply=await link.frame(s);
         current(s);
-        check(s.key,'ui.snapshot',{params:{}});
+        check(s.key,'ui.snapshot',{params:{},permission:'screen.snapshot'});
         validate(s,reply);
         const charge=core.reserveControlInput(s.key.key_id);
         if (!charge.ok) throw problem(charge.status,charge.code,charge.msg);

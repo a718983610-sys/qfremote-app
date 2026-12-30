@@ -56,7 +56,8 @@ test('legacy six-item settings migrate without silently enabling an old disabled
   assert.equal((await exec(key,{body})).json.code,'QFR_CONFIRMATION_REQUIRED');
   assert.equal((await exec(key,{body:{...body,confirmed:true}})).status,200);
   await call('/permissions',{body:{items:{keyboard:false,snapshot:false,video:false,touch:false,command:false}}});
-  for (const cmd of ['ui.input','ui.snapshot','ui.tree','screen.video','ui.touch','script.run']) {
+  assert.equal(permissionStore.check('alice','ui.snapshot').ok,true);
+  for (const cmd of ['ui.input','screen.snapshot','ui.tree','screen.video','ui.touch','script.run']) {
     assert.equal(permissionStore.check('alice',cmd).ok,false,cmd);
   }
   assert.equal(permissionStore.check('bob','ui.click').ok,true);
