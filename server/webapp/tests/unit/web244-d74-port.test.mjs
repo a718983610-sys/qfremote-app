@@ -58,7 +58,11 @@ test('refresh the current signed directory once, preserving the original device 
   assert.match(view, /start\('directory', heldResume\.after, refresh, true\)/);
   assert.match(view, /start\('directory', null, refresh\)/);
   assert.match(view, /devices\.get\(id\)\?\.online!==true/);
-  assert.match(view, /startView\(d\.id,null,check\)/);
+  // C 线通道询问：用户点连接先经 QFChannelAsk 决策（Pro 询问/普通快照直连），
+  // 再以选定通道 startView；模块缺失时快照直连不阻断。
+  assert.match(view, /ask\.connect\(d\.name,go\)/);
+  assert.match(view, /startView\(d\.id,null,check,channel\)/);
+  assert.match(view, /startView\(d\.id,null,check,'snapshot'\)/);
 });
 test('d7432ba file task beforeunload + progress pct + terminal note + unknown sent status', () => {
   assert.match(app, /function fileTaskBegin\(\)/);

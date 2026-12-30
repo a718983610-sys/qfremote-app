@@ -1412,7 +1412,19 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       check.setAttribute('aria-describedby', description.join(' '));
       const viewAvailable = !QF_VIEW_ON || d.online;
       check.disabled = !viewAvailable;
-      check.addEventListener('click',()=>QF_VIEW_ON?startView(d.id,null,check):start('session',d.id,check));
+      check.addEventListener('click',()=>{
+        if(!QF_VIEW_ON){start('session',d.id,check);return;}
+        /* 连接时通道询问（C 线）：Pro 弹视频流/快照流询问，普通/过期/权益未知
+           由 channel-ask 决策为快照直连；模块未加载时同样快照直连，绝不阻断。
+           自动重连不走这里（startView 的 resume 路径不询问，沿用原通道）。 */
+        const ask=window.QFChannelAsk;
+        if(ask&&typeof ask.connect==='function'){
+          let started=false;
+          const go=(channel)=>{if(started)return;started=true;startView(d.id,null,check,channel);};
+          try{Promise.resolve(ask.connect(d.name,go)).catch(()=>go('snapshot'));}
+          catch(e){go('snapshot');}
+        }else startView(d.id,null,check,'snapshot');
+      });
       const guideLabel = words('下载设备说明', 'Download device guide');
       const guide = button(guideLabel,'btn sm ghost task-action--outline');
       guide.setAttribute('aria-label',guideLabel+words('：', ': ')+d.name+' · '+d.id);
@@ -1622,11 +1634,19 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }, 6500);
     return qfPostProduct(kind, selector, op.ctrl.signal).then(result => finish(op, result));
   }
-  function startView(id,requestedProof=null,trigger=null){
+  function startView(id,requestedProof=null,trigger=null,channel='snapshot'){
     if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
     dropResume();
     const moveFocus=trigger&&document.activeElement===trigger;
-    const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
+    /* 通道选择（C 线接线点）：用户主动连接时由 channel-ask 决策传入
+       'video'|'snapshot'，自动重连不传参默认快照。op.channel + canvas
+       data-channel + qf:channel-selected 事件供会话层把通道带给服务端
+       （如 /fast/open 的 channel 参数）；服务端未接线前不改变现有画面路径，
+       也不因通道未知阻断连接。 */
+    const chosenChannel=channel==='video'?'video':'snapshot';
+    const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null,channel:chosenChannel};
+    try{canvas.dataset.channel=chosenChannel;}catch(e){}
+    try{window.dispatchEvent(new CustomEvent('qf:channel-selected',{detail:{channel:chosenChannel,deviceId:id}}));}catch(e){}
     active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
     waitNote.hidden=false;
     showViewTarget(devices.get(id));
