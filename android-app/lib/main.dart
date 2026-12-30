@@ -2209,7 +2209,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final r = await probeServer(clientVersion: _currentVersion);
     _probeBusy = false;
     if (mounted) setState(() => _lastProbe = r);
-    // B4：连续 2 次失败（且不在会话进行态）→ 进离线卡；成功清零。
+    // Status-lamp probes only update observations; page transport owns errors.
     // B16：探活首次成功且有待复核标记 → 立即重跑更新门。
     if (r.ok) {
       final wasFailing = _probeFailStreak > 0;
@@ -2217,9 +2217,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (wasFailing) unawaited(_maybeRecheckGate());
     } else {
       _probeFailStreak++;
-      if (_probeFailStreak >= 2 && !_sessionConnecting && !_offline) {
-        _enterOffline();
-      }
     }
     return r;
   }
