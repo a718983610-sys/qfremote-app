@@ -422,7 +422,14 @@ class Bridge {
         // DEGRADED 且无在途刷新且退避已过时，启动后台共享刷新（fire-and-forget，
         // 不续命、不阻塞 _tick；结算后重跑适配层，第二次有效失败即关闭）。
         if (sess.desktopHealth === 'STALE' || sess.desktopHealth === 'DEGRADED') {
-            this._requestSharedRefresh(sess, 'tick-background').catch(() => {});
+            // A partial update dirties KVM's single JPEG, even when the live
+            // stream can repaint the entire desktop from its tiles. Avoid
+            // injecting redundant full-screen refreshes into that stream.
+            // Explicit snapshots and recovery from a gap still request one.
+            const livePicture = sess.desktopHealth === 'STALE' && this.cfg.strictInputHealth !== true &&
+                sess.fastOpened === true && typeof sess.fastStreamEnd === 'function' &&
+                sess.framePlane?.latest()?.ok === true;
+            if (!livePicture) this._requestSharedRefresh(sess, 'tick-background').catch(() => {});
         }
         // 5. 稳定清除：连续健康验证满 recoveryStableMs 才清除故障计数。
         if (this._isHealthVerified(sess)) {

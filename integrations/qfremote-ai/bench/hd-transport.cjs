@@ -15,7 +15,7 @@ const duration=Number(process.env.QFR_HD_MS) || 10000;
 const refs=process.env.QFR_TILE_REFS!=='0';
 const interval=Number(process.env.QFR_MOVE_MS) || 200;
 const fps=60;
-const keyInterval=120;
+const keyInterval=process.env.QFR_SCENE==='whole'?1:120;
 
 function packet(image,x,y) {
   const jumbo=image.length+8>65535;
@@ -33,7 +33,7 @@ function packet(image,x,y) {
   return Buffer.concat([header,image]);
 }
 
-test('1920x1080 JPEG background with changing 160x120 region at 60 updates/s',{timeout:duration+30000},async t=>{
+test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')+' at 60 updates/s',{timeout:duration+30000},async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-hd-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const originals=new Map();
@@ -47,6 +47,10 @@ test('1920x1080 JPEG background with changing 160x120 region at 60 updates/s',{t
     });
   }
   const full=samples('1920x1080',0,0), region=samples('160x120',96,72);
+  // Keep an identifiable JPEG exclusively for first-frame and cmd 6
+  // refresh replies. Do not count those as scheduled display changes.
+  const bootstrap=full.pop();
+  const bootstrapBytes=bootstrap.subarray(bootstrap.readUInt16BE(0)===27?16:8).toString('base64');
   const {baseUrl,issue,b,state,call,binding}=await setup(t,{automatic:true});
   const rebind=await call('/devices/'+device+'/rebind',null,null,
     {account_id:'alice',binding_epoch:1,license_pc_hash:binding.deviceId});
@@ -61,17 +65,17 @@ test('1920x1080 JPEG background with changing 160x120 region at 60 updates/s',{t
       const send=k.relay.sendBinary;
       k.relay.sendBinary=buf=>{
         if(buf.readUInt16BE(0)!==6)return send(buf);
-        setImmediate(()=>{if(!k.closed)k._feedBinary(full[0]);});
+        setImmediate(()=>{if(!k.closed)k._feedBinary(bootstrap);});
         return {status:'SENT_ACCEPTED'};
       };
       k.screenW=1920;k.screenH=1080;
-      k._feedBinary(full[0]);
+      k._feedBinary(bootstrap);
     };
     return k;
   };
-  const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,requestedReferences:refs,
+  const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,keyInterval,requestedReferences:refs,
     fullFrameBytes:full[0].length,regionBytes:region[0].length,streamBytes:0,streams:0,opens:0,leases:0,
-    frames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,skippedWhileReconnecting:0,reconnects:0};
+    frames:0,bootstrapFrames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,skippedWhileReconnecting:0,reconnects:0};
   const timing=[];
   const client=createClient({baseUrl,apiKey:key,deviceId:device,accountId:'alice',tileReferences:refs,
     onState:ev=>{if(ev.state==='reconnecting')metrics.reconnects++;},
@@ -100,6 +104,7 @@ test('1920x1080 JPEG background with changing 160x120 region at 60 updates/s',{t
       assert.equal(frame.current,true);assert.equal(frame.complete,true);
       assert.equal(frame.rects[0].w,1920);assert.equal(frame.rects[0].h,1080);
       if(frame.rects.length>1)metrics.regions++;
+      else if(frame.rects[0].jpegBase64===bootstrapBytes)metrics.bootstrapFrames++;
       for(const rect of frame.rects){
         if(!originals.has(rect.sha256) || originals.get(rect.sha256)!==rect.jpegBase64)
           throw Error('reconstructed bytes differ from source JPEG');
@@ -159,8 +164,13 @@ test('1920x1080 JPEG background with changing 160x120 region at 60 updates/s',{t
   timing.sort((a,b)=>a-b);
   const q=p=>timing[Math.ceil(timing.length*p)-1];
   console.log(JSON.stringify({...metrics,attempted,elapsed,fpsReceived:metrics.frames*1000/elapsed,
+    scheduledFps:(metrics.frames-metrics.bootstrapFrames)*1000/elapsed,
     Mbps:metrics.streamBytes*8/elapsed/1000,p50Ms:q(.5),p95Ms:q(.95),p99Ms:q(.99),maxMs:q(1),manualClose:b.session===null}));
   assert.equal(metrics.negotiated,refs?'rect-refs-v1':'complete');
-  assert.ok(metrics.streams>1 && metrics.regions>0 && timing.length>0);
+  assert.ok(metrics.streams>1 && timing.length>0);
+  assert.ok(metrics.frames>metrics.bootstrapFrames);
+  assert.ok(metrics.frames-metrics.bootstrapFrames<=attempted);
+  if(keyInterval>1)assert.ok(metrics.regions>0);
+  else assert.equal(metrics.regions,0);
   assert.equal(b.session,null);
 });

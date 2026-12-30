@@ -281,3 +281,35 @@ test('screenshot command, frame snapshots and video each have an independent liv
   assert.equal((await call('/control/frame',key,id)).status,403);
   assert.equal((await call('/control/input',key,id,click)).status,202);
 });
+
+test('background tick does not request a full JPEG over a current composite stream but still repairs a missing baseline', async t=>{
+    const {issue,call,b,tile}=await setup(t);
+    const {key}=await issue();
+    const {control_id:id}=await call('/control/connect',key,null,{});
+    const stream=await call('/control/stream',key,id,null,true);
+    assert.equal(stream.status,200);
+    const s=b.session, k=s.kvm, plane=s.framePlane;
+    const refreshes=[];
+    b._requestSharedRefresh=async (_s,why)=>refreshes.push(why);
+    assert.equal(s.fastOpened,true);
+    k._feedBinary(tile(80));
+    assert.equal(k.snapshot({quietMs:0}).frameFresh,false);
+    assert.equal(plane.latest().frame.kind,'composite');
+    b._tick();
+    assert.equal(s.desktopHealth,'STALE','the single-JPEG endpoint is still stale');
+    assert.deepEqual(refreshes,[]);
+    b.cfg.strictInputHealth=true;
+    b._tick();
+    assert.deepEqual(refreshes,['tick-background']);
+    b.cfg.strictInputHealth=false;
+    plane.requestKeyframe();
+    b._tick();
+    assert.equal(refreshes.length,2);
+    k._feedBinary(tile());
+    k._feedBinary(tile(80));
+    s.fastStreamEnd('CLIENT_CLOSE');
+    await stream.body.cancel();
+    b._tick();
+    assert.equal(refreshes.length,3);
+    assert.equal((await call('/control/close',key,id,{})).status,200);
+});

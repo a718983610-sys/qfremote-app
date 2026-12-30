@@ -43,9 +43,10 @@
 QFR_TILE_REFS=0 QFR_HD_MS=60000 node --test integrations/qfremote-ai/bench/hd-transport.cjs
 QFR_TILE_REFS=1 QFR_HD_MS=60000 node --test integrations/qfremote-ai/bench/hd-transport.cjs
 QFR_HD_MS=2160000 QFR_MOVE_MS=200 node --test integrations/qfremote-ai/bench/hd-transport.cjs
+QFR_SCENE=whole QFR_HD_MS=60000 node --test integrations/qfremote-ai/bench/hd-transport.cjs
 ```
 
-第三项跨越桥接会话的 30 分钟自然边界。需看到新的会话仍在原设备、可以继续提交键盘、主动关闭后无会话。统计的流量为 NDJSON 正文，耗时为本地 HTTP 请求到发送层应答。测试图预先编码，没有真人桌面、外网、实时编码或物理按键回执。全屏持续变化时不可沿用局部变化的节省比例。协商及兼容见 [SDK 说明](../../integrations/qfremote-ai/README.md)。
+第四项使用连续全屏变化，单独核对流量。scheduledFps 排除首次刷新及补帧。第三项跨越桥接会话的 30 分钟自然边界。需看到新的会话仍在原设备、可以继续提交键盘、主动关闭后无会话。统计的流量为 NDJSON 正文，耗时为本地 HTTP 请求到发送层应答。测试图预先编码，没有真人桌面、外网、实时编码或物理按键回执。全屏持续变化时不可沿用局部变化的节省比例。协商及兼容见 [SDK 说明](../../integrations/qfremote-ai/README.md)。
 
 ## 高频控制与回退
 
