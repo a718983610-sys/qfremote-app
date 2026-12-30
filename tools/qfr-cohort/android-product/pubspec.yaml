@@ -1,7 +1,7 @@
 name: qfremote
 description: QFRemote QFCore-only Android candidate
 publish_to: 'none'
-version: 3.0.0+30000
+version: 3.0.0+30001
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.22.0'
