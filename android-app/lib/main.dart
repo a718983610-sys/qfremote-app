@@ -230,6 +230,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _lastSessionSummary = '暂无会话记录';
   String? _preflightFor;
   bool _preflightBusy = false;
+  int _presenceGeneration = 0;
 
   /// 会话性能 HUD（A8 返修）：帧率/RTT/回显延迟/画质档位，见
   /// lib/core/session_perf.dart 的口径说明（度量不到写「未度量」）。
@@ -2336,12 +2337,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_runPreflight(nodeid));
   }
 
-  /// 会话预检（A5/A9）：打开会话前先调服务端预检接口，8 秒内出卡，
-  /// 不进「正在建立会话…」。通过才启动阶段 watcher；失败按三级分级出卡。
+  /// Presence is diagnostic. Session startup and transport authorization are
+  /// independent of heartbeat age, timeout, or a health probe response.
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
+    final generation = ++_presenceGeneration;
     _preflightBusy = true;
     _preflightFor = nodeid;
+    // Observation runs alongside the session, never ahead of it.
+    _startSessionWatcher(nodeid);
     final startedAt = DateTime.now();
     DevicePresence? presence;
     var timedOut = false;
@@ -2359,16 +2363,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       timedOut = true;
     }
+    if (generation != _presenceGeneration || !mounted ||
+        _preflightFor != nodeid || _sessionNodeid != nodeid ||
+        (!_sessionConnecting && !_sessionActive)) return;
     _preflightBusy = false;
-    if (!mounted) return;
-    if (presence?.serverTime != null) {
-      _serverClockOffset =
-          presence!.serverTime!.difference(DateTime.now());
-      // B22 返修：预检跑过、服务端时间到手后，用服务端时间重算一次
-      // 快照新鲜度——冷启时先按本地时间记的「新鲜」若按服务端时间已
-      // 过期，立即清掉快照，不静默沿用本地钟。
-      unawaited(_recheckSnapshotFreshness());
-    }
     final outcome = authExpired
         ? PreflightOutcome.authExpired
         : classifyPreflight(presence, timedOut: timedOut);
@@ -2380,22 +2378,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'authExpired=$authExpired '
           'elapsedMs=$elapsedMs',
     ));
-    if (outcome == PreflightOutcome.ok) {
-      _sessionDeviceName = (presence?.name ?? '').isNotEmpty
-          ? presence!.name
-          : nodeid;
-      _startSessionWatcher(nodeid);
-      return;
-    }
-    if (outcome == PreflightOutcome.offlineStale) {
-      unawaited(_sessionLog.log('agent_stale',
-          nodeid: nodeid,
-          extra: 'lastPongAgeMs=${presence?.lastAgentPongAgeMs}'));
-    }
     _sessionDeviceName = (presence?.name ?? '').isNotEmpty
         ? presence!.name
         : nodeid;
-    _showPreflightCard(outcome, presence);
   }
 
   /// 阶段 watcher 启动：1 秒一拍（仅会话路由内运行；low 画质档 2 秒一拍）。
