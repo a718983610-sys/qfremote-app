@@ -728,6 +728,10 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const heartbeatMs=Math.max(500,Number(bridge.cfg.fastHeartbeatMs)||5000);
         let ended=false, blocked=false, timer, unsubscribe, bpTimer=null;
         let sentSeq=null,lastRefreshAt=0,lastAuthCheck=0,firstFrameAtMono=null,lastDeliveredMono=null;
+        const refs=req.headers?.['x-qfr-frame-format']==='rect-refs-v1';
+        // Each subscription starts with its own complete image. Track only
+        // descriptors from its last accepted write, including after drain.
+        let previous=null;
         const onDrain=()=>{
             if (ended || sess.fastStreamEnd !== end || !blocked) return;
             blocked=false;
@@ -819,15 +823,30 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             // in the plane and skip JSON.stringify/base64 work per tile.
             if (ended || blocked || !frame || frame.seq===sentSeq) return;
             if (!valid()) return;
-            // Each message carries an ordered, self-contained repaint recipe.
-            // No polling or cached screenshot is emitted as video.
+            // Default clients always receive self-contained pictures. The
+            // optional format references immutable, byte-identical rectangles
+            // in the previous transmitted picture, never a dropped frame.
             const encodeStartedMono=nowMono();
             const {jpeg,_ingressMono,...rest}=frame;
-            const line=JSON.stringify({type:'frame',continuous:true,video:false,frame:rest})+'\n';
+            const message={type:'frame',continuous:true,video:false,frame:rest};
+            if (refs && previous && frame.kind==='composite' && frame.width===previous.width &&
+                    frame.height===previous.height && Array.isArray(frame.rects)) {
+                let reused=false;
+                const rects=frame.rects.map(rect=>{
+                    if (!previous.indices.has(rect)) return rect;
+                    reused=true;
+                    return previous.indices.get(rect);
+                });
+                if (reused) { message.baseSeq=sentSeq; rest.rects=rects; }
+            }
+            const line=JSON.stringify(message)+'\n';
             pushMetricSample(m.frameEncodeMs,nowMono()-encodeStartedMono);
             try {
                 if (!writeLine(line)) return;
                 noteDelivery(bridge,sess,frame);
+                if (refs) previous=Array.isArray(frame.rects) ? {
+                    width:frame.width,height:frame.height,indices:new Map(frame.rects.map((r,i)=>[r,i])),
+                } : null;
                 sentSeq=frame.seq; sess.lastStreamState=null;
                 const deliveredAtMono=nowMono();
                 if (firstFrameAtMono === null) {
@@ -848,7 +867,8 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 m.lastFrameSeq=frame.seq;
             } catch {end('WRITE_FAILED');}
         };
-        res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
+        res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no',
+            ...(refs ? {'X-QFR-Frame-Format':'rect-refs-v1'} : {})});
         if (typeof res.flushHeaders==='function') res.flushHeaders();
         const subscription=session.subscribe(emit);
         unsubscribe=subscription.unsubscribe;

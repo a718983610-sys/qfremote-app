@@ -386,9 +386,22 @@ paths:
       - $ref: '#/components/parameters/nonce'
       - $ref: '#/components/parameters/request'
       - $ref: '#/components/parameters/control'
+      - name: X-QFR-Frame-Format
+        in: header
+        required: false
+        description: 协商从上一幅画面复用未变化的 JPEG。默认逐帧独立。
+        schema:
+          type: string
+          enum: [rect-refs-v1]
       responses:
         '200':
-          description: 请求成功。操作效果以回执和实际画面为准。
+          description: 每次订阅从完整画面开始。仅当响应确认协商且消息有顶层 baseSeq 时，按上一幅已还原画面的 frame.seq 核对基准，并用其 rects 的零起始下标替换本帧 rects 中的整数。基准丢失或尺寸变化时禁止复用。心跳和状态不占帧号。
+          headers:
+            X-QFR-Frame-Format:
+              description: 缺省返回独立画面。
+              schema:
+                type: string
+                enum: [rect-refs-v1]
           content:
             application/x-ndjson:
               schema:

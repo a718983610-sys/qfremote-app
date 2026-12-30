@@ -294,3 +294,32 @@ test('explicit key replacement resumes the last requested device after exhaustio
   assert.equal(verified.control,undefined);
   assert.equal(b.session,null);
 });
+
+test('JPEG references are response-local, immutable to consumers and discarded after an invalid baseline', {timeout:6000},async t=>{
+  const {baseUrl,issue}=await setup(t);
+  const {key}=await issue();
+  let streams=0;
+  const frame=(seq,rects,baseSeq)=>JSON.stringify({type:'frame',baseSeq,
+    frame:{seq,width:100,height:100,complete:true,current:true,rects}})+'\n';
+  const c=createClient({baseUrl,apiKey:key,fetchImpl:async(url,opts)=>{
+    if(!url.endsWith('/control/stream'))return fetch(url,opts);
+    streams++;
+    if(streams===1){
+      assert.equal(opts.headers['X-QFR-Frame-Format'],'rect-refs-v1');
+      return new Response(frame(1,[{jpegBase64:'YmFzZQ=='}])+frame(3,[0,{jpegBase64:'cmVnaW9u'}],1)+
+        frame(4,[0],2),{headers:{'X-QFR-Frame-Format':'rect-refs-v1'}});
+    }
+    assert.equal(opts.headers['X-QFR-Frame-Format'],undefined);
+    return new Response(frame(7,[{jpegBase64:'bmV3'}]));
+  }});
+  await c.openControl();
+  const frames=c.frames();
+  try {
+    const first=(await frames.next()).value;
+    first.rects[0].jpegBase64='mutated';
+    const next=(await frames.next()).value;
+    assert.deepEqual(next.rects.map(r=>r.jpegBase64),['YmFzZQ==','cmVnaW9u']);
+    assert.equal((await frames.next()).value.seq,7);
+    assert.equal(streams,2);
+  } finally {await frames.return();await c.close();}
+});

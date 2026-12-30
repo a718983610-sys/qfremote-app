@@ -9,7 +9,7 @@ function error(code, message=code) {
   return Object.assign(new Error(message),{code});
 }
 function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
-    requestTimeoutMs=10000,streamTimeoutMs=16000,onState=()=>{}}={}) {
+    requestTimeoutMs=10000,streamTimeoutMs=16000,tileReferences=true,onState=()=>{}}={}) {
   if (!baseUrl || !apiKey) throw Error('baseUrl/apiKey 必填');
   const base=new URL(baseUrl);
   if (base.username || base.password || base.search || base.hash ||
@@ -56,7 +56,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     opening=null;
     event(state,code);
   }
-  async function call(path,{body,idem,async=false,stream=false,streamSignal,controlId,signal=lifetime.signal,secret=key,
+  async function call(path,{body,idem,async=false,stream=false,requestRefs=false,streamSignal,controlId,signal=lifetime.signal,secret=key,
       timeout=requestTimeoutMs,detached=false}={}) {
     if (!detached) active(signal);
     const headers={Authorization:'Bearer '+secret,'X-QFR-Nonce':randomUUID(),
@@ -65,6 +65,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (async) headers.Prefer='respond-async';
     if (idem) headers['Idempotency-Key']=idem;
     if (controlId) headers['X-QFR-Control-Id']=controlId;
+    if (stream && requestRefs) headers['X-QFR-Frame-Format']='rect-refs-v1';
     const deadline=new AbortController();
     const timer=setTimeout(()=>deadline.abort(),timeout);
     const requestSignal=AbortSignal.any([streamSignal || signal,deadline.signal]);
@@ -309,9 +310,36 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       }
     } finally { reader.releaseLock(); }
   }
+  function frameDecoder(references) {
+    // The baseline is private to this response. Callers can annotate their
+    // own frame without corrupting future pictures. JPEG strings are shared.
+    let previous=null;
+    return item=>{
+      const f=item.frame;
+      const dependent=Object.hasOwn(item,'baseSeq');
+      if (!references && !dependent && !f?.rects?.some?.(Number.isInteger)) return f;
+      if (!references || !Number.isSafeInteger(f?.seq) || !Array.isArray(f.rects) ||
+          f.rects.length===0 || f.rects.length>512 || (dependent && (!previous ||
+          item.baseSeq!==previous.seq || previous.width!==f.width || previous.height!==f.height))) {
+        throw error('QFR_STREAM_RESYNC');
+      }
+      const used=new Set();
+      const rects=f.rects.map(r=>{
+        if (Number.isInteger(r)) {
+          if (!dependent || r<0 || r>=previous.rects.length || used.has(r)) throw error('QFR_STREAM_RESYNC');
+          used.add(r);
+          return previous.rects[r];
+        }
+        if (!r || typeof r.jpegBase64!=='string') throw error('QFR_STREAM_RESYNC');
+        return r;
+      });
+      previous={seq:f.seq,width:f.width,height:f.height,rects};
+      return {...f,rects:rects.map(r=>({...r}))};
+    };
+  }
   async function* readFrames(external) {
     const signal=external?AbortSignal.any([external,lifetime.signal]):lifetime.signal;
-    let retry=150;
+    let retry=150, requestRefs=tileReferences===true;
     while (wanted && !signal.aborted) {
       let streamController;
       try {
@@ -324,7 +352,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         }
         if (!wanted || signal.aborted || control?.channel!=='video') return;
         streamController=new AbortController();
-        const response=await onControl('stream',{stream:true,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
+        const response=await onControl('stream',{stream:true,requestRefs,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
         if (response.status!==200) {
           if (recoverable.has(response.json?.code)) control=null;
           else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
@@ -333,6 +361,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
           } else if (!temporaryStatus(response.status)) throw lastError(response);
           throw error('QFR_NETWORK');
         }
+        const decodeFrame=frameDecoder(requestRefs && response.headers?.get?.('x-qfr-frame-format')==='rect-refs-v1');
         const decoder=new TextDecoder();
         let text='';
         for await (const chunk of chunks(response,streamController)) {
@@ -354,15 +383,19 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
               // Do not wait for the TCP FIN after a terminal stream line.
               throw error('QFR_NETWORK');
             }
-            if (item.type==='frame' && item.frame?.current===true && item.frame.complete===true) {
-              retry=150;
-              yield item.frame;
+            if (item.type==='frame') {
+              const frame=decodeFrame(item);
+              if (frame?.current===true && frame.complete===true) {
+                retry=150;
+                yield frame;
+              }
             }
           }
         }
       } catch (e) {
         if (signal.aborted || !wanted) return;
-        if (typeof e.code==='string' && e.code.startsWith('QFR_') && !['QFR_NETWORK','QFR_TIMEOUT','QFR_BRIDGE_UNAVAILABLE'].includes(e.code)) throw e;
+        if (e.code==='QFR_STREAM_RESYNC') requestRefs=false;
+        else if (typeof e.code==='string' && e.code.startsWith('QFR_') && !temporaryError(e)) throw e;
       } finally { streamController?.abort(); }
       if (!wanted || signal.aborted) return;
       event('reconnecting');

@@ -51,10 +51,11 @@ function fixture(t, plan = { permanent:true }) {
         if (sess.fastStreamEnd) sess.fastStreamEnd('USER_DISCONNECT');
         clearInterval(sess.fastAuthorityTimer);
     });
-    const request = async (method, route, body={}, ticket=token, block=false) => {
+    const request = async (method, route, body={}, ticket=token, block=false, refs=false) => {
         const req=Object.assign(new EventEmitter(),{ method, headers:{ 'x-qfr-entitlement':ticket }, body });
+        if (refs) req.headers['x-qfr-frame-format']='rect-refs-v1';
         const res=Object.assign(new EventEmitter(),{ lines:[], block, ended:false });
-        res.writeHead = (status) => { res.status=status; };
+        res.writeHead = (status,headers) => { res.status=status; res.headers=headers; };
         res.write = (line) => { res.lines.push(JSON.parse(line)); return !res.block; };
         res.end = () => { res.ended=true; };
         res.destroy = () => { res.destroyed=true; res.emit('destroyed'); };
@@ -78,6 +79,8 @@ test('first subscription reuses the precise KVM baseline once, without an extra 
     assert.equal(stream.lines.length,2);
     assert.equal(stream.lines[1].frame.gap,false);
     assert.equal(stream.lines[1].frame.rects.length,2);
+    assert.equal(stream.headers['X-QFR-Frame-Format'],undefined);
+    assert.ok(stream.lines[1].frame.rects.every(r=>typeof r.jpegBase64==='string'));
     assert.equal(ensurePlane(sess).latest().frame.seq,2);
 });
 
@@ -300,4 +303,36 @@ test('an expired release batch cleans up held inputs without sending its other a
     session.disconnect();
     assert.deepEqual(releases,['key-up','up']);
     assert.deepEqual(sent,['key','mouse']);
+});
+
+test('opt-in references use only the last accepted write, never skipped intervals or a previous stream',async t=>{
+    const {sess,request,open,token,kvm}=fixture(t);
+    feed(kvm);
+    await open();
+    const first=await request('GET','stream',{},token,true,true);
+    assert.equal(first.headers['X-QFR-Frame-Format'],'rect-refs-v1');
+    assert.equal(first.lines[0].baseSeq,undefined);
+    feed(kvm,32,32);feed(kvm,32,64);
+    assert.equal(first.lines.length,1);
+    first.block=false;
+    first.emit('drain');
+    const current=first.lines.at(-1);
+    assert.equal(current.baseSeq,first.lines[0].frame.seq);
+    assert.ok(current.frame.seq>current.baseSeq+1);
+    assert.equal(current.frame.rects[0],0);
+    assert.equal(current.frame.rects.length,3);
+    assert.ok(current.frame.rects.slice(1).every(r=>typeof r.jpegBase64==='string'));
+    sess.fastStreamEnd('WRITE_FAILED');
+    const next=await request('GET','stream',{},token,false,true);
+    assert.equal(next.status,200);
+    assert.equal(next.lines.length,0,'reconnecting requires a new KVM baseline');
+    feed(kvm);
+    assert.equal(next.lines.length,1);
+    assert.equal(next.lines[0].baseSeq,undefined);
+    assert.ok(next.lines[0].frame.rects.every(r=>typeof r.jpegBase64==='string'));
+    feed(kvm,32,96);
+    assert.equal(next.lines.at(-1).baseSeq,next.lines[0].frame.seq);
+    feed(kvm);
+    assert.equal(next.lines.at(-1).baseSeq,undefined);
+    assert.equal(typeof next.lines.at(-1).frame.rects[0].jpegBase64,'string');
 });

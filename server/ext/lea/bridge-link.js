@@ -62,6 +62,7 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
   function request(binding, endpoint, body, options={}) {
     const headers = { authorization:'Bearer ' + binding.token };
     if (options.ticket) headers['x-qfr-entitlement'] = options.ticket;
+    if (options.refs) headers['x-qfr-frame-format']='rect-refs-v1';
     const encoded = body ? Buffer.from(JSON.stringify(body)) : null;
     if (encoded) {
       headers['content-type']='application/json';
@@ -72,7 +73,7 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
         headers,signal:options.signal}, res=>{
         if (options.stream && res.statusCode === 200 && /^application\/x-ndjson\b/.test(res.headers['content-type'] || '')) {
           req.setTimeout(0);
-          resolve({status:200,stream:res});
+          resolve({status:200,stream:res,refs:options.refs===true && res.headers['x-qfr-frame-format']==='rect-refs-v1'});
           return;
         }
         const parts=[];
@@ -113,7 +114,7 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
     },
     lease: s=>request(s.binding,s.path+'/lease',{reason:'app-wait',taskId:'ai-api',durationMs:120000}),
     openVideo: (s,ticket)=>request(s.binding,s.path+'/fast/open',{channel:'video'},{ticket}),
-    stream: (s,ticket,signal)=>request(s.binding,s.path+'/fast/stream',null,{ticket,signal,stream:true}),
+    stream: (s,ticket,signal,refs)=>request(s.binding,s.path+'/fast/stream',null,{ticket,signal,stream:true,refs}),
     frame: s=>request(s.binding,s.path+'/frame/latest?allowHistorical=1'),
     input: (s,body,ticket,signal)=>request(s.binding,s.path+(ticket?'/fast/input':'/ai/op'),body,{ticket,signal}),
     receipt: (s,opId,ticket)=>request(s.binding,s.path+'/fast/receipt?opId='+encodeURIComponent(opId),null,{ticket}),

@@ -7,7 +7,7 @@
 扩展服务负责登录、密钥、额度、设置和 Pro。桥接进程只接收经授权的本机操作。两个服务要能通过私有 Unix socket 连接，文件权限验证要求二者使用相同受控服务账户。不要开放公网桥端口。已部署版本先核对基线和备份，再整体换版本。禁止只覆盖 kvm.js。
 
 - 将 `server/assistbridge/src` 的运行依赖按 [部署清单](12-bridge-finish.md) 同步到桥进程目录。额外将 `server/product-session/{channel-open.cjs,channel-choice.cjs,lea-bridge-grant.cjs}` 放入该目录的 `product-session` 子目录。源码树的相对路径不能直接套到东京目录。静态方式不需要授予自动签发权限。
-- 扩展同步 `server/ext/lea` 下全部运行时 JS，特别是 bridge-link、control-session、key-plans、key-manual 和 job-payloads。同步 server.js、license-core.js、permission-settings.js、product-session-path.js 和父目录 registration-ip.cjs。产品模块依旧在扩展自身的 product-session 目录，包含同版 lea-bridge-grant.cjs、ai-guide.cjs 和 fast-lane-gate.js。两份 fast-lane-gate.js 内容必须相同。
+- 扩展同步 `server/ext/lea` 下全部运行时 JS，特别是 bridge-link、control-session、key-plans、key-manual、nonce-ledger 和 job-payloads。同步 server.js、license-core.js、permission-settings.js、product-session-path.js 和父目录 registration-ip.cjs。产品模块依旧在扩展自身的 product-session 目录，包含同版 lea-bridge-grant.cjs、ai-guide.cjs 和 fast-lane-gate.js。两份 fast-lane-gate.js 内容必须相同。
 - 域名反向代理的 `/api/lea/` 仍指向扩展服务。保留 Bearer 和 X-QFR 请求头，尊重 `X-Accel-Buffering: no` 与 `Cache-Control: no-store`。逐行检验流转发。HTTP 入口只使用 HTTPS。
 - Windows 需要与服务端版本配套，使用安装包内的后台服务和登录钩子。登录回传当前 PC 槽位的摘要。服务端再次检查账号、可见节点和有效电脑槽位，移动端槽位不能代替电脑。升级前已有电脑按正常登录流程更新记录，无需手工录入设备码。
 
@@ -34,6 +34,18 @@
 - 如使用独立履约导出，改用 `QFR_LEA_KEY_PLANS_FILE`。由可信支付进程独占写入，限制读取权限，根字段 orders 为数组。行字段包括 status=paid、account_id、device_id（裸节点编号）、order_id、quota_limit、expires_at（Unix 毫秒或 null）。换钥订单同时填 replace_key_id。每次签发必须唯一命中。与上一项互斥。
 - 本地 JSON 台账需单写者，不能多实例同时持有同一数据目录。升级与回滚整套备份密钥、权限、订单、绑定和任务目录，包括大结果独立存储。不得恢复已撤销凭据或已消费的订单。
 - 每个下发的命令或批量步骤、控制输入、成功的控制快照计一次。网络已提交但结果未知时按已提交计。状态查询、保活和视频帧不逐帧扣次。Pro 始终来自有效账号授权。
+
+## 连续画面验证
+
+从仓库根目录执行下列本机测试。需要 FFmpeg 和测试依赖。两次使用相同的 1080p 测试图，变化区域为 160×120，每 120 次更新重发整图，检查还原后每个 JPEG 的字节，并在模拟掉线后重新订阅。
+
+```sh
+QFR_TILE_REFS=0 QFR_HD_MS=60000 node --test integrations/qfremote-ai/bench/hd-transport.cjs
+QFR_TILE_REFS=1 QFR_HD_MS=60000 node --test integrations/qfremote-ai/bench/hd-transport.cjs
+QFR_HD_MS=2160000 QFR_MOVE_MS=200 node --test integrations/qfremote-ai/bench/hd-transport.cjs
+```
+
+第三项跨越桥接会话的 30 分钟自然边界。需看到新的会话仍在原设备、可以继续提交键盘、主动关闭后无会话。统计的流量为 NDJSON 正文，耗时为本地 HTTP 请求到发送层应答。测试图预先编码，没有真人桌面、外网、实时编码或物理按键回执。全屏持续变化时不可沿用局部变化的节省比例。协商及兼容见 [SDK 说明](../../integrations/qfremote-ai/README.md)。
 
 ## 高频控制与回退
 

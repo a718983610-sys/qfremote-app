@@ -419,11 +419,13 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       const cancel=()=>controller.abort();
       res.once('close',cancel);
       try {
-        const reply=await link.stream(s,ticket,controller.signal);
+        const refs=req.headers['x-qfr-frame-format']==='rect-refs-v1';
+        const reply=await link.stream(s,ticket,controller.signal,refs);
         validate(s,reply);
         current(s);
         if (!signed(s) || s.stream!==controller || !reply.stream) throw problem(409,'QFR_SNAPSHOT_ONLY');
-        res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no'});
+        res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store','X-Accel-Buffering':'no',
+          ...(refs && reply.refs ? {'X-QFR-Frame-Format':'rect-refs-v1'} : {})});
         res.flushHeaders?.();
         await pipeline(reply.stream,res,{signal:controller.signal});
       } finally {
