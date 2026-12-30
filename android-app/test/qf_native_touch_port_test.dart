@@ -67,7 +67,7 @@ void main() {
   test('empty registry binds nothing (read-only surface)', () {
     // bind() needs a QfrNativeOpen; covered by surface scope tests once the
     // composition patch lands. Here: unregistered scope cannot permit.
-    final port = QfrHttpTouchPort(reg((_, __) async => {'ok': false},
+    final port = QfrHttpTouchPort(reg((_, _) async => {'ok': false},
         scopes: const {}));
     final scope = (
       account: account, generation: 1, device: 'dev-1',
