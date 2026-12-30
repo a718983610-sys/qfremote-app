@@ -10,15 +10,15 @@ const {orderPlanSource,configuredPlans}=require('../key-plans');
 const {createLeaCore}=require('../lea-core');
 const {fixture,device}=require('./ai-session-fixture.cjs');
 
-function commerce(t) {
+function commerce(t,quotas='{"d1":1,"d7":3}') {
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-license-fixture-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   fs.writeFileSync(path.join(dir,'config.json'),JSON.stringify({shadow:false,shotPayEnabled:true}));
   const lic=createLicenseCore({dir,mirrorFile:path.join(dir,'mirror.json'),allowEmptyState:true});
   const orders=createOrdersCore({dir,lic});
   // Test quantities exercise different allocations, never production defaults.
-  const plans=orderPlanSource({orders,lic,quotas:'{"d1":1,"d7":3}'});
-  const lea=fixture(t,{plan:plans});
+  const plans=orderPlanSource({orders,lic,quotas});
+  const lea=fixture(t,{plan:plans,deps:{proFor:account=>lic.proState(account,lea.state.now)}});
   const now=lea.state.now;
   let seq=0;
   function buy(account,plan) {
@@ -31,7 +31,8 @@ function commerce(t) {
     const receipt=orders.decide(orderId,'approve','test-reviewer',now+2,{expectStage:1});
     assert.equal(receipt.ok,true,receipt.code);
     const license=lic.state().keys[receipt.keyId];
-    if (license.lifecycle!=='activated') lic.activateKey(license,now+3);
+    if (lic.PLANS[plan].pro) assert.equal(receipt.keyId,null);
+    else if (license.lifecycle!=='activated') lic.activateKey(license,now+3);
     return {id:orderId,license,settle:()=>orders.decide(orderId,'approve','test-owner',now+4,{expectStage:2})};
   }
   return {...lea,lic,orders,plans,now,buy};
@@ -85,4 +86,66 @@ test('multiple orders require an explicit choice, with no silent downgrade on mi
   assert.throws(()=>orderPlanSource({orders,lic,quotas:'{"d1":-1}'}).list('alice',new Set(),now));
   first.license.lifecycle='revoked';
   assert.deepEqual(plans.list('alice',new Set([second.id]),now),[]);
+});
+
+test('completed Pro orders use the account grant even though commerce issues no second device license',async t=>{
+  const {buy,call,issue,exec,lic,orders,coreOptions,permissionStore,now}=commerce(t,{d1:1,pro1:4,pro7:9,pro30:null});
+  const base=buy('alice','d1');
+  assert.equal(base.settle().ok,true);
+  const first=await issue({order_id:base.id});
+  assert.equal((await exec(first.key)).status,200);
+  assert.equal((await exec(first.key)).status,402);
+  const next=buy('alice','pro1');
+  const replace={order_id:next.id,replace_key_id:first.key_id};
+  assert.equal((await call('/keys',{body:replace})).status,503);
+  assert.equal(next.settle().ok,true);
+  assert.equal(orders.getRaw(next.id).keyId,null);
+  const list=(await call('/keys')).json.plans;
+  assert.equal(list.ready,true);
+  assert.deepEqual(list.available,[{order_id:next.id,plan:'pro1',plan_name:lic.PLANS.pro1.name,
+    expires_at:lic.lookupProGrant('alice',next.id).proUntil,quota_limit:4}]);
+  permissionStore.set('alice',{items:{keyboard:false}});
+  const bound=await issue({...replace,quota_limit:null,expires_at:now+800*86400000});
+  assert.equal(bound.record.quota_remaining,4);
+  assert.equal(bound.record.pro,true);
+  assert.equal((await call('/me',{key:bound.key})).json.record.pro,true);
+  assert.ok(bound.manual.includes(bound.key_id) && bound.manual.includes('quota_remaining 4') && !bound.manual.includes(bound.key));
+  assert.equal(bound.record.expires_at,list.available[0].expires_at);
+  assert.equal(bound.permissions.items.keyboard,false);
+  assert.equal(bound.record.device_scope,device);
+  assert.equal((await exec(first.key)).status,401);
+  assert.equal((await exec(bound.key)).status,200);
+  const restart=createLeaCore(coreOptions);
+  assert.deepEqual(restart.availableKeyPlans('alice').available,[]);
+  assert.throws(()=>restart.generateKey('alice',{orderId:next.id}),{code:'QFR_KEY_PLAN_UNAVAILABLE'});
+});
+
+test('revoked, mismatched, duplicate, foreign and expired Pro orders cannot be exchanged for fresh quota',async t=>{
+  const {buy,lic,orders,plans,now,call}=commerce(t,{pro1:2,pro7:4,pro30:7});
+  for(const user of ['alice','bob'])assert.equal(buy(user,'d1').settle().ok,true);
+  assert.equal(buy('bob','pro30').settle().ok,true);
+  const first=buy('alice','pro1');
+  first.settle();
+  const expires=lic.lookupProGrant('alice',first.id).proUntil;
+  const second=buy('alice','pro7');
+  second.settle();
+  const ids=at=>plans.list('alice',new Set(),at).map(o=>o.order_id);
+  assert.deepEqual(ids(now+10),[first.id,second.id]);
+  assert.deepEqual(ids(expires),[second.id]);
+  assert.deepEqual(ids(lic.proState('alice',now).proUntil),[]);
+  const row=orders.getRaw(first.id);
+  row.fakeFlag=true;
+  assert.deepEqual(ids(now+10),[second.id]);
+  row.fakeFlag=false;
+  const grants=lic.state().accounts.alice.proGrants;
+  grants.push({...grants[0]});
+  assert.equal((await call('/keys')).json.plans.ready,false);
+  grants.pop();
+  grants[0].days++;
+  assert.deepEqual(ids(now+10),[second.id]);
+  grants[0].days--;
+  assert.equal(lic.revokeDaysGrant('alice',first.id,now+10,{}).ok,true);
+  assert.deepEqual(ids(now+11),[second.id]);
+  assert.equal(plans.list('alice',new Set(),now+11)[0].expires_at,lic.proState('alice',now+11).proUntil);
+  assert.equal((await call('/keys',{body:{order_id:first.id}})).status,503);
 });
