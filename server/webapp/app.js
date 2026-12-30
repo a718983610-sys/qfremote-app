@@ -2846,28 +2846,17 @@ async function buildSessionFrame(view, preflightResult) {
   Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
   Sess.maskCode = ''; Sess.navFallback = ''; Sess.preflight = null; Sess.webappReady = false; Sess.identityCheck = '';
-  /* W-01 会话建立预检（Sess.t0 置位之前）：先问服务端这台设备在线吗——
-     online:false 或 fresh:false（stale）时直接 OFFLINE 遮罩，不挂 iframe；
-     预检本身超时/网络失败时回 TIMEOUT 码进遮罩，不静默进框；预检失败不得
-     降级为「跳过预检继续建会话」，否则等于没修。结果记入 Sess.preflight
-     供哨兵与日志复用。独立总预算 8 秒（checkPresence 内置）。 */
-  const gen0 = Sess.gen;
-  setStage(view, 'preflight');
-  // retryFromMask 已通过的预检可复用（同一 nodeid、刚通过），不重复发请求。
-  const pre = (preflightResult && preflightResult.nodeid === Sess.nodeid && preflightResult.code === 'ONLINE')
-    ? preflightResult
-    : await checkPresence(Sess.nodeid);
-  if (gen0 !== Sess.gen || !Sess.active) return;
-  Sess.preflight = pre;
-  try { console.debug('[qf-sess] preflight node=' + Sess.nodeid + ' code=' + (pre && pre.code)); } catch (e) {}
-  if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-  if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-  if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-  if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) {
-    Sess.state = 'failed';
-    showSessionMask(view, 'OFFLINE', { preflight: pre });
-    return;
-  }
+  // Presence is diagnostic only. The actual console transport authenticates
+  // and authorizes the selected device; stale/unavailable probes do not veto it.
+  const gen0 = Sess.gen, attempt0 = Sess.attemptGen, observedNode = Sess.nodeid;
+  Promise.resolve().then(() => preflightResult || checkPresence(observedNode)).then(pre => {
+    if (gen0 !== Sess.gen || attempt0 !== Sess.attemptGen || !Sess.active || observedNode !== Sess.nodeid) return;
+    Sess.preflight = pre;
+  }).catch(() => {
+    if (gen0 === Sess.gen && attempt0 === Sess.attemptGen && Sess.active && observedNode === Sess.nodeid) {
+      Sess.preflight = { ok: false, code: 'TIMEOUT' };
+    }
+  });
   /* 防御 (a)：W-01 通过后、挂 iframe 之前，以控制 WS 核对会话身份——
      当前会话可见节点含目标设备才算绑定一致；失配（mismatch）时不得复用
      预热框，下方 W-04 门随 identityMismatch 强制走重建分支；探针本身
@@ -3538,17 +3527,8 @@ async function retryFromMaskInner(view) {
     return;
   }
   if (Sess.nodeid) {
-    setStage(view, 'preflight');
-    const pre = await checkPresence(Sess.nodeid);
-    if (gen !== Sess.gen || !Sess.active) return;
-    Sess.preflight = pre;
-    if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-    if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-    if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-    if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) { Sess.state = 'failed'; showSessionMask(view, 'OFFLINE', { preflight: pre }); return; }
-    // 预检通过：完整重建（reloaded 复位，阶段与计数清零），不再直接 frameNavigate。
     Sess.reloaded = false;
-    buildSessionFrame(view, pre);
+    await buildSessionFrame(view);
     return;
   }
   // 无 nodeid 又无 name：无从重试，回设备列表。
