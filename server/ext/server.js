@@ -4021,7 +4021,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
     // 计算路径在账本不可用时宣布开放。只读路由不创建邀请码或写入奖励。
     // BEGIN growth-public-read
     if (req.method === 'GET' && (p === '/growth/api/activity' || p === '/growth/activity')) {
-      const st = growthLedger ? growthLedger.activity(Date.now()) : null;
+      const st = require('./growth-activity-policy.cjs').activityStatus(Date.now(), process.env.QF_GROWTH_LAUNCHED === '1', growthLedger);
       const unavailable = !st;
       if (p === '/growth/api/activity') {
         return unavailable
@@ -4032,7 +4032,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         ? '<h1>活动状态暂不可用</h1><p>请稍后刷新，不会因此生成邀请码或发放奖励。</p>'
         : st.state === 'open'
           ? '<h1>邀请活动</h1><p>普通邀新与星耀创始者活动进行中，活动截止 2030-01-01（北京时间，含当天）。</p>'
-          : '<div role="alert" style="border:2px solid #D92D20;color:#B42318;border-radius:10px;padding:14px 16px;font-weight:700">活动已结束</div>';
+          : '<div role="alert" style="border:2px solid #52525B;color:#27272A;border-radius:10px;padding:14px 16px;font-weight:700">' + (st.state === 'not_launched' ? '活动尚未上线' : '活动已结束') + '</div>';
       return sendHtml(res, unavailable ? 503 : 200, '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>邀请活动 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px">' + body + '</div></body></html>');
     }
     // END growth-public-read
@@ -4041,6 +4041,11 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
     if (p === '/growth/activity' || p.startsWith('/growth/api/')) {
       if (!growthLedger) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE', msg: '邀请活动账本暂不可用，请稍后再试。' });
       const nowG = Date.now();
+      const activity = require('./growth-activity-policy.cjs').activityStatus(nowG, process.env.QF_GROWTH_LAUNCHED === '1', growthLedger);
+      if (!activity) return sendJson(res, 503, { ok: false, code: 'GROWTH_UNAVAILABLE' });
+      if (req.method === 'POST' && p === '/growth/api/bind' && activity.state !== 'open') {
+        return sendJson(res, 409, { ok: false, code: activity.state === 'ended' ? 'ACTIVITY_ENDED' : 'ACTIVITY_NOT_LAUNCHED' });
+      }
       const authG = await resolveAuth(req);
       if (!authG) return sendJson(res, 401, { ok: false, error: '请先登录后再使用。' });
       if (denyIfBanned(res, authG.user)) return;
@@ -4048,7 +4053,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const error = growthLedger.availabilityError();
         if (error) return sendJson(res, 503, error);
         // 活动开放时确保邀请码已生成（一人一码幂等）；未上线/已结束只回记录视图
-        if (growthLedger.activity(nowG).state === 'open') growthLedger.ensureInviteCode(authG.user, nowG);
+        if (activity.state === 'open') growthLedger.ensureInviteCode(authG.user, nowG);
         return sendJson(res, 200, growthLedger.viewOf(authG.user, nowG));
       }
       if (req.method === 'POST' && p === '/growth/api/bind') {
