@@ -1494,6 +1494,23 @@ function createLeaCore(opts) {
     saveKeys(st);
     return { ok: true, record: keyPublicView(k) };
   }
+  // Reserve synchronously so concurrent requests cannot spend the same
+  // last unit. Undo only an unambiguous refusal before the first write.
+  // Re-read the ledger: other operations may have completed in the interim.
+  function reserveControlInput(keyId) {
+    const charge=consumeKeyQuota(keyId);
+    if (!charge.ok) return charge;
+    let released=false;
+    return {...charge,releaseUnsent() {
+      if (released) return;
+      released=true;
+      const st=loadKeys();
+      const k=st.keys.find(entry=>entry && entry.key_id===keyId);
+      if (!k || !Number.isSafeInteger(k.quota_used) || k.quota_used<1) throw Error('invalid quota reservation');
+      k.quota_used--;
+      saveKeys(st);
+    }};
+  }
   function usedPlans(accountId,keys) {
     return new Set(keys.filter(k=>k && k.account_id===accountId && k.plan_id).map(k=>k.plan_id));
   }
@@ -3607,7 +3624,7 @@ function createLeaCore(opts) {
     recordEmergencyStop, getEmergencyStop, clearEmergencyStopRecord, emergencyStopSync,
     emergencyStopSyncSigningBytes, RECOVERY_TICKET_TTL_S,
     RECOVERY_MFA_MAX_AGE_S, RECOVERY_MFA_SKEW_S, RECOVERY_MFA_METHODS,
-    generateKey, revokeKey, revokeAllKeys, listKeys, findKeyById, keyPublicView, keyStatus, maskKey, consumeKeyQuota, availableKeyPlans,
+    generateKey, revokeKey, revokeAllKeys, listKeys, findKeyById, keyPublicView, keyStatus, maskKey, consumeKeyQuota, reserveControlInput, availableKeyPlans,
     // C1：自助绑定（issue/complete/renew/status/自助吊销/最后在线）
     issueSelfBindTicket, completeSelfBind, renewSelfBindKey, selfBindStatus,
     revokeSelfBindKey, revokeAllSelfBindKeys, touchDeviceSeen,

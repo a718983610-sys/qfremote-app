@@ -118,7 +118,9 @@ test('API can use a verified live keyboard before first pixels, then receives th
     b.session.kvm.inputLocked=lock;
     const refused=await call('/control/input',key,id,{kind:'key',opId:'lock-'+lock,code:65});
     assert.equal(refused.status,409);
+    assert.equal(refused.code,lock?'QFR_INPUT_LOCKED':'QFR_INPUT_LOCK_UNKNOWN');
   }
+  assert.equal((await call('/me',key)).record.quota_used,0);
   b.session.kvm.inputLocked=false;
   const sent=await call('/control/input',key,id,{kind:'key',opId:'early',code:65});
   assert.equal(sent.status,202,JSON.stringify(sent));
@@ -176,4 +178,81 @@ test('a local lease works only on a private socket and is invalidated by file re
   grants.publish([row]);
   fs.chmodSync(grantFile,0o644);
   assert.equal(grants.find(tokenId),null);
+});
+
+test('the last numbered operation stays queryable after its quota closes video and the host slot', {timeout:7500},async t=>{
+  const {issue,call,b,routes,link}=await setup(t,{numbered:true,plan:()=>({quotaLimit:1,planId:'one'})});
+  const {key}=await issue();
+  const opened=await call('/control/connect',key,null,{});
+  assert.equal(opened.numbered_input,true);
+  const id=opened.control_id;
+  const hostOps=[];
+  b.session.kvm.relay.sendText=async line=>{
+    hostOps.push(JSON.parse(line));
+    return {status:'SENT_ACCEPTED'};
+  };
+  // Run a real authority pass after the debit but before sending to the bridge.
+  const send=link.input;
+  link.input=(...args)=>{routes.controls.review();return send(...args);};
+  const sent=await call('/control/input',key,id,{opId:'last',kind:'key',code:65});
+  assert.equal(sent.status,202,JSON.stringify(sent));
+  assert.equal(sent.pending,true);
+  assert.equal(sent.quota_remaining,0);
+  assert.equal((await call('/control/input',key,id,click)).status,402);
+  assert.equal((await call('/control/stream',key,id)).status,402);
+  assert.equal((await call('/control/receipt?opId=last',key,id)).status,202);
+  assert.equal(hostOps.length,1);
+  assert.equal(b.noteHostReceipt({opId:hostOps[0].opId,qfHostReceipt:true,host:true,status:'executed',accepted:true}).ok,true);
+  for(let i=0;i<100 && b.session;i++) await delay(20);
+  assert.equal(b.session,null);
+  assert.equal(routes.controls.rows().length,0);
+  const settled=await call('/control/receipt?opId=last',key,id);
+  assert.equal(settled.status,200,JSON.stringify(settled));
+  assert.equal(settled.hostReceipt,true);
+  assert.equal(settled.opId,'last');
+  assert.equal((await call('/control/receipt?opId=last',key,'other')).status,409);
+  assert.notEqual((await call('/control/receipt?opId=absent',key,id)).status,200);
+  assert.equal((await call('/control/close',key,id,{})).closed,true);
+  assert.equal((await call('/control/receipt?opId=last',key,id)).status,409);
+});
+
+test('the operation ceiling retires the full connection before reuse without charging or replaying',async t=>{
+  const {issue,call,b,link,writes}=await setup(t);
+  const {key}=await issue();
+  const opened=await call('/control/connect',key,null,{});
+  const first=b.session.id;
+  const lease=link.lease;
+  link.lease=s=>{
+    for(let i=0;i<100000;i++) s.seen.add('prior-'+i);
+    return lease(s);
+  };
+  await call('/control/keepalive',key,opened.control_id,{});
+  link.lease=lease;
+  const before=writes.length;
+  const rejected=await call('/control/input',key,opened.control_id,click);
+  assert.equal(rejected.code,'QFR_CONTROL_RECONNECT');
+  assert.equal((await call('/me',key)).record.quota_used,0);
+  assert.equal(writes.length,before);
+  const replacement=await call('/control/connect',key,null,{});
+  assert.notEqual(replacement.control_id,opened.control_id);
+  assert.notEqual(b.session.id,first);
+  assert.equal((await call('/control/input',key,replacement.control_id,{...click,opId:'second'})).status,202);
+  assert.equal((await call('/me',key)).record.quota_used,1);
+});
+
+test('definite local refusal returns its reservation exactly once, unknown delivery stays charged',async t=>{
+  const {issue,call,link,core}=await setup(t,{plan:()=>({quotaLimit:2})});
+  const {key,key_id}=await issue();
+  const {control_id:id}=await call('/control/connect',key,null,{});
+  assert.equal((await call('/control/input',key,id,{...click,x:-10})).code,'pointer-outside');
+  assert.equal((await call('/me',key)).record.quota_used,0);
+  const a=core.reserveControlInput(key_id);
+  assert.equal((await call('/control/input',key,id,{...click,opId:'outside',y:99999})).code,'pointer-outside');
+  assert.equal((await call('/me',key)).record.quota_used,1);
+  a.releaseUnsent();
+  a.releaseUnsent();
+  assert.equal((await call('/me',key)).record.quota_used,0);
+  link.input=async()=>{throw Error('ambiguous');};
+  assert.equal((await call('/control/input',key,id,{...click,opId:'lost'})).code,'QFR_INPUT_UNKNOWN');
+  assert.equal((await call('/me',key)).record.quota_used,1);
 });

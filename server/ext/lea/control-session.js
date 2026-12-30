@@ -2,7 +2,10 @@
 
 const {randomUUID} = require('node:crypto');
 const {pipeline} = require('node:stream/promises');
+const {setTimeout:delay} = require('node:timers/promises');
 
+const UNSENT = new Set(['OP_BUDGET','bad-pointer','bad-screen','display-outside-screen','pointer-outside','DUPLICATE_OP']);
+const RETIRE_TRANSPORT = new Set(['session-replaced','session-closing','transport-unhealthy','session-deadline-exceeded','no-input','send-failed']);
 const OP_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const PATHS = new Set(['POST connect','POST keepalive','POST input','GET receipt','GET frame','GET stream','POST close']);
 function problem(status,code,msg=code) {
@@ -29,6 +32,42 @@ function parseAction(body) {
 function createControlSessions({core,link,permissionStore,permissionFor,issueTicket,publish,sendJson}) {
   const live = new Map();
   const stopped = new Map();
+  const finalReceipts = new Map();
+  function discardFinal(id) {
+    const entry=finalReceipts.get(id);
+    if (entry) clearTimeout(entry.expiry);
+    finalReceipts.delete(id);
+  }
+  // One already admitted, numbered action may be waiting for its host ACK
+  // when it uses the last unit. Stop media immediately. Save only the result
+  // so that reading it never keeps the host slot or the Pro authority alive.
+  async function finishLastReceipt(s,opId,pending) {
+    if (finalReceipts.size>=256) discardFinal(finalReceipts.keys().next().value);
+    const entry={keyId:s.key.key_id,opId,status:202,json:pending};
+    entry.expiry=setTimeout(()=>discardFinal(s.id),60000);
+    entry.expiry.unref?.();
+    finalReceipts.set(s.id,entry);
+    const deadline=performance.now()+2000;
+    try {
+      for (let ms=25;performance.now()<deadline;ms=Math.min(200,ms*2)) {
+        await delay(ms,null,{signal:s.connectAbort.signal});
+        current(s,true);
+        const ticket=signed(s);
+        if (!ticket || !s.video) break;
+        const reply=await link.receipt(s,opId,ticket);
+        current(s,true);
+        if (reply.status===202) continue;
+        if (reply.status===200 && reply.json?.opId===opId && reply.json.pending===false) {
+          entry.status=200;
+          entry.json=reply.json;
+          return;
+        }
+        break;
+      }
+    } catch { /* lost receipts never imply execution */ }
+    entry.status=502;
+    entry.json={ok:false,code:'QFR_INPUT_UNKNOWN',opId,pending:false,hostReceipt:false,hostAck:false,replayed:false};
+  }
   const ttlMs=125000;
   function refresh(s) { s.activeUntil=performance.now()+ttlMs; }
   function rememberStop(s) {
@@ -70,7 +109,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     for (const s of live.values()) {
       if (!s.path || !s.video) continue;
       try {
-        current(s);
+        current(s,s.inputs.size>0);
         if (!signed(s)) continue;
         const {account,deviceId,nodeId,tokenId}=s.binding;
         out.push({account,deviceId,nodeId,tokenId,keyId:s.key.key_id});
@@ -96,6 +135,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
   }
   function revoke(ids) {
     for (const id of ids || []) {
+      for (const [session,entry] of finalReceipts) if (entry.keyId===id) discardFinal(session);
       const s=live.get(id);
       if (s) void close(s);
     }
@@ -106,7 +146,9 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
         // Publishing a Pro authority row or reading a cached frame must
         // never keep a deserted connection alive. Only a live owner renews.
         if (performance.now()>=s.activeUntil) { void close(s); continue; }
-        current(s);
+        // A reservation admits only work already charged. Revocation,
+        // expiry, ownership, master permissions and stop still apply.
+        current(s,s.inputs.size>0);
         if (s.video && !signed(s)) { stopMedia(s); publish?.(); }
       } catch { void close(s); }
     }
@@ -215,10 +257,19 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     const opts={params:body,confirmed:body.confirmed};
     check(s.key,command,opts);
     if (s.seen.has(input.opId)) throw problem(409,'DUPLICATE_OP','该操作已提交，请查回执，切勿重复执行。');
-    if (s.seen.size>=100000) throw problem(409,'QFR_CONTROL_RECONNECT');
+    if (s.seen.size>=100000) {
+      // A reusable but permanently full session leaves every subsequent
+      // attempt stuck on the same ID. Retire it before asking for a reopen.
+      await close(s);
+      throw problem(409,'QFR_CONTROL_RECONNECT');
+    }
     const ticket=s.video && s.binding.numberedInput ? signed(s) : null;
-    const charge=core.consumeKeyQuota(s.key.key_id);
+    const charge=core.reserveControlInput(s.key.key_id);
     if (!charge.ok) throw problem(charge.status,charge.code,charge.msg);
+    if (charge.record.quota_remaining===0) {
+      s.spent=true;
+      s.stream?.abort();
+    }
     s.seen.add(input.opId);
     const abort=new AbortController();
     s.inputs.add(abort);
@@ -228,6 +279,20 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       const reply=await link.input(s,input,ticket,abort.signal);
       current(s,true);
       check(s.key,command,{...opts,reserved:true});
+      const rejected=reply.status===409 && reply.json?.code==='HOST_REJECTED' &&
+        reply.json.detail==='send-failed' && reply.json.uncertain===false && reply.json.hostAck===false;
+      if (rejected || (reply.status===409 && UNSENT.has(reply.json?.code))) {
+        charge.releaseUnsent();
+        s.spent=false;
+        if (reply.json.code==='OP_BUDGET' || (rejected && RETIRE_TRANSPORT.has(reply.json.reason))) {
+          await close(s);
+          throw problem(409,'QFR_CONTROL_RECONNECT','动作未发出，连接已释放，请重连原设备。');
+        }
+        if (rejected && ['input-locked','input-lock-unknown'].includes(reply.json.reason)) {
+          throw problem(409,reply.json.reason==='input-locked'?'QFR_INPUT_LOCKED':'QFR_INPUT_LOCK_UNKNOWN',
+            '电脑端输入处于锁定或尚未确认状态，动作未发出。');
+        }
+      }
       validate(s,reply);
       const {kind,code}=input;
       if (kind==='key-down') s.held.add(code);
@@ -235,9 +300,14 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       if (kind==='down') s.held.add('pointer');
       if (kind==='up') s.held.delete('pointer');
       const {ok,hostReceipt,hostAck,pending,receiptStatus,transport,effectVerified}=reply.json;
-      sendJson(res,reply.status,{ok,opId:input.opId,code:reply.json.code,hostReceipt:hostReceipt===true,
+      const result={ok,opId:input.opId,code:reply.json.code,hostReceipt:hostReceipt===true,
         hostAck:hostAck===true,pending:pending===true,receiptStatus,transport,effectVerified:effectVerified===true,
-        replayed:false,quota_remaining:charge.record.quota_remaining});
+        replayed:false,quota_remaining:charge.record.quota_remaining};
+      sendJson(res,reply.status,result);
+      if (charge.record.quota_remaining===0 && ticket && pending===true && !s.held.size) {
+        res.removeListener?.('close',cancel);
+        await finishLastReceipt(s,input.opId,result);
+      }
     } catch (error) {
       if (!error.publicFailure) {
         // The wire may have accepted even a down with a lost reply. Closing
@@ -249,11 +319,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     } finally {
       res.removeListener?.('close',cancel);
       s.inputs.delete(abort);
-      if (charge.record.quota_remaining===0) {
-        stopMedia(s);
-        publish?.();
-        if (s.held.size) void close(s);
-      }
+      if (s.spent && (!s.inputs.size || s.held.size)) void close(s);
     }
   }
   async function handle({req,res,url,action,key,body}) {
@@ -290,6 +356,19 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       }
       const s=live.get(key.key_id);
       const id=req.headers['x-qfr-control-id'];
+      const final=finalReceipts.get(id);
+      if (final?.keyId===key.key_id) {
+        if (action==='receipt') {
+          check(key,'ui.snapshot',{reserved:true});
+          if (url.searchParams.get('opId')!==final.opId) throw problem(404,'RECEIPT_UNKNOWN');
+          return sendJson(res,final.status,final.json);
+        }
+        if (action==='close') {
+          discardFinal(id);
+          if (s?.id===id) { rememberStop(s); await close(s); }
+          return sendJson(res,200,{ok:true,closed:true});
+        }
+      }
       if (!s || !s.path || id!==s.id) {
         const last=stopped.get(id);
         if (last?.keyId===key.key_id && last.until>performance.now()) throw problem(409,'USER_DISCONNECT');
@@ -313,8 +392,13 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
         current(s);
         check(s.key,'ui.snapshot',{params:{}});
         validate(s,reply);
-        const charge=core.consumeKeyQuota(s.key.key_id);
+        const charge=core.reserveControlInput(s.key.key_id);
         if (!charge.ok) throw problem(charge.status,charge.code,charge.msg);
+        if (charge.record.quota_remaining===0) {
+          s.spent=true;
+          s.stream?.abort();
+          if (!s.inputs.size) void close(s);
+        }
         return sendJson(res,200,{...reply.json,quota_remaining:charge.record.quota_remaining});
       }
       if (action==='receipt') {
@@ -356,6 +440,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
   }
   return {handle,rows,changed,revoke,review,shutdown:async()=>{
     await Promise.all([...live.values()].map(close));
+    for (const id of finalReceipts.keys()) discardFinal(id);
     link?.destroy?.();
   }};
 }
