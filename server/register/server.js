@@ -243,9 +243,17 @@ function main() {
     };
 
     // 成功台账门（一设备一 IP 一账号）：命中直接按 L6 拒绝，不计失败、不产封禁记录，
-    // 与上方失败计数防刷并行不互扰。许可服务不可达时不拦（不锁死注册）。
+    // 与上方失败计数防刷并行不互扰。许可服务不可用时不能绕过注册台账。
     const licDeviceHash = crypto.createHash('sha256').update('did:' + (did || '')).digest('hex');
     const regChk = await licInternal('/internal/license/register-check', { deviceHash: did ? licDeviceHash : '', ip });
+    if (!regChk || regChk.ok !== true || typeof regChk.allow !== 'boolean') {
+      return sendJson(res, 503, { ok: false, code: 'REGISTER_LEDGER_UNAVAILABLE',
+        msg: '暂时无法核对注册台账，本次未创建账号，请稍后重试。' });
+    }
+    if (regChk.allow === false && regChk.reason === 'origin-unverified') {
+      return sendJson(res, 503, { ok: false, code: 'REGISTER_ORIGIN_UNAVAILABLE',
+        msg: '注册服务的网络配置尚未确认，本次未创建账号，请稍后重试。' });
+    }
     if (regChk && regChk.ok && regChk.allow === false) {
       log({ ev: 'reg-ledger-reject', dev: devTag, ip, reason: regChk.reason || '' });
       return sendJson(res, 200, { ok: false, msg: L6_MSG });
