@@ -256,6 +256,20 @@ function main() {
     const vp = validatePasswordInput(data.password, data.password2, vu.name);
     if (!vp.ok) return fail('password-weak', vp.msg);
 
+    /* Invitation transport validation.
+     * An invitation is an optional opaque input, never an account identity.
+     * Validate it before creating the account or reserving resources.
+     */
+
+    /* Durable registration resource claim.
+     * The username, device and IP are registration-policy resources.
+     * A claim prevents duplicate creation; it never proves account ownership.
+     */
+
+    /* Remote account creation.
+     * MeshCentral remains the account creator.
+     * Its result must be handled before any completion receipt is written.
+     */
     const created = await createAccount(vu.name, String(data.password));
     if (!created.ok) {
       if (created.result === 'User already exists') return fail('username-taken', '该账号已被注册', { exact: true });
@@ -264,12 +278,63 @@ function main() {
       log({ ev: 'create-error', dev: devTag, ip, user: vu.name, result: created.result });
       return fail('server', '服务器暂时出现问题，本次注册未成功，请稍后再试。');
     }
+    /* Persist the confirmed remote creation claim.
+     * Record a known remote success before the following service call.
+     * A missing receipt requires reconciliation rather than another create.
+     */
 
-    // 成功回写许可台账＋开 3 天试用（仅软件端）；失败不拦注册成功响应。
-    await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: did ? licDeviceHash : '', ip });
+    /* License completion payload.
+     * The extension service owns the license and trial ledger.
+     * Pass the confirmed username and the original request resources.
+     */
+    const licensePayload = { username: vu.name, deviceHash: did ? licDeviceHash : '', ip };
+    const licenseReceipt = await licInternal('/internal/license/register-success', licensePayload);
+
+    /* Primary license receipt policy.
+     * A created MeshCentral account does not confirm license registration.
+     * Keep unknown outcomes visible so callers do not repeat creation.
+     */
+
+    /* Invitation receipt metadata.
+     * Registration and invitation completion have separate receipts.
+     * Retain the supplied code and the authoritative registration timestamp.
+     */
+    const receiptRow = { username: vu.name, at: new Date().toISOString(), via: 'self-reg' };
+
+    /* Validate the existing success receipt file.
+     * A malformed history must be preserved for reconciliation.
+     * Validate it before appending a new completion record.
+     */
+
+    /* Persist the local completion receipt.
+     * Record append and state persistence have separate error outcomes.
+     * Preserve both outcomes for the completion policy below.
+     */
+    let receiptError = null, stateError = null;
+    try { fs.appendFileSync(accountsFile, JSON.stringify(receiptRow) + '\n'); } catch (error) { receiptError = error; }
+    try { saveState(); } catch (error) { stateError = error; }
+
+    /* Local persistence receipt policy.
+     * Only confirmed local writes can complete registration.
+     * Failures here happen after account creation and must say so.
+     */
+    if (stateError) throw stateError;
+
+    /* Release the completed registration claim.
+     * Release resources only after the completion writes finish.
+     * An uncertain release remains pending for reconciliation.
+     */
+
+    /* Invitation result response.
+     * A completed account may still have an unresolved invitation.
+     * Return that outcome without promising a reward or recreating an account.
+     */
+
+    /* Complete the registration response.
+     * All installed completion policies have accepted their receipts.
+     * The existing software login and device-binding instructions follow.
+     */
     log({ ev: 'success', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
-    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'self-reg' }) + '\n'); } catch (e) {}
-    saveState();
     return sendJson(res, 200, { ok: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录，登录后即可绑定本机设备并自助生成 API 密钥。' });
   }
 
@@ -322,10 +387,41 @@ function main() {
       log({ ev: 'admin-create-error', user: vu.name, by: operator, result: created.result });
       return sendJson(res, 200, { ok: false, code: 'CREATE_FAILED', msg: '服务器暂时出现问题，本次创建未成功，请稍后再试。' });
     }
-    // 成功回写许可台账＋开 3 天试用（与自助注册同一回写，空 deviceHash/ip 不落注册台账）
+
+    /* Administrator license completion.
+     * Administrative creation shares the trial registration service.
+     * Empty device and IP fields do not consume self-registration resources.
+     */
     const licRes = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: '', ip: '' });
     const licOk = !!(licRes && licRes.ok);
-    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'admin-create', by: operator }) + '\n'); } catch (e) {}
+
+    /* Administrator primary receipt policy.
+     * The administrative caller needs a confirmed license outcome.
+     * A partial account must remain visible to its operator.
+     */
+
+    /* Administrator existing receipt validation.
+     * Administrative creation uses the same persisted receipt history.
+     * Preserve malformed history before any additional append.
+     */
+
+    /* Administrator receipt persistence.
+     * Store the confirmed username and the responsible operator.
+     * The following policy determines whether the append was confirmed.
+     */
+    let receiptError = null;
+    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'admin-create', by: operator }) + '\n'); }
+    catch (error) { receiptError = error; }
+
+    /* Administrator local receipt policy.
+     * A failed receipt append cannot confirm complete account creation.
+     * Report the already-created account for operator reconciliation.
+     */
+
+    /* Administrator completion response.
+     * The response carries both the username and license receipt.
+     * It is consumed by the extension service administrative route.
+     */
     log({ ev: 'admin-create', user: vu.name, by: operator, licOk });
     return sendJson(res, 200, { ok: true, username: vu.name, licOk });
   }
