@@ -7,6 +7,7 @@ const {setTimeout:delay} = require('node:timers/promises');
 const UNSENT = new Set(['OP_BUDGET','bad-pointer','bad-screen','display-outside-screen','pointer-outside','DUPLICATE_OP']);
 const RETIRE_TRANSPORT = new Set(['session-replaced','session-closing','transport-unhealthy','session-deadline-exceeded','no-input','send-failed']);
 const OP_ID = /^[A-Za-z0-9._-]{1,128}$/;
+const OPENING = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
 const PATHS = new Set(['POST connect','POST keepalive','POST input','GET receipt','GET frame','GET stream','POST close']);
 function problem(status,code,msg=code) {
   return Object.assign(new Error(code),{publicFailure:{status,code,msg}});
@@ -32,6 +33,27 @@ function parseAction(body) {
 function createControlSessions({core,link,permissionStore,permissionFor,issueTicket,publish,sendJson}) {
   const live = new Map();
   const stopped = new Map();
+  // A caller can stop between our write and receipt of the server's ID.
+  // Its random attempt name can only cancel that opening, never authorize
+  // input, media or a different client's already attached session.
+  const cancelled = new Map();
+  function isCancelled(key,attempt) {
+    return !!attempt && cancelled.get(key.key_id+':'+attempt)>performance.now();
+  }
+  async function cancelOpening(key,attempt) {
+    if (!OPENING.test(attempt)) throw problem(400,'QFR_BAD_OPENING_ID');
+    const name=key.key_id+':'+attempt;
+    if (!cancelled.has(name) && cancelled.size>=1024) cancelled.delete(cancelled.keys().next().value);
+    cancelled.set(name,performance.now()+300000);
+    const s=live.get(key.key_id);
+    if (!s || (s.attached && s.attachedBy!==attempt)) return;
+    s.attached=false;
+    // Another pending connect can still claim this session. If it leaves,
+    // the last waiter releases the host as usual.
+    if ([...s.waiters].some(w=>!isCancelled(key,w.attempt))) return;
+    rememberStop(s);
+    await close(s);
+  }
   const finalReceipts = new Map();
   function discardFinal(id) {
     const entry=finalReceipts.get(id);
@@ -225,7 +247,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       return describe(s,{reused:true,fallback_reason:s.fallback});
     }
     s={id:randomUUID(),binding:bindingFor(key),key:{key_id:key.key_id,account_id:key.account_id,device_scope:key.device_scope},
-      connectAbort:new AbortController(),choice:choice || 'auto',video:false,seen:new Set(),held:new Set(),inputs:new Set()};
+      connectAbort:new AbortController(),waiters:new Set(),choice:choice || 'auto',video:false,seen:new Set(),held:new Set(),inputs:new Set()};
     refresh(s);
     live.set(key.key_id,s);
     if (!timer) { timer=setInterval(review,250); timer.unref(); }
@@ -330,14 +352,19 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
         throw problem(403,'QFR_SCOPE_DENIED');
       }
       if (action==='connect') {
+        const attempt=body.opening_id;
+        if (attempt!==undefined && (typeof attempt!=='string' || !OPENING.test(attempt))) throw problem(400,'QFR_BAD_OPENING_ID');
+        if (isCancelled(key,attempt)) throw problem(409,'USER_DISCONNECT');
         const pending=connect(key,body.channel);
         const candidate=live.get(key.key_id);
-        if (candidate) candidate.waiters=(candidate.waiters || 0)+1;
+        const waiter={attempt};
+        candidate?.waiters.add(waiter);
         let released=false;
         const release=()=>{
           if (released || !candidate) return;
           released=true;
-          if (--candidate.waiters===0 && !candidate.attached) void close(candidate);
+          candidate.waiters.delete(waiter);
+          if (!candidate.waiters.size && !candidate.attached) void close(candidate);
         };
         res.once?.('close',release);
         if (res.destroyed) release();
@@ -345,6 +372,9 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
           const data=await pending;
           if (res.destroyed) return;
           if (!candidate || live.get(key.key_id)!==candidate) throw problem(409,'QFR_CONTROL_GONE');
+          if (isCancelled(key,attempt)) throw problem(409,'USER_DISCONNECT');
+          if (!candidate.attached) candidate.attachedBy=attempt;
+          else if (candidate.attachedBy!==attempt) candidate.attachedBy=null;
           candidate.attached=true;
           return sendJson(res,200,data);
         } finally {
@@ -356,6 +386,10 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       }
       const s=live.get(key.key_id);
       const id=req.headers['x-qfr-control-id'];
+      if (action==='close' && typeof id==='string' && id.startsWith('opening:')) {
+        await cancelOpening(key,id.slice('opening:'.length));
+        return sendJson(res,200,{ok:true,cancelled:true});
+      }
       const final=finalReceipts.get(id);
       if (final?.keyId===key.key_id) {
         if (action==='receipt') {

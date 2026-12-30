@@ -18,7 +18,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   }
   const root=base.origin+prefix;
   let lifetime=new AbortController(), key=apiKey, record=null, control=null, renewal=null;
-  let identity=null, opening=null, choice='auto', wanted=false, requiredReplacement=null;
+  let identity=null, opening=null, openingId=null, choice='auto', wanted=false, requiredReplacement=null;
   let bound={accountId,deviceId,keyId};
   let watching=null;
   let resumeOnReplacement=false, retryDelay=350, renewalDue=0;
@@ -54,6 +54,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     record=null;
     identity=null;
     opening=null;
+    openingId=null;
     event(state,code);
   }
   async function call(path,{body,idem,async=false,stream=false,requestRefs=false,streamSignal,controlId,signal=lifetime.signal,secret=key,
@@ -215,6 +216,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       resumeOnReplacement=false;
       retryDelay=350;
       control={...data};
+      openingId=null;
       schedule(signal,Math.min(30000,Math.max(1000,Math.floor((data.lease_ms ?? 120000)/3))));
       event('connected');
     } else if (temporaryStatus(result.status) || recoverable.has(data?.code)) {
@@ -236,7 +238,10 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     // recoverable, even when there is no control ID or renewal timer yet.
     const pending=(async()=>{
       await ready(signal);
-      const result=await call('/control/connect',{body:{device_id:bound.deviceId,channel},signal,timeout:17000});
+      active(signal);
+      // Keep the same cancellation handle through lost replies and retries.
+      openingId ||= randomUUID();
+      const result=await call('/control/connect',{body:{device_id:bound.deviceId,channel,opening_id:openingId},signal,timeout:17000});
       if (signal.aborted) return result;
       return acceptControl(result,signal);
     })().catch(e=>{
@@ -404,7 +409,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     }
   }
   async function close() {
-    const id=control?.control_id;
+    const id=control?.control_id || (openingId && 'opening:'+openingId);
     const secret=key;
     stop();
     if (!id) return {status:200,json:{ok:true,closed:true}};

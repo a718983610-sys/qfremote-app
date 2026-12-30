@@ -308,6 +308,10 @@ paths:
                 device_id:
                   type: string
                   minLength: 1
+                opening_id:
+                  type: string
+                  format: uuid
+                  description: 可选的小写随机 UUID v4。连接响应丢失时可用于取消本次连接，不能用它执行操作。
                 channel:
                   type: string
                   enum:
@@ -534,6 +538,7 @@ paths:
     post:
       operationId: close
       summary: 主动停止原设备会话
+      description: 正常填写服务端返回的 control_id。尚未收到它时，可将 X-QFR-Control-Id 填为 opening:后接本次连接使用的 opening_id，只取消该次连接。
       parameters:
       - $ref: '#/components/parameters/timestamp'
       - $ref: '#/components/parameters/nonce'

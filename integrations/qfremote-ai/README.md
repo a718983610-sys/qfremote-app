@@ -55,6 +55,8 @@ readScreen().catch(e => console.error(e.code || e.message))
 
 `QFR_BRIDGE_UNAVAILABLE` 或 `QFR_BRIDGE_NOT_BOUND` 表示当前未接通电脑控制桥。普通 `execute` 和 `ui.snapshot` 走独立通道。Pro 到期且密钥有效时使用普通快照。若原视频迭代器已结束，续费后核对 `keepalive()` 的 channel，再调用 `frames()`。首次身份核对或连接遇到网络中断时，SDK 在进程运行期间自动重试，等待从 350 毫秒逐步增至 8 秒。输入丢回复后只探测原连接，不重发动作。非成功返回请先检查 HTTP 状态和业务码。
 
+开始连接时 SDK 自动生成本次的 `opening_id`。用户可以在收到会话编号前调用 `close()`。自行实现的客户端也可在 POST connect 携带小写随机 UUID v4 的 `opening_id`，若回包未到就取消，向 POST close 提交 `X-QFR-Control-Id: opening:<opening_id>`。同一次重试沿用该编号，用户重新发起连接时生成新编号。收到 `control_id` 后应使用服务端返回的编号关闭。网络彻底中断导致关闭请求未送达时，服务端会在不再续租后自行释放。
+
 ## 图块传输
 
 原始 HTTP 客户端不传额外请求头就能收到独立完整画面。新版 SDK 默认请求复用上帧未变的 JPEG，返回给调用者的 `frame.rects` 仍可独立重绘。可用 `createClient({...,tileReferences:false})` 关闭。服务端不支持协商时会继续发送完整画面。静止时不重复生成新帧。

@@ -190,10 +190,10 @@ test('cancelled opens release their bridge slot even before an API id exists', {
     await hold;
     return r;
   };
-  const pending=c.openControl();
+  const cancelled=assert.rejects(c.openControl(),{code:'QFR_CLIENT_CLOSED'});
   await wait;
   await c.close();
-  await assert.rejects(pending,{code:'QFR_CLIENT_CLOSED'});
+  await cancelled;
   await delay(40);
   release();
   for (let i=0;i<80 && b.session;i++) await delay(15);
@@ -215,15 +215,18 @@ test('a wrong replacement secret can be corrected without losing the previously 
 test('open retries transient identity lookups on the original key and stops on explicit close',{timeout:9000},async t=>{
   const {baseUrl,issue,b}=await setup(t);
   const k=await issue();
-  let lookups=0,opens=0;
-  const client=createClient({baseUrl,apiKey:k.key,...identity,fetchImpl:(url,options)=>{
+  let lookups=0,opens=0,connected=false;
+  const client=createClient({baseUrl,apiKey:k.key,...identity,
+    onState:event=>{if(event.state==='connected') connected=true;},
+    fetchImpl:(url,options)=>{
     if(url.endsWith('/me') && ++lookups===1) throw Error('temporary transport failure');
     if(url.endsWith('/control/connect')) opens++;
     return fetch(url,options);
   }});
   t.after(()=>client.close());
   await assert.rejects(client.openControl(),{code:'QFR_NETWORK'});
-  for(let i=0;i<60 && !b.session;i++) await delay(50);
+  for(let i=0;i<60 && !connected;i++) await delay(50);
+  assert.equal(connected,true);
   assert.equal(lookups,2);
   assert.equal(opens,1);
   assert.equal(b.session?.nodeId,'node//'+device);
@@ -322,4 +325,55 @@ test('JPEG references are response-local, immutable to consumers and discarded a
     assert.equal((await frames.next()).value.seq,7);
     assert.equal(streams,2);
   } finally {await frames.return();await c.close();}
+});
+
+test('explicit close cancels a connect accepted by the server before the client received its ID',{timeout:7000},async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const {key}=await issue();
+  let release,posted;
+  const held=new Promise(resolve=>{release=resolve;});
+  const pending=new Promise(resolve=>{posted=resolve;});
+  const c=createClient({baseUrl,apiKey:key,fetchImpl:async (url,opts)=>{
+    const reply=await fetch(url,opts);
+    if(url.endsWith('/control/connect')) {
+      // The entire response has been sent. Closing TCP alone cannot tell
+      // the server that the user stopped before the SDK learned this ID.
+      const payload=await reply.text();
+      posted();
+      await held;
+      return new Response(payload,{status:reply.status});
+    }
+    return reply;
+  }});
+  const open=c.openControl();
+  await pending;
+  assert.ok(b.session);
+  let result;
+  try {result=await c.close();} finally {release();}
+  await assert.rejects(open,{code:'QFR_CLIENT_CLOSED'});
+  assert.equal(result.status,200);
+  assert.equal(b.session===null,true,'the host must be released even when the reply was lost');
+});
+
+test('opening cancellations are key-bound, fence delayed opens and cannot evict a reused session',async t=>{
+  const {issue,call,b}=await setup(t);
+  const {key}=await issue(), other=(await issue()).key;
+  const a=crypto.randomUUID(), next=crypto.randomUUID();
+  const cancel=(k,id)=>call('/control/close',k,'opening:'+id,{});
+  const connect=id=>call('/control/connect',key,null,{opening_id:id});
+  assert.equal((await cancel(other,a)).status,200);
+  const response=await connect(a);
+  assert.equal(response.status,200);
+  assert.equal((await cancel(other,a)).status,200);
+  assert.ok(b.session);
+  assert.equal((await connect(next)).control_id,response.control_id);
+  assert.equal((await cancel(key,a)).status,200);
+  assert.equal((await cancel(key,next)).status,200);
+  assert.equal((await call('/control/keepalive',key,response.control_id,{})).status,200);
+  assert.equal((await call('/control/close',key,response.control_id,{})).status,200);
+  const late=crypto.randomUUID();
+  assert.equal((await cancel(key,late)).status,200);
+  assert.equal((await connect(late)).code,'USER_DISCONNECT');
+  assert.equal((await connect('not-a-uuid')).status,400);
+  assert.equal(b.session,null);
 });
