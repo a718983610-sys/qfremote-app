@@ -2490,17 +2490,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _applySessionZoom(false);
   }
 
-  /// 阶段 watcher 一拍：探针读数 → 阶段推进；阶段超时/总超时 → 失败卡。
+  /// Stage observations update presentation and measurements. Elapsed budgets
+  /// do not terminate a session that the user has not disconnected.
   Future<void> _sessionTick() async {
     if (!mounted || _web == null || !_sessionConnecting) return;
-    final now = DateTime.now();
-    final totalElapsed = _sessionStartedAt == null
-        ? 0
-        : now.difference(_sessionStartedAt!).inSeconds;
-    if (totalElapsed > kSessionTotalTimeoutSec) {
-      _failSession(_sessionStage, codeOverride: 'TIMEOUT_SESSION');
-      return;
-    }
     SessionProbeReading? reading;
     // A8：记探针往返耗时（Dart→页面求值一来一回）与 rAF 帧数进 HUD。
     final probeSw = Stopwatch()..start();
@@ -2524,15 +2517,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     if (reading != null && mounted && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
-    }
-    if (!_sessionConnecting) return;
-    final since = _sessionStageSince;
-    if (since != null) {
-      final stageElapsed = now.difference(since).inSeconds;
-      final limit = kSessionStageTimeouts[_sessionStage] ?? 20;
-      if (stageElapsed > limit) {
-        _failSession(_sessionStage);
-      }
     }
   }
 
@@ -2903,9 +2887,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // A1/B10：看护判定 connecting-stuck（「正在建立会话…」持续 25 秒
       // 无画布）→ 原生会话失败卡（TIMEOUT_PEER_CONNECTING）。
       onConnectingStuck: () {
-        if (_sessionConnecting && !_sessionFailed) {
-          _failSession(SessionStage.peerConnecting, viaWatchdog: true);
-        }
+        // A watchdog observation cannot end the original connection intent.
+        debugPrint('QFWATCHDOG connecting delayed; keeping original device');
       },
       log: (m) => debugPrint('QFWATCHDOG $m'),
     )..start();
