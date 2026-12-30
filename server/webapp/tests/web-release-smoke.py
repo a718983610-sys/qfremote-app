@@ -2,20 +2,36 @@
 Usage: python tests/web-release-smoke.py --out /path/to/receipts [--chromium /path]
 Uses sealed local product assets, no external accounts or HTTP requests."""
 from pathlib import Path
-import argparse,json
+import argparse,json,mimetypes
+from urllib.parse import urlsplit, unquote
 from playwright.sync_api import sync_playwright
 ap=argparse.ArgumentParser();ap.add_argument('--out',type=Path,required=True);ap.add_argument('--chromium');ap.add_argument('--site',type=Path,default=Path(__file__).resolve().parents[1]);a=ap.parse_args();a.out.mkdir(parents=True,exist_ok=True)
 runs=[]
+# Serve only this checkout's static application files on a synthetic origin.
+# This provides normal ES module semantics without network or file: access.
+origin='https://qfr-release.invalid'
+site=a.site.resolve()
+def local(route):
+ u=urlsplit(route.request.url)
+ if u.scheme+'://'+u.netloc!=origin or route.request.method!='GET':
+  return route.abort()
+ if u.path=='/license/api/me':
+  return route.fulfill(status=401,json={'ok':False,'code':'SIGN_IN_REQUIRED'})
+ file=(site/unquote(u.path).lstrip('/')).resolve()
+ if site not in file.parents or not file.is_file() or file.suffix.lower() not in {'.html','.js','.mjs','.css','.svg','.woff2','.ico','.png','.json'}:
+  return route.abort()
+ mime='application/javascript' if file.suffix=='.mjs' else mimetypes.guess_type(file)[0]
+ return route.fulfill(body=file.read_bytes(),content_type=mime or 'application/octet-stream')
 with sync_playwright() as w:
  b=w.chromium.launch(executable_path=a.chromium or None,args=['--no-sandbox'])
- for width in (390,768,1440):
+ for width in (390,760,761,768,899,900,1440):
   for theme in ('light','dark'):
    key=f'{width}-{theme}';ctx=b.new_context(viewport={'width':width,'height':850},color_scheme=theme);ctx.tracing.start(screenshots=True,snapshots=True)
    p=ctx.new_page()
-   p.route('**/*',lambda r:r.continue_() if r.request.url.startswith('file:') else r.abort())
+   ctx.route('**/*',local)
    evidence={}
    try:
-    p.goto((a.site.resolve()/'index.html').as_uri()); p.wait_for_function('document.querySelector(".authwrap") !== null')
+    p.goto(origin+'/index.html'); p.wait_for_function('document.querySelector(".authwrap") !== null')
     evidence['cold_boot']=p.locator('#authRoot').is_visible()
     # No real account. Expose shell only for chrome tests; real navigation markup/handlers.
     p.evaluate("""()=>{document.querySelector('#authRoot').hidden=true;document.querySelector('#shellRoot').hidden=false;document.querySelector('#bootFail').style.display='none';const s=document.documentElement.style;s.setProperty('--safe-t','18px');renderNavs()}""")

@@ -1237,7 +1237,12 @@ html[data-pro-icon="pro"] .qfr-avatar-mark{background:var(--web-pro-avatar-backi
  .file-primary{grid-row:auto}
  .file-header{margin:18px 0 18px;gap:10px}
 }
-@media(min-width:900px){#shellRoot #burgerBtn{display:none}}
+/* The drawer and its JS handler end at 760px. Use the visible sidebar
+   above that threshold, retaining the second search row on narrow tablets. */
+@media(min-width:761px){#shellRoot #burgerBtn{display:none}}
+@media(min-width:761px) and (max-width:899px){
+ #shellRoot .top{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"context utilities" "search search"}
+}
 @media(max-width:350px){.file-row{grid-template-columns:32px minmax(0,1fr) auto}.file-glyph{width:32px;height:32px}}
 @media(min-width:900px){
   .files-layout{grid-template-areas:"inbox sent" "record audit"}
