@@ -159,15 +159,20 @@ async function qfPostProduct(kind, selector, signal) {
 
 // A single authorized, read-only HTTPS view. No saved frames, access
 // tokens, redirect, control commands, recovery or legacy engine fallback.
-async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
+async function qfReadNativeView(id, signal, paint, pageKey, requestedProof, channel) {
   if (location.protocol!=='https:'||!qfProductId(id)||signal.aborted)return 'unavailable';
   const url=new URL(QF_VIEW_PATH,location.origin);
   const headers={'Content-Type':'application/json',Accept:QF_VIEW_TYPE};
   if(pageKey)headers['X-QFR-View-Page']=pageKey;
   if(requestedProof)headers['X-QFR-View-Continuity']=requestedProof;
+  /* 通道下传（接线点3服务端接线）：用户选择的 channel 随开会话请求发给
+     服务端，服务端按已验证权益复核后决定实际通道（Pro+video 走视频流，
+     普通/过期/选快照走快照，降级不阻断），并以 X-QFR-Channel 回报实际
+     通道。channel 只是选择、不是权益声明。 */
+  const chosenChannel=channel==='video'?'video':'snapshot';
   const res=await fetch(url.href,{method:'POST',credentials:'same-origin',mode:'same-origin',
     redirect:'error',cache:'no-store',headers,
-    body:JSON.stringify({deviceId:id}),signal});
+    body:JSON.stringify({deviceId:id,channel:chosenChannel}),signal});
   const type=res.headers.get('content-type'),cache=res.headers.get('cache-control')||'';
   if (!signal.aborted && !res.redirected && res.url===url.href && [403,503].includes(res.status)) {
     const err=await qfReadProductReply(res,signal);
@@ -183,6 +188,8 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
     return res.status===401&&res.url===url.href?'unauthenticated':'unavailable';
   }
   const proof=res.headers.get('X-QFR-View-Continuity');
+  const effectiveChannel=res.headers.get('x-qfr-channel')==='video'?'video':
+    res.headers.get('x-qfr-channel')==='snapshot'?'snapshot':null;
   const validProof=typeof proof==='string'&&/^[a-f0-9]{64}$/.test(proof)?proof:null;
   if(requestedProof&&!validProof){await res.body.cancel().catch(()=>{});return 'unavailable';}
   const reader=res.body.getReader();
@@ -223,7 +230,7 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
       const r=new DataView(header.buffer),sequence=r.getBigUint64(4),w=r.getUint32(12),h=r.getUint32(16);
       if(sequence<=last||sequence>BigInt(Number.MAX_SAFE_INTEGER)||w<1||w>960||h<1||h>540)return 'unavailable';
       const rgba=await take(w*h*4);
-      if(signal.aborted||!paint(w,h,rgba,validProof))return 'unavailable';
+      if(signal.aborted||!paint(w,h,rgba,validProof,effectiveChannel))return 'unavailable';
       last=sequence;
     }
     return 'unavailable';
@@ -974,8 +981,46 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   stopView.id='qfProductStop';
   stopView.setAttribute('aria-controls',canvas.id);
   stopView.setAttribute('aria-keyshortcuts','Escape');
+  /* 会话工具栏改选择按钮（接线点4）：查看中可改通道，调
+     QFChannelAsk.changePreference() 后按新通道重连同一设备；取消/未改/
+     模块缺失时继续当前画面，绝不因改选择失败断开。 */
+  const channelBtn=button(words('切换通道','Change channel'),'btn ghost task-action--outline');
+  channelBtn.hidden=true;channelBtn.style.display='none';
+  channelBtn.id='qfProductChannel';
+  channelBtn.setAttribute('aria-controls',canvas.id);
+  function syncChannelBtn(op){
+    const on=!!op&&op.kind==='view';
+    channelBtn.hidden=!on;channelBtn.style.display=on?'':'none';
+    if(on)channelBtn.textContent=words(
+      '切换通道（当前：'+(op.channel==='video'?'视频流':'快照流')+'）',
+      'Change channel (now: '+(op.channel==='video'?'video':'snapshot')+')');
+  }
+  channelBtn.addEventListener('click',async()=>{
+    const op=active;
+    if(!op||op.kind!=='view'||channelBtn.disabled)return;
+    const ask=window.QFChannelAsk;
+    if(!ask||typeof ask.changePreference!=='function'){
+      message('通道选择暂不可用，继续当前画面。','Channel choice is unavailable; the current view continues.');
+      return;
+    }
+    channelBtn.disabled=true;
+    let result=null;
+    try{result=await ask.changePreference();}catch(e){result=null;}
+    channelBtn.disabled=false;
+    if(active!==op||!alive())return; // 已停止/已切换会话：偏好已保存，下次连接生效
+    const next=result&&result.changed===true&&(result.channel==='video'||result.channel==='snapshot')
+      ?result.channel:null;
+    if(!next||next===op.channel){
+      message('通道未改变，继续当前画面。','Channel unchanged; the current view continues.');
+      return;
+    }
+    const id=op.id,proof=op.proof,trigger=op.trigger;
+    stopRequest();setBusy(false);
+    startView(id,proof,trigger,next);
+    if(active?.kind==='view')stopView.focus();
+  });
   panel.append(status, stopDirectoryWait, offlineAddress);
-  if(QF_VIEW_ON)panel.append(pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
+  if(QF_VIEW_ON)panel.append(pageJump,stopView,channelBtn,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
   else panel.append(pageJump,list,pageCount,actions,pageTop,outageAddress);
   const deviceHelp = node('details', 'qf-directory-manual-help');
   deviceHelp.id='qfDeviceAvailability';
@@ -992,7 +1037,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
   function dropResume(){
     heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();
-    if(!active){stopView.hidden=true;stopView.style.display='none';}
+    if(!active){stopView.hidden=true;stopView.style.display='none';syncChannelBtn(null);}
   }
   function showResumeStop(){
     stopView.textContent=stopLabel;stopView.hidden=false;stopView.style.display='';
@@ -1000,7 +1045,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   function captureLiveView(){
     // Only a previously painted read-only stream may resume automatically.
     if(active?.kind==='view'&&active.frame&&active.proof){
-      return {id:active.id,proof:active.proof,trigger:active.trigger,after:displayAfter,at:performance.now()};
+      return {id:active.id,proof:active.proof,trigger:active.trigger,after:displayAfter,at:performance.now(),channel:active.channel||'snapshot'};
     }
     return pending||heldResume;
   }
@@ -1068,7 +1113,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
     waitNote.hidden=true;
     showViewTarget();
-    canvas.hidden=true;canvas.width=1;canvas.height=1;stopView.hidden=true;stopView.style.display='none';
+    canvas.hidden=true;canvas.width=1;canvas.height=1;stopView.hidden=true;stopView.style.display='none';syncChannelBtn(null);
   }
   function abandon() {
     disposed = true;
@@ -1085,7 +1130,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(active?.kind!=='view'&&!pending)return;
     const target = active?.trigger || pending?.trigger;
     const focused = document.activeElement;
-    const ownsFocus=focused===stopView||!!focused?.closest('.qf-product-touch-controls');
+    const ownsFocus=focused===stopView||focused===channelBtn||!!focused?.closest('.qf-product-touch-controls');
     stopRequest();
     if(alive()){
       if (clearDirectory) clearRows();
@@ -1160,7 +1205,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         void start('directory', current.after, null, true, false);
         return;
       }
-      startView(current.id,current.proof,current.trigger);
+      startView(current.id,current.proof,current.trigger,current.channel);
     },Math.max(0,(current.retryAt??(current.at+1300))-performance.now()));
   }
   let cachedDirectoryRetryFocus = false;
@@ -1491,7 +1536,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     resumeAfterDirectory = false;
     heldResume = null;
     heldResumeAttempts = 0;
-    startView(target.id, target.proof, target.trigger);
+    startView(target.id, target.proof, target.trigger, target.channel);
   }
 
   function finish(op, result) {
@@ -1638,16 +1683,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
     dropResume();
     const moveFocus=trigger&&document.activeElement===trigger;
-    /* 通道选择（C 线接线点）：用户主动连接时由 channel-ask 决策传入
-       'video'|'snapshot'，自动重连不传参默认快照。op.channel + canvas
-       data-channel + qf:channel-selected 事件供会话层把通道带给服务端
-       （如 /fast/open 的 channel 参数）；服务端未接线前不改变现有画面路径，
-       也不因通道未知阻断连接。 */
+    /* 通道选择：用户主动连接时由 channel-ask 决策传入 'video'|'snapshot'；
+       自动重连沿用 captureLiveView 保存的 op.channel，不掉回快照。channel
+       随 qfReadNativeView 的开会话请求下传服务端复核决定实际通道（普通/
+       过期强制快照、降级不阻断）；op.channel 始终记用户选择，重连时由
+       服务端按当时权益重新决定。 */
     const chosenChannel=channel==='video'?'video':'snapshot';
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null,channel:chosenChannel};
     try{canvas.dataset.channel=chosenChannel;}catch(e){}
     try{window.dispatchEvent(new CustomEvent('qf:channel-selected',{detail:{channel:chosenChannel,deviceId:id}}));}catch(e){}
-    active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
+    active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';syncChannelBtn(op);
     waitNote.hidden=false;
     showViewTarget(devices.get(id));
     if(moveFocus)stopView.focus();
@@ -1660,7 +1705,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       else closeView('等待首帧超时，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。',
         'The first frame timed out and no screen was shown. There is no automatic retry. Check your network and select the device again manually.');
     },22000);
-    qfReadNativeView(id,op.ctrl.signal,(w,h,rgba,proof)=>{
+    qfReadNativeView(id,op.ctrl.signal,(w,h,rgba,proof,effectiveChannel)=>{
       if(active!==op||!alive()||document.visibilityState!=='visible'||op.ctrl.signal.aborted)return false;
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       const ctx=canvas.getContext('2d');
@@ -1669,6 +1714,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(typeof canvas._qfTouchFrameHook==='function'){try{canvas._qfTouchFrameHook();}catch{}}
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
+        if(effectiveChannel){op.effectiveChannel=effectiveChannel;
+          try{canvas.dataset.effectiveChannel=effectiveChannel;}catch(e){}}
         qfSpeedMark('firstFrame','rgba');
         if(requestedProof)qfSpeedMark('reconnectRecovery','same-device');
         waitNote.hidden=true;describeStop();
@@ -1694,7 +1741,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         else message('正在查看实时画面（只读，最多 20 秒）。','Viewing live screen (read only, up to 20 seconds).');
       }
       return true;
-    },pageKey,requestedProof).catch(err=> err?.name==='TypeError'||err?.name==='NetworkError'?'interrupted':'unavailable').then(result=>{
+    },pageKey,requestedProof,chosenChannel).catch(err=> err?.name==='TypeError'||err?.name==='NetworkError'?'interrupted':'unavailable').then(result=>{
       if(active!==op)return;
       if(result==='unauthenticated')expireDirectory(
         op.frame?'登录状态已失效。画面已关闭。请点「重新检查登录」。':'登录状态已失效。没有显示画面。请点「重新检查登录」。',

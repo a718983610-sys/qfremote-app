@@ -37,6 +37,17 @@ function requestedChannel(openBody) {
     return { valid: true, chosen: null, legacyTransport: false };
 }
 
+// An explicit snapshot open must switch an already-open video lane, not
+// just answer "snapshot": end any live stream and move the transport, so
+// /fast/stream refuses and frame/latest is the only picture path. Without
+// this the lane silently stayed on frames after a video->snapshot switch.
+function applySnapshotChoice(sess) {
+    if (sess.fastStreamEnd) sess.fastStreamEnd('CHANNEL_CHANGE');
+    if (sess.fastSession && typeof sess.fastSession.setTransport === 'function') {
+        sess.fastSession.setTransport('snapshot');
+    }
+}
+
 function secretOf(bridge) {
     const cfg = bridge && bridge.cfg;
     const fromCfg = cfg && typeof cfg.entitlementSecret === 'string' ? cfg.entitlementSecret : '';
@@ -583,6 +594,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             }
             const snapshotOpen = decideFastOpen({ claim: checked.claim, now: Date.now(), chosen: snapshotChoice.chosen });
             if (!snapshotOpen.proceed && snapshotOpen.body.channel === 'snapshot') {
+                applySnapshotChoice(sess);
                 return bridge._json(res, snapshotOpen.status, snapshotOpen.body);
             }
         }
@@ -645,6 +657,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             const channel = decideFastOpen({ claim: checked.claim, now: Date.now(), chosen: choice.chosen });
             if (!channel.proceed) {
                 if (channel.body.code === 'CHANNEL_CHOICE_REQUIRED') m.openFailures++;
+                if (channel.body.channel === 'snapshot') applySnapshotChoice(sess);
                 return bridge._json(res, channel.status, channel.body);
             }
         }

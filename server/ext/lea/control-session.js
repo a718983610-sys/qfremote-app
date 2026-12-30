@@ -119,8 +119,12 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       throw problem(409,'QFR_BINDING_CHANGED');
     }
   }
-  function signed(s) {
-    if (s.choice==='snapshot' || !permissionStore.check(s.key.account_id,'screen.video').ok) return null;
+  function signed(s,forSnapshotNotice=false) {
+    // A snapshot notice only ever closes the video lane, so it may carry a
+    // ticket even when the user chose snapshot or turned video permission
+    // off; opening video still requires choice + permission + Pro ticket.
+    if (!forSnapshotNotice && (s.choice==='snapshot' ||
+        !permissionStore.check(s.key.account_id,'screen.video').ok)) return null;
     try {
       const result=issueTicket(s.key,s.binding);
       return result?.fast===true && result.ticket || null;
@@ -212,14 +216,31 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
   async function negotiate(s) {
     const ticket=signed(s);
     if (!ticket) {
-      if (s.video) { stopMedia(s); publish?.(); }
+      if (s.video) {
+        // Switching to snapshot (user choice, expiry or permission off)
+        // must reach the bridge, not just stop the local stream: tell
+        // /fast/open channel:'snapshot' so the bridge transport itself
+        // leaves the video lane. Best-effort: snapshot frames keep working
+        // via frame/latest even if this notice cannot be delivered, and a
+        // failed notice never blocks the downgrade.
+        const notice=signed(s,true);
+        // Notify BEFORE stopMedia/publish: publishing first removes this
+        // session's fast-authority row, and the bridge would then refuse
+        // the very snapshot notice that closes its video lane.
+        if (notice && typeof link.openChannel==='function') {
+          try { await link.openChannel(s,notice,'snapshot'); } catch { /* downgrade stands */ }
+        }
+        stopMedia(s); publish?.();
+      }
       return;
     }
     if (s.video) return;
     s.video=true;
     try {
       publish?.();
-      const opened=await link.openVideo(s,ticket);
+      const opened=typeof link.openChannel==='function'
+        ? await link.openChannel(s,ticket,'video')
+        : await link.openVideo(s,ticket);
       current(s);
       validate(s,opened);
       if (!opened.json.fast || !signed(s)) throw problem(409,'QFR_VIDEO_UNAVAILABLE');

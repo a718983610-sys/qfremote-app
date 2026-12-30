@@ -18,6 +18,11 @@ const VIEW_DEADLINE_MS = 20_000;
 const VIEW_REFRESH_MS = 250;
 const VIEW_CLOSE_BUDGET_MS = 1200;
 const VIEW_PULL_DEADLINE_MS = 8000;
+// Snapshot channel pacing: one frame per interval at most. This is the
+// chosen/forced channel's own semantics (定时刷新省流量), not a health or
+// frame-rate gate: it never refuses a connection, and the video channel
+// pulls as fast as the source yields.
+const VIEW_SNAPSHOT_INTERVAL_MS = 1000;
 const VIEW_MAX_WIDTH = 960;
 const VIEW_MAX_HEIGHT = 540;
 const MAX_BODY = 1024;
@@ -83,9 +88,12 @@ function extSessionHash(headers) {
   return createHash('sha256').update(matches[0].slice('qfr_ext='.length)).digest('hex');
 }
 
-// No body-sourced credential, channel, URL, grants or identities. The complete
-// small grammar also rejects duplicate property names before a JSON parser
-// could discard them. The candidate wire format uses plain ASCII identifiers.
+// No body-sourced credential, URL, grants or identities. The only body
+// fields are the device selector and, on the view route, the user's channel
+// choice ('video'|'snapshot'); the choice is a request, never an entitlement
+// claim -- the gateway re-decides it from the verified license tier below.
+// The complete small grammar also rejects duplicate property names before a
+// JSON parser could discard them. Plain ASCII identifiers only.
 async function readSelector(req, signal) {
   const h = req.headersDistinct;
   if (h['content-type']?.length !== 1 ||
@@ -107,11 +115,16 @@ async function readSelector(req, signal) {
   } finally { signal.removeEventListener('abort',stop); }
   if (!req.complete || bytes!==expected) fail('invalid');
   const body=Buffer.concat(chunks).toString('utf8');
-  const match = /^[ \t\r\n]*\{[ \t\r\n]*(?:"(after|deviceId)"[ \t\r\n]*:[ \t\r\n]*"([A-Za-z0-9_.-]{1,96})"[ \t\r\n]*)?\}[ \t\r\n]*$/.exec(body);
-  if (!match || (match[2] !== undefined && !validId(match[2])) ||
-      (req.url === SIGNIN_STATUS ? match[1] !== undefined :
-          req.url === DIRECTORY ? match[1] === 'deviceId' : match[1] !== 'deviceId')) fail('invalid');
-  return match[2] ?? null;
+  const match = /^[ \t\r\n]*\{[ \t\r\n]*(?:"(after|deviceId)"[ \t\r\n]*:[ \t\r\n]*"([A-Za-z0-9_.-]{1,96})"(?:[ \t\r\n]*,[ \t\r\n]*"channel"[ \t\r\n]*:[ \t\r\n]*"(video|snapshot)")?|"channel"[ \t\r\n]*:[ \t\r\n]*"(video|snapshot)"[ \t\r\n]*,[ \t\r\n]*"deviceId"[ \t\r\n]*:[ \t\r\n]*"([A-Za-z0-9_.-]{1,96})")?[ \t\r\n]*\}[ \t\r\n]*$/.exec(body);
+  if (!match) fail('invalid');
+  const key = match[5] !== undefined ? 'deviceId' : match[1];
+  const selector = match[5] ?? match[2] ?? null;
+  const channel = match[3] ?? match[4] ?? null;
+  if ((selector !== null && !validId(selector)) ||
+      (channel !== null && req.url !== VIEW) ||
+      (req.url === SIGNIN_STATUS ? key !== undefined :
+          req.url === DIRECTORY ? key === 'deviceId' : key !== 'deviceId')) fail('invalid');
+  return {selector, channel};
 }
 
 function card(input,id) {
@@ -200,7 +213,7 @@ function createProductGateway(options, readSessionByHash) {
   }
 
   function check(user,id) {
-    let mapping,license;
+    let mapping,license,tier=null;
     const source = createVerifiedAccountSource(pins,{
       clock:p.clock,
       readCheckpoint(...args){
@@ -208,7 +221,15 @@ function createProductGateway(options, readSessionByHash) {
         mapping=c?.mapping_revision; license=c?.license_revision;
         return c;
       },
-      readVerifiedGrant:p.readVerifiedGrant,
+      // Capture the license tier from the same grant the authority boundary
+      // validates (tier/quota/expiry consistency is checked there; an
+      // expired Pro is projected as 'standard'). Only read after resolve
+      // succeeds, so a forged tier in an invalid grant never takes effect.
+      readVerifiedGrant(...args){
+        const g = p.readVerifiedGrant(...args);
+        tier = g?.license?.tier === 'pro' ? 'pro' : 'standard';
+        return g;
+      },
     });
     const result = source.resolve(id,{loginHandle:user.loginHandle,channel:'web'});
     if (!result.ok) fail(['SOURCE_UNAVAILABLE','CLOCK_UNAVAILABLE'].includes(result.code)?'unavailable':'deny');
@@ -217,10 +238,10 @@ function createProductGateway(options, readSessionByHash) {
         a.capabilities[0]!=='ViewDesktop') fail('deny');
     const end = Math.min(a.session_expires_at,Math.floor(user.ref.expiresAtMs/1000));
     const access = Object.freeze({...a,session_expires_at:end,capabilities:Object.freeze(['ViewDesktop'])});
-    return {access,mapping,license,seq:result.revocation_ack.sequence};
+    return {access,mapping,license,seq:result.revocation_ack.sequence,tier};
   }
 
-  async function query(hash,route,selector,signal,publish,res,resume) {
+  async function query(hash,route,selector,signal,publish,res,resume,channelChoice=null) {
     const started=p.clock();
     if (!positive(started) || !Number.isSafeInteger(started*1000)) fail('unavailable');
     const user=login(hash,started);
@@ -249,15 +270,15 @@ function createProductGateway(options, readSessionByHash) {
         next.access.binding_revision!==old.access.binding_revision || next.seq!==old.seq) fail('deny');
       const end=Math.min(old.access.session_expires_at,next.access.session_expires_at);
       if(tick()>=end) fail('deny');
-      return Object.freeze({...next.access,session_expires_at:end});
+      return {access:Object.freeze({...next.access,session_expires_at:end}),tier:next.tier};
     };
-    if (route===VIEW) return streamView(user,selector,signal,res,refreshLogin,refreshScope,scopes.get(selector),resume);
+    if (route===VIEW) return streamView(user,selector,signal,res,refreshLogin,refreshScope,scopes.get(selector),resume,channelChoice);
     // Never dispatch a later row using an authorization cached across an await.
     // The trusted port must reauthorize on its own, honor cancellation and the
     // grant deadline, and close its scoped client before returning.
     for(const id of view?.ids || []) {
       const current=refreshLogin();
-      const access=refreshScope(current,id);
+      const {access}=refreshScope(current,id);
       const row=await waitFor(p.fetchSelected(current.loginHandle,access,{signal}),signal);
       cards.push(card(row,id));
     }
@@ -270,13 +291,13 @@ function createProductGateway(options, readSessionByHash) {
           again.ids.length!==view.ids.length || again.ids.some((id,i)=>id!==view.ids[i])) fail('deny');
     }
     let end=Math.floor(current.ref.expiresAtMs/1000);
-    for(const id of scopes.keys()) end=Math.min(end,refreshScope(current,id).session_expires_at);
+    for(const id of scopes.keys()) end=Math.min(end,refreshScope(current,id).access.session_expires_at);
     if(tick()>=end || Date.now()>=current.ref.expiresAtMs) fail('deny');
     if(route===SESSION) fail('noSession'); // no real Rust desktop-session service yet
     publish(200,{ok:true,schema:SCHEMA,devices:cards,nextAfter:view.hasMore?view.ids.at(-1):null});
   }
 
-  async function streamView(user,id,parent,res,refreshLogin,refreshScope,initial,resume) {
+  async function streamView(user,id,parent,res,refreshLogin,refreshScope,initial,resume,channelChoice=null) {
     if (!openReadonly || viewing.size>=VIEW_MAX_COUNT || viewing.has(user.account_id)) fail('noSession');
     viewing.add(user.account_id);
     const cancel=new AbortController();
@@ -293,10 +314,34 @@ function createProductGateway(options, readSessionByHash) {
         await waitFor(Promise.resolve(current.close()),stop);
       } catch (_) { /* the native adapter owns hard teardown */ }
     };
+    // Channel decision, re-made on every (re)open from the verified tier:
+    // Pro + explicit 'video' walks the video channel; explicit 'snapshot',
+    // ordinary, expired-Pro (projected 'standard') and a missing choice
+    // (legacy client) all walk snapshot. Nothing here refuses the view:
+    // a non-Pro video request is downgraded, never blocked, and health or
+    // frame rate never gates either channel.
+    const effectiveChannel = channelChoice==='video' && initial.tier==='pro' ? 'video' : 'snapshot';
+    const channelReason = effectiveChannel==='video' ? 'PRO_ACTIVE'
+      : channelChoice==='video' ? 'NOT_PRO'
+      : channelChoice==='snapshot' ? 'SNAPSHOT_CHOSEN' : 'CHANNEL_UNSPECIFIED';
+    // Pace explicit snapshot choices and forced ordinary/expired
+    // downgrades. A legacy client that sent no choice keeps its existing
+    // cadence when Pro (it never asked for either channel); a legacy
+    // ordinary account is still paced, so snapshot-only stays snapshot.
+    const paceSnapshot = effectiveChannel==='snapshot' &&
+      (channelChoice!==null || initial.tier!=='pro');
+    const snapshotIntervalMs = Number.isSafeInteger(options.snapshotIntervalMs) &&
+      options.snapshotIntervalMs>=0 && options.snapshotIntervalMs<=60000
+      ? options.snapshotIntervalMs : VIEW_SNAPSHOT_INTERVAL_MS;
     const checkNow=()=>{
       if (signal.aborted) fail('noSession');
       const current=refreshLogin();
-      return {current,access:refreshScope(current,id)};
+      const scoped=refreshScope(current,id);
+      // Pro expiring mid-stream ends this segment; the client's automatic
+      // resume re-opens with the same requested channel and lands on
+      // snapshot. Snapshot viewers are never interrupted by a tier change.
+      if (effectiveChannel==='video' && scoped.tier!=='pro') fail('deny');
+      return {current,access:scoped.access};
     };
     try {
       const {current,access}=checkNow();
@@ -305,7 +350,8 @@ function createProductGateway(options, readSessionByHash) {
       const identity=Object.freeze({account_id:current.account_id,login_id:current.login_id,
         login_generation:current.login_generation,loginHandle:current.loginHandle});
       const config=Object.freeze({signal,mappingRevision:initial.mapping,licenseRevision:initial.license,
-        revocationSequence:initial.seq});
+        revocationSequence:initial.seq,channel:effectiveChannel,
+        requestedChannel:channelChoice,channelReason});
       const opened=Promise.resolve().then(()=>openReadonly(identity,access,config)).then(async candidate=>{
         if (signal.aborted) { await close(candidate); fail('noSession'); }
         return candidate;
@@ -317,6 +363,15 @@ function createProductGateway(options, readSessionByHash) {
       if (!stream || typeof stream.next!=='function'||typeof stream.close!=='function') fail('noSession');
       while (true) {
         checkNow();
+        if (previous && paceSnapshot && snapshotIntervalMs>0) {
+          // Snapshot pacing (see VIEW_SNAPSHOT_INTERVAL_MS): wait before
+          // pulling the next frame so it is fresh when written and the
+          // source is not polled at video rate. The monitor above keeps
+          // re-checking authority during the wait and aborts this segment
+          // on revocation/expiry exactly as while pulling.
+          await waitFor(new Promise(r=>setTimeout(r,snapshotIntervalMs)),signal);
+          checkNow();
+        }
         const pull=AbortSignal.any([signal,AbortSignal.timeout(VIEW_PULL_DEADLINE_MS)]);
         const value=await waitFor(Promise.resolve(stream.next(pull)),pull);
         if (value===null) {
@@ -329,7 +384,8 @@ function createProductGateway(options, readSessionByHash) {
         if (scope && JSON.stringify(scopeOf(latest.current,latest.access))!==JSON.stringify(scope))fail('deny');
         if (!previous) {
           const headers={'Content-Type':VIEW_MIME,'Cache-Control':'no-store, private',
-            'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Accel-Buffering':'no'};
+            'X-Content-Type-Options':'nosniff','Cross-Origin-Resource-Policy':'same-origin','X-Accel-Buffering':'no',
+            'X-QFR-Channel':effectiveChannel,'X-QFR-Channel-Reason':channelReason};
           if(scope)proof=continuation.issue(resume.page,scope,latest.access.session_expires_at*1000);
           if(resume?.proof&&!proof)fail('noSession');
           if(proof)headers['X-QFR-View-Continuity']=proof;
@@ -382,7 +438,7 @@ function createProductGateway(options, readSessionByHash) {
       const hash=extSessionHash(req.headersDistinct);
       if(inFlight>=MAX_IN_FLIGHT) fail('unavailable');
       inFlight++;counted=true;
-      const selector=await readSelector(req,selectorSignal);
+      const {selector,channel:channelChoice}=await readSelector(req,selectorSignal);
       if(signal.aborted) fail('unavailable');
       let resume=null;
       const ph=req.headersDistinct['x-qfr-view-page'], rh=req.headersDistinct['x-qfr-view-continuity'];
@@ -414,7 +470,7 @@ function createProductGateway(options, readSessionByHash) {
         send(200,{ok:true,code:'SIGNED_IN_VERIFIED'});
         return;
       }
-      await query(hash,req.url,selector,signal,send,res,resume);
+      await query(hash,req.url,selector,signal,send,res,resume,channelChoice);
     } catch(e) {
       const [status,code]=Object.values(faults).includes(e)?e:faults.unavailable;
       send(status,{ok:false,code});

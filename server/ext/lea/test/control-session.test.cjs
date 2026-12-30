@@ -392,3 +392,23 @@ test('an input that finds a retired bridge session never burns the last unit', a
     assert.equal((await call('/me',key)).record.quota_used,1);
   }
 });
+
+test('channel choice reaches the bridge: video -> snapshot -> video on the same session',async t=>{
+  const {issue,call,b}=await setup(t);
+  const {key}=await issue();
+  const start=await call('/control/connect',key,null,{channel:'video'});
+  assert.equal(start.status,200,JSON.stringify(start));
+  assert.equal(start.channel,'video');
+  assert.equal(b.session.fastSession.transportMode(),'frames');
+  const snap=await call('/control/connect',key,null,{channel:'snapshot'});
+  assert.equal(snap.status,200,JSON.stringify(snap));
+  assert.equal(snap.reused,true);
+  assert.equal(snap.channel,'snapshot');
+  // The bridge transport itself left the video lane, not just the local stream.
+  assert.equal(b.session.fastSession.transportMode(),'snapshot');
+  assert.equal((await call('/control/stream',key,start.control_id)).status,409);
+  assert.equal((await call('/control/frame',key,start.control_id)).status,200);
+  const back=await call('/control/connect',key,null,{channel:'video'});
+  assert.equal(back.channel,'video');
+  assert.equal(b.session.fastSession.transportMode(),'frames');
+});

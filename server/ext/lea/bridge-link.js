@@ -113,6 +113,13 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
       finally {release(s.binding);}
     },
     lease: s=>request(s.binding,s.path+'/lease',{reason:'app-wait',taskId:'ai-api',durationMs:120000}),
+    // Explicit channel choice into the bridge /fast/open: 'video' opens the
+    // continuous lane, 'snapshot' switches an open lane back to snapshot
+    // transport (the bridge ends any live stream with CHANNEL_CHANGE).
+    // The bridge re-decides from the signed entitlement ticket; this choice
+    // is never an entitlement claim.
+    openChannel: (s,ticket,channel)=>request(s.binding,s.path+'/fast/open',
+      {channel:channel==='video'?'video':'snapshot'},{ticket}),
     openVideo: (s,ticket)=>request(s.binding,s.path+'/fast/open',{channel:'video'},{ticket}),
     stream: (s,ticket,signal,refs)=>request(s.binding,s.path+'/fast/stream',null,{ticket,signal,stream:true,refs}),
     frame: (s,after)=>request(s.binding,s.path+'/frame/latest?allowHistorical=1'+

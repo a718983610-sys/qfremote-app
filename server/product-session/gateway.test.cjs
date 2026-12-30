@@ -89,8 +89,10 @@ function setup(identity = {account_id:'account-A',login_id:'login-A',login_gener
           revocation:{source_id:pins.revocation,...identity,device_id:id,binding_revision:v.binding,
             sequence:v.seq,state:v.revocation},
           license:{schema:'qfr.license-snapshot.v1',kind:pins.kind,source_id:pins.license,
-            license_revision:v.license,account_id:identity.account_id,channel:'web',state:'active',tier:'pro',
-            quota:{pc_max:null,mobile_max:null},entitlement_expires_at_ms:null,
+            license_revision:v.license,account_id:identity.account_id,channel:'web',state:'active',
+            tier:v.tier||'pro',
+            quota:(v.tier||'pro')==='pro'?{pc_max:null,mobile_max:null}:{pc_max:2,mobile_max:2},
+            entitlement_expires_at_ms:null,
             observed_at_ms:(now-1)*1000,valid_until_ms:(now+14)*1000}};
         v.onRead?.(grant);
         return grant;
@@ -351,7 +353,7 @@ const delay=ms=>new Promise(r=>setTimeout(r,ms));
 function localView({v,opts},behavior) {
   v.viewCalls=0;v.pulls=0;v.closed=0;
   opts.openReadonly=async (ident,access,ctx)=>{
-    v.viewCalls++;
+    v.viewCalls++;v.viewCtx=ctx;
     assert.equal(ident.account_id,identity.account_id);
     assert.equal(ident.login_id,identity.login_id);
     assert.equal(ident.login_generation,identity.login_generation);
@@ -499,4 +501,91 @@ test('ext HTTP receives two real decoded QFCore frames via actual inspected nati
   assert.equal(bytes.subarray(0,4).toString(),'QFV1');assert.equal(bytes.subarray(offset,offset+4).toString(),'QFV1');
   assert.ok(bytes.readBigUInt64BE(offset+4)>bytes.readBigUInt64BE(4));
   assert.ok(bytes.subarray(20,offset).some((x,i)=>(i%4!==3)&&x!==0));
+});
+
+
+test('channel: Pro + explicit video walks video, config and header say so',async t=>{
+  const {srv,v}=await start(t,f=>localView(f));
+  const {res}=await streamRequest(srv,{},{deviceId:target,channel:'video'});
+  assert.equal(res.statusCode,200);
+  assert.equal(res.headers['x-qfr-channel'],'video');
+  assert.equal(res.headers['x-qfr-channel-reason'],'PRO_ACTIVE');
+  assert.equal((await bodyOf(res)).length,48);
+  assert.equal(v.viewCtx.channel,'video');
+  assert.equal(v.viewCtx.requestedChannel,'video');
+  assert.equal(v.viewCtx.channelReason,'PRO_ACTIVE');
+});
+test('channel: Pro + explicit snapshot walks snapshot and paces frame pulls',async t=>{
+  const {srv,v}=await start(t,f=>{localView(f);f.opts.snapshotIntervalMs=150;});
+  const started=Date.now();
+  const {res}=await streamRequest(srv,{},{deviceId:target,channel:'snapshot'});
+  assert.equal(res.statusCode,200);
+  assert.equal(res.headers['x-qfr-channel'],'snapshot');
+  assert.equal(res.headers['x-qfr-channel-reason'],'SNAPSHOT_CHOSEN');
+  assert.equal((await bodyOf(res)).length,48);
+  assert.ok(Date.now()-started>=140,'snapshot pulls are paced, got '+(Date.now()-started)+'ms');
+  assert.equal(v.viewCtx.channel,'snapshot');
+});
+test('channel: ordinary/expired tier + video request downgrades to snapshot, never blocks',async t=>{
+  const {srv,v}=await start(t,f=>{localView(f);f.v.tier='standard';f.opts.snapshotIntervalMs=0;});
+  const {res}=await streamRequest(srv,{},{deviceId:target,channel:'video'});
+  assert.equal(res.statusCode,200);
+  assert.equal(res.headers['x-qfr-channel'],'snapshot');
+  assert.equal(res.headers['x-qfr-channel-reason'],'NOT_PRO');
+  assert.equal((await bodyOf(res)).length,48);
+  assert.equal(v.viewCtx.channel,'snapshot');
+  assert.equal(v.viewCtx.requestedChannel,'video');
+});
+test('channel: legacy client without a choice walks snapshot; reversed key order works',async t=>{
+  const {srv,v}=await start(t,f=>{localView(f);f.opts.snapshotIntervalMs=0;});
+  const legacy=await streamRequest(srv);
+  assert.equal(legacy.res.statusCode,200);
+  assert.equal(legacy.res.headers['x-qfr-channel'],'snapshot');
+  assert.equal(legacy.res.headers['x-qfr-channel-reason'],'CHANNEL_UNSPECIFIED');
+  await bodyOf(legacy.res);
+  await delay(50);v.pulls=0; // release viewing slot; fresh frame sequence
+  const body='{"channel":"video","deviceId":"'+target+'"}';
+  const reversed=await new Promise((resolve,reject)=>{
+    const req=http.request({host:'127.0.0.1',port:srv.address().port,path:viewRoute,method:'POST',
+      headers:{host:'portal.example.invalid',origin,cookie,'x-forwarded-proto':'https',
+        'sec-fetch-site':'same-origin','content-type':'application/json',
+        'content-length':Buffer.byteLength(body)},agent:false},res=>resolve(res));
+    req.on('error',reject);req.end(body);
+  });
+  assert.equal(reversed.statusCode,200);
+  assert.equal(reversed.headers['x-qfr-channel'],'video');
+  await bodyOf(reversed);
+  assert.equal(v.viewCalls,2);
+});
+test('channel: invalid values, duplicates, extra keys and channel off the view route are refused',async t=>{
+  const {srv,send,v}=await start(t,f=>localView(f));
+  for(const data of [{deviceId:target,channel:'fast'},{deviceId:target,channel:'video',command:'x'},
+      '{"deviceId":"'+target+'","channel":"video","channel":"snapshot"}',
+      '{"channel":"video"}','{"deviceId":"'+target+'","proActive":true,"channel":"video"}']){
+    const body=typeof data==='string'?data:JSON.stringify(data);
+    const res=await new Promise((resolve,reject)=>{
+      const req=http.request({host:'127.0.0.1',port:srv.address().port,path:viewRoute,method:'POST',
+        headers:{host:'portal.example.invalid',origin,cookie,'x-forwarded-proto':'https',
+          'sec-fetch-site':'same-origin','content-type':'application/json',
+          'content-length':Buffer.byteLength(body)},agent:false},r=>resolve(r));
+      req.on('error',reject);req.end(body);
+    });
+    assert.equal(res.statusCode,400,body);
+    assert.deepEqual(JSON.parse(await bodyOf(res)),{ok:false,code:'BAD_REQUEST'});
+  }
+  assert.deepEqual(await send(directory,{channel:'video'}),invalid);
+  assert.deepEqual(await send(session,{deviceId:target,channel:'video'}),invalid);
+  assert.equal(v.viewCalls,0);
+});
+test('channel: Pro expiring mid-video ends the segment so resume lands on snapshot',async t=>{
+  const {srv,v}=await start(t,f=>localView(f,async(v,n,frame)=>{
+    if(n===2){await delay(60);v.tier='standard';} // expired Pro is projected as standard
+    return n<=2?frame:null;
+  }));
+  const {res}=await streamRequest(srv,{},{deviceId:target,channel:'video'});
+  assert.equal(res.statusCode,200);
+  assert.equal(res.headers['x-qfr-channel'],'video');
+  const b=await bodyOf(res);await delay(50);
+  assert.equal(b.length,24,'only the pre-expiry frame was written');
+  assert.equal(v.closed,1);
 });
