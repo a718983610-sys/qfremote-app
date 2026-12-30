@@ -3748,7 +3748,17 @@ function updateKbBtn(view) {
    键盘事件假报成功；失败由调用方明示（输入行保留内容＋提示）。 */
 function sendTermText(text) {
   let doc = null;
-  try { doc = Sess.frame.contentDocument; } catch (e) { return false; }
+  try {
+    const w = Sess.frame && Sess.frame.contentWindow;
+    if (!Sess.active || !w || !w.terminal || w.terminal.State !== 3) return false;
+    const u = new URL(w.location.href, location.href);
+    const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+    if (u.origin !== location.origin || u.searchParams.getAll('node').length !== 1 ||
+        u.searchParams.getAll('qfm').length !== 1 || u.searchParams.get('qfm') !== 'frame' ||
+        bareNodeId(u.searchParams.get('node')) !== Sess.nodeid ||
+        bareNodeId(current) !== Sess.nodeid || (w.terminal.nodeid && bareNodeId(w.terminal.nodeid) !== Sess.nodeid)) return false;
+    doc = Sess.frame.contentDocument;
+  } catch (e) { return false; }
   if (!doc) return false;
   try {
     const ta = doc.querySelector('#p12 textarea, #p12 input[type="text"], textarea.xterm-helper-textarea, #termInput');
