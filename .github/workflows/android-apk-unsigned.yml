@@ -14,6 +14,9 @@ permissions:
 
 env:
   FLUTTER_VERSION: '3.47.8'
+  # The same lib/main.dart candidate as android.yml. Native QFCore uses
+  # android-ordinary-apk.yml, with its own verified deployment inputs.
+  QFR_SESSION_ENGINE: 'qfr.legacy.mesh.v1'
 
 jobs:
   unsigned:
@@ -47,6 +50,8 @@ jobs:
           policy_dir="$(mktemp -d)"
           javac -d "$policy_dir" android-app/android/buildSrc/src/main/java/qfremote/build/AppArtifactPolicy.java tools/android-artifact-policy/PolicyCheck.java
           java -cp "$policy_dir" PolicyCheck
+          javac -d "$policy_dir" android-app/android/buildSrc/src/main/java/qfremote/build/SessionEnginePolicy.java android-app/tool/SessionEnginePolicyCheck.java
+          java -cp "$policy_dir" SessionEnginePolicyCheck
           python3 tools/android-artifact-policy/signature_entries.py
 
       - name: Flutter
@@ -113,13 +118,17 @@ jobs:
           print(f"Gradle version metadata agrees with pubspec.yaml: {declared}")
           PY
           set -o pipefail
+          # AGP filters variants at configuration time. Task discovery and
+          # assembly must declare the same explicit Flutter session engine.
+          ENGINE64="$(printf 'QFR_SESSION_ENGINE=%s' "$QFR_SESSION_ENGINE" | base64 -w0)"
+          ARGS=(-Ptarget=lib/main.dart "-Pdart-defines=$ENGINE64")
           bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/test-gradle-retry.sh"
-          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt" ./gradlew :app:tasks --all --console=plain
+          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt" ./gradlew "${ARGS[@]}" :app:tasks --all --console=plain
           grep -Eq '^assembleUnsigned([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"
           if grep -Eq '^(assembleRelease|bundleRelease|packageRelease)([[:space:]]|$)' "$GITHUB_WORKSPACE/unsigned-evidence/app-tasks.txt"; then
             echo 'Unexpected release-producing task without signing input' >&2; exit 1
           fi
-          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/build.log" ./gradlew --console=plain :app:assembleUnsigned
+          bash "$GITHUB_WORKSPACE/tools/android-artifact-policy/gradle-retry.sh" "$GITHUB_WORKSPACE/unsigned-evidence/build.log" ./gradlew "${ARGS[@]}" --console=plain :app:assembleUnsigned
           # Verify the final app still ran R8. Every locked Flutter plugin
           # must have provided a runtime JAR, not a separately shrunk JAR.
           BUILD_LOG="$GITHUB_WORKSPACE/unsigned-evidence/build.log"
@@ -199,7 +208,7 @@ jobs:
           version = json.loads(Path('version.json').read_text())
           channel = {'version': version['version'], 'build': version['build'], 'commit': os.environ['GITHUB_SHA'],
                      'built_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(timespec='seconds'),
-                     'channel': 'unsigned', 'artifact': apk.name}
+                     'channel': 'unsigned', 'session_engine': os.environ['QFR_SESSION_ENGINE'], 'artifact': apk.name}
           (apk.parent / 'build-channel.json').write_text(json.dumps(channel, indent=2) + '\n')
           identity = {'artifact': apk.name, 'bytes': apk.stat().st_size, 'sha256': hashlib.sha256(apk.read_bytes()).hexdigest()}
           (apk.parent / 'apk-identity.json').write_text(json.dumps(identity, indent=2) + '\n')
