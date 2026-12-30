@@ -1799,7 +1799,7 @@ async function render() {
     S.route = { name: 'home', param: null };
   }
   if (S.route.name !== 'session') teardownSession();   // 离开会话路由即拆会话（定时器/监听/预热收编框归位）
-  else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
+  else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid || S.route.param === sessionRouteParam())) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
   const _key = _routeKey(S.route);
@@ -2339,6 +2339,9 @@ async function resolveDeviceId(name) {
 function sessionDeepLink(nodeid, vm) {
   return QF_CANON_ORIGIN + '/?node=' + encodeURIComponent(bareNodeId(nodeid)) + '&viewmode=' + vm + '&qfm=frame&hide=31';
 }
+function sessionRouteParam(nodeid = Sess.nodeid, vm = Sess.vm, name = Sess.name) {
+  return nodeid ? 'id:' + vm + ':' + bareNodeId(nodeid) : name;
+}
 
 /* ---------- 预热（phase-0 E8：Chromium 节流冷启 18–39s，预热是承重项） ---------- */
 const QF_PRE = { frame: null, nodeid: '', vm: 0, ready: false, t0: 0, warmMs: 0, navGen: 0, owner: '' };
@@ -2605,7 +2608,9 @@ function openSession(kind, ctx) {
   ctx = ctx || {};
   const name = ctx.name || '';
   const nodeid = bareNodeId(ctx.nodeid || '') || nodeIdFor(name);
-  QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid };
+  const selectedKind = QF_SESSION_VM[kind] ? kind : 'desktop';
+  const routeParam = sessionRouteParam(nodeid, QF_SESSION_VM[selectedKind], name);
+  QF_SESS_CTX = { kind: selectedKind, name, nodeid, routeParam };
   try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {}
   if (!name && !nodeid) { navigate('devices'); return; }
   /* 已在会话中再开会话（换设备/邀请打开等）：原地切换，不走 hash 导航——引擎框是
@@ -2613,14 +2618,14 @@ function openSession(kind, ctx) {
      吞回旧会话（影子 rig 实证，联合历史污染即 phase-0 条 12 的本体）。 */
   if (Sess.active && S.route && S.route.name === 'session') {
     const view = $('#view');
-    try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
-    if (view) { Views.session(view, name || nodeid); return; }
+    try { history.replaceState(null, '', '#session/' + encodeURIComponent(routeParam)); } catch (e) {}
+    if (view) { Views.session(view, routeParam); return; }
   }
-  navigate('session', name || nodeid);
+  navigate('session', routeParam);
   /* 兜底：hash 导航若仍被联合历史吞掉（会话未在 350ms 内激活），replaceState 复位后直渲 */
   setTimeout(() => {
     if (!Sess.active && QF_SESS_CTX && QF_SESS_CTX.name === name && QF_SESS_CTX.nodeid === nodeid && parseRoute().name === 'session') {
-      try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
+      try { history.replaceState(null, '', '#session/' + encodeURIComponent(routeParam)); } catch (e) {}
       render();
     }
   }, 350);
@@ -2776,17 +2781,19 @@ Views.session = async function (view, param) {
   teardownSession();
   Sess.active = true; // W-14：active 在 teardown 之后的第一行置位（任何 await 之前），缩窄升级窗口
   const gen = Sess.gen;
-  const ctx = (QF_SESS_CTX && (QF_SESS_CTX.name === param || QF_SESS_CTX.nodeid === param)) ? QF_SESS_CTX : null;
+  const ctx = (QF_SESS_CTX && (QF_SESS_CTX.name === param || QF_SESS_CTX.nodeid === param || QF_SESS_CTX.routeParam === param)) ? QF_SESS_CTX : null;
+  const pinned = !ctx && /^id:(?:(11|12|13):)?(.+)$/.exec(param || '');
   if (!ctx && param) {
     let closed = '';
     try { closed = sessionStorage.getItem('qfSessClosed') || ''; } catch (e) {}
     let closedList = []; try { closedList = JSON.parse(closed || '[]'); if (!Array.isArray(closedList)) closedList = [closed]; } catch (e) { closedList = closed ? [closed] : []; }
-    if (closedList.includes(param) || closedList.includes(bareNodeId(param))) { try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {} navigate('devices'); return; }
+    if (closedList.includes(param) || closedList.includes(bareNodeId(pinned ? pinned[2] : param))) { try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {} navigate('devices'); return; }
   }
-  const kind = ctx ? ctx.kind : 'desktop';
+  const kind = ctx ? ctx.kind : pinned ? QF_SESSION_KIND[Number(pinned[1] || 11)] : 'desktop';
   let name = ctx ? (ctx.name || '') : '';
-  let nodeid = ctx ? bareNodeId(ctx.nodeid || '') : '';
-  if (!ctx && param) {
+  let nodeid = ctx ? bareNodeId(ctx.nodeid || '') : pinned ? bareNodeId(pinned[2]) : '';
+  if (pinned) name = (nodeMapCache && nodeMapCache.byId && nodeMapCache.byId.get(nodeid)) || nodeid;
+  if (!ctx && !pinned && param) {
     /* DS P2-3：无 ctx 直达/刷新时 param 可能是裸 nodeid（邀请打开的会话
        URL 规范化为 #session/<nodeid>）——先按 id 反查设备名（byId 映射，
        邀请行同款口径），命中即按 id 定址，不再无条件当设备名解析。 */
@@ -2920,7 +2927,7 @@ async function buildSessionFrame(view, preflightResult) {
   f.removeAttribute('aria-hidden'); f.tabIndex = 0;
   Sess.frame = f; Sess.adopted = true;
   /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
-  try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
+  try { const want = '#session/' + encodeURIComponent(sessionRouteParam()); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
   syncSessionFrameGeometry();
   sessDelay(() => syncSessionFrameGeometry(), 80);
   startSentinel(view);
@@ -3104,7 +3111,7 @@ function startSentinel(view) {
     /* 顶层 URL 规范化守卫（条 12）：引擎内部历史若把顶层 URL 回卷到别处，
        以 replaceState 静默复位本会话路由（不触发渲染）；用户退出走 popstate
        链与 exitSession（Sess.active 先置假），不被本守卫打架。 */
-    try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
+    try { const want = '#session/' + encodeURIComponent(sessionRouteParam()); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
     injectFrameGuard();
     injectDeskGestures();
     /* URL 规范化守卫：框内逃逸（丢 qfm 标记）拉回 hide 形态，上限 3 次防循环；
@@ -3506,7 +3513,7 @@ function wireSession(view) {
   sessOn(window, 'popstate', () => {
     if (!Sess.active || !Sess.trapArmed) return;
     if (sessionBackChain(view)) {
-      history.pushState({ qfSessTrap: 1 }, '', '#session/' + encodeURIComponent(Sess.name || Sess.nodeid));
+      history.pushState({ qfSessTrap: 1 }, '', '#session/' + encodeURIComponent(sessionRouteParam()));
     } else { Sess.trapArmed = false; exitSession(); }
   });
   sessOn(document, 'fullscreenchange', () => {
