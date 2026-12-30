@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD fd35605] fix(connect): discard deferred touches after their session or control channel changes
+ Date: Wed Dec 30 15:57:14 2026 +0800
+ 2 files changed, 41 insertions(+), 3 deletions(-)
+ create mode 100644 server/ext/test-connect-gesture.cjs

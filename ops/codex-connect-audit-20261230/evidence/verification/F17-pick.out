@@ -1,0 +1,5 @@
+Auto-merging server/ext/product-session/gateway.cjs
+[detached HEAD d7c947c] fix(connect): isolate concurrent view resources instead of locking the entire account
+ Date: Wed Dec 30 16:16:05 2026 +0800
+ 3 files changed, 82 insertions(+), 7 deletions(-)
+ create mode 100644 server/ext/test-connect-streams.cjs

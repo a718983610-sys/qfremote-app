@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+ok 1 - actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+  ---
+  duration_ms: 392.359757
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 501.186681

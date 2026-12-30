@@ -1,0 +1,82 @@
+TAP version 13
+# Subtest: terminal text cannot reach old device
+not ok 1 - terminal text cannot reach old device
+  ---
+  duration_ms: 1526.62115
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:14:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:15:41)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: terminal text cannot reach different frame document
+not ok 2 - terminal text cannot reach different frame document
+  ---
+  duration_ms: 63.258947
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:14:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:15:41)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: terminal text cannot reach closed terminal transport
+not ok 3 - terminal text cannot reach closed terminal transport
+  ---
+  duration_ms: 50.318608
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:14:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-terminal-target.cjs:15:41)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: terminal on the original connected device remains usable without a health or receipt gate
+ok 4 - terminal on the original connected device remains usable without a health or receipt gate
+  ---
+  duration_ms: 49.72686
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 1
+# fail 3
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1910.241657

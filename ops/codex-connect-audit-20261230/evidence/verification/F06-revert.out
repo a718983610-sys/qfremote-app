@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 71040b9] Revert "fix(connect): bind connection and text dispatch to the exact original device"
+ Date: Wed Dec 30 23:54:06 2026 +0800
+ 2 files changed, 13 insertions(+), 61 deletions(-)
+ delete mode 100644 server/ext/test-connect-target.cjs

@@ -1,0 +1,4 @@
+[detached HEAD ce4c469] fix(connect): keep mobile presence observations out of session admission
+ Date: Wed Dec 30 15:42:03 2026 +0800
+ 2 files changed, 58 insertions(+), 24 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-presence.cjs

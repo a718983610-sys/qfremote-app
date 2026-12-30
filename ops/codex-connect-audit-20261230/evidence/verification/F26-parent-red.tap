@@ -1,0 +1,38 @@
+TAP version 13
+# Subtest: Unicode typing respects the user/control read-only input flag just like mouse and touch
+not ok 1 - Unicode typing respects the user/control read-only input flag just like mouse and touch
+  ---
+  duration_ms: 3502.791001
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-mm8uhv66/worktree/server/ext/test-connect-text-permission.cjs:9:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-mm8uhv66/worktree/server/ext/test-connect-text-permission.cjs:10:39)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: default input permission remains open without requiring a health sample or receipt
+ok 2 - default input permission remains open without requiring a health sample or receipt
+  ---
+  duration_ms: 386.104809
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5040.959249

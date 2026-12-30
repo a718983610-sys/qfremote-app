@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 8c97b51] fix(connect): respect the explicit read-only flag for Unicode typing
+ Date: Wed Dec 30 23:32:16 2026 +0800
+ 2 files changed, 16 insertions(+), 1 deletion(-)
+ create mode 100644 server/ext/test-connect-text-permission.cjs

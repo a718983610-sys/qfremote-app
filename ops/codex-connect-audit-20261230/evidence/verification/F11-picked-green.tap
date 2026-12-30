@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: a session URL pins the immutable device id instead of a name that another computer can acquire
+ok 1 - a session URL pins the immutable device id instead of a name that another computer can acquire
+  ---
+  duration_ms: 1112.958665
+  type: 'test'
+  ...
+# Subtest: mobile interprets pinned encoded device routes without turning an id into a name or another mode
+ok 2 - mobile interprets pinned encoded device routes without turning an id into a name or another mode
+  ---
+  duration_ms: 432.26284
+  type: 'test'
+  ...
+# Subtest: refresh of an explicit device-id route cannot resolve the id as another device name
+ok 3 - refresh of an explicit device-id route cannot resolve the id as another device name
+  ---
+  duration_ms: 73.538194
+  type: 'test'
+  ...
+# Subtest: reload preserves terminal or files mode on the same immutable target
+ok 4 - reload preserves terminal or files mode on the same immutable target
+  ---
+  duration_ms: 100.058463
+  type: 'test'
+  ...
+# Subtest: duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+ok 5 - duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+  ---
+  duration_ms: 41.823099
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2096.867448

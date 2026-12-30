@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 804a10f] fix(connect): bind terminal text to the original active device transport
+ Date: Wed Dec 30 16:56:37 2026 +0800
+ 2 files changed, 30 insertions(+), 1 deletion(-)
+ create mode 100644 server/ext/test-connect-terminal-target.cjs

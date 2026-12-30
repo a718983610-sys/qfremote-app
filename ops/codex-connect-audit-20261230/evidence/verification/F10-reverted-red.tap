@@ -1,0 +1,99 @@
+TAP version 13
+# Subtest: a connected label with a non-connected redirector cannot claim transport connected
+not ok 1 - a connected label with a non-connected redirector cannot claim transport connected
+  ---
+  duration_ms: 2376.705132
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected "actual" to be strictly unequal to:
+    
+    'connected'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'connected'
+  actual: 'connected'
+  operator: 'notStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:11:61)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: connection latency includes resolution and preflight and is not overwritten by reconnect
+not ok 2 - connection latency includes resolution and preflight and is not overwritten by reconnect
+  ---
+  duration_ms: 81.707254
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:13:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    500 !== 900
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 900
+  actual: 500
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:14:89)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: canvas dimensions and FirstDraw screen-size flag cannot invent a first picture or host receipt
+not ok 3 - canvas dimensions and FirstDraw screen-size flag cannot invent a first picture or host receipt
+  ---
+  duration_ms: 143.412611
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:18:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:20:9)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a failed draw and a draw from a superseded device do not fabricate a first picture
+not ok 4 - a failed draw and a draw from a superseded device do not fabricate a first picture
+  ---
+  duration_ms: 115.175052
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:23:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - null
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: ~
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-measurements.cjs:24:139)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3072.128555

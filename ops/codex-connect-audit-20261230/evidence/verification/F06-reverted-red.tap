@@ -1,0 +1,170 @@
+TAP version 13
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A-other&qfm=frame
+not ok 1 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A-other&qfm=frame
+  ---
+  duration_ms: 1612.070516
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:23:46)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-B&qfm=warm\#node=device-A&qfm=frame
+not ok 2 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-B&qfm=warm\#node=device-A&qfm=frame
+  ---
+  duration_ms: 49.109104
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:23:46)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&node=device-B&qfm=frame
+not ok 3 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&node=device-B&qfm=frame
+  ---
+  duration_ms: 58.625013
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:23:46)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&qfm=frame-other
+not ok 4 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&qfm=frame-other
+  ---
+  duration_ms: 38.116907
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:23:46)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://other.example/console-engine/?node=device-A&qfm=frame
+not ok 5 - a similar or ambiguous frame URL cannot receive the original connection: https://other.example/console-engine/?node=device-A&qfm=frame
+  ---
+  duration_ms: 58.30184
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:22:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:23:46)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a stale currentNode or stale redirector never receives connect, text, or clipboard for another device
+not ok 6 - a stale currentNode or stale redirector never receives connect, text, or clipboard for another device
+  ---
+  duration_ms: 34.038329
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:25:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:28:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: encoded legitimate device IDs reconnect to exactly that device without a substring comparison
+not ok 7 - encoded legitimate device IDs reconnect to exactly that device without a substring comparison
+  ---
+  duration_ms: 59.606583
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:34:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-target.cjs:36:40)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: an authenticated original frame remains usable for text and clipboard independently of picture freshness
+ok 8 - an authenticated original frame remains usable for text and clipboard independently of picture freshness
+  ---
+  duration_ms: 24.684375
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 1
+# fail 7
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2064.805233

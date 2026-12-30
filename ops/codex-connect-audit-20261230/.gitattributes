@@ -1,0 +1,2 @@
+# Preserve raw TAP and command output exactly, including diagnostic whitespace.
+evidence/** -whitespace

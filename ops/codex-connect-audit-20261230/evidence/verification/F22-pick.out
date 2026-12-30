@@ -1,0 +1,5 @@
+Auto-merging android-app/lib/main.dart
+[detached HEAD 598275e] fix(connect): keep mobile page recovery alive without a health veto or retry ceiling
+ Date: Wed Dec 30 16:36:19 2026 +0800
+ 2 files changed, 26 insertions(+), 12 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-page-retry.cjs

@@ -1,0 +1,122 @@
+TAP version 13
+# Subtest: corrupt API binding state is rejected without replacing the original file: invalid JSON
+ok 1 - corrupt API binding state is rejected without replacing the original file: invalid JSON
+  ---
+  duration_ms: 3.187594
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: missing rows
+not ok 2 - corrupt API binding state is rejected without replacing the original file: missing rows
+  ---
+  duration_ms: 1.658107
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:9:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:12:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: wrong row container
+not ok 3 - corrupt API binding state is rejected without replacing the original file: wrong row container
+  ---
+  duration_ms: 0.835858
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:9:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:12:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: malformed row
+not ok 4 - corrupt API binding state is rejected without replacing the original file: malformed row
+  ---
+  duration_ms: 0.800606
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:9:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:12:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: duplicate row
+not ok 5 - corrupt API binding state is rejected without replacing the original file: duplicate row
+  ---
+  duration_ms: 1.554383
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:9:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:12:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: unbound device record
+not ok 6 - corrupt API binding state is rejected without replacing the original file: unbound device record
+  ---
+  duration_ms: 0.597165
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:9:3'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-key-state.cjs:12:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a well-formed bound key can be read after process restart
+ok 7 - a well-formed bound key can be read after process restart
+  ---
+  duration_ms: 0.672597
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 2
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 114.131819

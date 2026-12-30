@@ -1,0 +1,4 @@
+[detached HEAD a4b80b9] fix(connect): execute the mobile session probe and read the live lexical session
+ Date: Wed Dec 30 15:57:55 2026 +0800
+ 2 files changed, 18 insertions(+), 3 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-probe.cjs

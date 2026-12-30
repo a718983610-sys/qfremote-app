@@ -1,0 +1,5 @@
+Auto-merging android-app/lib/main.dart
+[detached HEAD d121b03] Revert "fix(connect): keep mobile presence observations out of session admission"
+ Date: Wed Dec 30 23:48:13 2026 +0800
+ 2 files changed, 24 insertions(+), 58 deletions(-)
+ delete mode 100644 server/ext/test-connect-mobile-presence.cjs

@@ -1,0 +1,6 @@
+Auto-merging android-app/lib/main.dart
+Auto-merging server/webapp/app.js
+[detached HEAD 346fa24] fix(connect): keep audited session controls and diagnostics in the neutral palette
+ Date: Wed Dec 30 16:40:30 2026 +0800
+ 6 files changed, 141 insertions(+), 82 deletions(-)
+ create mode 100644 server/ext/test-connect-palette.cjs

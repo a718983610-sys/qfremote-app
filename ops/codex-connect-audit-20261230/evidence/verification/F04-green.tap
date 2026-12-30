@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: Android actual session observer never terminates a desired connection because a stage or total budget expired
+ok 1 - Android actual session observer never terminates a desired connection because a stage or total budget expired
+  ---
+  duration_ms: 3680.762668
+  type: 'test'
+  ...
+# Subtest: Android actual watchdog callback cannot turn a connecting observation into terminal failure
+ok 2 - Android actual watchdog callback cannot turn a connecting observation into terminal failure
+  ---
+  duration_ms: 2676.928816
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6646.002459

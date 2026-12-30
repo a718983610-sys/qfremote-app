@@ -1,0 +1,52 @@
+TAP version 13
+# Subtest: corrupt API binding state is rejected without replacing the original file: invalid JSON
+ok 1 - corrupt API binding state is rejected without replacing the original file: invalid JSON
+  ---
+  duration_ms: 7.181962
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: missing rows
+ok 2 - corrupt API binding state is rejected without replacing the original file: missing rows
+  ---
+  duration_ms: 3.889938
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: wrong row container
+ok 3 - corrupt API binding state is rejected without replacing the original file: wrong row container
+  ---
+  duration_ms: 2.512031
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: malformed row
+ok 4 - corrupt API binding state is rejected without replacing the original file: malformed row
+  ---
+  duration_ms: 6.24648
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: duplicate row
+ok 5 - corrupt API binding state is rejected without replacing the original file: duplicate row
+  ---
+  duration_ms: 2.526589
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: unbound device record
+ok 6 - corrupt API binding state is rejected without replacing the original file: unbound device record
+  ---
+  duration_ms: 1.766547
+  type: 'test'
+  ...
+# Subtest: a well-formed bound key can be read after process restart
+ok 7 - a well-formed bound key can be read after process restart
+  ---
+  duration_ms: 2.046973
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 228.684179

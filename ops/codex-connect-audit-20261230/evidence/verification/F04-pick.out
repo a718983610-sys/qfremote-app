@@ -1,0 +1,5 @@
+Auto-merging android-app/lib/main.dart
+[detached HEAD 9948514] fix(connect): stop mobile observation budgets from ending live connection intent
+ Date: Wed Dec 30 15:48:13 2026 +0800
+ 2 files changed, 60 insertions(+), 21 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-timeout.cjs

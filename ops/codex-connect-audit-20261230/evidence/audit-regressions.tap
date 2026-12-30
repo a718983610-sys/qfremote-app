@@ -1,0 +1,80 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# Subtest: existing Windows module suite: client-version-test
+ok 1 - existing Windows module suite: client-version-test
+  ---
+  duration_ms: 379.354828
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: devices-test
+ok 2 - existing Windows module suite: devices-test
+  ---
+  duration_ms: 258.196527
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: installer-launch-test
+ok 3 - existing Windows module suite: installer-launch-test
+  ---
+  duration_ms: 102.110283
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: update-test
+ok 4 - existing Windows module suite: update-test
+  ---
+  duration_ms: 18199.122849
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: update-override-test
+ok 5 - existing Windows module suite: update-override-test
+  ---
+  duration_ms: 1832.584821
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: svc-urls-test
+ok 6 - existing Windows module suite: svc-urls-test
+  ---
+  duration_ms: 249.229141
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: views-test
+ok 7 - existing Windows module suite: views-test
+  ---
+  duration_ms: 116.640405
+  type: 'test'
+  ...
+# Subtest: existing Windows module suite: license-test
+ok 8 - existing Windows module suite: license-test
+  ---
+  duration_ms: 302.997096
+  type: 'test'
+  ...
+# Subtest: existing USH JSON and input envelope parser tests run as a native Linux binary
+ok 9 - existing USH JSON and input envelope parser tests run as a native Linux binary
+  ---
+  duration_ms: 595.216327
+  type: 'test'
+  ...
+# Subtest: existing server suite with explicitly provisioned test license state: test-presence.js
+ok 10 - existing server suite with explicitly provisioned test license state: test-presence.js
+  ---
+  duration_ms: 12158.156975
+  type: 'test'
+  ...
+# Subtest: existing server suite with explicitly provisioned test license state: test-guardcheck.js
+ok 11 - existing server suite with explicitly provisioned test license state: test-guardcheck.js
+  ---
+  duration_ms: 541.4555
+  type: 'test'
+  ...
+1..11
+# tests 11
+# suites 0
+# pass 11
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 35104.047524

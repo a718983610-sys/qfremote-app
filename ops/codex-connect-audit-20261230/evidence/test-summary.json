@@ -1,0 +1,66 @@
+{
+  "implementationHead": "c41114d76f41a15383417dadaa1a3a770144cd49",
+  "fixes": 26,
+  "focusedPass": 85,
+  "totalPass": 217,
+  "knownTodo": 2,
+  "designIntegrationGaps": 6,
+  "baselineOnlyFail": 2,
+  "groups": {
+    "final-node.tap": {
+      "tests": 136,
+      "pass": 136,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "audit-contracts.tap": {
+      "tests": 15,
+      "pass": 13,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 2
+    },
+    "audit-http.tap": {
+      "tests": 7,
+      "pass": 7,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "audit-regressions.tap": {
+      "tests": 11,
+      "pass": 11,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "final-server.tap": {
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "baseline-server.tap": {
+      "tests": 6,
+      "pass": 4,
+      "fail": 2,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    "web-browser-final.out": {
+      "pass": 37
+    },
+    "matrix-browser-final.out": {
+      "pass": 9
+    }
+  },
+  "counting": "Node/Playwright test items; no internal assertions or repeated proof runs added"
+}

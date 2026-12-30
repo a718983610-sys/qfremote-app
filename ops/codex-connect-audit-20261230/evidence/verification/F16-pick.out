@@ -1,0 +1,4 @@
+[detached HEAD 8d0d672] fix(connect): keep client health hints out of gateway authorization
+ Date: Wed Dec 30 16:14:27 2026 +0800
+ 2 files changed, 33 insertions(+), 9 deletions(-)
+ create mode 100644 server/ext/test-connect-gateway-hints.cjs

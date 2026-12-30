@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: Unicode typing respects the user/control read-only input flag just like mouse and touch
+ok 1 - Unicode typing respects the user/control read-only input flag just like mouse and touch
+  ---
+  duration_ms: 3670.258627
+  type: 'test'
+  ...
+# Subtest: default input permission remains open without requiring a health sample or receipt
+ok 2 - default input permission remains open without requiring a health sample or receipt
+  ---
+  duration_ms: 62.388055
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4421.260142

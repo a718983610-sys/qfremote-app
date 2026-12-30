@@ -1,0 +1,24 @@
+{
+  "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+  "node": "v24.22.3",
+  "dart": "Dart SDK version: 3.14.5 (stable) (Tue Dec 22 00:00:35 2026 -0800) on \"linux_x64\"",
+  "tools": {
+    "chromium": "/usr/bin/chromium",
+    "gcc": "/usr/bin/gcc",
+    "flutter": null,
+    "electron": null,
+    "wine64": null,
+    "x86_64-w64-mingw32-gcc": null
+  },
+  "chromiumVersion": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+  "flutterProvisionAttempts": [
+    {
+      "url": "https://storage.googleapis.com/flutter_infra_release/flutter/releases/releases_linux.json",
+      "httpStatus": 404
+    },
+    {
+      "url": "https://storage.flutter-io.cn/flutter_infra_release/flutter/releases/releases_linux.json",
+      "result": "timeout after 20 seconds, no response body"
+    }
+  ]
+}

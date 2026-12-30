@@ -1,0 +1,5 @@
+Auto-merging android-app/lib/main.dart
+[detached HEAD d44c45e] fix(connect): discard mobile frame observations from a superseded device or attempt
+ Date: Wed Dec 30 15:50:13 2026 +0800
+ 2 files changed, 48 insertions(+), 3 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-observer.cjs

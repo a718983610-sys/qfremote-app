@@ -1,0 +1,143 @@
+TAP version 13
+# Subtest: server Pro decision: standard
+ok 1 - server Pro decision: standard
+  ---
+  duration_ms: 32.651984
+  type: 'test'
+  ...
+# Subtest: server Pro decision: permanent
+ok 2 - server Pro decision: permanent
+  ---
+  duration_ms: 2.3157
+  type: 'test'
+  ...
+# Subtest: server Pro decision: one second before expiry
+ok 3 - server Pro decision: one second before expiry
+  ---
+  duration_ms: 3.782333
+  type: 'test'
+  ...
+# Subtest: server Pro decision: exact expiry
+ok 4 - server Pro decision: exact expiry
+  ---
+  duration_ms: 11.893246
+  type: 'test'
+  ...
+# Subtest: server Pro decision: one second after expiry
+ok 5 - server Pro decision: one second after expiry
+  ---
+  duration_ms: 0.28366
+  type: 'test'
+  ...
+# Subtest: an owned bound key follows account Pro expiry and renewal without granting another account or device
+ok 6 - an owned bound key follows account Pro expiry and renewal without granting another account or device
+  ---
+  duration_ms: 14.073794
+  type: 'test'
+  ...
+# Subtest: all user API permissions default to allow and explicit input off does not turn screen off
+ok 7 - all user API permissions default to allow and explicit input off does not turn screen off
+  ---
+  duration_ms: 6.106365
+  type: 'test'
+  ...
+# Subtest: damaged permission state refuses writes and retains original bytes: {"broken":
+ok 8 - damaged permission state refuses writes and retains original bytes: {"broken":
+  ---
+  duration_ms: 27.523327
+  type: 'test'
+  ...
+# Subtest: damaged permission state refuses writes and retains original bytes: []
+ok 9 - damaged permission state refuses writes and retains original bytes: []
+  ---
+  duration_ms: 4.551782
+  type: 'test'
+  ...
+# Subtest: damaged permission state refuses writes and retains original bytes: {"alice":{"generation":1,"settings":{}}}
+ok 10 - damaged permission state refuses writes and retains original bytes: {"alice":{"generation":1,"settings":{}}}
+  ---
+  duration_ms: 43.015163
+  type: 'test'
+  ...
+# Subtest: missing native read-only component reports unavailable instead of inventing pixels
+ok 11 - missing native read-only component reports unavailable instead of inventing pixels
+  ---
+  duration_ms: 26.702673
+  type: 'test'
+  ...
+# Subtest: malformed native configuration refuses assembly and preserves its source file
+ok 12 - malformed native configuration refuses assembly and preserves its source file
+  ---
+  duration_ms: 80.430884
+  type: 'test'
+  ...
+# Subtest: missing real host receipt/session composition is a visible capability gap
+ok 13 - missing real host receipt/session composition is a visible capability gap
+  ---
+  duration_ms: 7.541971
+  type: 'test'
+  ...
+# Subtest: Pro desktop opening must ask video or snapshot
+not ok 14 - Pro desktop opening must ask video or snapshot # TODO G1: channel selection is not connected to a real fast-video provider
+  ---
+  duration_ms: 2691.373082
+  type: 'test'
+  location: '/workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-contracts.cjs:52:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    0 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 0
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-contracts.cjs:55:9)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: running Android clients must automatically advance after a validated newer release
+not ok 15 - running Android clients must automatically advance after a validated newer release # TODO G5: existing policy is remind-only; automatic installation and session handoff are not wired
+  ---
+  duration_ms: 3988.553684
+  type: 'test'
+  location: '/workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-contracts.cjs:57:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/tmp/connect-update-policy-acbVJJ/check.dart': Failed assertion: line 3 pos 242: 'd!=UpdateDecision.remind': is not true.
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/tmp/connect-update-policy-acbVJJ/check.dart:3:242)
+    #3      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+    #4      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-contracts.cjs:65:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..15
+# tests 15
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 2
+# duration_ms 7937.380933

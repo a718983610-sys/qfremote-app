@@ -1,0 +1,99 @@
+TAP version 13
+# Subtest: session controls, status and diagnostics use a neutral palette at 390px
+not ok 1 - session controls, status and diagnostics use a neutral palette at 390px
+  ---
+  duration_ms: 4031.194789
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:6:31'
+  failureType: 'testCodeFailure'
+  error: 'non-neutral session color: rgb(36, 112, 224)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:14:101)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: session controls, status and diagnostics use a neutral palette at 1440px
+not ok 2 - session controls, status and diagnostics use a neutral palette at 1440px
+  ---
+  duration_ms: 1451.599151
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:6:31'
+  failureType: 'testCodeFailure'
+  error: 'non-neutral session color: rgb(36, 112, 224)'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: '=='
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:14:101)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: valid Pro uses black and gold while expired Pro returns to neutral controls
+not ok 3 - valid Pro uses black and gold while expired Pro returns to neutral controls
+  ---
+  duration_ms: 1485.804132
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:16:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'true'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'true'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:24:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: actual native palette getters return neutral RGB values in both saved theme modes
+not ok 4 - actual native palette getters return neutral RGB values in both saved theme modes
+  ---
+  duration_ms: 674.092935
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:28:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/connect-verify-nv1jfugl/connect-native-palette-Aiyumm/check.dart': Failed assertion: line 68 pos 295: 'r==g&&g==b': is not true.
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/connect-verify-nv1jfugl/connect-native-palette-Aiyumm/check.dart:68:295)
+    #3      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+    #4      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-nv1jfugl/worktree/server/ext/test-connect-palette.cjs:39:185)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 0
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 9420.09035

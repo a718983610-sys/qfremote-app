@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD e570da0] Revert "fix(connect): label clipboard typing as submitted without inventing host execution"
+ Date: Wed Dec 30 23:59:47 2026 +0800
+ 2 files changed, 1 insertion(+), 14 deletions(-)
+ delete mode 100644 server/ext/test-connect-input-status.cjs

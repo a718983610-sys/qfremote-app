@@ -1,0 +1,73 @@
+TAP version 13
+# Subtest: Android actual session observer never terminates a desired connection because a stage or total budget expired
+not ok 1 - Android actual session observer never terminates a desired connection because a stage or total budget expired
+  ---
+  duration_ms: 550.114609
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-timeout.cjs:4:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/connect-verify-suigim86/connect-mobile-timeout-hfIeGS/check.dart': Failed assertion: line 70 pos 10: 'p._sessionConnecting': long wait must continue
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/connect-verify-suigim86/connect-mobile-timeout-hfIeGS/check.dart:70:10)
+    <asynchronous suspension>
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-timeout.cjs:36:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: Android actual watchdog callback cannot turn a connecting observation into terminal failure
+not ok 2 - Android actual watchdog callback cannot turn a connecting observation into terminal failure
+  ---
+  duration_ms: 991.136841
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-timeout.cjs:39:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/connect-verify-suigim86/connect-mobile-watchdog-5NOP4q/check.dart': Failed assertion: line 32 pos 111: 'p.failures==0': is not true.
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/connect-verify-suigim86/connect-mobile-watchdog-5NOP4q/check.dart:32:111)
+    #3      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+    #4      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-timeout.cjs:55:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1657.541762

@@ -1,0 +1,6 @@
+Auto-merging android-app/lib/core/session_stage.dart
+Auto-merging server/webapp/app.js
+[detached HEAD 0be8d02] fix(connect): persist immutable device and mode in session routes across refresh
+ Date: Wed Dec 30 16:11:58 2026 +0800
+ 3 files changed, 70 insertions(+), 18 deletions(-)
+ create mode 100644 server/ext/test-connect-route.cjs

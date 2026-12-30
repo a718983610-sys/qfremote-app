@@ -1,0 +1,16 @@
+
+Running 9 tests using 1 worker
+
+(node:141106) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:31:1 › cold connection ignores stale telemetry and separately observes transport and first picture
+[2/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:35:1 › warm opening still binds the exact original device
+[3/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:38:1 › the actual device-list Connect button opens the owned session without a pairing action
+[4/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:45:1 › offline host waits and automatically connects when the same host comes online
+[5/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:49:1 › network flash and long background scheduling pause recover the same device
+[6/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:54:1 › actual fixture server process restart reconnects to the original device
+[7/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:60:1 › two mobile browser contexts retain independent streams and closing A leaves B drawing and accepting input
+[8/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:70:1 › explicit disconnect stops all automatic reconnection while another viewer continues
+[9/9] ops/codex-connect-audit-20261230/fixtures/matrix.spec.mjs:74:1 › keyboard mouse touch and clipboard use one snapshot session without fabricated host execution
+  9 passed (2.5m)

@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 00e05db] Revert "fix(connect): discard deferred touches after their session or control channel changes"
+ Date: Wed Dec 30 23:54:45 2026 +0800
+ 2 files changed, 3 insertions(+), 41 deletions(-)
+ delete mode 100644 server/ext/test-connect-gesture.cjs

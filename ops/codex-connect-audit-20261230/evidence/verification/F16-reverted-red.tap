@@ -1,0 +1,39 @@
+TAP version 13
+# Subtest: client health, directory and expiry hints cannot veto independently verified sign-in
+not ok 1 - client health, directory and expiry hints cannot veto independently verified sign-in
+  ---
+  duration_ms: 56.861305
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-gateway-hints.cjs:19:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    device-offline
+    
+    403 !== 200
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 200
+  actual: 403
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-gateway-hints.cjs:23:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: ignoring client health hints still requires the genuine credential and trusted origin
+ok 2 - ignoring client health hints still requires the genuine credential and trusted origin
+  ---
+  duration_ms: 18.227705
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 310.276282

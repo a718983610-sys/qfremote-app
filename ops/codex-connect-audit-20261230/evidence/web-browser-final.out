@@ -1,0 +1,44 @@
+
+Running 37 tests using 1 worker
+
+(node:137356) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/37] server/webapp/tests/browser.spec.mjs:33:1 › anonymous boot renders the login form without script errors
+[2/37] server/webapp/tests/browser.spec.mjs:41:1 › legacy saved passwords are removed and only the account is filled
+[3/37] server/webapp/tests/browser.spec.mjs:53:1 › login succeeds with remembered account and never saves the password
+[4/37] server/webapp/tests/browser.spec.mjs:66:1 › failed login restores the submit button with an error
+[5/37] server/webapp/tests/browser.spec.mjs:76:3 › cached shell navigation works at 320px
+[6/37] server/webapp/tests/browser.spec.mjs:76:3 › cached shell navigation works at 390px
+[7/37] server/webapp/tests/browser.spec.mjs:76:3 › cached shell navigation works at 820px
+[8/37] server/webapp/tests/browser.spec.mjs:76:3 › cached shell navigation works at 1440px
+[9/37] server/webapp/tests/browser.spec.mjs:90:1 › account change removes old devices and management UI when stats fails
+[10/37] server/webapp/tests/browser.spec.mjs:103:1 › switching conversations keeps separate in-memory drafts
+[11/37] server/webapp/tests/browser.spec.mjs:117:1 › QA drawer: real burger, menu item auto-closes, scrim and Escape close at 390px
+[12/37] server/webapp/tests/browser.spec.mjs:135:1 › QA drawer: crossing to desktop width closes drawer without residue (D03/E13)
+[13/37] server/webapp/tests/browser.spec.mjs:146:1 › QA account menu: items readable (not white-on-white) and Escape closes menu first
+[14/37] server/webapp/tests/browser.spec.mjs:157:1 › QA search: empty and unmatched queries do not navigate (V01)
+[15/37] server/webapp/tests/browser.spec.mjs:170:1 › QA modal: nested dialogs, real Escape closes only top layer (M03)
+[16/37] server/webapp/tests/browser.spec.mjs:187:1 › QA service state: starts unknown, not fake-healthy (V02)
+[17/37] server/webapp/tests/interactions.spec.mjs:36:1 › Back restores the actual device list entry, tab, scroll and clicked row; Forward reopens detail
+[18/37] server/webapp/tests/interactions.spec.mjs:53:1 › Back follows previous feature rather than always Home or the structural parent
+[19/37] server/webapp/tests/interactions.spec.mjs:62:1 › direct deep link has breadcrumb and a safe parent fallback after refresh
+[20/37] server/webapp/tests/interactions.spec.mjs:69:1 › repeated routes are separate history entries and duplicate location events do not rerender
+[21/37] server/webapp/tests/interactions.spec.mjs:82:1 › canceling in-app departure preserves content; confirming leaves once
+[22/37] server/webapp/tests/interactions.spec.mjs:93:1 › native browser Back can be canceled without discarding the DOM, and confirmed on retry
+[23/37] server/webapp/tests/interactions.spec.mjs:104:1 › native hash navigation during editing uses the same leave guard
+[24/37] server/webapp/tests/interactions.spec.mjs:111:1 › transfer in progress warns on navigation and leaves its view intact on cancel
+[25/37] server/webapp/tests/interactions.spec.mjs:118:1 › navigation and card links support Ctrl-click in a new tab without rerouting the source
+[26/37] server/webapp/tests/interactions.spec.mjs:127:1 › quick jump supports keyboard wrap, recent pages, device details and IME composition
+[27/37] server/webapp/tests/interactions.spec.mjs:139:1 › search result can be tapped on a touch device
+[28/37] server/webapp/tests/interactions.spec.mjs:144:1 › slow drawer navigation closes immediately, exposes pending feedback, and clears it on completion
+[29/37] server/webapp/tests/interactions.spec.mjs:155:1 › late route completion cannot restore old focus or scroll over a newer page
+[30/37] server/webapp/tests/interactions.spec.mjs:163:1 › busy dialog blocks background and dismissal; failed action retains data and reports inline
+[31/37] server/webapp/tests/interactions.spec.mjs:176:3 › cards and actions remain readable without page overflow at 320px
+[32/37] server/webapp/tests/interactions.spec.mjs:176:3 › cards and actions remain readable without page overflow at 390px
+[33/37] server/webapp/tests/interactions.spec.mjs:176:3 › cards and actions remain readable without page overflow at 820px
+[34/37] server/webapp/tests/interactions.spec.mjs:176:3 › cards and actions remain readable without page overflow at 1440px
+[35/37] server/webapp/tests/interactions.spec.mjs:191:1 › profile editor expands on demand; rejected save and clear keep unsaved nickname
+[36/37] server/webapp/tests/interactions.spec.mjs:205:1 › successful nickname save cannot clear the dirty state of text typed during the request
+[37/37] server/webapp/tests/interactions.spec.mjs:215:1 › copy link omits query credentials and offers a selected fallback when clipboard is unavailable
+  37 passed (6.3m)

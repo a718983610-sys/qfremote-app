@@ -1,0 +1,510 @@
+TAP version 13
+# Subtest: an explicit failure returned by an engine hook is never converted to success
+ok 1 - an explicit failure returned by an engine hook is never converted to success
+  ---
+  duration_ms: 3773.531773
+  type: 'test'
+  ...
+# Subtest: client health, directory and expiry hints cannot veto independently verified sign-in
+ok 2 - client health, directory and expiry hints cannot veto independently verified sign-in
+  ---
+  duration_ms: 204.222341
+  type: 'test'
+  ...
+# Subtest: ignoring client health hints still requires the genuine credential and trusted origin
+ok 3 - ignoring client health hints still requires the genuine credential and trusted origin
+  ---
+  duration_ms: 51.695055
+  type: 'test'
+  ...
+# Subtest: a pending touch cannot outlive its input owner: disconnect
+ok 4 - a pending touch cannot outlive its input owner: disconnect
+  ---
+  duration_ms: 3704.564597
+  type: 'test'
+  ...
+# Subtest: a pending touch cannot outlive its input owner: other-device
+ok 5 - a pending touch cannot outlive its input owner: other-device
+  ---
+  duration_ms: 224.313007
+  type: 'test'
+  ...
+# Subtest: a pending touch cannot outlive its input owner: replaced-channel
+ok 6 - a pending touch cannot outlive its input owner: replaced-channel
+  ---
+  duration_ms: 165.564838
+  type: 'test'
+  ...
+# Subtest: a pending touch cannot outlive its input owner: generation
+ok 7 - a pending touch cannot outlive its input owner: generation
+  ---
+  duration_ms: 318.512143
+  type: 'test'
+  ...
+# Subtest: a pending touch cannot outlive its input owner: control-revoked
+ok 8 - a pending touch cannot outlive its input owner: control-revoked
+  ---
+  duration_ms: 190.818687
+  type: 'test'
+  ...
+# Subtest: a current touch dispatches one complete click with no receipt or health prerequisite
+ok 9 - a current touch dispatches one complete click with no receipt or health prerequisite
+  ---
+  duration_ms: 473.150565
+  type: 'test'
+  ...
+# Subtest: a successful local send without host receipt cannot claim text was pasted on the computer
+ok 10 - a successful local send without host receipt cannot claim text was pasted on the computer
+  ---
+  duration_ms: 4914.471157
+  type: 'test'
+  ...
+# Subtest: offline retry never consumes a finite attempt budget or forgets the original device
+ok 11 - offline retry never consumes a finite attempt budget or forgets the original device
+  ---
+  duration_ms: 7.083755
+  type: 'test'
+  ...
+# Subtest: a temporarily missing directory card cannot erase a desired original device
+ok 12 - a temporarily missing directory card cannot erase a desired original device
+  ---
+  duration_ms: 1.973444
+  type: 'test'
+  ...
+# Subtest: explicit stop still stops, and actual credential revocation cannot authorize input
+ok 13 - explicit stop still stops, and actual credential revocation cannot authorize input
+  ---
+  duration_ms: 0.500632
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: invalid JSON
+ok 14 - corrupt API binding state is rejected without replacing the original file: invalid JSON
+  ---
+  duration_ms: 13.707932
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: missing rows
+ok 15 - corrupt API binding state is rejected without replacing the original file: missing rows
+  ---
+  duration_ms: 19.102155
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: wrong row container
+ok 16 - corrupt API binding state is rejected without replacing the original file: wrong row container
+  ---
+  duration_ms: 2.149315
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: malformed row
+ok 17 - corrupt API binding state is rejected without replacing the original file: malformed row
+  ---
+  duration_ms: 142.890713
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: duplicate row
+ok 18 - corrupt API binding state is rejected without replacing the original file: duplicate row
+  ---
+  duration_ms: 20.904756
+  type: 'test'
+  ...
+# Subtest: corrupt API binding state is rejected without replacing the original file: unbound device record
+ok 19 - corrupt API binding state is rejected without replacing the original file: unbound device record
+  ---
+  duration_ms: 3.7927
+  type: 'test'
+  ...
+# Subtest: a well-formed bound key can be read after process restart
+ok 20 - a well-formed bound key can be read after process restart
+  ---
+  duration_ms: 7.692499
+  type: 'test'
+  ...
+# Subtest: actual mobile boot observation timeout cannot put a usable slow-loading page behind an offline gate
+ok 21 - actual mobile boot observation timeout cannot put a usable slow-loading page behind an offline gate
+  ---
+  duration_ms: 8135.008985
+  type: 'test'
+  ...
+# Subtest: actual mobile status-lamp probe cannot cover or disconnect a usable page after repeated failed checks
+ok 22 - actual mobile status-lamp probe cannot cover or disconnect a usable page after repeated failed checks
+  ---
+  duration_ms: 8525.651016
+  type: 'test'
+  ...
+# Subtest: late mobile observations cannot mark another device, another attempt, or a disconnected page ready
+ok 23 - late mobile observations cannot mark another device, another attempt, or a disconnected page ready
+  ---
+  duration_ms: 8865.983767
+  type: 'test'
+  ...
+# Subtest: actual mobile page recovery retries indefinitely even while the diagnostic service fails, and stops on explicit exit
+ok 24 - actual mobile page recovery retries indefinitely even while the diagnostic service fails, and stops on explicit exit
+  ---
+  duration_ms: 3752.131131
+  type: 'test'
+  ...
+# Subtest: Android actual preflight method starts immediately, never opens health-veto dialogs, and ignores stale observations
+ok 25 - Android actual preflight method starts immediately, never opens health-veto dialogs, and ignores stale observations
+  ---
+  duration_ms: 3872.390344
+  type: 'test'
+  ...
+# Subtest: the shipped mobile observation script is executable JavaScript
+ok 26 - the shipped mobile observation script is executable JavaScript
+  ---
+  duration_ms: 30.651668
+  type: 'test'
+  ...
+# Subtest: mobile reads the actual lexical session and warm frame instead of nonexistent window aliases
+ok 27 - mobile reads the actual lexical session and warm frame instead of nonexistent window aliases
+  ---
+  duration_ms: 10.155787
+  type: 'test'
+  ...
+# Subtest: mobile observation reports lack of picture without declaring host execution or remote frame rate
+ok 28 - mobile observation reports lack of picture without declaring host execution or remote frame rate
+  ---
+  duration_ms: 1.129323
+  type: 'test'
+  ...
+# Subtest: actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+ok 29 - actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+  ---
+  duration_ms: 3297.66639
+  type: 'test'
+  ...
+# Subtest: Android actual session observer never terminates a desired connection because a stage or total budget expired
+ok 30 - Android actual session observer never terminates a desired connection because a stage or total budget expired
+  ---
+  duration_ms: 2578.076225
+  type: 'test'
+  ...
+# Subtest: Android actual watchdog callback cannot turn a connecting observation into terminal failure
+ok 31 - Android actual watchdog callback cannot turn a connecting observation into terminal failure
+  ---
+  duration_ms: 4796.403341
+  type: 'test'
+  ...
+# Subtest: mobile watchdog obeys explicit session stop even with a visible retry decoy
+ok 32 - mobile watchdog obeys explicit session stop even with a visible retry decoy
+  ---
+  duration_ms: 2292.643072
+  type: 'test'
+  ...
+# Subtest: mobile watchdog delegates to original-device transport recovery instead of clicking a generic mask button
+ok 33 - mobile watchdog delegates to original-device transport recovery instead of clicking a generic mask button
+  ---
+  duration_ms: 361.433643
+  type: 'test'
+  ...
+# Subtest: a connected session is not retried just because unrelated text says disconnected
+ok 34 - a connected session is not retried just because unrelated text says disconnected
+  ---
+  duration_ms: 138.505236
+  type: 'test'
+  ...
+# Subtest: session controls, status and diagnostics use a neutral palette at 390px
+ok 35 - session controls, status and diagnostics use a neutral palette at 390px
+  ---
+  duration_ms: 10272.953689
+  type: 'test'
+  ...
+# Subtest: session controls, status and diagnostics use a neutral palette at 1440px
+ok 36 - session controls, status and diagnostics use a neutral palette at 1440px
+  ---
+  duration_ms: 3135.553849
+  type: 'test'
+  ...
+# Subtest: valid Pro uses black and gold while expired Pro returns to neutral controls
+ok 37 - valid Pro uses black and gold while expired Pro returns to neutral controls
+  ---
+  duration_ms: 3036.505996
+  type: 'test'
+  ...
+# Subtest: actual native palette getters return neutral RGB values in both saved theme modes
+ok 38 - actual native palette getters return neutral RGB values in both saved theme modes
+  ---
+  duration_ms: 4056.318113
+  type: 'test'
+  ...
+# Subtest: a clipboard read begun in A cannot type into replacement session B
+ok 39 - a clipboard read begun in A cannot type into replacement session B
+  ---
+  duration_ms: 5685.752267
+  type: 'test'
+  ...
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# Subtest: presence observation does not veto an authenticated session attempt: STALE fresh=false
+ok 40 - presence observation does not veto an authenticated session attempt: STALE fresh=false
+  ---
+  duration_ms: 5061.521826
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: OFFLINE fresh=false
+ok 41 - presence observation does not veto an authenticated session attempt: OFFLINE fresh=false
+  ---
+  duration_ms: 660.644888
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: TIMEOUT fresh=undefined
+ok 42 - presence observation does not veto an authenticated session attempt: TIMEOUT fresh=undefined
+  ---
+  duration_ms: 155.805356
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: AUTH fresh=undefined
+ok 43 - presence observation does not veto an authenticated session attempt: AUTH fresh=undefined
+  ---
+  duration_ms: 886.194629
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: ONLINE fresh=false
+ok 44 - presence observation does not veto an authenticated session attempt: ONLINE fresh=false
+  ---
+  duration_ms: 1321.40964
+  type: 'test'
+  ...
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# Subtest: an unavailable or slow presence service cannot delay mounting and late telemetry cannot replace the active device
+ok 45 - an unavailable or slow presence service cannot delay mounting and late telemetry cannot replace the active device
+  ---
+  duration_ms: 773.273128
+  type: 'test'
+  ...
+# Subtest: retrying the same device also mounts without waiting for, or being vetoed by, a stale probe
+ok 46 - retrying the same device also mounts without waiting for, or being vetoed by, a stale probe
+  ---
+  duration_ms: 309.676641
+  type: 'test'
+  ...
+# Subtest: transport drops keep retrying the original device after every former retry deadline and after an hour
+ok 47 - transport drops keep retrying the original device after every former retry deadline and after an hour
+  ---
+  duration_ms: 5232.889962
+  type: 'test'
+  ...
+# Subtest: waiting for iframe-attach does not become a terminal health timeout
+ok 48 - waiting for iframe-attach does not become a terminal health timeout
+  ---
+  duration_ms: 700.174583
+  type: 'test'
+  ...
+# Subtest: waiting for iframe-load does not become a terminal health timeout
+ok 49 - waiting for iframe-load does not become a terminal health timeout
+  ---
+  duration_ms: 848.81002
+  type: 'test'
+  ...
+# Subtest: waiting for webapp-ready does not become a terminal health timeout
+ok 50 - waiting for webapp-ready does not become a terminal health timeout
+  ---
+  duration_ms: 293.518083
+  type: 'test'
+  ...
+# Subtest: waiting for peer-connecting does not become a terminal health timeout
+ok 51 - waiting for peer-connecting does not become a terminal health timeout
+  ---
+  duration_ms: 503.121363
+  type: 'test'
+  ...
+# Subtest: waiting for video-ready does not become a terminal health timeout
+ok 52 - waiting for video-ready does not become a terminal health timeout
+  ---
+  duration_ms: 665.125021
+  type: 'test'
+  ...
+# Subtest: explicit teardown cancels every later retry without touching another page session
+ok 53 - explicit teardown cancels every later retry without touching another page session
+  ---
+  duration_ms: 898.750898
+  type: 'test'
+  ...
+# Subtest: a session URL pins the immutable device id instead of a name that another computer can acquire
+ok 54 - a session URL pins the immutable device id instead of a name that another computer can acquire
+  ---
+  duration_ms: 4395.837569
+  type: 'test'
+  ...
+# Subtest: mobile interprets pinned encoded device routes without turning an id into a name or another mode
+ok 55 - mobile interprets pinned encoded device routes without turning an id into a name or another mode
+  ---
+  duration_ms: 4689.209886
+  type: 'test'
+  ...
+# Subtest: refresh of an explicit device-id route cannot resolve the id as another device name
+ok 56 - refresh of an explicit device-id route cannot resolve the id as another device name
+  ---
+  duration_ms: 278.319151
+  type: 'test'
+  ...
+# Subtest: reload preserves terminal or files mode on the same immutable target
+ok 57 - reload preserves terminal or files mode on the same immutable target
+  ---
+  duration_ms: 535.372801
+  type: 'test'
+  ...
+# Subtest: duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+ok 58 - duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+  ---
+  duration_ms: 210.285921
+  type: 'test'
+  ...
+# Subtest: the same authenticated account can receive two independent views of the same device
+ok 59 - the same authenticated account can receive two independent views of the same device
+  ---
+  duration_ms: 477.817559
+  type: 'test'
+  ...
+# Subtest: native software view resource isolation also permits parallel authorized views and closes only its slot
+ok 60 - native software view resource isolation also permits parallel authorized views and closes only its slot
+  ---
+  duration_ms: 18.728736
+  type: 'test'
+  ...
+# Subtest: closing one view releases only its own resource while the other continues drawing
+ok 61 - closing one view releases only its own resource while the other continues drawing
+  ---
+  duration_ms: 97.863941
+  type: 'test'
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A-other&qfm=frame
+ok 62 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A-other&qfm=frame
+  ---
+  duration_ms: 4102.43038
+  type: 'test'
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-B&qfm=warm\#node=device-A&qfm=frame
+ok 63 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-B&qfm=warm\#node=device-A&qfm=frame
+  ---
+  duration_ms: 154.854065
+  type: 'test'
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&node=device-B&qfm=frame
+ok 64 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&node=device-B&qfm=frame
+  ---
+  duration_ms: 116.991533
+  type: 'test'
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&qfm=frame-other
+ok 65 - a similar or ambiguous frame URL cannot receive the original connection: https://app.qfremote.top/console-engine/?node=device-A&qfm=frame-other
+  ---
+  duration_ms: 118.274796
+  type: 'test'
+  ...
+# Subtest: a similar or ambiguous frame URL cannot receive the original connection: https://other.example/console-engine/?node=device-A&qfm=frame
+ok 66 - a similar or ambiguous frame URL cannot receive the original connection: https://other.example/console-engine/?node=device-A&qfm=frame
+  ---
+  duration_ms: 122.488075
+  type: 'test'
+  ...
+# Subtest: a stale currentNode or stale redirector never receives connect, text, or clipboard for another device
+ok 67 - a stale currentNode or stale redirector never receives connect, text, or clipboard for another device
+  ---
+  duration_ms: 257.770117
+  type: 'test'
+  ...
+# Subtest: encoded legitimate device IDs reconnect to exactly that device without a substring comparison
+ok 68 - encoded legitimate device IDs reconnect to exactly that device without a substring comparison
+  ---
+  duration_ms: 48.773791
+  type: 'test'
+  ...
+# Subtest: an authenticated original frame remains usable for text and clipboard independently of picture freshness
+ok 69 - an authenticated original frame remains usable for text and clipboard independently of picture freshness
+  ---
+  duration_ms: 153.766853
+  type: 'test'
+  ...
+# Subtest: terminal text cannot reach old device
+ok 70 - terminal text cannot reach old device
+  ---
+  duration_ms: 3574.370203
+  type: 'test'
+  ...
+# Subtest: terminal text cannot reach different frame document
+ok 71 - terminal text cannot reach different frame document
+  ---
+  duration_ms: 44.875026
+  type: 'test'
+  ...
+# Subtest: terminal text cannot reach closed terminal transport
+ok 72 - terminal text cannot reach closed terminal transport
+  ---
+  duration_ms: 75.663537
+  type: 'test'
+  ...
+# Subtest: terminal on the original connected device remains usable without a health or receipt gate
+ok 73 - terminal on the original connected device remains usable without a health or receipt gate
+  ---
+  duration_ms: 40.982894
+  type: 'test'
+  ...
+# Subtest: Unicode typing respects the user/control read-only input flag just like mouse and touch
+ok 74 - Unicode typing respects the user/control read-only input flag just like mouse and touch
+  ---
+  duration_ms: 3003.442756
+  type: 'test'
+  ...
+# Subtest: default input permission remains open without requiring a health sample or receipt
+ok 75 - default input permission remains open without requiring a health sample or receipt
+  ---
+  duration_ms: 93.883954
+  type: 'test'
+  ...
+# Subtest: desktop watchdog never clicks an unrelated device list Connect button without an active session intent
+ok 76 - desktop watchdog never clicks an unrelated device list Connect button without an active session intent
+  ---
+  duration_ms: 224.144901
+  type: 'test'
+  ...
+# Subtest: desktop watchdog never reconnects the stale currentNode instead of the original device
+ok 77 - desktop watchdog never reconnects the stale currentNode instead of the original device
+  ---
+  duration_ms: 158.319113
+  type: 'test'
+  ...
+# Subtest: desktop watchdog reconnects the original redirector rather than the first matching button
+ok 78 - desktop watchdog reconnects the original redirector rather than the first matching button
+  ---
+  duration_ms: 19.214093
+  type: 'test'
+  ...
+# Subtest: native explicit disconnect stops subsequent watchdog reconnects for that session
+ok 79 - native explicit disconnect stops subsequent watchdog reconnects for that session
+  ---
+  duration_ms: 19.235011
+  type: 'test'
+  ...
+# Subtest: a late detection result from a closed view cannot perform a reconnect in the replacement view
+ok 80 - a late detection result from a closed view cannot perform a reconnect in the replacement view
+  ---
+  duration_ms: 16.706553
+  type: 'test'
+  ...
+# Subtest: desktop watchdog can restart after stop and discards the stopped generation
+ok 81 - desktop watchdog can restart after stop and discards the stopped generation
+  ---
+  duration_ms: 12.996851
+  type: 'test'
+  ...
+1..81
+# tests 81
+# suites 0
+# pass 81
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 51123.647366

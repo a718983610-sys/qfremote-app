@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: client health, directory and expiry hints cannot veto independently verified sign-in
+ok 1 - client health, directory and expiry hints cannot veto independently verified sign-in
+  ---
+  duration_ms: 54.70634
+  type: 'test'
+  ...
+# Subtest: ignoring client health hints still requires the genuine credential and trusted origin
+ok 2 - ignoring client health hints still requires the genuine credential and trusted origin
+  ---
+  duration_ms: 8.378122
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 192.339033

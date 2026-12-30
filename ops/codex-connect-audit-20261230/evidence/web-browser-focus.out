@@ -1,0 +1,8 @@
+
+Running 1 test using 1 worker
+
+(node:136695) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+[1/1] server/webapp/tests/interactions.spec.mjs:36:1 › Back restores the actual device list entry, tab, scroll and clicked row; Forward reopens detail
+  1 passed (35.9s)

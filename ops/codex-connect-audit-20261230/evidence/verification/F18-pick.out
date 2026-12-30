@@ -1,0 +1,4 @@
+[detached HEAD 87eb1de] fix(connect): delegate mobile watchdog retries to the active original-device session
+ Date: Wed Dec 30 16:16:53 2026 +0800
+ 2 files changed, 32 insertions(+)
+ create mode 100644 server/ext/test-connect-mobile-watchdog.cjs

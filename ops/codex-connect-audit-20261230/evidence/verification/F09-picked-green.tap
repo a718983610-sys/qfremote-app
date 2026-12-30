@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: desktop watchdog never clicks an unrelated device list Connect button without an active session intent
+ok 1 - desktop watchdog never clicks an unrelated device list Connect button without an active session intent
+  ---
+  duration_ms: 109.228178
+  type: 'test'
+  ...
+# Subtest: desktop watchdog never reconnects the stale currentNode instead of the original device
+ok 2 - desktop watchdog never reconnects the stale currentNode instead of the original device
+  ---
+  duration_ms: 45.617513
+  type: 'test'
+  ...
+# Subtest: desktop watchdog reconnects the original redirector rather than the first matching button
+ok 3 - desktop watchdog reconnects the original redirector rather than the first matching button
+  ---
+  duration_ms: 34.414593
+  type: 'test'
+  ...
+# Subtest: native explicit disconnect stops subsequent watchdog reconnects for that session
+ok 4 - native explicit disconnect stops subsequent watchdog reconnects for that session
+  ---
+  duration_ms: 33.005225
+  type: 'test'
+  ...
+# Subtest: a late detection result from a closed view cannot perform a reconnect in the replacement view
+ok 5 - a late detection result from a closed view cannot perform a reconnect in the replacement view
+  ---
+  duration_ms: 29.569584
+  type: 'test'
+  ...
+# Subtest: desktop watchdog can restart after stop and discards the stopped generation
+ok 6 - desktop watchdog can restart after stop and discards the stopped generation
+  ---
+  duration_ms: 23.842679
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 917.507215

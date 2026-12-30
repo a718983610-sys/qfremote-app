@@ -1,0 +1,210 @@
+[
+  {
+    "id": "F01",
+    "commit": "bd63c51259238f6b36974cd62c5825ea606227fd",
+    "test": "server/ext/test-connect-presence.cjs",
+    "title": "fix(connect): observe presence without delaying or vetoing session admission",
+    "problem": "网页 presence 预检把正常连接挡在门外",
+    "reproduction": "STALE／OFFLINE／探针失败和永不返回均先复现；改为并行观察，重试入口同样不等待。"
+  },
+  {
+    "id": "F02",
+    "commit": "8a5d8974879dc85baf5cbfa35cd252dda14a8d6a",
+    "test": "server/ext/test-connect-mobile-presence.cjs",
+    "title": "fix(connect): keep mobile presence observations out of session admission",
+    "problem": "手机 presence 预检阻断挂载，并用探活时钟清登录快照",
+    "reproduction": "执行原样 _runPreflight，覆盖失败分类与迟到的另一设备结果；只记录观察。"
+  },
+  {
+    "id": "F03",
+    "commit": "2ff3e5a49403eb02c62fcebae70208fc0e126e40",
+    "test": "server/ext/test-connect-reconnect.cjs",
+    "title": "fix(connect): retain the original session intent through unlimited transport recovery",
+    "problem": "网页阶段、总时长和丢线预算耗尽后永久停止",
+    "reproduction": "各阶段和一小时后继续接原设备；退出取消旧定时器。"
+  },
+  {
+    "id": "F04",
+    "commit": "028d47cac4b6573d5e12bff750df2b3d63e6a295",
+    "test": "server/ext/test-connect-mobile-timeout.cjs",
+    "title": "fix(connect): stop mobile observation budgets from ending live connection intent",
+    "problem": "手机阶段预算及看护迟到判断终止连接",
+    "reproduction": "执行实际 tick 和 connecting-stuck 回调；长等待保持意图。"
+  },
+  {
+    "id": "F05",
+    "commit": "d4d75bb7c89adf1a27b13f790d6c5d6a9730d1ad",
+    "test": "server/ext/test-connect-mobile-observer.cjs",
+    "title": "fix(connect): discard mobile frame observations from a superseded device or attempt",
+    "problem": "手机旧 WebView／旧尝试的读数污染新会话",
+    "reproduction": "用延迟 Future 复现设备、控制器、同毫秒新尝试及断开变化。"
+  },
+  {
+    "id": "F06",
+    "commit": "c00dc2e30f37e607765d1ddc59dbcdef74860d4a",
+    "test": "server/ext/test-connect-target.cjs",
+    "title": "fix(connect): bind connection and text dispatch to the exact original device",
+    "problem": "模糊 URL 与旧 redirector 导致连接／输入串设备",
+    "reproduction": "逐个执行前缀相似、片段诱饵、重复参数、错误源、旧通道及编码 ID。"
+  },
+  {
+    "id": "F07",
+    "commit": "65d72682064cf4dafb4811268ef5dcb478b3918b",
+    "test": "server/ext/test-connect-gesture.cjs",
+    "title": "fix(connect): discard deferred touches after their session or control channel changes",
+    "problem": "延迟触控在断开、换通道或失去控制权后仍发送",
+    "reproduction": "实际触摸事件和待发定时器；仅原代次、原输入通道、仍有用户控制权才发送。"
+  },
+  {
+    "id": "F08",
+    "commit": "c280e0a4b297d8d8bc9afba86095c031eb2f073c",
+    "test": "server/ext/test-connect-mobile-probe.cjs",
+    "title": "fix(connect): execute the mobile session probe and read the live lexical session",
+    "problem": "Android 注入探针有语法错误且读错全局别名",
+    "reproduction": "执行原脚本，而非只查字符串；修复语法并读取真实词法 Sess／QF_PRE。"
+  },
+  {
+    "id": "F09",
+    "commit": "2eff4f7500132004fee371c1ae07e790177014de",
+    "test": "server/ext/test-connect-watchdog.cjs",
+    "title": "fix(connect): scope desktop watchdog recovery to the original live session intent",
+    "problem": "Windows 看护按全页按钮文字选目标且不守断开／视图生命周期",
+    "reproduction": "真实看护代码执行，固定 sessionCtx、丢弃迟到视图结果、支持 stop 后重新 start。"
+  },
+  {
+    "id": "F10",
+    "commit": "4057b54888d1b37f154c6b310707c353f13c5ef9",
+    "test": "server/ext/test-connect-measurements.cjs",
+    "title": "fix(connect): distinguish transport timing and observed picture from host execution",
+    "problem": "画布尺寸冒充就绪，连接计时漏开销并被重连覆盖",
+    "reproduction": "执行真实 drawImage 观察和 setConnected／setLost；连接、首绘、重连分别记录，回执未知。"
+  },
+  {
+    "id": "F11",
+    "commit": "be400e61ca9cc05d744767f237faae86d44ab96b",
+    "test": "server/ext/test-connect-route.cjs",
+    "title": "fix(connect): persist immutable device and mode in session routes across refresh",
+    "problem": "会话 URL 用可变设备名，刷新可解析到另一台，形态也丢失",
+    "reproduction": "持久化明确 ID＋形态，跨端解析编码 ID；重复 render 不拆活动帧。"
+  },
+  {
+    "id": "F12",
+    "commit": "d7ec83322d0d42d79ece1023723703ee9006ed9e",
+    "test": "server/ext/test-connect-paste.cjs",
+    "title": "fix(connect): discard clipboard reads from a superseded session",
+    "problem": "旧会话异步读取剪贴板会输入到新会话",
+    "reproduction": "读取开始后替换设备／代次，旧值不得发送。"
+  },
+  {
+    "id": "F13",
+    "commit": "0fa029f8da95b8e1f0fcb53a836091d1a2db4c80",
+    "test": "server/ext/test-connect-input-status.cjs",
+    "title": "fix(connect): label clipboard typing as submitted without inventing host execution",
+    "problem": "仅本地提交却提示已粘贴到电脑",
+    "reproduction": "实际按钮回调执行，缺宿主回执时提示提交且未确认执行。"
+  },
+  {
+    "id": "F14",
+    "commit": "3e88637690653ce8d23875010eedbd396610fd56",
+    "test": "server/ext/test-connect-engine-failure.cjs",
+    "title": "fix(connect): propagate explicit engine input and clipboard failures",
+    "problem": "引擎明确返回 false 被包装成 true",
+    "reproduction": "实际输入／剪贴板钩子拒绝，失败必须原样传回。"
+  },
+  {
+    "id": "F15",
+    "commit": "f7e77ed38151135f6dc7e4fe239943f4f83b38c1",
+    "test": "server/ext/test-connect-keepalive.cjs",
+    "title": "fix(connect): keep offline recovery intent after directory misses and repeated retries",
+    "problem": "保活策略因目录暂缺或重试五次就忘记原设备",
+    "reproduction": "模拟从零到十万次，仍带原设备等待；目录提示不代替撤权。"
+  },
+  {
+    "id": "F16",
+    "commit": "e1bc66f84d94fe9d31984201e236f7b1e4decbc3",
+    "test": "server/ext/test-connect-gateway-hints.cjs",
+    "title": "fix(connect): keep client health hints out of gateway authorization",
+    "problem": "客户端健康／过期提示头否定独立验证的身份",
+    "reproduction": "真实 HTTP signin-status；忽略提示仍验证凭据、Origin 和权威身份。"
+  },
+  {
+    "id": "F17",
+    "commit": "e02f05b108e78ffe08bec379ac7feedcb1a9c95e",
+    "test": "server/ext/test-connect-streams.cjs",
+    "title": "fix(connect): isolate concurrent view resources instead of locking the entire account",
+    "problem": "只读网关按账号占锁，第二个查看会话返回 503",
+    "reproduction": "真实 HTTP 双流及原生资源循环；每会话独立槽位，关 A 不影响 B。"
+  },
+  {
+    "id": "F18",
+    "commit": "4d3084ae36b261e9e6f533caa7d447d1578544cf",
+    "test": "server/ext/test-connect-mobile-watchdog.cjs",
+    "title": "fix(connect): delegate mobile watchdog retries to the active original-device session",
+    "problem": "Android 看护被页面断线文字／重试诱饵误导",
+    "reproduction": "执行实际注入脚本；只驱动本页仍活动的原设备连接。"
+  },
+  {
+    "id": "F19",
+    "commit": "39de7dbe521dbd025d503400910b09b259ee63b3",
+    "test": "server/ext/test-connect-mobile-stage.cjs",
+    "title": "fix(connect): bind mobile stage messages to the current WebView and original device",
+    "problem": "Android 阶段消息能替换原 node ID 或从旧控制器推进状态",
+    "reproduction": "执行实际 handler；设备匹配且来自当前控制器的结构化消息才作观察。"
+  },
+  {
+    "id": "F20",
+    "commit": "f425762d2b2d361a2a52f1eceb25db6138b2ae78",
+    "test": "server/ext/test-connect-key-state.cjs",
+    "title": "fix(connect): reject corrupt API device-key state before it can be silently replaced",
+    "problem": "API 绑定台账坏结构被静默当空／跳过，后续可覆盖",
+    "reproduction": "启动加载坏 JSON、结构、坏行、重复行、无归属记录时拒绝；保留原字节。"
+  },
+  {
+    "id": "F21",
+    "commit": "4c29df03066fed496b31b618f38856bd2e8e21dd",
+    "test": "server/ext/test-connect-mobile-health.cjs",
+    "title": "fix(connect): keep mobile status-lamp failures from covering a usable connection",
+    "problem": "手机状态灯连续失败会盖住正常页面",
+    "reproduction": "连接前、连接中、已连接各失败 100 次，保持页面可用，只更新状态灯。"
+  },
+  {
+    "id": "F22",
+    "commit": "05e7f1b7bfcb22a4507c576425da37184e883d89",
+    "test": "server/ext/test-connect-mobile-page-retry.cjs",
+    "title": "fix(connect): keep mobile page recovery alive without a health veto or retry ceiling",
+    "problem": "手机整页恢复依赖健康成功且十次后停止",
+    "reproduction": "探活成功／失败各推进 100 轮仍重试原页，退出即停；无健康前置。"
+  },
+  {
+    "id": "F23",
+    "commit": "243c2e10fc1def9ab01977fa474b8838c6fa8e58",
+    "test": "server/ext/test-connect-mobile-boot.cjs",
+    "title": "fix(connect): treat the mobile cold-load budget as a diagnostic observation",
+    "problem": "手机冷启 15 秒未收到回调就阻断页面",
+    "reproduction": "实际冷启看护回调只留诊断，真实网络错误仍进入恢复。"
+  },
+  {
+    "id": "F24",
+    "commit": "5da0762e3af4535a49d7af81a6ac578795c828e1",
+    "test": "server/ext/test-connect-palette.cjs",
+    "title": "fix(connect): keep audited session controls and diagnostics in the neutral palette",
+    "problem": "审计到的会话及手机壳控件仍为蓝色",
+    "reproduction": "Chromium 计算手机／桌面样式、Pro 黑金与过期灰度；真实原生 palette getter 数值也执行。"
+  },
+  {
+    "id": "F25",
+    "commit": "a530ce2ecf137911a9b068b98944f70cf71ef988",
+    "test": "server/ext/test-connect-terminal-target.cjs",
+    "title": "fix(connect): bind terminal text to the original active device transport",
+    "problem": "终端输入只验证本地文本框，未绑定原设备和真实终端通道",
+    "reproduction": "执行实际 sendTermText：旧设备、错文档和关闭通道不能插入；原设备在线仍可输入。"
+  },
+  {
+    "id": "F26",
+    "commit": "c41114d76f41a15383417dadaa1a3a770144cd49",
+    "test": "server/ext/test-connect-text-permission.cjs",
+    "title": "fix(connect): respect the explicit read-only flag for Unicode typing",
+    "problem": "文字输入绕过已有只看标记，与鼠标和触控权限不一致",
+    "reproduction": "实际 sendDeskText 在 stopInput=true 时不得发送；未设置只看时默认输入仍通过，不需要健康样本或宿主回执。"
+  }
+]

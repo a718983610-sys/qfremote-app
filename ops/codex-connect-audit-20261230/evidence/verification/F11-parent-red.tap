@@ -1,0 +1,139 @@
+TAP version 13
+# [qf-sess] stage=resolving
+# [qf-sess] stage=resolving
+# Subtest: a session URL pins the immutable device id instead of a name that another computer can acquire
+not ok 1 - a session URL pins the immutable device id instead of a name that another computer can acquire
+  ---
+  duration_ms: 2063.691944
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:8:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /device-A/. Input:
+    
+    'Computer'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'Computer'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:10:43)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: mobile interprets pinned encoded device routes without turning an id into a name or another mode
+not ok 2 - mobile interprets pinned encoded device routes without turning an id into a name or another mode
+  ---
+  duration_ms: 1166.521326
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:12:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/connect-verify-k_u2kznc/connect-route-C30Pke/check.dart': Failed assertion: line 2 pos 20: 'bareNodeId('node//device-A')=='device-A'': is not true.
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/connect-verify-k_u2kznc/connect-route-C30Pke/check.dart:2:20)
+    #3      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+    #4      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:24:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: refresh of an explicit device-id route cannot resolve the id as another device name
+not ok 3 - refresh of an explicit device-id route cannot resolve the id as another device name
+  ---
+  duration_ms: 96.335778
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:26:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'device-B'
+    - 'device-A'
+              ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'device-A'
+  actual: 'device-B'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:29:9)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: reload preserves terminal or files mode on the same immutable target
+not ok 4 - reload preserves terminal or files mode on the same immutable target
+  ---
+  duration_ms: 86.175039
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:31:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 'device-B'
+    - 'device-A'
+              ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'device-A'
+  actual: 'device-B'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:34:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+not ok 5 - duplicate route rendering for a pinned live session does not tear down or recreate its iframe
+  ---
+  duration_ms: 144.656661
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:37:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    21 !== 20
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 20
+  actual: 21
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-route.cjs:39:33)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3807.401419

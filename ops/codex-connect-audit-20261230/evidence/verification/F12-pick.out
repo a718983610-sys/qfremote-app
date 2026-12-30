@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD d6a2e90] fix(connect): discard clipboard reads from a superseded session
+ Date: Wed Dec 30 16:12:54 2026 +0800
+ 2 files changed, 16 insertions(+)
+ create mode 100644 server/ext/test-connect-paste.cjs

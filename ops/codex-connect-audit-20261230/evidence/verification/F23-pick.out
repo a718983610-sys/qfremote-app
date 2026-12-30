@@ -1,0 +1,5 @@
+Auto-merging android-app/lib/main.dart
+[detached HEAD 4e16662] fix(connect): treat the mobile cold-load budget as a diagnostic observation
+ Date: Wed Dec 30 16:37:09 2026 +0800
+ 2 files changed, 19 insertions(+), 4 deletions(-)
+ create mode 100644 server/ext/test-connect-mobile-boot.cjs

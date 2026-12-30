@@ -1,0 +1,62 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"at":"2026-12-30T08:28:43.625Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+# {"at":"2026-12-30T08:28:43.634Z","svc":"qfremote-ext","ev":"growth-ledger-load-error","err":"Cannot find module './growth-ledger'\\nRequire stack:\\n- /workspace/qfremote-connect/server/ext/server.js\\n- /workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-http.cjs"}
+# {"at":"2026-12-30T08:28:43.636Z","svc":"qfremote-ext","ev":"review-schedule-load-error","err":"Cannot find module './review-schedule-core'\\nRequire stack:\\n- /workspace/qfremote-connect/server/ext/server.js\\n- /workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-http.cjs"}
+# {"at":"2026-12-30T08:28:43.669Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+# {"at":"2026-12-30T08:28:43.673Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/opt/meshcentral/meshcentral-data/lea-signing-key.b64'"}
+# {"at":"2026-12-30T08:28:43.750Z","svc":"qfremote-ext","ev":"pay-verify-ready"}
+# {"at":"2026-12-30T08:28:43.755Z","svc":"qfremote-ext","ev":"k2-gateway-unavailable","err":"Cannot find module './k2-gateway'\\nRequire stack:\\n- /workspace/qfremote-connect/server/ext/server.js\\n- /workspace/qfremote-connect/ops/codex-connect-audit-20261230/audit-http.cjs"}
+# {"at":"2026-12-30T08:28:43.785Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+# Subtest: unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/directory
+ok 1 - unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/directory
+  ---
+  duration_ms: 140.22169
+  type: 'test'
+  ...
+# Subtest: unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/session
+ok 2 - unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/session
+  ---
+  duration_ms: 33.762253
+  type: 'test'
+  ...
+# Subtest: unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/view
+ok 3 - unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/view
+  ---
+  duration_ms: 5.443576
+  type: 'test'
+  ...
+# Subtest: unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/native/v1
+ok 4 - unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/native/v1
+  ---
+  duration_ms: 9.848162
+  type: 'test'
+  ...
+# Subtest: unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/native-login/v1
+ok 5 - unconfigured real extension route reports 503 and never claims a connection: /license/api/qfcore/native-login/v1
+  ---
+  duration_ms: 6.747688
+  type: 'test'
+  ...
+# Subtest: missing host input and receipt components refuse optional composition honestly
+ok 6 - missing host input and receipt components refuse optional composition honestly
+  ---
+  duration_ms: 3.072903
+  type: 'test'
+  ...
+# Subtest: corrupt license state prevents startup and retains original bytes
+ok 7 - corrupt license state prevents startup and retains original bytes
+  ---
+  duration_ms: 378.898944
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2095.027182

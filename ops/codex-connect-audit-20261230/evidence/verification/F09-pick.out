@@ -1,0 +1,4 @@
+[detached HEAD 7857d63] fix(connect): scope desktop watchdog recovery to the original live session intent
+ Date: Wed Dec 30 16:01:37 2026 +0800
+ 3 files changed, 97 insertions(+), 86 deletions(-)
+ create mode 100644 server/ext/test-connect-watchdog.cjs

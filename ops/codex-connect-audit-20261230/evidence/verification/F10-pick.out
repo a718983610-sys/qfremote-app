@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 5d2ac37] fix(connect): distinguish transport timing and observed picture from host execution
+ Date: Wed Dec 30 16:08:48 2026 +0800
+ 2 files changed, 78 insertions(+), 6 deletions(-)
+ create mode 100644 server/ext/test-connect-measurements.cjs

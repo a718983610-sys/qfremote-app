@@ -1,0 +1,41 @@
+TAP version 13
+# Subtest: actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+not ok 1 - actual mobile stage handler cannot change the target or promote an old WebView and requires target-scoped observations
+  ---
+  duration_ms: 1088.229
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-stage.cjs:3:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Unhandled exception:
+    'file:///workspace/connect-audit/connect-verify-suigim86/connect-stage-XvwrCg/check.dart': Failed assertion: line 28 pos 8: 'p._sessionNodeid=='device-A'': is not true.
+    #0      _AssertionError._doThrowNew (dart:core-patch/errors_patch.dart:67:4)
+    #1      _AssertionError._throwNew (dart:core-patch/errors_patch.dart:49:5)
+    #2      main (file:///workspace/connect-audit/connect-verify-suigim86/connect-stage-XvwrCg/check.dart:28:8)
+    #3      _delayEntrypointInvocation.<anonymous closure> (dart:isolate-patch/isolate_patch.dart:313:19)
+    #4      _RawReceivePort._handleMessage (dart:isolate-patch/isolate_patch.dart:192:12)
+    
+    
+    255 !== 0
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 0
+  actual: 255
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-suigim86/worktree/server/ext/test-connect-mobile-stage.cjs:16:9)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1469.8621

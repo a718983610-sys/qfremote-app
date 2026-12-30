@@ -1,0 +1,66 @@
+TAP version 13
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# Subtest: presence observation does not veto an authenticated session attempt: STALE fresh=false
+ok 1 - presence observation does not veto an authenticated session attempt: STALE fresh=false
+  ---
+  duration_ms: 1258.729581
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: OFFLINE fresh=false
+ok 2 - presence observation does not veto an authenticated session attempt: OFFLINE fresh=false
+  ---
+  duration_ms: 120.159104
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: TIMEOUT fresh=undefined
+ok 3 - presence observation does not veto an authenticated session attempt: TIMEOUT fresh=undefined
+  ---
+  duration_ms: 106.493529
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: AUTH fresh=undefined
+ok 4 - presence observation does not veto an authenticated session attempt: AUTH fresh=undefined
+  ---
+  duration_ms: 137.898829
+  type: 'test'
+  ...
+# Subtest: presence observation does not veto an authenticated session attempt: ONLINE fresh=false
+ok 5 - presence observation does not veto an authenticated session attempt: ONLINE fresh=false
+  ---
+  duration_ms: 107.534847
+  type: 'test'
+  ...
+# [qf-sess] identity node=device-A status=match
+# [qf-sess] stage=iframe-attach
+# Subtest: an unavailable or slow presence service cannot delay mounting and late telemetry cannot replace the active device
+ok 6 - an unavailable or slow presence service cannot delay mounting and late telemetry cannot replace the active device
+  ---
+  duration_ms: 81.127779
+  type: 'test'
+  ...
+# Subtest: retrying the same device also mounts without waiting for, or being vetoed by, a stale probe
+ok 7 - retrying the same device also mounts without waiting for, or being vetoed by, a stale probe
+  ---
+  duration_ms: 85.866684
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2131.912575

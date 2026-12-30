@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD abe021a] fix(connect): propagate explicit engine input and clipboard failures
+ Date: Wed Dec 30 16:13:03 2026 +0800
+ 2 files changed, 17 insertions(+), 4 deletions(-)
+ create mode 100644 server/ext/test-connect-engine-failure.cjs

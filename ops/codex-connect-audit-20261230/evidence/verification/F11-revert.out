@@ -1,0 +1,5 @@
+Auto-merging server/webapp/app.js
+[detached HEAD 73bfb70] Revert "fix(connect): persist immutable device and mode in session routes across refresh"
+ Date: Wed Dec 30 23:58:23 2026 +0800
+ 3 files changed, 18 insertions(+), 70 deletions(-)
+ delete mode 100644 server/ext/test-connect-route.cjs

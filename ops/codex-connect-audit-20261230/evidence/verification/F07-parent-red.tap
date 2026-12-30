@@ -1,0 +1,231 @@
+TAP version 13
+# Subtest: a pending touch cannot outlive its input owner: disconnect
+not ok 1 - a pending touch cannot outlive its input owner: disconnect
+  ---
+  duration_ms: 2851.16995
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:15:99'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   [
+    +     1,
+    +     50,
+    +     60
+    +   ],
+    +   [
+    +     2,
+    +     50,
+    +     60
+    +   ]
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0:
+      0: 1
+      1: 50
+      2: 60
+    1:
+      0: 2
+      1: 50
+      2: 60
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:22:19)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: a pending touch cannot outlive its input owner: other-device
+not ok 2 - a pending touch cannot outlive its input owner: other-device
+  ---
+  duration_ms: 52.539859
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:15:99'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   [
+    +     1,
+    +     50,
+    +     60
+    +   ],
+    +   [
+    +     2,
+    +     50,
+    +     60
+    +   ]
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0:
+      0: 1
+      1: 50
+      2: 60
+    1:
+      0: 2
+      1: 50
+      2: 60
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:22:19)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a pending touch cannot outlive its input owner: replaced-channel
+not ok 3 - a pending touch cannot outlive its input owner: replaced-channel
+  ---
+  duration_ms: 61.568305
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:15:99'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   [
+    +     1,
+    +     50,
+    +     60
+    +   ],
+    +   [
+    +     2,
+    +     50,
+    +     60
+    +   ]
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0:
+      0: 1
+      1: 50
+      2: 60
+    1:
+      0: 2
+      1: 50
+      2: 60
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:22:19)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a pending touch cannot outlive its input owner: generation
+not ok 4 - a pending touch cannot outlive its input owner: generation
+  ---
+  duration_ms: 27.076144
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:15:99'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   [
+    +     1,
+    +     50,
+    +     60
+    +   ],
+    +   [
+    +     2,
+    +     50,
+    +     60
+    +   ]
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0:
+      0: 1
+      1: 50
+      2: 60
+    1:
+      0: 2
+      1: 50
+      2: 60
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:22:19)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a pending touch cannot outlive its input owner: control-revoked
+not ok 5 - a pending touch cannot outlive its input owner: control-revoked
+  ---
+  duration_ms: 67.588957
+  type: 'test'
+  location: '/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:15:99'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly deep-equal:
+    + actual - expected
+    
+    + [
+    +   [
+    +     1,
+    +     50,
+    +     60
+    +   ],
+    +   [
+    +     2,
+    +     50,
+    +     60
+    +   ]
+    + ]
+    - []
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual:
+    0:
+      0: 1
+      1: 50
+      2: 60
+    1:
+      0: 2
+      1: 50
+      2: 60
+  operator: 'deepStrictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/connect-audit/connect-verify-k_u2kznc/worktree/server/ext/test-connect-gesture.cjs:22:19)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a current touch dispatches one complete click with no receipt or health prerequisite
+ok 6 - a current touch dispatches one complete click with no receipt or health prerequisite
+  ---
+  duration_ms: 31.115234
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 1
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 3539.396171
