@@ -53,7 +53,7 @@
     },
     {
       "name": "frames",
-      "description": "订阅当前完整帧"
+      "description": "订阅当前完整视频帧。显式传正整数 snapshotIntervalMs 后，普通通道可按次获取新快照"
     },
     {
       "name": "close",

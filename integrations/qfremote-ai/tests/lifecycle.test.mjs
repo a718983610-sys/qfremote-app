@@ -377,3 +377,102 @@ test('opening cancellations are key-bound, fence delayed opens and cannot evict 
   assert.equal((await connect('not-a-uuid')).status,400);
   assert.equal(b.session,null);
 });
+
+test('opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit',{timeout:8500},async t=>{
+  const {baseUrl,issue,call,b,tile,state,routes}=await setup(t,{plan:()=>({quotaLimit:2})});
+  const {key}=await issue();
+  const client=createClient({baseUrl,apiKey:key,...identity});
+  t.after(()=>client.close());
+  assert.equal((await client.openControl()).json.channel,'video');
+  const stream=client.frames({snapshotIntervalMs:40});
+  const first=(await stream.next()).value;
+  assert.ok(first.current && first.complete);
+  state.pro={proUntil:1};
+  routes.controls.review();
+  assert.equal((await client.keepalive()).json.channel,'snapshot');
+  const snap=await stream.next();
+  assert.equal(snap.done,false);
+  assert.equal(snap.value.current,true);
+  assert.equal((await call('/me',key)).record.quota_remaining,1);
+  const pending=stream.next();
+  await delay(180);
+  assert.equal((await call('/me',key)).record.quota_remaining,1);
+  state.pro={permanent:true};
+  assert.equal((await client.keepalive()).json.channel,'video');
+  b.session.kvm._feedBinary(tile());
+  const renewed=await pending;
+  assert.equal(renewed.value.current,true);
+  assert.equal((await call('/me',key)).record.quota_remaining,1);
+  state.pro={proUntil:1};
+  assert.equal((await client.keepalive()).json.channel,'snapshot');
+  b.session.kvm._feedBinary(tile());
+  assert.equal((await stream.next()).value.complete,true);
+  assert.equal((await stream.next()).done,true);
+  assert.equal((await call('/me',key)).record.quota_remaining,0);
+  await assert.rejects(client.input({kind:'key',code:66}),{code:'QFR_QUOTA_EXHAUSTED'});
+  await client.close();
+});
+
+test('paid polling needs explicit opt-in, honors cancellation and never retries a lost snapshot',{timeout:7500},async t=>{
+  const {baseUrl,issue}=await setup(t);
+  const {key}=await issue();
+  let shots=0,drop=false;
+  const c=createClient({baseUrl,apiKey:key,fetchImpl:async(url,opts)=>{
+    if(url.includes('/control/frame')) {
+      shots++;
+      if(drop)throw Error('lost response');
+    }
+    return fetch(url,opts);
+  }});
+  t.after(()=>c.close());
+  await c.openControl({channel:'snapshot'});
+  assert.equal((await c.frames().next()).done,true);
+  assert.equal(shots,0);
+  await assert.rejects(c.frames({snapshotIntervalMs:-1}).next(),{code:'QFR_BAD_SNAPSHOT_INTERVAL'});
+  const abort=new AbortController();
+  const it=c.frames({snapshotIntervalMs:60000,signal:abort.signal});
+  assert.equal((await it.next()).value.current,true);
+  const pending=it.next();
+  abort.abort();
+  assert.equal((await pending).done,true);
+  assert.equal(shots,1);
+  drop=true;
+  await assert.rejects(c.frames({snapshotIntervalMs:25}).next(),{code:'QFR_SNAPSHOT_UNKNOWN'});
+  await delay(140);
+  assert.equal(shots,2);
+  await c.close();
+});
+
+test('a long snapshot interval wakes immediately for video and legacy endpoints are not polled for a fee',{timeout:6500},async t=>{
+  const {baseUrl,issue,state,b,tile}=await setup(t);
+  state.pro={proUntil:1};
+  const {key}=await issue();
+  let shots=0,legacy=true;
+  const c=createClient({baseUrl,apiKey:key,fetchImpl:async(url,opts)=>{
+    const res=await fetch(url,opts);
+    if(legacy && url.endsWith('/control/connect')){
+      const data=await res.json();
+      delete data.conditional_snapshots;
+      return Response.json(data);
+    }
+    if(url.includes('/control/frame'))shots++;
+    return res;
+  }});
+  try {
+    await c.openControl();
+    await assert.rejects(c.frames({snapshotIntervalMs:10}).next(),{code:'QFR_CONDITIONAL_UNAVAILABLE'});
+    assert.equal(shots,0);
+    legacy=false;
+    await c.keepalive();
+    const frames=c.frames({snapshotIntervalMs:60000});
+    assert.equal((await frames.next()).value.current,true);
+    const pending=frames.next();
+    await delay(55);
+    state.pro={permanent:true};
+    assert.equal((await c.keepalive()).json.channel,'video');
+    b.session.kvm._feedBinary(tile());
+    assert.equal((await pending).value.complete,true);
+    assert.equal(shots,1);
+    await frames.return();
+  } finally {await c.close();}
+});

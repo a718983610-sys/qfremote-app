@@ -362,9 +362,17 @@ paths:
       - $ref: '#/components/parameters/nonce'
       - $ref: '#/components/parameters/request'
       - $ref: '#/components/parameters/control'
+      - name: after_seq
+        in: query
+        required: false
+        description: 可选。连接返回 conditional_snapshots 为 true 时，普通快照流首张传 0，后续传上次收到的帧序号，换会话后重置。只对新序号的当前完整快照扣次。
+        schema:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
       responses:
         '200':
-          description: 请求成功。操作效果以回执和实际画面为准。
+          description: 无参数获取单张快照。条件轮询中无更新或已恢复视频时返回 unchanged 为 true，不消耗额度。
           content:
             application/json:
               schema:

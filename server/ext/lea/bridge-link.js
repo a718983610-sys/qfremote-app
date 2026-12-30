@@ -115,7 +115,8 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
     lease: s=>request(s.binding,s.path+'/lease',{reason:'app-wait',taskId:'ai-api',durationMs:120000}),
     openVideo: (s,ticket)=>request(s.binding,s.path+'/fast/open',{channel:'video'},{ticket}),
     stream: (s,ticket,signal,refs)=>request(s.binding,s.path+'/fast/stream',null,{ticket,signal,stream:true,refs}),
-    frame: s=>request(s.binding,s.path+'/frame/latest?allowHistorical=1'),
+    frame: (s,after)=>request(s.binding,s.path+'/frame/latest?allowHistorical=1'+
+      (Number.isSafeInteger(after)?'&afterSeq='+after:'')),
     input: (s,body,ticket,signal)=>request(s.binding,s.path+(ticket?'/fast/input':'/ai/op'),body,{ticket,signal}),
     receipt: (s,opId,ticket)=>request(s.binding,s.path+'/fast/receipt?opId='+encodeURIComponent(opId),null,{ticket}),
     destroy() {

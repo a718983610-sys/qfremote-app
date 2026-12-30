@@ -85,6 +85,8 @@ function buildKeyManual({ record, permissions, pro, commands, base }) {
     'type=heartbeat 和 state 是保活与状态通知，不是画面。目标 60 帧，实际速率随主机和网络变化。格式为完整瓦片画面，非 H.264。',
     'SDK 默认协商 X-QFR-Frame-Format: rect-refs-v1 并自动还原完整图块。自行读流可不传此头，逐帧接收独立画面。协商规则见 SDK 的 README。',
     'GET /control/frame 请求快照。current=false 或 complete=false 表示历史图，不能用作刚完成操作的证据。',
+    '连续快照需要明确选择。SDK 使用 client.frames({snapshotIntervalMs:1000})，每张新序号的当前完整快照计一次。只看视频用 client.frames()。',
+    '连接声明 conditional_snapshots=true 后，普通通道可 GET /control/frame?after_seq=0，以后传上张 frame.seq。unchanged=true 不扣次，换会话从 0 开始。',
     '画面总开关 screen 管理所有画面。screenshot 控制 /execute 的 ui.snapshot，snapshot 控制 /control/frame 和 ui.tree，video 控制 /control/stream。关闭其中一项不会同时关闭其他两项。',
     'POST /control/input 发单次键鼠，opId 每个动作唯一。kind 为 key、key-down 或 key-up 时带整数 code 1 到 255。',
     'kind 为 move、click、down、up、wheel 时带屏幕像素 x 和 y，wheel 另带非零 deltaY，正值向下。示例',

@@ -57,6 +57,14 @@ readScreen().catch(e => console.error(e.code || e.message))
 
 开始连接时 SDK 自动生成本次的 `opening_id`。用户可以在收到会话编号前调用 `close()`。自行实现的客户端也可在 POST connect 携带小写随机 UUID v4 的 `opening_id`，若回包未到就取消，向 POST close 提交 `X-QFR-Control-Id: opening:<opening_id>`。同一次重试沿用该编号，用户重新发起连接时生成新编号。收到 `control_id` 后应使用服务端返回的编号关闭。网络彻底中断导致关闭请求未送达时，服务端会在不再续租后自行释放。
 
+## 普通快照与 Pro 切换
+
+`client.frames()` 只看视频，默认不产生快照费用。需要 Pro 到期后继续看普通快照时，显式传入 `client.frames({snapshotIntervalMs: 1000, signal})`。间隔按毫秒设置，0 关闭。保持同一个迭代器，SDK 会在续租确认恢复 Pro 后切回视频，等待快照期间也能立即切换。取消该订阅用 AbortSignal，用户主动断开全部连接用 `client.close()`。
+
+每取到一张新序号的当前完整快照消耗一次按次额度。无新序号、等待首帧、历史图以及已切回视频均不扣次。静止桌面刷新产生的新序号仍可能收费。网络中断、结果未知时，SDK 以 `QFR_SNAPSHOT_UNKNOWN` 暂停本次轮询，先查余额再决定是否重新订阅。老服务没有声明 `conditional_snapshots: true` 时返回 `QFR_CONDITIONAL_UNAVAILABLE`，不会退化成反复请求付费快照。
+
+原始接口在普通通道调用 `GET /control/frame?after_seq=0`，后续传上次返回的 `frame.seq`，更换 control_id 后从 0 重置。HTTP 200 且 `unchanged: true` 时没有图像，保留原序号。此模式用于普通通道，视频通道会返回 `mode: "video"`。要在任意通道主动取一张快照仍可直接调用无参数的 `GET /control/frame`，用 `current` 和 `complete` 判别历史图。
+
 ## 图块传输
 
 原始 HTTP 客户端不传额外请求头就能收到独立完整画面。新版 SDK 默认请求复用上帧未变的 JPEG，返回给调用者的 `frame.rects` 仍可独立重绘。可用 `createClient({...,tileReferences:false})` 关闭。服务端不支持协商时会继续发送完整画面。静止时不重复生成新帧。

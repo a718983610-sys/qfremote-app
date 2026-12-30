@@ -470,10 +470,16 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
     const plane = ensurePlane(sess,bridge);
     if (req.method === 'GET' && path.endsWith('/frame/latest')) {
         const view = url.searchParams?.get('allowHistorical') === '1' ? plane.available() : plane.latest();
-        if (view.ok && !view.stale) noteDelivery(bridge, sess, view.frame);
         if (view.stale || !view.ok) {
             Promise.resolve(bridge._requestSharedRefresh?.(sess,'ai-snapshot')).catch(()=>{});
         }
+        const after=url.searchParams?.get('afterSeq');
+        if (after!=null && /^\d{1,16}$/.test(after) &&
+                (!view.ok || view.stale || !(view.frame?.seq>Number(after)))) {
+            // No large JPEG encoding or copy over the socket on an idle poll.
+            return bridge._json(res,200,{ok:true,unchanged:true,mode:'snapshot',video:false});
+        }
+        if (view.ok && !view.stale) noteDelivery(bridge, sess, view.frame);
         return bridge._json(res, view.ok ? 200 : 409, { ...view, mode: 'snapshot', video: false });
     }
     if (req.method === 'GET' && path.endsWith('/frame/region')) {

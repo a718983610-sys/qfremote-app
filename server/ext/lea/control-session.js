@@ -206,7 +206,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     return {ok:true,control_id:s.id,device_id:s.key.device_scope,key_id:s.key.key_id,
       channel:s.video?'video':'snapshot',format:s.video?'ndjson-tiles':'frame',
       numbered_input:s.video && s.binding.numberedInput,screen:s.screen,
-      initial_frame_complete:s.initialFrameComplete,
+      initial_frame_complete:s.initialFrameComplete,conditional_snapshots:true,
       keepalive_ms:30000,...extra};
   }
   async function negotiate(s) {
@@ -422,10 +422,29 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       }
       if (action==='frame') {
         check(s.key,'ui.snapshot',{params:{},permission:'screen.snapshot'});
-        const reply=await link.frame(s);
+        const values=url.searchParams.getAll('after_seq');
+        const after=values.length ? Number(values[0]) : null;
+        if (values.length && (values.length!==1 || !/^(0|[1-9]\d{0,15})$/.test(values[0]) ||
+            !Number.isSafeInteger(after))) throw problem(400,'QFR_BAD_FRAME_CURSOR');
+        // Conditional polls are the ordinary-channel fallback. A Pro
+        // renewal can race the poll on either side of the private socket.
+        const upgraded=()=>sendJson(res,200,{ok:true,mode:'video',unchanged:true});
+        if (after!==null && s.video) return upgraded();
+        const reply=await link.frame(s,after);
         current(s);
         check(s.key,'ui.snapshot',{params:{},permission:'screen.snapshot'});
         validate(s,reply);
+        if (res.destroyed) return;
+        if (after!==null) {
+          if (s.video) return upgraded();
+          // Older bridges may return the same or a historical picture.
+          // A conditional poll charges only for a new complete image.
+          const picture=reply.json?.frame;
+          if (reply.json?.unchanged || picture?.current!==true || picture.complete!==true ||
+              !Number.isSafeInteger(picture.seq) || picture.seq<=after) {
+            return sendJson(res,200,{ok:true,mode:'snapshot',unchanged:true});
+          }
+        }
         const charge=core.reserveControlInput(s.key.key_id);
         if (!charge.ok) throw problem(charge.status,charge.code,charge.msg);
         if (charge.record.quota_remaining===0) {

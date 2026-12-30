@@ -313,3 +313,63 @@ test('background tick does not request a full JPEG over a current composite stre
     assert.equal(refreshes.length,3);
     assert.equal((await call('/control/close',key,id,{})).status,200);
 });
+
+test('conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response',async t=>{
+  const {call,issue,b,tile,link}=await setup(t,{plan:()=>({quotaLimit:3})});
+  const {key}=await issue();
+  const start=await call('/control/connect',key,null,{channel:'snapshot'});
+  const id=start.control_id;
+  const get=after=>call('/control/frame?after_seq='+after,key,id);
+  assert.equal((await get('bad')).status,400);
+  assert.equal((await get('0&after_seq=0')).status,400);
+  assert.equal(start.conditional_snapshots,true);
+  const first=await get(0);
+  assert.equal(first.frame.current,true);
+  assert.equal(first.quota_remaining,2);
+  const seq=first.frame.seq;
+  assert.equal((await get(seq)).unchanged,true);
+  assert.equal((await get(seq)).frame,undefined);
+  const original=link.frame;
+  link.frame=async()=>({status:200,json:{frame:{seq:seq+1,current:false,complete:false}}});
+  assert.equal((await get(seq)).unchanged,true);
+  link.frame=original;
+  b.session.framePlane.requestKeyframe();
+  const waiting=await get(seq);
+  assert.equal(waiting.unchanged,true);
+  assert.equal((await call('/me',key)).record.quota_remaining,2);
+  b.session.kvm._feedBinary(tile());
+  const next=await get(seq);
+  assert.ok(next.frame.seq>seq);
+  assert.equal(next.quota_remaining,1);
+  await call('/permissions',null,null,{items:{snapshot:false}});
+  assert.equal((await get(next.frame.seq)).status,403);
+  await call('/control/close',key,id,{});
+});
+
+test('a Pro renewal while a fallback snapshot is in flight does not debit the old channel',async t=>{
+  const {call,issue,state,link}=await setup(t,{plan:()=>({quotaLimit:1})});
+  state.pro={proUntil:1};
+  const {key}=await issue();
+  const start=await call('/control/connect',key,null,{channel:'auto'});
+  assert.equal(start.channel,'snapshot');
+  const id=start.control_id;
+  const read=link.frame;
+  const sent=Promise.withResolvers(), paused=Promise.withResolvers();
+  link.frame=async (...args)=>{
+    const response=await read(...args);
+    sent.resolve();
+    await paused.promise;
+    return response;
+  };
+  const late=call('/control/frame?after_seq=0',key,id);
+  await sent.promise;
+  state.pro={permanent:true};
+  try {assert.equal((await call('/control/keepalive',key,id,{})).channel,'video');}
+  finally {paused.resolve();}
+  const reply=await late;
+  assert.equal(reply.unchanged,true);
+  assert.equal(reply.mode,'video');
+  assert.equal((await call('/me',key)).record.quota_remaining,1);
+  assert.equal((await call('/control/frame?after_seq=0',key,id)).unchanged,true);
+  assert.equal((await call('/control/frame',key,id)).quota_remaining,0);
+});

@@ -20,7 +20,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   let lifetime=new AbortController(), key=apiKey, record=null, control=null, renewal=null;
   let identity=null, opening=null, openingId=null, choice='auto', wanted=false, requiredReplacement=null;
   let bound={accountId,deviceId,keyId};
-  let watching=null;
+  let watching=null, snapshotWait=null;
   let resumeOnReplacement=false, retryDelay=350, renewalDue=0;
   const recoverable=new Set(['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT','session-closing','session-replaced','session-ending','session-not-live']);
   const manual=new Set(['USER_DISCONNECT','USER_TAKEOVER']);
@@ -216,6 +216,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       resumeOnReplacement=false;
       retryDelay=350;
       control={...data};
+      if (control.channel==='video') snapshotWait?.abort();
       openingId=null;
       schedule(signal,Math.min(30000,Math.max(1000,Math.floor((data.lease_ms ?? 120000)/3))));
       event('connected');
@@ -292,11 +293,14 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     const result=await controlOperation('input',{body:{...action,opId,awaitReceipt,confirmed}});
     return {opId,...result};
   }
-  async function* frames({signal:external}={}) {
+  async function* frames({signal:external,snapshotIntervalMs=0}={}) {
+    if (!Number.isSafeInteger(snapshotIntervalMs) || snapshotIntervalMs<0 || snapshotIntervalMs>2147483647) {
+      throw error('QFR_BAD_SNAPSHOT_INTERVAL');
+    }
     if (watching) throw error('QFR_STREAM_ACTIVE','此客户端已有画面订阅。');
     const owner=watching=Symbol();
     try {
-      yield* readFrames(external);
+      yield* readFrames(external,snapshotIntervalMs);
     } finally {
       if (watching===owner) watching=null;
     }
@@ -342,9 +346,10 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       return {...f,rects:rects.map(r=>({...r}))};
     };
   }
-  async function* readFrames(external) {
+  async function* readFrames(external,snapshotIntervalMs) {
     const signal=external?AbortSignal.any([external,lifetime.signal]):lifetime.signal;
     let retry=150, requestRefs=tileReferences===true;
+    let after=0, cursorId;
     while (wanted && !signal.aborted) {
       let streamController;
       try {
@@ -355,14 +360,58 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
             throw lastError(opened);
           }
         }
-        if (!wanted || signal.aborted || control?.channel!=='video') return;
+        if (!wanted || signal.aborted || !control) return;
+        if (control.channel!=='video') {
+          // A snapshot consumes quota. Poll only when explicitly requested,
+          // and only if this server understands no-charge conditional reads.
+          if (!snapshotIntervalMs) return;
+          if (control.conditional_snapshots!==true) throw error('QFR_CONDITIONAL_UNAVAILABLE');
+          const id=control.control_id;
+          if (cursorId!==id) { after=0; cursorId=id; }
+          let result;
+          try {
+            result=await controlOperation('frame?after_seq='+after,{streamSignal:signal});
+          } catch (e) {
+            if (temporaryError(e)) throw error('QFR_SNAPSHOT_UNKNOWN','快照结果不明，已暂停轮询，请核对剩余额度。');
+            throw e;
+          }
+          if (signal.aborted) return;
+          if (recoverable.has(result.json?.code)) throw error('QFR_NETWORK');
+          if (result.status!==200) {
+            if (temporaryStatus(result.status)) throw error('QFR_SNAPSHOT_UNKNOWN');
+            throw lastError(result);
+          }
+          if (control?.control_id!==id) continue;
+          if (result.json?.mode==='video' && control.channel!=='video') {
+            await keepalive();
+          }
+          if (result.json?.unchanged!==true) {
+            const f=result.json?.frame;
+            if (f?.current!==true || f.complete!==true || !Number.isSafeInteger(f.seq) ||
+                f.seq<=after) throw error('QFR_SNAPSHOT_UNKNOWN');
+            after=f.seq;
+            yield f;
+          }
+          retry=150;
+          if (!wanted || signal.aborted) return;
+          if (control?.channel==='snapshot') {
+            const wake=snapshotWait=new AbortController();
+            const waitSignal=AbortSignal.any([signal,wake.signal]);
+            try { await delay(snapshotIntervalMs,null,{signal:waitSignal}).catch(()=>{}); }
+            finally { if (snapshotWait===wake) snapshotWait=null; }
+          }
+          continue;
+        }
         streamController=new AbortController();
         const response=await onControl('stream',{stream:true,requestRefs,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
         if (response.status!==200) {
           if (recoverable.has(response.json?.code)) control=null;
           else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
             await keepalive();
-            if (control?.channel!=='video') return;
+            if (control?.channel!=='video') {
+              if (snapshotIntervalMs) continue;
+              return;
+            }
           } else if (!temporaryStatus(response.status)) throw lastError(response);
           throw error('QFR_NETWORK');
         }
