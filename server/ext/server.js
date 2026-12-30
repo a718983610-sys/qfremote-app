@@ -1157,32 +1157,19 @@ function isAdmin(auth) {
 }
 
 // ---------- 积分数据（data/points.json，原子写） ----------
+const pointsStore = require('./points-store.cjs').createPointsStore(POINTS_FILE);
 let pointsData = { users: {} };
 let pointsStorageAvailable = true;
-try {
-  const v = JSON.parse(fs.readFileSync(POINTS_FILE, 'utf8'));
-  if (!v || typeof v.users !== 'object' || v.users === null || Array.isArray(v.users)) throw new Error('bad-points-ledger');
-  pointsData = v;
-} catch (e) {
-  // An unreadable existing ledger can contain an outstanding redemption.
-  // Never replace it with a blank map or accept a new redemption.
-  if (e.code !== 'ENOENT') pointsStorageAvailable = false;
-  else {
-    try {
-      if (fs.lstatSync(POINTS_FILE + '.tmp')) pointsStorageAvailable = false;
-    } catch (probe) { if (probe.code !== 'ENOENT') pointsStorageAvailable = false; }
-  }
-}
+try { pointsData = pointsStore.read(); } catch { pointsStorageAvailable = false; }
 function savePoints() {
   if (!pointsStorageAvailable) throw new Error('points-ledger-unavailable');
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(POINTS_FILE + '.tmp', JSON.stringify(pointsData, null, 1), { mode: 0o600 });
-  fs.renameSync(POINTS_FILE + '.tmp', POINTS_FILE);
+  pointsStore.save(pointsData);
 }
 // 仅积分查询、福利页及签到使用。保留原心跳和兑换结算链；不要让
 // ensureEarn 的旧版迁移逻辑把损坏的余额/流水修成看似可信的零值。
 function pointsSnapshot(username, now, checkin = false) {
   if (!pointsStorageAvailable) return null;
+  try { pointsStore.assertCurrent(); } catch { return null; }
   const object = v => !!v && typeof v === 'object' && !Array.isArray(v);
   const count = v => Number.isSafeInteger(v) && v >= 0;
   const fresh = !Object.hasOwn(pointsData.users, username);
@@ -3901,6 +3888,10 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       return sendJson(res, 200, { ok: true, token, expiresIn: 60, loginPath: '/admin/login?token=' + token });
     }
     // ===== 积分 =====
+    if (p.startsWith('/points/api/')) {
+      try { if (!pointsStorageAvailable) throw new Error('unavailable'); pointsStore.assertCurrent(); }
+      catch { return sendJson(res, 503, { ok: false, code: 'POINTS_STORAGE_UNAVAILABLE', msg: '积分文件暂不可用，本次未记账，请修复后重试。' }); }
+    }
     if (req.method === 'POST' && p === '/points/api/heartbeat') {
       const auth = await resolveAuth(req);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
