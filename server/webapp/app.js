@@ -3496,7 +3496,7 @@ function wireSession(view) {
     if (!Sess.active || gen !== Sess.gen || node !== Sess.nodeid || frame !== Sess.frame || vm !== Sess.vm) return;
     if (text) {
       setDeskClipboard(text);
-      if (sendDeskText(text)) { toast('已粘贴到电脑。', 'ok'); return; }
+      if (sendDeskText(text)) { toast('已提交输入；宿主未提供执行回执。', 'info'); return; }
       field.value = text; field.focus();
       toast('桌面会话未就绪，内容已放进输入行，连接稳定后点发送。', 'warn');
       return;
