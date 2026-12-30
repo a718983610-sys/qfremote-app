@@ -1316,24 +1316,11 @@ function createLeaCore(opts) {
   // ---------- 防重放 / 幂等（内存去重表，DESIGN §4.1/§4.2） ----------
   // nonce：按 key_id 分桶，保留 10 分钟；idempotency：按 (account,key,键)
   // 记结果，保留 7 天（危险命令 30 天——本版统一 30 天，宁严勿松）。
-  // H11：两表落盘持久化（nonce-seen.json / idem-seen.json，原子写），
-  // 启动时加载未过期的条目，重启后防重放与幂等去重不丢。
-  const nonceSeen = new Map(); // key_id -> Map(nonce -> atMs)
-  const idemSeen = new Map(); // `${account_id}|${key_id}|${idempotency_key}` -> {at, status, result}
-  // DS 复查建议（H11 写放大）：nonce 与 idem 分开落盘——nonceCheck 只写
-  // nonce 文件、idemRecord 只写 idem 文件，不再每次变更全量重写两份。
-  // 仍是每次变更即持久化（重启不丢）；更大规模下可再改追加写＋定期压实。
-  function persistNonce() {
-    try {
-      const n = {};
-      for (const [keyId, bucket] of nonceSeen) {
-        const b = {};
-        for (const [nonce, at] of bucket) if (now() - at <= NONCE_RETENTION_MS) b[nonce] = at;
-        if (Object.keys(b).length) n[keyId] = b;
-      }
-      writeJsonAtomic(NONCE_FILE, n);
-    } catch (e) { log({ ev: 'lea-nonce-persist-failed', err: String(e && e.message) }); }
-  }
+  // H11：兼容旧 nonce-seen.json，新增请求按分钟追加写入 nonce-seen.json.d。
+  const {seen:nonceSeen, reserve:nonceCheck} = require('./nonce-ledger').createNonceLedger({
+    file:NONCE_FILE, now, retentionMs:NONCE_RETENTION_MS, writeAtomic:writeJsonAtomic, log,
+  });
+  const idemSeen = new Map(); // account + key + operation -> result
   function persistIdem() {
     try {
       const d = {};
@@ -1346,21 +1333,7 @@ function createLeaCore(opts) {
       return true;
     } catch (e) { log({ ev: 'lea-idem-persist-failed', err: String(e && e.message) }); }
   }
-  function persistReplay() { persistNonce(); persistIdem(); }
   function loadPersistedReplay() {
-    try {
-      const n = readJson(NONCE_FILE, null);
-      if (n && typeof n === 'object') {
-        for (const [keyId, bucket] of Object.entries(n)) {
-          if (!bucket || typeof bucket !== 'object') continue;
-          const m = new Map();
-          for (const [nonce, at] of Object.entries(bucket)) {
-            if (typeof at === 'number' && now() - at <= NONCE_RETENTION_MS) m.set(nonce, at);
-          }
-          if (m.size) nonceSeen.set(keyId, m);
-        }
-      }
-    } catch (e) {}
     try {
       const d = readJson(IDEM_FILE, null);
       if (d && typeof d === 'object') {
@@ -1373,15 +1346,6 @@ function createLeaCore(opts) {
     } catch (e) {}
   }
   loadPersistedReplay();
-  function nonceCheck(keyId, nonce) {
-    let bucket = nonceSeen.get(keyId);
-    if (!bucket) { bucket = new Map(); nonceSeen.set(keyId, bucket); }
-    for (const [n, at] of bucket) if (now() - at > NONCE_RETENTION_MS) bucket.delete(n);
-    if (bucket.has(nonce)) return false;
-    bucket.set(nonce, now());
-    persistNonce();
-    return true;
-  }
   // DC-A-4：幂等命名空间——单条 exec／批量 batch／批量步 step 三类调用
   // 共用一张 idemSeen 表时，单条键 "X-1" 会与批量 "X" 的第 1 步撞槽，
   // 批量级 "X" 也会与单条 "X" 撞槽：一方缓存结果会被另一方误认复用，
@@ -3117,7 +3081,12 @@ function createLeaCore(opts) {
       if (!nonce || typeof nonce !== 'string' || nonce.length < 8) {
         return { ok: false, status: 401, code: ERR.REPLAY, msg: '缺少 X-QFR-Nonce。' };
       }
-      if (!nonceCheck(key.key_id, nonce)) {
+      let reserved;
+      try { reserved = nonceCheck(key.key_id, nonce); }
+      catch (err) {
+        return {ok:false,status:503,code:'QFR_REPLAY_STORE_UNAVAILABLE',msg:'请求记录暂不可用，操作未发送。'};
+      }
+      if (!reserved) {
         audit('lea-replay-detected', { api_key_id: key.key_id, key_prefix: maskKey(key.prefix), account_id: key.account_id, nonce: String(nonce).slice(0, 16) });
         return { ok: false, status: 401, code: ERR.REPLAY, msg: '检测到重放请求。' };
       }
