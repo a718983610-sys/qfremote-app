@@ -11,6 +11,7 @@
 // input side can drop pressed keys. Tokens are kept outside the session
 // descriptor and never logged by this module.
 
+const { coversDisplay } = require('./frame-assembler');
 const { jpegDimensions } = require('./video-compositor');
 const { createEmitter } = require('./video-events');
 const crypto = require('node:crypto');
@@ -199,9 +200,9 @@ function createFrameStreamHub(options = {}) {
             frame.width < 1 || frame.height < 1 || frame.width * frame.height > MAX_PIXELS) {
             return { accepted: false, reason: 'invalid-geometry' };
         }
+        const dims = codec === 'jpeg' ? jpegDimensions(data) : null;
         if (codec === 'jpeg') {
-            const dims = jpegDimensions(data);
-            if (!dims || dims.width !== frame.width || dims.height !== frame.height) {
+            if (!coversDisplay(dims,frame.width,frame.height) || dims.width * dims.height > MAX_PIXELS) {
                 // A narrow strip or mismatched JPEG can never be published as a
                 // complete frame.
                 return { accepted: false, reason: 'incomplete-frame' };
@@ -220,6 +221,7 @@ function createFrameStreamHub(options = {}) {
             jpeg: codec === 'jpeg' ? payload : null,
             width: frame.width,
             height: frame.height,
+            ...(dims && dims.height !== frame.height ? {encodedHeight:dims.height} : {}),
             frameSeq: frame.frameSeq,
             capturedAt: Number.isFinite(frame.capturedAt) ? frame.capturedAt : null,
             dirtyRects: Array.isArray(frame.dirtyRects) ? frame.dirtyRects.map((r) => ({ ...r })) : [],

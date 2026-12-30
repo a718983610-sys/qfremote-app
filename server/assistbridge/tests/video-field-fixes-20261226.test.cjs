@@ -323,3 +323,26 @@ test('screen height growing by 96 px never relabels the old shorter JPEG as a co
     assert.equal(s.frameFresh, true);
     assert.equal(s.desktopHealth, 'HEALTHY');
 });
+
+test('an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot',()=>{
+    const kvm=new KvmSession({nodeid:NODE});
+    kvm.setSessionGeneration(1);
+    kvm.initSent=true;
+    kvm._feedBinary(cmd7(1920,1080));
+    const bytes=jpeg(1920,1088,5000);
+    kvm._feedBinary(cmd3(bytes,0,0));
+    // The normal bridge uses quietMs=0. The strict diagnostic path
+    // independently requests a quiet frame and must remain opt-in.
+    const frame=kvm.snapshot({quietMs:0});
+    assert.equal(frame.frameComplete,true);
+    assert.equal(frame.height,1080);
+    assert.equal(frame.frameFresh,true);
+    const snapshot=snapshotResponse(frame);
+    assert.equal(snapshot.status,'complete');
+    assert.equal(snapshot.headers['X-Bridge-Frame-Height'],'1080');
+    assert.equal(snapshot.headers['X-Bridge-Frame-Encoded-Height'],'1088');
+    assert.deepEqual(snapshot.jpeg,bytes);
+    for (const [w,h] of [[1920,984],[1920,1079],[1919,1088],[1920,1089],[1920,1104],[1920,1087]]) {
+        assert.equal(snapshotResponse({...frame,jpeg:jpeg(w,h,5000)}).status,'dimension-mismatch');
+    }
+});

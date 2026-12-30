@@ -45,10 +45,10 @@ function unionCovers(screenW, screenH, rects) {
 // Keep one immutable descriptor across consecutive repaint recipes. A blocked
 // socket can skip a whole burst without converting discarded tiles to Base64.
 // Own the bytes while conversion is deferred, then keep only the encoded text.
-function rectView(x, y, w, h, sha256, strip, jpeg) {
+function rectView(x, y, w, h, sha256, strip, jpeg, encodedHeight) {
     let encoded = null;
     return Object.freeze({
-        x, y, w, h, sha256, strip,
+        x, y, w, h, sha256, strip, ...(encodedHeight === h ? {} : {encodedHeight}),
         get jpegBase64() {
             if (encoded === null) {
                 encoded = jpeg.toString('base64');
@@ -143,14 +143,14 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.lastSourceSeq = sourceSeq;
         const role = tileRole(tile.jpeg, state.screenW, state.screenH);
         const size = role.size;
+        const keyframe = x === 0 && y === 0 && role.role === 'keyframe';
         if (!size || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
-            x < 0 || y < 0 || x + size.width > state.screenW || y + size.height > state.screenH) {
+            x < 0 || y < 0 || x + size.width > state.screenW || (!keyframe && y + size.height > state.screenH)) {
             invalidate('FRAME_UNREADABLE');
             return fail('FRAME_UNREADABLE');
         }
-        const keyframe = x === 0 && y === 0 && size.width === state.screenW && size.height === state.screenH;
         const strip = !keyframe && (size.height <= 64 || role.strip === true);
-        const { width: w, height: h } = size;
+        const w = size.width, h = keyframe ? state.screenH : size.height;
         let bytes = tile.jpeg.length;
         let area = w * h;
         const kept = [];
@@ -174,7 +174,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
             previous.w === w && previous.h === h && previous.sha256 === digest;
         const rect = same ? previous : {
             x, y, w, h, sha256: digest, strip, bytes: tile.jpeg.length,
-            view: rectView(x, y, w, h, digest, strip, Buffer.from(tile.jpeg)),
+            view: rectView(x, y, w, h, digest, strip, Buffer.from(tile.jpeg), size.height),
         };
         kept.push(rect);
         state.rects = kept;

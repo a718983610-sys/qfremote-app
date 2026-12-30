@@ -1,4 +1,5 @@
 'use strict';
+const { coversDisplay } = require('./frame-assembler');
 
 // V1 isolated full-frame compositor.
 //
@@ -126,14 +127,14 @@ function createVideoCompositor(options = {}) {
 
         const dims = jpegDimensions(jpeg);
         if (!dims) return reject('invalid-jpeg');
-        if (dims.width > w || dims.height > h || x + dims.width > w || y + dims.height > h) {
+        const keyframe = x === 0 && y === 0 && coversDisplay(dims,w,h);
+        if (!keyframe && (x + dims.width > w || y + dims.height > h)) {
             invalidate();
             return reject('out-of-bounds-tile');
         }
         if (dims.width * dims.height > maxPixels) return reject('tile-too-large');
 
         if (capturedAt != null && !Number.isFinite(capturedAt)) return reject('invalid-tile');
-        const keyframe = x === 0 && y === 0 && dims.width === w && dims.height === h;
 
         if (!keyframe) {
             if (!raster) return reject('no-baseline');
@@ -165,7 +166,7 @@ function createVideoCompositor(options = {}) {
             invalidate();
             width = w;
             height = h;
-            raster = Buffer.from(pixels);
+            raster = Buffer.from(pixels.subarray(0, w * h * 4));
             appliedSeq = seq;
             appliedAt = capturedAt ?? null;
             addDirty(0, 0, w, h);

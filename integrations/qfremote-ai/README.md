@@ -69,6 +69,8 @@ readScreen().catch(e => console.error(e.code || e.message))
 
 ## 图块传输
 
+以 `frame.width` 和 `frame.height` 作为桌面与输入坐标的尺寸。部分主机为 JPEG 在底部补齐块行，例如 1080 行桌面编码为 1088 行。若 `rect.encodedHeight` 大于 `rect.h`，只把 JPEG 左上角宽 `rect.w`、高 `rect.h` 的区域按原尺寸画到 `rect.x, rect.y`。不要把填充行缩放进桌面。完整二进制快照的 `X-Bridge-Frame-Encoded-Height` 和 `X-Bridge-Frame-Height` 分别给出编码高度与逻辑高度。
+
 原始 HTTP 客户端不传额外请求头就能收到独立完整画面。新版 SDK 默认请求复用上帧未变的 JPEG，返回给调用者的 `frame.rects` 仍可独立重绘。可用 `createClient({...,tileReferences:false})` 关闭。服务端不支持协商时会继续发送完整画面。静止时不重复生成新帧。
 
 自行解析时只在 `GET /control/stream` 的请求和响应都带 `X-QFR-Frame-Format: rect-refs-v1` 时启用。每条连接的第一幅画面都带完整图块。若某条消息有顶层 `baseSeq`，它必须等于上一幅已还原画面的 `frame.seq`，且两帧宽高一致。将 `frame.rects` 内的非负整数替换为上幅画面对应下标的图块对象，从零计数。对象本身为新图块。严格按顺序重绘。心跳和状态不改变基准。不要按 seq 减一推断基准，慢接收端可能跳帧。断线后清空基准，序号或下标不符时丢弃该帧并重新订阅完整格式。SDK 自动处理，不会重放输入。

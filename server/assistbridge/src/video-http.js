@@ -76,6 +76,7 @@ function frameBody(frame) {
         capturedAt: frame.capturedAt,
         width: frame.width,
         height: frame.height,
+        ...(frame.encodedHeight ? {encodedHeight:frame.encodedHeight} : {}),
         codec: frame.codec,
         encodingSource: frame.encodingSource,
         keyframe: frame.keyframe,

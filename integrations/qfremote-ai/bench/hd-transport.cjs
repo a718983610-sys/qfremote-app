@@ -15,6 +15,7 @@ const duration=Number(process.env.QFR_HD_MS) || 10000;
 const refs=process.env.QFR_TILE_REFS!=='0';
 const interval=Number(process.env.QFR_MOVE_MS) || 200;
 const fps=60;
+const encodedHeight=process.env.QFR_MCU_PAD==='1'?1088:1080;
 const keyInterval=process.env.QFR_SCENE==='whole'?1:120;
 
 function packet(image,x,y) {
@@ -46,7 +47,7 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
       return packet(bytes,x,y);
     });
   }
-  const full=samples('1920x1080',0,0), region=samples('160x120',96,72);
+  const full=samples('1920x'+encodedHeight,0,0), region=samples('160x120',96,72);
   // Keep an identifiable JPEG exclusively for first-frame and cmd 6
   // refresh replies. Do not count those as scheduled display changes.
   const bootstrap=full.pop();
@@ -73,7 +74,7 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
     };
     return k;
   };
-  const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,keyInterval,requestedReferences:refs,
+  const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,keyInterval,encodedHeight,requestedReferences:refs,
     fullFrameBytes:full[0].length,regionBytes:region[0].length,streamBytes:0,streams:0,opens:0,leases:0,
     frames:0,bootstrapFrames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,skippedWhileReconnecting:0,reconnects:0};
   const timing=[];
@@ -103,6 +104,7 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
       assert.equal(frame.width,1920);assert.equal(frame.height,1080);
       assert.equal(frame.current,true);assert.equal(frame.complete,true);
       assert.equal(frame.rects[0].w,1920);assert.equal(frame.rects[0].h,1080);
+      assert.equal(frame.rects[0].encodedHeight ?? frame.rects[0].h,encodedHeight);
       if(frame.rects.length>1)metrics.regions++;
       else if(frame.rects[0].jpegBase64===bootstrapBytes)metrics.bootstrapFrames++;
       for(const rect of frame.rects){

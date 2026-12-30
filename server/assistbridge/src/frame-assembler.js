@@ -68,13 +68,21 @@ function jpegSize(buf) {
     return null;
 }
 
+// Only a full-width image starting at the origin may include a final
+// padded JPEG block row. Never relabel a shorter or wider image, arbitrary
+// extra rows, or an offset update as a new complete desktop.
+function coversDisplay(size, w, h) {
+    if (!size || size.width !== w || !Number.isSafeInteger(h) || h <= 0) return false;
+    return size.height === h || size.height === Math.ceil(h / 8) * 8 || size.height === Math.ceil(h / 16) * 16;
+}
+
 // A (0,0) tile is not a full screen unless its encoded size covers the
 // display. 1920x32 and 1024x64 are strips. No SOF means the legacy path
 // (tests and agents that do not send a readable header).
 function tileRole(jpeg, screenW, screenH) {
     const size = jpegSize(jpeg);
     if (!size || !screenW || !screenH) return { role: 'legacy', size };
-    if (size.width === screenW && size.height === screenH) return { role: 'keyframe', size };
+    if (coversDisplay(size,screenW,screenH)) return { role: 'keyframe', size };
     const strip = size.height <= 64 || size.height < screenH * 0.25 || size.width < screenW * 0.25;
     return { role: 'region', size, strip };
 }
@@ -155,7 +163,7 @@ function jpegParameters(snap) {
             if (components.size || length < 11 || b[start] !== 8) return null;
             height = b.readUInt16BE(start + 1); width = b.readUInt16BE(start + 3);
             const n = b[start + 5];
-            if (!width || !height || width !== snap.width || height !== snap.height ||
+            if (!width || !height || !coversDisplay({width,height},snap.width,snap.height) ||
                 (n !== 1 && n !== 3) || length !== 8 + 3 * n) return null;
             for (let j = start + 6; j < p; j += 3) {
                 const h = b[j + 1] >> 4, v = b[j + 1] & 15;
@@ -229,13 +237,13 @@ function snapshotResponse(snap, { maxw, q } = {}) {
     if (q != null) headers['X-Bridge-Requested-Q'] = String(q);
     if (!snap.jpeg) return { status: 'no-frame', headers, jpeg: null };
     const encoded = jpegSize(snap.jpeg);
-    if (encoded && (encoded.width !== snap.width || encoded.height !== snap.height)) {
-        // Markers/headers alone are not enough: never return a picture with a
-        // different encoded geometry under the current screen dimensions.
-        headers['X-Bridge-Frame-Dimension-Mismatch'] = 'true';
+    if (encoded) {
         headers['X-Bridge-Frame-Encoded-Width'] = String(encoded.width);
         headers['X-Bridge-Frame-Encoded-Height'] = String(encoded.height);
-        return { status: 'dimension-mismatch', headers, jpeg: null };
+        if (!coversDisplay(encoded,snap.width,snap.height)) {
+            headers['X-Bridge-Frame-Dimension-Mismatch'] = 'true';
+            return { status: 'dimension-mismatch', headers, jpeg: null };
+        }
     }
     if (snap.stale) return { status: 'stale', headers, jpeg: snap.jpeg };
     return { status: snap.frameComplete ? 'complete' : 'partial', headers, jpeg: snap.jpeg };
@@ -254,4 +262,4 @@ function replayTiles(tileFiles) {
     return full;
 }
 
-module.exports = { zoneOf, sha256, snapshotResponse, replayTiles, jpegSize, tileRole, ordinarySnapshotDecision, mapPointer };
+module.exports = { zoneOf, sha256, snapshotResponse, replayTiles, jpegSize, coversDisplay, tileRole, ordinarySnapshotDecision, mapPointer };
