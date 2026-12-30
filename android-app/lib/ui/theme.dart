@@ -185,7 +185,7 @@ class QfListRow extends StatelessWidget {
                 color: p.iconChipColor,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(icon, size: 20, color: QfPalette.brand),
+              child: Icon(icon, size: 20, color: p.isDark ? p.onCardDim : QfPalette.brand),
             ),
             const SizedBox(width: 12),
             Expanded(
