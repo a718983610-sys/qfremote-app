@@ -272,8 +272,9 @@ function createProductGateway(options, readSessionByHash) {
   }
 
   async function streamView(user,id,parent,res,refreshLogin,refreshScope,initial,resume) {
-    if (!openReadonly || viewing.size>=VIEW_MAX_COUNT || viewing.has(user.account_id)) fail('noSession');
-    viewing.add(user.account_id);
+    if (!openReadonly || viewing.size>=VIEW_MAX_COUNT) fail('noSession');
+    const viewSlot = Symbol('view');
+    viewing.add(viewSlot);
     const cancel=new AbortController();
     const signal=AbortSignal.any([parent,cancel.signal]);
     let stream=null, closed=false, monitor=null, previous=null, proof=null;
@@ -348,7 +349,7 @@ function createProductGateway(options, readSessionByHash) {
       if(monitor)clearInterval(monitor);
       cancel.abort();
       await close(stream);
-      viewing.delete(user.account_id);
+      viewing.delete(viewSlot);
     }
     if (!res.destroyed && !res.writableEnded){continuation.remove(proof);res.end();}
   }
