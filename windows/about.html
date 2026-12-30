@@ -401,7 +401,7 @@
     document.getElementById('licStatus').textContent = me.displayStatus || '—';
     document.getElementById('licKey').textContent = me.maskedKey || '—';
     document.getElementById('licRemain').textContent = me.remainText || '—';
-    document.getElementById('licSlots').textContent = '电脑 ' + (me.slotsPc || 0) + ' / ' + (me.slotsPcMax != null ? me.slotsPcMax : 2) + ' · 手机 ' + (me.slotsMobile || 0) + ' / ' + (me.slotsMobileMax != null ? me.slotsMobileMax : 1);
+    document.getElementById('licSlots').textContent = '电脑 ' + (me.slotsPc || 0) + ' / ' + (me.slotsPcMax === null ? '不限' : (me.slotsPcMax != null ? me.slotsPcMax : 2)) + ' · 手机 ' + (me.slotsMobile || 0) + ' / ' + (me.slotsMobileMax === null ? '不限' : (me.slotsMobileMax != null ? me.slotsMobileMax : 2));
     document.getElementById('licWeb').textContent = me.webEnabled ? '已开通' : '未开通（真实付费购买后开通）';
     const trial = document.getElementById('licTrial');
     if (me.trialText) { document.getElementById('licTrialText').textContent = me.trialText; trial.style.display = ''; }

@@ -68,10 +68,9 @@ class LicenseMe {
   final int slotsPc;
   final int slotsMobile;
 
-  /// 名额上限（服务端 slots.pcMax/mobileMax；#26 定版两台电脑＋一部手机，
-  /// 缺省 2/1 与 Windows 壳 license.js slotMax 同口径）。
-  final int slotsPcMax;
-  final int slotsMobileMax;
+  /// 服务端名额。缺省为普通 2+2，显式 null 表示 Pro 不限。
+  final int? slotsPcMax;
+  final int? slotsMobileMax;
   final int? trialExpiresMs;
   final int? keyExpiresMs;
   final bool webEnabled;
@@ -98,7 +97,7 @@ class LicenseMe {
     this.slotsPc = 0,
     this.slotsMobile = 0,
     this.slotsPcMax = 2,
-    this.slotsMobileMax = 1,
+    this.slotsMobileMax = 2,
     this.trialExpiresMs,
     this.keyExpiresMs,
     this.webEnabled = false,
@@ -120,7 +119,7 @@ class LicenseMe {
       if (root['ok'] != true) return null;
       final slots = root['slots'];
       int slot(Object? v) => v is num ? v.toInt() : 0;
-      int slotMax(Object? v, int dflt) => v is num ? v.toInt() : dflt;
+      int? slotMax(Object? v, int dflt) => v == null ? null : v is num ? v.toInt() : dflt;
       int? asMs(Object? x) => x is num ? x.toInt() : null;
       int? asNum(Object? x) => x is num ? x.toInt() : null;
       String? asStr(Object? x) => x is String && x.isNotEmpty ? x : null;
@@ -131,8 +130,8 @@ class LicenseMe {
         displayStatus: asStr(root['displayStatus']),
         slotsPc: slots is Map ? slot(slots['pc']) : 0,
         slotsMobile: slots is Map ? slot(slots['mobile']) : 0,
-        slotsPcMax: slots is Map ? slotMax(slots['pcMax'], 2) : 2,
-        slotsMobileMax: slots is Map ? slotMax(slots['mobileMax'], 1) : 1,
+        slotsPcMax: slots is Map && slots.containsKey('pcMax') ? slotMax(slots['pcMax'], 2) : 2,
+        slotsMobileMax: slots is Map && slots.containsKey('mobileMax') ? slotMax(slots['mobileMax'], 2) : 2,
         trialExpiresMs: asMs(root['trialExpiresMs']),
         keyExpiresMs: asMs(root['keyExpiresMs']),
         webEnabled: root['webEnabled'] == true,

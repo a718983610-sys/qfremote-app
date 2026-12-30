@@ -54,7 +54,7 @@ function parseMe(v) {
   if (!root || root.ok !== true) return null;
   const slots = (root.slots && typeof root.slots === 'object') ? root.slots : {};
   const slot = (x) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : 0;
-  const slotMax = (x, dflt) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : dflt;
+  const slotMax = (x, dflt) => x === null ? null : (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : dflt;
   const asNum = (x) => (typeof x === 'number' && Number.isFinite(x)) ? Math.trunc(x) : null;
   return {
     username: asStr(root.username),
@@ -64,7 +64,7 @@ function parseMe(v) {
     slotsPc: slot(slots.pc),
     slotsMobile: slot(slots.mobile),
     slotsPcMax: slotMax(slots.pcMax, 2),
-    slotsMobileMax: slotMax(slots.mobileMax, 1),
+    slotsMobileMax: slotMax(slots.mobileMax, 2),
     trialExpiresMs: asMs(root.trialExpiresMs),
     keyExpiresMs: asMs(root.keyExpiresMs),
     webEnabled: root.webEnabled === true,

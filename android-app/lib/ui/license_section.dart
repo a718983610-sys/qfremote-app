@@ -278,7 +278,7 @@ class _LicenseSectionState extends State<LicenseSection> {
                         _kv('剩余时长',
                             me != null ? licenseRemainText(me, nowMs) : '—'),
                         _kv('设备名额',
-                            '电脑 ${me?.slotsPc ?? 0} / ${me?.slotsPcMax ?? 2} · 手机 ${me?.slotsMobile ?? 0} / ${me?.slotsMobileMax ?? 1}'),
+                            '电脑 ${me?.slotsPc ?? 0} / ${me == null ? '2' : (me.slotsPcMax?.toString() ?? '不限')} · 手机 ${me?.slotsMobile ?? 0} / ${me == null ? '2' : (me.slotsMobileMax?.toString() ?? '不限')}'),
                         _kv('网页版权益',
                             (me?.webEnabled ?? false)
                                 ? '已开通'
