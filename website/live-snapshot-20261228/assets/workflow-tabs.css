@@ -1,0 +1,2 @@
+/* Reading surfaces remain keyboard reachable without changing the site palette. */
+[data-tabs] [role="tabpanel"]:focus-visible{outline:2px solid var(--fg);outline-offset:-4px}

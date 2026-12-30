@@ -1,7 +1,9 @@
 'use strict';
 // QFR 内置权限设置（站长定版 2026-12-25）：开关都在设置里，可权限全开；
 // 系统层级默认开；后端不搞多权限门；已授权不逐次审批。
-// 服务端仅保留账号设备归属、有效凭据、权益到期、撤权核验。
+// 服务端对键鼠、快照、连接只认账号归属和用户自己的开关。
+// 健康、画面新鲜度、过期、回执、白名单、黑名单不在这里拒绝。
+// 撤权仍立即停。开关默认全开，关掉立即停。
 const ITEMS = ['screen','input','clipboard','files','audio','system'];
 function defaults() {
   const items = {}; for (const k of ITEMS) items[k] = true; // 分项默认开，含 system 系统层级
@@ -19,7 +21,6 @@ function allows(settings, item, ctx = {}) {
   const s = normalize(settings);
   if (!ctx.owner) return { ok:false, reason:'not-owner' };
   if (!ctx.credentialValid) return { ok:false, reason:'credential' };
-  if (ctx.expired) return { ok:false, reason:'expired' };
   if (ctx.revoked) return { ok:false, reason:'revoked' };
   if (!s.master) return { ok:false, reason:'master-off' };
   if (!ITEMS.includes(item)) return { ok:false, reason:'unknown-item' };

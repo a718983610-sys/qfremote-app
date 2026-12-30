@@ -1,0 +1,39 @@
+PASS governance 12 aligns checklist
+PASS authority gaps 3 beyond 12
+PASS mode default off
+PASS social default disarmed
+PASS timedatectl parse
+PASS chronyc parse
+PASS clock trusted with fresh probe
+PASS clock untrusted no probe
+PASS clock untrusted stale probe
+PASS clock untrusted big offset
+PASS clock untrusted wall jump
+PASS assertion verifies
+PASS assertion replay rejected
+PASS client boolean not accepted
+PASS refresh method rejected
+PASS admin actor rejected
+PASS subject mismatch rejected
+PASS expired rejected
+PASS wrong secret rejected
+PASS no assertion no cancel
+PASS silent/probe no cancel
+PASS interactive login auto-cancels no 2nd password
+PASS boundary login does not restore
+PASS untrusted clock holds cancel
+PASS dry lists due, zero step calls
+PASS dry list hashed usernames
+PASS off sweep held
+PASS armed without approval blocked
+PASS precheck lists all blockers at once
+PASS semantics mismatch blocked x3
+PASS approval bound to dry list hash
+PASS approval window >24h blocked
+PASS armed settles executed
+PASS settlement queryable projection
+PASS all purge steps ran once
+PASS step failure stays pending
+PASS retry settles executed
+PASS settled account not re-swept
+ALL PASS 38/38

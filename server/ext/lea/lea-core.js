@@ -2181,7 +2181,8 @@ function createLeaCore(opts) {
       if (!tk || tk.consumed_at || tk.voided_at) continue;
       const byKey = keyIds && keyIds.indexOf(tk.api_key_id) >= 0;
       const byDevice = deviceId && bareNodeId(tk.device_id) === deviceId;
-      const byAccount = accountId && tk.account_id === accountId;
+      const byAccount = accountId && typeof tk.account_id === 'string' &&
+        tk.account_id.toLowerCase() === accountId.toLowerCase(); // round13：注销用户名小写化，票据 account_id 大小写形态不一
       if (byKey || byDevice || byAccount) { tk.voided_at = now(); count++; }
     }
     if (count) {

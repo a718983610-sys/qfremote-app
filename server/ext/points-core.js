@@ -206,4 +206,32 @@ function earnView(rec, deviceKey, nowMs, sharedDevices) {
   };
 }
 
-module.exports = { MAX_DELTA_SEC, MAX_GAP_SEC, shanghaiDayKey, dayDiff, daysUsedFrom, formatDisplayText, newRecord, applyHeartbeat, computeMe, DAILY_CAP, ensureEarn, earnHeartbeat, earnCheckin, earnSpend, earnView };
+// Published welfare page contract: 2000 points / Pro 7 days, once per
+// Shanghai calendar month and twelve times per calendar year. The point
+// ledger is bounded, so quota must use the authoritative license grants.
+function proPointsRedeemGate(rec, nowMs, grants) {
+  const unavailable = () => ({ ok: false, code: 'PRO_POINTS_LEDGER_UNAVAILABLE',
+    msg: '暂时无法核对 Pro 兑换记录，本次未扣分。' });
+  if (!Number.isSafeInteger(nowMs) || nowMs <= 0 || !Number.isFinite(new Date(nowMs).getTime()) ||
+      !Array.isArray(grants)) return unavailable();
+  const ids = new Set();
+  const times = [];
+  for (const g of grants) {
+    if (!g || typeof g !== 'object' || typeof g.id !== 'string' || !g.id || ids.has(g.id) ||
+        !Number.isSafeInteger(g.at) || g.at <= 0 || g.at > nowMs || typeof g.source !== 'string') return unavailable();
+    ids.add(g.id);
+    if (g.source !== 'points') continue;
+    if (g.plan !== 'pro7' || g.days !== 7) return unavailable();
+    times.push(shanghaiDayKey(g.at));
+  }
+  const today = shanghaiDayKey(nowMs);
+  if (times.filter(day => day.slice(0, 4) === today.slice(0, 4)).length >= 12) {
+    return { ok: false, code: 'PRO_POINTS_YEAR_LIMIT', msg: '本年已达 Pro 积分兑换 12 次上限，积分未扣除。' };
+  }
+  if (times.some(day => day.slice(0, 7) === today.slice(0, 7))) {
+    return { ok: false, code: 'PRO_POINTS_MONTH_LIMIT', msg: '本月已兑换过 Pro，每月限兑 1 次，积分未扣除。' };
+  }
+  return { ok: true };
+}
+
+module.exports = { MAX_DELTA_SEC, MAX_GAP_SEC, shanghaiDayKey, dayDiff, daysUsedFrom, formatDisplayText, newRecord, applyHeartbeat, computeMe, DAILY_CAP, ensureEarn, earnHeartbeat, earnCheckin, earnSpend, earnView, proPointsRedeemGate };

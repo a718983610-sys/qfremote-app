@@ -1,0 +1,44 @@
+{
+  "classic": {
+    "bg": "#ffffff",
+    "surface": "#f7f7f7",
+    "text": "#090909",
+    "accent": "#000000"
+  },
+  "mono-dark": {
+    "bg": "#090909",
+    "surface": "#111111",
+    "text": "#f7f7f7",
+    "accent": "#ffffff"
+  },
+  "paper": {
+    "bg": "#fafafa",
+    "surface": "#ffffff",
+    "text": "#1c1c1c",
+    "accent": "#3a3a3a"
+  },
+  "graphite": {
+    "bg": "#1c1c1c",
+    "surface": "#2c2c2c",
+    "text": "#f2f2f2",
+    "accent": "#d1d1d1"
+  },
+  "pro-black-gold": {
+    "bg": "#0a0a0a",
+    "surface": "#151515",
+    "text": "#f5f5f5",
+    "accent": "#c9a45c"
+  },
+  "pro-gold-night": {
+    "bg": "#111111",
+    "surface": "#1c1c1c",
+    "text": "#f7f7f7",
+    "accent": "#e3c078"
+  },
+  "custom": {
+    "bg": "#0a0a0a",
+    "surface": "#151515",
+    "text": "#f5f5f5",
+    "accent": "#c9a45c"
+  }
+}

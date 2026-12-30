@@ -1,0 +1,62 @@
+{"at":"2026-12-29T03:02:09.706Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-29T03:02:09.737Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/tmp/r9mount-sNndJt/mc/lea-signing-key.b64'"}
+{"at":"2026-12-29T03:02:09.737Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/tmp/r9mount-sNndJt/mc/lea-signing-key.b64'"}
+{"at":"2026-12-29T03:02:09.744Z","svc":"qfremote-ext","ev":"pay-verify-ready"}
+{"at":"2026-12-29T03:02:09.745Z","svc":"qfremote-ext","ev":"k2-gateway-unavailable","err":"Cannot find module '../friends/support/support-store'\nRequire stack:\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tree/server/ext/k2-gateway.js\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tree/server/ext/server.js\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tests/test-server-mount.cjs"}
+{"at":"2026-12-29T03:02:09.745Z","svc":"qfremote-ext","ev":"k2-gateway-ready","available":false}
+{"at":"2026-12-29T03:02:09.751Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+[off] mounts.state={"invite":false,"feedback":false,"deletionSweepGate":true,"apiQueue":false,"leaExecutor":false,"errors":{},"feedbackPurge":true}
+ok [off] health 200 200
+ok [off] growth activity reachable (ledger file present, not launched) 200 {"ok":true,"state":"not_launched","visible":false,"endsAtMs":1893513600000,"afterSales":false,"msg":"活动尚未正式上线"}
+ok [off] recovery/request 404 {"ok":false,"msg":"该页面不存在。"}
+ok [off] recovery/email/bind no-auth 404
+ok [off] invite-mail no-auth 401 (both modes: growth segment) 401
+ok [off] feedback POST 404 {"ok":false,"msg":"该页面不存在。"}
+ok [off] feedback GET lookup 404 {"ok":false,"msg":"该页面不存在。"}
+ok [off] deletion-status no-auth 401 (main existing route) 401
+ok [off] lea dispatch not broken 503
+ok [off] state all off 
+{"at":"2026-12-29T03:02:09.912Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"NOT_ARMED"}
+ok [off] sweep off held "NOT_ARMED"
+{"at":"2026-12-29T03:02:09.913Z","svc":"qfremote-ext","ev":"account-delete-sweep-dry","count":0,"listHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+ok [off] sweep dry lists only {"generatedAt":1798513329912,"count":0,"items":[],"listHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+{"at":"2026-12-29T03:02:09.915Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"PRECHECK_FAILED","blockers":["clock-untrusted:ntp-probe-missing","approval-missing","sweep-lock-not-held","social-not-armed","governance-undecided:revoke-sessions","governance-undecided:unbind-devices","governance-undecided:void-entitlements","governance-undecided:delete-profile","governance-undecided:delete-social","governance-undecided:revoke-api-keys","governance-undecided:clear-feedback","governance-undecided:drop-reconnect-tickets","governance-undecided:delete-owned-files","governance-undecided:delete-account","governance-undecided:retain-orders","governance-undecided:retain-audit","authority-gap-open:device-fingerprint","authority-gap-open:registration-ledger","authority-gap-open:ban-freeze-residue"]}
+ok [off] sweep armed blocked w/o approval+clock ["clock-untrusted:ntp-probe-missing","approval-missing","sweep-lock-not-held","social-not-armed","governance-undecided:revoke-sessions","governance-undecided:unbind-devices","governance-undecided:void-entitlements","governance-undecided:delete-profile","governance-undecided:delete-social","governance-undecided:revoke-api-keys","governance-undecided:clear-feedback","governance-undecided:drop-reconnect-tickets","governance-undecided:delete-owned-files","governance-undecided:delete-account","governance-undecided:retain-orders","governance-undecided:retain-audit","authority-gap-open:device-fingerprint","authority-gap-open:registration-ledger","authority-gap-open:ban-freeze-residue"]
+{"at":"2026-12-29T03:02:09.916Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"PRECHECK_FAILED","blockers":["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]}
+ok [off] purge4 wired in server steps (no missing/semantics/idempotent blocker) ["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]
+ok [off] purge3 available in server steps ["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]
+ok [off] feedback purge relay built, route still gated 
+[off] 16/16 pass
+child-off exit=0
+{"at":"2026-12-29T03:02:10.160Z","svc":"qfremote-ext","ev":"pay-orders-store-fresh","detail":"orders-pay.json 不存在且无隔离件/运行标记，按首启空表启动"}
+{"at":"2026-12-29T03:02:10.247Z","svc":"qfremote-ext","ev":"lea-signing-key-load-failed","signing_mode":"failed","err":"ENOENT: no such file or directory, open '/tmp/r9mount-19EGGE/mc/lea-signing-key.b64'"}
+{"at":"2026-12-29T03:02:10.247Z","svc":"qfremote-ext","ev":"lea-unavailable","err":"LEA signing key configured but failed to load; refusing to start LEA signing capability: ENOENT: no such file or directory, open '/tmp/r9mount-19EGGE/mc/lea-signing-key.b64'"}
+{"at":"2026-12-29T03:02:10.268Z","svc":"qfremote-ext","ev":"pay-verify-ready"}
+{"at":"2026-12-29T03:02:10.272Z","svc":"qfremote-ext","ev":"k2-gateway-unavailable","err":"Cannot find module '../friends/support/support-store'\nRequire stack:\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tree/server/ext/k2-gateway.js\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tree/server/ext/server.js\n- /home/hatch/workspace/qfremote/grok-closeout-20261229/merged/tests/test-server-mount.cjs"}
+{"at":"2026-12-29T03:02:10.273Z","svc":"qfremote-ext","ev":"k2-gateway-ready","available":false}
+{"at":"2026-12-29T03:02:10.280Z","svc":"qfremote-ext","ev":"l5-modules-loaded","items":["RC-03","RC-07","RC-08","RC-09","RC-10"]}
+[on] mounts.state={"invite":true,"feedback":true,"deletionSweepGate":true,"apiQueue":true,"leaExecutor":true,"errors":{},"feedbackPurge":true}
+ok [on] health 200 200
+ok [on] growth activity reachable (ledger file present, not launched) 200 {"ok":true,"state":"not_launched","visible":false,"endsAtMs":1893513600000,"afterSales":false,"msg":"活动尚未正式上线"}
+ok [on] recovery/request 200 {"ok":true,"code":"RECOVERY_ACK","msg":"如果账号与绑定邮箱匹配，找回邮件已发送，请查收（30 分钟内有效）。"}
+ok [on] recovery/email/bind no-auth 401
+ok [on] invite-mail no-auth 401 (both modes: growth segment) 401
+ok [on] feedback POST 403 {"ok":false,"code":"FEEDBACK_FORM_CLOSED","msg":"反馈通道暂未开放。"}
+ok [on] feedback GET lookup 404 {"ok":false,"code":"NOT_FOUND","msg":"未找到该编号的反馈。"}
+ok [on] deletion-status no-auth 401 (main existing route) 401
+ok [on] lea dispatch not broken 503
+ok [on] state all on {}
+{"at":"2026-12-29T03:02:10.466Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"NOT_ARMED"}
+ok [on] sweep off held "NOT_ARMED"
+{"at":"2026-12-29T03:02:10.467Z","svc":"qfremote-ext","ev":"account-delete-sweep-dry","count":0,"listHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+ok [on] sweep dry lists only {"generatedAt":1798513330467,"count":0,"items":[],"listHash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"}
+{"at":"2026-12-29T03:02:10.468Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"PRECHECK_FAILED","blockers":["clock-untrusted:ntp-probe-missing","approval-missing","sweep-lock-not-held","social-not-armed","governance-undecided:revoke-sessions","governance-undecided:unbind-devices","governance-undecided:void-entitlements","governance-undecided:delete-profile","governance-undecided:delete-social","governance-undecided:revoke-api-keys","governance-undecided:clear-feedback","governance-undecided:drop-reconnect-tickets","governance-undecided:delete-owned-files","governance-undecided:delete-account","governance-undecided:retain-orders","governance-undecided:retain-audit","authority-gap-open:device-fingerprint","authority-gap-open:registration-ledger","authority-gap-open:ban-freeze-residue"]}
+ok [on] sweep armed blocked w/o approval+clock ["clock-untrusted:ntp-probe-missing","approval-missing","sweep-lock-not-held","social-not-armed","governance-undecided:revoke-sessions","governance-undecided:unbind-devices","governance-undecided:void-entitlements","governance-undecided:delete-profile","governance-undecided:delete-social","governance-undecided:revoke-api-keys","governance-undecided:clear-feedback","governance-undecided:drop-reconnect-tickets","governance-undecided:delete-owned-files","governance-undecided:delete-account","governance-undecided:retain-orders","governance-undecided:retain-audit","authority-gap-open:device-fingerprint","authority-gap-open:registration-ledger","authority-gap-open:ban-freeze-residue"]
+{"at":"2026-12-29T03:02:10.470Z","svc":"qfremote-ext","ev":"account-delete-sweep-held","code":"PRECHECK_FAILED","blockers":["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]}
+ok [on] purge4 wired in server steps (no missing/semantics/idempotent blocker) ["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]
+ok [on] purge3 available in server steps ["clock-untrusted:ntp-probe-missing","sweep-lock-not-held","social-not-armed","step-semantics-undeclared:revoke-sessions","step-not-idempotent:revoke-sessions","step-semantics-undeclared:unbind-devices","step-not-idempotent:unbind-devices","step-semantics-undeclared:void-entitlements","step-not-idempotent:void-entitlements","step-semantics-undeclared:delete-profile","step-not-idempotent:delete-profile","step-missing:delete-social","step-unavailable:drop-reconnect-tickets","step-semantics-undeclared:delete-account","step-not-idempotent:delete-account"]
+ok [on] feedback purge relay built, route still gated 
+[on] 16/16 pass
+child-on exit=0
+lea-executor unit: executed=true quotaPause=QUOTA/QUOTA order=1 offNull=true ok=true
+ALL PASS

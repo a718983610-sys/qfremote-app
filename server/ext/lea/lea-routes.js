@@ -109,18 +109,43 @@ function createLeaRoutes(core, channel, deps) {
 
   // Recheck right before each new business transport write, including a retry or
   // the second leg after staging a large envelope. Do not revive a cancelled job.
-  function beforeTransport(job, key, deviceId, command, requestId, req) {
+  // round10: when the lea executor is wired (mount switch on), the
+  // transport/receipt re-check is narrow by ruling: only revocation /
+  // key replacement (binding_epoch) / device change / user switch off
+  // stop or hide. Health, freshness, membership expiry, host-receipt
+  // presence and lists are not re-read here. Executor off: the
+  // original admit-based guard is unchanged (44 dual-run surface).
+  function receiptAuthorityOk(key, deviceId, commands, execAuth) {
+    try {
+      const latest = core.findKeyById(key.key_id);
+      if (!latest || latest.account_id !== key.account_id ||
+          latest.binding_epoch !== key.binding_epoch || latest.revoked_at) return false;
+      if (latest.device_scope && bareNodeId(latest.device_scope) !== bareNodeId(deviceId)) return false;
+      if (!commands.every(command => permStore.check(key.account_id, command).ok)) return false;
+      if (execAuth && deps.leaExecutor && typeof deps.leaExecutor.checkReceipt === 'function') {
+        const c = deps.leaExecutor.checkReceipt(
+          { account: key.account_id, deviceId, command: commands[0], commands }, execAuth);
+        if (c && c.visible === false) return false;
+      }
+      return true;
+    } catch (e) { return false; }
+  }
+  function beforeTransport(job, key, deviceId, command, requestId, req, execAuth) {
     return () => {
       const currentJob = core.getJob(job.job_id);
       if (!currentJob || currentJob.status !== 'RUNNING') return false;
       let allowed = false;
-      try {
-        const latest = core.findKeyById(key.key_id);
-        allowed = !!latest && latest.account_id === key.account_id &&
-          latest.binding_epoch === key.binding_epoch &&
-          core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
-          permStore.check(key.account_id, command).ok;
-      } catch (e) { allowed = false; }
+      if (deps.leaExecutor) {
+        allowed = receiptAuthorityOk(key, deviceId, [command], execAuth);
+      } else {
+        try {
+          const latest = core.findKeyById(key.key_id);
+          allowed = !!latest && latest.account_id === key.account_id &&
+            latest.binding_epoch === key.binding_epoch &&
+            core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
+            permStore.check(key.account_id, command).ok;
+        } catch (e) { allowed = false; }
+      }
       if (!allowed) core.updateJob(job.job_id, {status:'CANCELLED', error_code:'QFR_PERMISSION_OFF'});
       return allowed;
     };
@@ -128,19 +153,23 @@ function createLeaRoutes(core, channel, deps) {
 
   // A storage failure or an independently persisted off switch can occur
   // while a sent operation is awaiting its result. Never expose that result.
-  function checkReceiptPermissions(jobId, key, deviceId, commands, requestId, req) {
+  function checkReceiptPermissions(jobId, key, deviceId, commands, requestId, req, execAuth) {
     const job = core.getJob(jobId);
     if (!job || job.status !== 'RUNNING') return job;
     let allowed = false;
-    try {
-      const latest = core.findKeyById(key.key_id);
-      allowed = !!latest && latest.account_id === key.account_id &&
-        latest.binding_epoch === key.binding_epoch &&
-        commands.every(command =>
-          core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
-          permStore.check(key.account_id, command).ok);
+    if (deps.leaExecutor) {
+      allowed = receiptAuthorityOk(key, deviceId, commands, execAuth);
+    } else {
+      try {
+        const latest = core.findKeyById(key.key_id);
+        allowed = !!latest && latest.account_id === key.account_id &&
+          latest.binding_epoch === key.binding_epoch &&
+          commands.every(command =>
+            core.admit({key: latest, deviceId, command, requestId, ip: clientIp(req)}).ok &&
+            permStore.check(key.account_id, command).ok);
+      }
+      catch (e) { allowed = false; }
     }
-    catch (e) { allowed = false; }
     if (!allowed) return core.updateJob(jobId, {status:'CANCELLED', error_code:'QFR_PERMISSION_OFF'});
     return job;
   }
@@ -372,8 +401,103 @@ function createLeaRoutes(core, channel, deps) {
     return a;
   }
 
+
+  // ---- round10 lea executor wiring (deps.leaExecutor, mount switch
+  // default off; absent = original path byte-for-byte behaviour) ----
+  // Ownership pre-check: latest lea key must be live, same account and
+  // binding epoch, device_scope (if set) must match, and the device
+  // binding (if present) must belong to the key account. Then the
+  // existing admit() verdict is honoured before quota is touched, so
+  // a command admit would refuse never consumes quota. Health /
+  // freshness / membership expiry / host receipt / lists are not
+  // consulted beyond admit's own auto-whitelist for own devices.
+  function executorOwnership(key, deviceId, command, requestId, req) {
+    return () => {
+      try {
+        const latest = core.findKeyById(key.key_id);
+        if (!latest || latest.revoked_at || latest.account_id !== key.account_id ||
+            latest.binding_epoch !== key.binding_epoch) {
+          return { ok: false, code: 'NOT_OWNED', httpStatus: 403, reason: '这把密钥已失效或不属于这台设备。' };
+        }
+        if (latest.device_scope && bareNodeId(latest.device_scope) !== bareNodeId(deviceId)) {
+          return { ok: false, code: 'NOT_OWNED', httpStatus: 403, reason: '这把密钥不属于这台设备。' };
+        }
+        if (typeof core.getBinding === 'function') {
+          const binding = core.getBinding(bareNodeId(deviceId));
+          if (binding && binding.account_id !== key.account_id) {
+            return { ok: false, code: 'NOT_OWNED', httpStatus: 403, reason: '这台设备不属于该账号。' };
+          }
+        }
+        const adm = core.admit({ key: latest, deviceId, command, requestId, ip: clientIp(req) });
+        if (!adm.ok) {
+          return { ok: false, code: adm.code, httpStatus: adm.status, reason: adm.msg };
+        }
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, code: 'NOT_OWNED', httpStatus: 403, reason: '归属核验失败。' };
+      }
+    };
+  }
+  function executorFail(res, requestId, r) {
+    const status = r.httpStatus || (r.code === 'QUOTA' ? 402
+      : (r.code === 'KEY_EXPIRED' || r.code === 'KEY_STOPPED') ? 401
+      : r.code === 'UNAVAILABLE' || r.code === 'EXECUTOR_NOT_WIRED' ? 503 : 403);
+    return sendJson(res, status, {
+      ok: false, request_id: requestId, code: r.code, executed: false,
+      switchKey: r.switchKey === true,
+      ...(r.aiAction ? { aiAction: r.aiAction } : {}),
+      ...(r.item ? { item: r.item } : {}),
+      ...(r.quotaUsed !== undefined ? { quotaUsed: r.quotaUsed, quotaTotal: r.quotaTotal, quotaRemaining: r.quotaRemaining } : {}),
+      msg: r.reason || r.code,
+    });
+  }
+  // Run one execute/batch through the executor FIFO. The original
+  // handler body is the dispatch callback; its response is captured
+  // and only sent after the executor receipt re-check passes.
+  async function runViaExecutor(req, res, pre, inner, jobFields) {
+    const captured = {};
+    const r = await deps.leaExecutor.enqueue(Object.assign({}, jobFields, {
+      verifyOwnership: executorOwnership(pre.auth.key, jobFields.deviceId, jobFields.command, pre.requestId, req),
+      dispatch: async (job, auth) => {
+        pre.execAuth = auth;
+        // Capture both sendJson forms: test doubles assign
+        // res.status/res.obj; production sendJson writeHead+end.
+        const fakeRes = {
+          setHeader: () => {},
+          writeHead(code) { this.status = code; },
+          end(body) { try { this.obj = JSON.parse(body); } catch (e) { this.obj = null; } },
+        };
+        await inner(req, fakeRes, pre);
+        captured.status = fakeRes.status; captured.obj = fakeRes.obj;
+        // round11: async batch (202) -- caller gets the 202 now, the
+        // per-key FIFO slot is held until the batch terminal state.
+        if (pre.holdUntil) captured.holdUntil = pre.holdUntil;
+        return captured;
+      },
+    }));
+    if (!r.ok) return executorFail(res, pre.requestId, r);
+    if (r.result && r.result.receiptHidden) {
+      return sendJson(res, 409, { ok: false, request_id: pre.requestId,
+        code: r.result.receiptHidden, effect: 'UNKNOWN' });
+    }
+    const cap = (r.result && r.result.captured) || captured;
+    if (cap && cap.status) {
+      const obj = Object.assign({}, cap.obj);
+      if (obj.ok === true && r.quotaRemaining !== undefined && r.quotaRemaining !== null) {
+        obj.quotaRemaining = r.quotaRemaining;
+      }
+      return sendJson(res, cap.status, obj);
+    }
+    return fail(res, 502, 'QFR_LEA_DISPATCH_FAILED', '下发失败：executor-no-response');
+  }
+  async function deviceOnline(deviceId) {
+    try { return channel ? await channel.nodeOnline(deviceId) : null; }
+    catch (e) { return null; }
+  }
+
   // ---- 单条执行 ----
   async function handleExecute(req, res) {
+    if (!deps.leaExecutor) return handleExecuteInner(req, res, null);
     const requestId = requestIdOf(req);
     const auth = bearerAuth(req);
     if (!auth.ok) {
@@ -381,6 +505,31 @@ function createLeaRoutes(core, channel, deps) {
       return fail(res, auth.status, auth.code, auth.msg);
     }
     const body = await readJsonBody(req, BODY_LIMIT);
+    const pre = { requestId, auth, body, execAuth: null };
+    const deviceId = String((body && body.device_id) || '');
+    const command = String((body && body.command) || '');
+    const idemKey = String(req.headers['idempotency-key'] || req.headers['Idempotency-Key'] || (body && body.idempotency_key) || '');
+    // Shape-invalid, idempotent-replay and device-offline requests go
+    // straight to the original handler: exact original errors/cached
+    // receipts, no queue slot, no quota consumed.
+    if (!deviceId || !command || !core.COMMANDS[command] || !/^[A-Za-z0-9_-]{8,128}$/.test(idemKey) ||
+        core.idemLookup(auth.key.account_id, auth.key.key_id, idemKey, core.IDEM_NS.EXEC) ||
+        (await deviceOnline(deviceId)) !== true) {
+      return handleExecuteInner(req, res, pre);
+    }
+    return runViaExecutor(req, res, pre, handleExecuteInner, {
+      account: auth.key.account_id, keyId: auth.key.key_id, deviceId,
+      command, cost: 1, signals: body && body.signals,
+    });
+  }
+  async function handleExecuteInner(req, res, pre) {
+    const requestId = pre ? pre.requestId : requestIdOf(req);
+    const auth = pre ? pre.auth : bearerAuth(req);
+    if (!auth.ok) {
+      auditCall({ request_id: requestId, result: 'denied', error_code: auth.code, ip: clientIp(req) });
+      return fail(res, auth.status, auth.code, auth.msg);
+    }
+    const body = pre ? pre.body : await readJsonBody(req, BODY_LIMIT);
     if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
     const deviceId = String(body.device_id || '');
     const command = String(body.command || '');
@@ -499,10 +648,10 @@ function createLeaRoutes(core, channel, deps) {
     try {
       // B1：下发超时用核心 DISPATCH_TIMEOUT_MS（8000），不用写死的 5000
       // （5000 会抢在客户端 8s 上限前杀进程，客户端回不了 timeout JSON）。
-      disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') };
+      disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req, pre && pre.execAuth) }) : { ok: false, error: new Error('no-channel') };
     } catch (e) { disp = { ok: false, error: e }; }
     const durationMs = Date.now() - t0;
-    const currentJob = checkReceiptPermissions(job.job_id, key, deviceId, [command], requestId, req);
+    const currentJob = checkReceiptPermissions(job.job_id, key, deviceId, [command], requestId, req, pre && pre.execAuth);
     if (currentJob && currentJob.status === 'CANCELLED') {
       // A server-side cancellation cannot prove that a dispatched action
       // was never executed. Do not publish late data or invite a retry.
@@ -593,10 +742,38 @@ function createLeaRoutes(core, channel, deps) {
 
   // ---- 批量执行 ----
   async function handleBatches(req, res) {
+    if (!deps.leaExecutor) return handleBatchesInner(req, res, null);
     const requestId = requestIdOf(req);
     const auth = bearerAuth(req);
     if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
     const body = await readJsonBody(req, BODY_LIMIT);
+    const pre = { requestId, auth, body, execAuth: null };
+    const deviceId = String((body && body.device_id) || '');
+    const steps = Array.isArray(body && body.steps) ? body.steps : [];
+    const commands = steps.map((st) => String((st && st.command) || ''));
+    const idemKey = String(req.headers['idempotency-key'] || req.headers['Idempotency-Key'] || (body && body.idempotency_key) || '');
+    if (!deviceId || !steps.length || steps.length > MAX_BATCH_STEPS ||
+        commands.some((c) => !core.COMMANDS[c]) ||
+        !/^[A-Za-z0-9_-]{8,128}$/.test(idemKey) ||
+        core.idemLookup(auth.key.account_id, auth.key.key_id, idemKey, core.IDEM_NS.BATCH) ||
+        (await deviceOnline(deviceId)) !== true) {
+      return handleBatchesInner(req, res, pre);
+    }
+    return runViaExecutor(req, res, pre, handleBatchesInner, {
+      account: auth.key.account_id, keyId: auth.key.key_id, deviceId,
+      command: commands[0], commands, cost: steps.length,
+      signals: body && body.signals,
+      // Hold cap from existing constants only: every step is bounded
+      // by DISPATCH_TIMEOUT_MS; +5s sync-wait margin. No new quota
+      // or timing policy invented here.
+      holdTimeoutMs: steps.length * (core.DISPATCH_TIMEOUT_MS || 8000) + 5000,
+    });
+  }
+  async function handleBatchesInner(req, res, pre) {
+    const requestId = pre ? pre.requestId : requestIdOf(req);
+    const auth = pre ? pre.auth : bearerAuth(req);
+    if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
+    const body = pre ? pre.body : await readJsonBody(req, BODY_LIMIT);
     if (body.__tooLarge) return fail(res, 400, ERR.VALIDATION, '请求体过大。');
     const deviceId = String(body.device_id || '');
     const steps = Array.isArray(body.steps) ? body.steps : [];
@@ -775,9 +952,9 @@ function createLeaRoutes(core, channel, deps) {
           timeoutMs: st.timeout_ms !== undefined ? st.timeout_ms : spec.timeoutMs,
         });
         let disp;
-        try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req) }) : { ok: false, error: new Error('no-channel') }; }
+        try { disp = channel ? await core.dispatchEnvelope(channel, env, { timeoutMs: core.DISPATCH_TIMEOUT_MS, beforeTransport: beforeTransport(job, key, deviceId, command, requestId, req, pre && pre.execAuth) }) : { ok: false, error: new Error('no-channel') }; }
         catch (e) { disp = { ok: false, error: e }; }
-        const afterDispatch = checkReceiptPermissions(job.job_id, key, deviceId, steps.map(st => String((st && st.command) || '')), requestId, req);
+        const afterDispatch = checkReceiptPermissions(job.job_id, key, deviceId, steps.map(st => String((st && st.command) || '')), requestId, req, pre && pre.execAuth);
         if (afterDispatch && afterDispatch.status === 'CANCELLED') {
           const result = recordCancelledBatch(afterDispatch, 'UNKNOWN');
           core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'FAILED',
@@ -837,6 +1014,7 @@ function createLeaRoutes(core, channel, deps) {
         core.idemRecord(key.account_id, key.key_id, idemKey, { status, job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status, results, steps_done: results.length } }, core.IDEM_NS.BATCH);
       }
     })();
+    if (pre) pre.holdUntil = run; // round11 whole-batch slot hold
     run.catch((e) => {
       try { setJobTerminalUnlessCancelled(job.job_id, { status: 'FAILED', error_code: 'QFR_LEA_DISPATCH_FAILED' }); } catch (e2) {}
       try { core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'FAILED', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'FAILED' } }, core.IDEM_NS.BATCH); } catch (e2) {}

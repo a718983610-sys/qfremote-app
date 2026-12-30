@@ -214,6 +214,81 @@ function loadJson(file, fallback) {
     return fallback;
   }
 }
+// Account deletion is distinct from the reversible ban/hide path. Read and
+// validate all tables before the first write, including repaired stores.
+function purgeForumAccount(username, files, publish) {
+  const target = typeof username === 'string' ? username.trim().toLowerCase() : '';
+  if (!target || target === 'deleted-account') return { ok: false, code: 'VALIDATION' };
+  const aliases = new Set([target]);
+  const mine = name => {
+    if (typeof name !== 'string' || name.trim().toLowerCase() !== target) return false;
+    aliases.add(name);
+    return true;
+  };
+  const map = x => !!x && typeof x === 'object' && !Array.isArray(x);
+  const next = {};
+  function read(name, empty) {
+    const file = files[name];
+    try { next[name] = JSON.parse(fs.readFileSync(file, 'utf8')); }
+    catch (e) {
+      if (e.code !== 'ENOENT' || !empty || fs.readdirSync(path.dirname(file)).some(n =>
+        n === path.basename(file) || n.startsWith(path.basename(file) + '.'))) throw e;
+      next[name] = empty;
+    }
+    if (!map(next[name])) throw new Error('invalid forum store');
+    return next[name];
+  }
+  try {
+    const posts = read('posts'), replies = read('replies');
+    const profiles = read('profiles', {}), sessions = read('sessions', {});
+    const views = read('views', {}), shares = read('shares', { byPost: {}, byActor: {} });
+    if (!map(shares.byPost) || !map(shares.byActor)) throw new Error('invalid shares');
+    const removedReplies = new Set();
+    for (const table of [posts, replies]) {
+      if (!map(table.items) || !Number.isSafeInteger(table.seq)) throw new Error('invalid table');
+      for (const [id, item] of Object.entries(table.items)) {
+        if (!map(item) || typeof item.author !== 'string' || (item.id && item.id !== id)) throw new Error('invalid content');
+        if (mine(item.author)) {
+          if (table === replies) removedReplies.add(id);
+          else { delete views[id]; delete shares.byPost[id]; }
+          delete table.items[id];
+          continue;
+        }
+        for (const key of ['likes', 'reports']) {
+          if (item[key] !== undefined) {
+            if (!Array.isArray(item[key]) || item[key].some(n => typeof n !== 'string')) throw new Error('invalid actor');
+            item[key] = item[key].filter(n => !mine(n));
+          }
+        }
+        if (mine(item.replyToAuthor)) item.replyToAuthor = null;
+      }
+    }
+    // Preserve other authors' text. /my already supports a missing parent post.
+    for (const r of Object.values(replies.items)) {
+      if (removedReplies.has(r.parentId)) { r.parentId = null; r.replyToAuthor = null; }
+      if (removedReplies.has(r.rootId)) r.rootId = null;
+    }
+    for (const name of Object.keys(profiles)) if (mine(name)) delete profiles[name];
+    for (const [id, s] of Object.entries(sessions)) {
+      if (typeof s?.user !== 'string') throw new Error('invalid session');
+      if (mine(s.user)) delete sessions[id];
+    }
+    for (const table of [shares.byActor, ...Object.values(views), ...Object.values(shares.byPost)]) {
+      if (!map(table)) throw new Error('invalid deduplication table');
+      for (const name of aliases) delete table[sha256('u:' + name)];
+    }
+  } catch { return { ok: false, code: 'DB_NOT_READY' }; }
+
+  try {
+    // Remove actor hashes before the records from which aliases are derived.
+    for (const key of ['views', 'shares', 'sessions', 'replies', 'posts', 'profiles']) {
+      saveJson(files[key], next[key]);
+      publish(key, next[key]);
+    }
+    return { ok: true };
+  } catch { return { ok: false, code: 'FORUM_IO' }; }
+}
+
 function saveJson(file, obj) {
   fs.writeFileSync(file + '.tmp', JSON.stringify(obj));
   fs.renameSync(file + '.tmp', file);
@@ -1344,6 +1419,51 @@ function main() {
         return sendJson(res, 200, { ok: true, stats, totalPosts: allMyPosts.length, totalReplies: allMyReplies.length, page, posts: myPosts, replies: myReplies });
       }
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发，复用 adminReview 同一裁定逻辑与台账）
+      if (req.method === 'POST' && sub === '/internal/account-delete-purge') {
+        const out = await require('../ext/account-delete-gate.cjs').receive(req, {
+          service: 'forum', readBody,
+          purge: target => {
+            if (typeof purgeForumAccount !== 'function') return { ok: false, code: 'NOT_ARMED' };
+            const result = purgeForumAccount(target, files, (name, value) => {
+              switch (name) {
+                case 'posts': postsDb = value; break;
+                case 'replies': repliesDb = value; break;
+                case 'profiles': profiles = value; break;
+                case 'sessions': sessions = value; break;
+                case 'views': viewsDb = value; break;
+                case 'shares': sharesDb = value; break;
+              }
+            });
+            if (result.ok) {
+              banLinkCacheF.delete(target);
+              extProfileCache.delete(target);
+              for (const [id, token] of ssoTokens) {
+                if (String(token?.user || '').trim().toLowerCase() === target) ssoTokens.delete(id);
+              }
+            }
+            return result;
+          },
+        });
+        return sendJson(res, out.status, out.body);
+      }
+      if (req.method === 'POST' && sub === '/internal/recovery-sessions') {
+        const secret = licInternalSecret();
+        const loop = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress);
+        if (!loop || !secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+        const body = await readBody(req), target = String(body.username || '').trim().toLowerCase();
+        if (!/^[A-Za-z0-9@._+\-]{1,80}$/.test(target)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        let recovery;
+        try { recovery = require('../ext/recovery-social-sessions.cjs'); }
+        catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; recovery = require('/opt/qfremote-ext/recovery-social-sessions.cjs'); }
+        const out = recovery.revokeSocialSessions(target, {
+          file: files.sessions, kind: 'forum', memory: () => sessions, publish: next => { sessions = next; },
+          clearLive: user => {
+            for (const [id, row] of ssoTokens) if (String(row?.user || '').trim().toLowerCase() === user) ssoTokens.delete(id);
+            return { ok: true };
+          },
+        });
+        return sendJson(res, out.ok ? 200 : 503, out);
+      }
       if (req.method === 'POST' && sub === '/internal/purge-sessions') {
         const secret = licInternalSecret();
         if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, msg: '内部鉴权失败。' });
@@ -1436,4 +1556,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { BOARDS, verifyConsoleSession, sessionIpFromCookie };
+module.exports = { purgeForumAccount, BOARDS, verifyConsoleSession, sessionIpFromCookie };

@@ -1,0 +1,9 @@
+PASS dual-key not armed without secrets
+PASS dual-key rejects wrong
+PASS dual-key accepts both
+PASS friend purge
+PASS forum anonymize
+PASS step default NOT_ARMED
+PASS half failure not ok
+PASS full ok
+ALL PASS 8/8

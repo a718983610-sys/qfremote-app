@@ -1,0 +1,47 @@
+/* A single, static diagonal reflection across the whole membership title. */
+#pro-membership #pro-membership-title {
+  font-size:clamp(2.625rem,5.35vw,4.125rem);
+  line-height:1.12;
+  letter-spacing:-.049em;
+  font-weight:850;
+  margin-block:.18em .25em;
+}
+#pro-membership .qfp-metal-full {
+  display:inline-block;
+  padding-inline-end:.07em;
+  margin-inline-end:-.07em;
+  color:#583719;
+  --qfp-surface:linear-gradient(153deg,#28190e 12%,#503117 24%,#89602e 37%,#ab7b3d 45%,#69431f 47%,#8a612e 51%,#523318 58%,#2b1b0d 87%);
+}
+#pro-membership #pro-membership-title::after {
+  content:"";
+  display:block;
+  width:2.25rem;
+  height:2px;
+  margin-block-start:.45rem;
+  background:linear-gradient(108deg,#59401c 0 34%,#c89d56 35% 64%,transparent 65%);
+}
+@supports ((background-clip:text) or (-webkit-background-clip:text)) {
+  #pro-membership .qfp-metal-full {
+    background-image:var(--qfp-surface);
+    background-clip:text;
+    -webkit-background-clip:text;
+    color:transparent;
+  }
+}
+@media (prefers-color-scheme:dark) {
+  #pro-membership .qfp-metal-full {
+    color:#f2cb83;
+    --qfp-surface:linear-gradient(153deg,#b3894e 10%,#e3b66b 25%,#f4d293 37%,#ffedc1 44%,#e1ac59 46%,#aa7a41 49%,#f3ca82 53%,#d4a865 70%,#c49654 91%);
+  }
+  #pro-membership #pro-membership-title::after {
+    background:linear-gradient(108deg,#74532e 0 34%,#e9bd72 35% 64%,transparent 65%);
+  }
+  @supports ((background-clip:text) or (-webkit-background-clip:text)) {
+    #pro-membership .qfp-metal-full { color:transparent; }
+  }
+}
+@media (forced-colors:active),print {
+  #pro-membership .qfp-metal-full { color:CanvasText; background:none; }
+  #pro-membership #pro-membership-title::after { display:none; }
+}

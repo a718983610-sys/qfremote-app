@@ -1,0 +1,79 @@
+/* Allow the narrow header to reflow at large browser text sizes.
+   Keep the original image, accessible homepage label, and both actions. */
+@media(max-width:767px) {
+  body:not(.home) .qf-bar .qf-mark {
+    min-inline-size:32px;
+    flex-shrink:1;
+  }
+  body:not(.home) .qf-bar .qf-mark .brand {
+    min-inline-size:0;
+    max-inline-size:100%;
+  }
+  body:not(.home) .qf-bar .qf-mark .brand img {
+    flex:none;
+  }
+  body:not(.home) .qf-bar .qf-mark .brand>span {
+    min-inline-size:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    white-space:nowrap;
+  }
+  body:not(.home) .qf-bar .mobile-web-cta {
+    max-inline-size:calc(100% - 100px);
+    white-space:normal;
+    text-align:center;
+  }
+}
+@media(max-width:350px) {
+  body:not(.home) .qf-bar .nav-wrap {
+    width:calc(100% - 28px);
+    gap:5px;
+  }
+}
+
+/* Keep the homepage's phrase together at usual text size, but allow it to
+   break inside its own width if large text no longer fits the narrow view. */
+@media(max-width:350px) {
+  .home .hm-pitch>p .hm-word {
+    display:inline-block;
+    max-inline-size:100%;
+    white-space:normal;
+    overflow-wrap:anywhere;
+  }
+}
+
+/* Display price groups separately so planned upgrades are never read as current purchases. */
+.qf-price-group { min-width:0;border:1px solid var(--line);border-radius:16px;padding:clamp(13px,2.2vw,22px); }
+.qf-price-group + .qf-price-group { margin-block-start:12px; }
+.qf-price-group :is(h3,h4) { font-size:1rem;line-height:1.4;margin:0; }
+.qf-price-head { display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:3px 10px; }
+.qf-price-state { color:var(--muted);font-size:.8125rem;font-weight:600;overflow-wrap:normal; }
+.qf-price-grid { display:grid;gap:0;margin:12px 0 0;grid-template-columns:repeat(4,minmax(0,1fr)); }
+.qf-price-grid.qf-price-grid3 { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.qf-price-grid > div { min-width:0;padding:2px 8px 4px;text-align:center; }
+.qf-price-grid > div + div { border-inline-start:1px solid var(--line); }
+.qf-price-grid dt { font-size:.875rem;line-height:1.45; }
+.home main .qf-price-grid dd,.qf-price-grid dd {
+  margin:3px 0 0;color:var(--fg);font-size:clamp(1.25rem,5vw,2rem);line-height:1.22;font-weight:760;
+  font-variant-numeric:tabular-nums;letter-spacing:-.025em;word-break:normal;text-wrap:nowrap;
+}
+.qf-price-group .qf-price-note { margin:10px 0 0;color:var(--muted);font-size:.875rem;line-height:1.55;text-wrap:pretty; }
+#pricing-pro-prices { scroll-margin-top:18px;margin-block:16px; }
+.home #plans.hm-pricing { align-items:start; }
+@media(max-width:380px) {
+  .qf-price-group { padding-inline:12px; }
+  .qf-price-grid:not(.qf-price-grid3) { grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px; }
+  .qf-price-grid:not(.qf-price-grid3)>div:nth-child(3) { border-inline-start:0; }
+  .qf-price-grid > div { padding-inline:3px; }
+  .home .hm-pitch>p>.hm-word:first-of-type { white-space:normal; }
+}
+@media(max-width:640px) {
+  .qf-price-note,.qf-price-state { overflow-wrap:anywhere; }
+}
+/* Preview is a secondary destination, not a third download action. */
+.home .hm-pitch > .hm-news { display:inline-flex;min-height:44px;margin:2px 0 0; }
+.home .hm-intro > .hm-mobile-news { display:none; }
+@media(max-width:767px) {
+  .home .hm-pitch > .hm-news { margin-top:0; flex-wrap:wrap;gap:3px 7px; }
+  .home .hm-pitch > .hm-news strong { white-space:normal; }
+}

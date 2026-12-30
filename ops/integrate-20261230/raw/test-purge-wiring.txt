@@ -1,0 +1,37 @@
+PASS desk seeded
+PASS feedback seeded+relayed
+PASS files seeded
+PASS four steps present
+PASS semantics match governance
+PASS missing module NOT_RUN revoke-api-keys
+PASS missing module NOT_RUN clear-feedback
+PASS missing module NOT_RUN drop-reconnect-tickets
+PASS missing module NOT_RUN delete-owned-files
+PASS dry lists 2 due, zero purge calls
+PASS dry list hashed
+PASS off zero calls
+PASS armed no approval blocked, zero calls
+PASS armed wrong dry-hash blocked, zero calls
+PASS precheck all-pass with 4 wired
+PASS precheck missing 4 = 4 unavailable blockers
+PASS armed settles first only
+PASS per-order recheck: no step calls for skipped order
+PASS four purge steps ran for A
+PASS api keys revoked+verified
+PASS feedback purged, lookup gone, bob kept
+PASS feedback files no alice residue
+PASS tickets voided (case-insensitive), consumed+bob untouched
+PASS files index+blob purged, bob kept
+PASS idempotent rerun revoke-api-keys
+PASS idempotent rerun clear-feedback
+PASS idempotent rerun drop-reconnect-tickets
+PASS idempotent rerun delete-owned-files
+PASS feedback purge counts honest
+PASS executeOne only that order
+PASS executeOne idempotent replay
+PASS executeOne unknown NO_LONGER_DUE
+PASS blob pin acquired
+PASS pinned purge fails closed, index kept
+PASS purge after pin release
+PASS corrupt store purge refused
+ALL PASS 36/36

@@ -6,10 +6,21 @@ const pending = () => ({
   ok: false, code: 'WELFARE_PENDING',
   msg: '兑换正在对账，请稍后重试。此时不会重复扣分。',
 });
+const object = value => !!value && typeof value === 'object' && !Array.isArray(value);
+function validWallet(rec) {
+  if (rec == null) return true;
+  if (!object(rec)) return false;
+  if (!Object.hasOwn(rec, 'earn')) return !Object.hasOwn(rec, 'welfarePending');
+  const e = rec.earn;
+  return object(e) && Number.isSafeInteger(e.balance) && e.balance >= 0 &&
+    Array.isArray(e.ledger) && e.ledger.every(object);
+}
 // commit() must atomically persist its new snapshot or leave the previous
 // record intact. lookup() consults the authoritative committed license state.
 function settleWelfare({ now, username, plan, cost, planName, get, commit, lookup, issue, mask, validate, success, refundNote, refundedMsg }) {
-  let current = get();
+  let current;
+  try { current = get(); } catch { return pending(); }
+  if (!validWallet(current)) return pending();
   if (current && Object.hasOwn(current, 'welfarePending')) {
     // A caller retry reconciles the previous request, not a new purchase.
     return finish(current);
@@ -31,8 +42,10 @@ function settleWelfare({ now, username, plan, cost, planName, get, commit, looku
 
   function finish(rec) {
     const w = rec.welfarePending;
-    if (!w || w.username !== username || !/^welfare-[0-9a-f]{32}$/.test(w.id) ||
-        !Number.isSafeInteger(w.cost) || w.cost <= 0) return pending();
+    if (!object(w) || w.username !== username || !/^welfare-[0-9a-f]{32}$/.test(w.id) ||
+        w.plan !== plan || w.cost !== cost || !Number.isSafeInteger(w.cost) || w.cost <= 0) return pending();
+    const debits = rec.earn.ledger.filter(row => row.welfareId === w.id);
+    if (debits.length !== 1 || debits[0].kind !== 'spend' || debits[0].delta !== -w.cost) return pending();
     let key;
     try { key = lookup(w.id); } catch (_) { return pending(); }
     if (key && (validate ? !validate(key, w) : (key.welfareRedemptionId !== w.id || key.username !== username ||

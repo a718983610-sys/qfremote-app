@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QFRemote 3.0 远程通道对比：视频流 与 快照流</title>
+<meta name="description" content="QFRemote 3.0 两条远程通道的详细对比：画面如何传输、速度与延迟、帧率与流畅度、输入回显、流量占用、适用场景、权益规则。">
+<style>
+:root{--ink:#090909;--muted:#525252;--faint:#A1A1AA;--line:#E4E4E7;--paper:#FFFFFF;--card:#FFFFFF;--wash:#F5F5F5;--gold:#C9A45C}
+@media (prefers-color-scheme:dark){:root{--ink:#F7F7F7;--muted:#A1A1AA;--faint:#71717A;--line:#27272A;--paper:#090909;--card:#111113;--wash:#161616;--gold:#D8B978}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.7 -apple-system,"Segoe UI","Noto Sans SC",sans-serif}
+main{max-width:960px;margin:0 auto;padding:48px 20px 80px}
+h1{font-size:30px;line-height:1.3;margin:0 0 8px}
+h2{font-size:20px;margin:40px 0 12px;padding-top:20px;border-top:1px solid var(--line)}
+h3{font-size:16px;margin:24px 0 8px}
+p,li{color:var(--ink)}
+small,.meta{color:var(--muted)}
+.eyebrow{display:inline-block;font-size:12px;letter-spacing:.12em;color:var(--gold);margin-bottom:12px}
+.lead{font-size:17px;color:var(--muted)}
+table{width:100%;border-collapse:collapse;margin:16px 0;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+th{font-weight:600;background:var(--wash)}
+td.k{width:22%;color:var(--muted);white-space:nowrap}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
+@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px}td.k{width:34%}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card h3{margin-top:0}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);margin-right:6px}
+.pro{border-color:var(--gold)}
+.pro .tag{border-color:var(--gold);color:var(--gold)}
+ul{padding-left:20px}
+.note{background:var(--wash);border-radius:12px;padding:14px 16px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<span class="eyebrow">QFREMOTE 3.0 · 远程通道</span>
+<h1>视频流 与 快照流：两条远程通道到底差在哪</h1>
+<p class="lead">同样是一台被控电脑，QFRemote 3.0 提供两条通道。它们不是“好坏档位”，而是两种传输模型：一条持续送画面，一条按需取一张图。下面把画面怎么传、延迟、帧率、流畅度、输入回显、流量、适用场景和谁能用，逐项写清。</p>
+
+<h2>一、两条通道是什么</h2>
+<div class="grid">
+<section class="card">
+<h3>快照流<span class="tag">基础通道</span></h3>
+<p>客户端在需要时向被控端<b>请求一张当前屏幕的截图</b>，拿到一张完整画面后显示，下一次再请求下一张。画面之间没有持续数据流。所有会员默认可用，不需要额外权益。</p>
+<p class="meta">传输单元：单张整屏图像（或窄条区域）。</p>
+</section>
+<section class="card pro">
+<h3>视频流<span class="tag pro">Pro 通道</span></h3>
+<p>被控端持续把屏幕变化切分成有序的图像块，按顺序推给客户端，客户端逐块覆盖到同一张画布上，形成连续画面。快速键鼠、批量操作与连续帧订阅属于同一条快速通道。</p>
+<p class="meta">传输单元：连续的有序帧与块，客户端按序合并。</p>
+</section>
+</div>
+
+<h2>二、画面怎么传（实现层）</h2>
+<h3>快照流</h3>
+<ul>
+<li>请求—响应模型：客户端发起一次取图，服务端抓取当前屏幕并返回一张图，客户端整屏替换。</li>
+<li>每张图独立，不依赖上一张；丢一张不影响下一张，只表现为“这次没刷新”。</li>
+<li>编码以单张 JPEG 为主，窄条场景只取变化区域。</li>
+</ul>
+<h3>视频流</h3>
+<ul>
+<li>订阅模型：先建立会话并订阅，被控端在有变化时推送分块帧，帧内块有序，客户端按序解码覆盖。</li>
+<li>帧是“增量覆盖”而不是整屏重发，因此连续画面对带宽更友好；首次与关键帧才是整屏。</li>
+<li>帧间隔由被控端节流与网络状况共同决定；抖动时客户端丢旧帧、保最新帧，避免越放越卡。</li>
+</ul>
+
+<h2>三、速度、延迟、帧率与流畅度</h2>
+<table>
+<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
+<tr><td class="k">首次出画面</td><td>一次取图往返即可出图，通常比建立订阅更快得到“第一张”</td><td>要先建会话、开通道、等首帧推送；首帧依赖被控端关键帧</td></tr>
+<tr><td class="k">持续刷新</td><td>按请求节奏刷新，两次刷新之间画面不动（可能看到旧状态）</td><td>持续推送，画面跟随被控端变化</td></tr>
+<tr><td class="k">延迟性质</td><td>延迟 = 一次取图往返 + 抓屏时间；不累积</td><td>延迟 = 帧间隔 + 网络 + 解码；抖动时可能累积，需靠丢旧帧抑制</td></tr>
+<tr><td class="k">帧率</td><td>无“帧率”，只有刷新频率（受请求与限速约束）</td><td>有实际帧率，受被控端编码、带宽、客户端解码三方共同限制</td></tr>
+<tr><td class="k">流畅度</td><td>表现为“一跳一跳”的定格画面，看静态内容足够</td><td>连续运动，拖动窗口、滚动页面、看动画才顺</td></tr>
+<tr><td class="k">断线影响</td><td>单次请求失败只影响这一次</td><td>断流需重连并重新等关键帧</td></tr>
+</table>
+<p class="note">目标口径：连接 ≤ 2 秒、首帧 ≤ 1 秒；输入回显只认宿主真实执行回执，不以“已发送”充当生效。两段与连接、重连分开计时，不合并成一个“总耗时”对外宣称。</p>
+
+<h2>四、输入回显</h2>
+<table>
+<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
+<tr><td class="k">能否操作</td><td>可以，基础点击/键入</td><td>可以，快速键鼠与批量操作</td></tr>
+<tr><td class="k">回执口径</td><td>宿主执行后回执才算生效；拒绝与超时要分开报</td><td>同左，且每一步都要有独立的执行状态</td></tr>
+<tr><td class="k">看不到回显时</td><td>只在下次刷新时才能看到结果</td><td>回执回来即可在下一帧看到结果</td></tr>
+</table>
+<p class="note">“已发送/未确认”不等于生效。看到“未确认”时应如实提示，而不是当成成功。</p>
+
+<h2>五、流量占用</h2>
+<table>
+<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
+<tr><td class="k">计费形态</td><td>按次数：每刷新一次一张图</td><td>按持续：只要在订阅就持续消耗</td></tr>
+<tr><td class="k">典型占用</td><td>低，且完全由刷新频率决定；不动就不花</td><td>高于快照，随画面变化量与帧率上升</td></tr>
+<tr><td class="k">流量敏感场景</td><td>适合流量受限、只看不动的场景</td><td>适合需要持续观察的场景；静止画面时增量小</td></tr>
+</table>
+
+<h2>六、适用场景</h2>
+<div class="grid">
+<section class="card"><h3>选快照流更合适</h3><ul>
+<li>只看一眼当前状态，不需要连续画面</li>
+<li>移动网络流量有限</li>
+<li>对实时性要求低，能接受“点一下刷新一下”</li>
+<li>普通会员的日常基础远控</li>
+</ul></section>
+<section class="card pro"><h3>选视频流更合适</h3><ul>
+<li>需要盯着屏幕连续操作（拖窗口、滚动页面、看动画）</li>
+<li>需要快速键鼠与批量操作</li>
+<li>需要实时看到自己的操作结果</li>
+<li>有效 Pro 用户</li>
+</ul></section>
+</div>
+
+<h2>七、谁能用：权益与询问规则</h2>
+<ul>
+<li><b>有效 Pro</b>：连接时<b>询问</b>你走快速视频流还是快照流，选了才开。</li>
+<li><b>已经选过视频流</b>（例如主聊天里的远程会话已选视频流）：不再重复询问，按视频流开。</li>
+<li><b>普通会员</b>：<b>不询问</b>，直接走快照流。</li>
+<li><b>Pro 已过期或已撤销</b>：<b>不询问</b>，按普通会员走快照流，并明确给出原因（不是静默降级）。</li>
+<li>两条通道各自都需要权限校验；改请求头、改本地标记、拿旧票据都不能绕开。</li>
+</ul>
+
+<h2>八、权益怎么算：同一把钥匙，联网校验</h2>
+<ul>
+<li>权益<b>跟绑定 API 密钥对应的账号</b>绑定，<b>不写进密钥本身</b>。</li>
+<li>连接时用<b>同一把绑定密钥联网查询账号当前 Pro 状态</b>，只认这次查询结果。</li>
+<li>Pro 过期：<b>密钥和 API 都不变</b>，不换钥匙；此时无视频流资格。</li>
+<li>会员到期即无权益；<b>权益恢复后，同一把钥匙自动恢复视频流资格</b>，不需要重新绑定或换 key。</li>
+<li>只能接收快照的环境会被标注为“兼容/快照”，不叫实时视频。</li>
+</ul>
+
+<p class="note">本页描述的是 QFRemote 3.0 两条通道的设计与规则。具体速度与帧率受被控端性能、网络与客户端解码能力影响；任何未实测的数字不会被写成“已达成”。</p>
+</main>
+</body>
+</html>

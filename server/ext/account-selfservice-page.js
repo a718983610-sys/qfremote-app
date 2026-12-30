@@ -6,15 +6,15 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   return '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>账号安全 - QFRemote</title>'
-    + '<style>body{font-family:system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c1e21}'
+    + '<style>body{font-family:system-ui,sans-serif;margin:0;background:#f5f5f5;color:#1c1c1c}'
     + '.wrap{max-width:560px;margin:24px auto;padding:0 16px}.card{background:#fff;border-radius:12px;padding:20px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,.08)}'
     + 'h1{font-size:20px}h2{font-size:16px;margin-top:0}label{display:block;margin:12px 0 4px;font-size:14px}'
-    + 'input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #ccd0d5;border-radius:8px;font-size:15px}'
-    + 'button{margin-top:16px;padding:10px 18px;border:0;border-radius:8px;background:#1877f2;color:#fff;font-size:15px;cursor:pointer}'
-    + 'button.danger{background:#d92d20}button.ghost{background:#e4e6eb;color:#1c1e21}'
-    + 'button[aria-disabled="true"]{cursor:wait;opacity:.75}.back{display:inline-flex;align-items:center;min-height:44px;color:#1256a3}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline:2px solid #1256a3;outline-offset:3px}'
-    + '.msg{margin-top:12px;font-size:14px}.err{color:#d92d20}.ok{color:#067647}.note{font-size:13px;color:#606770;line-height:1.6}'
-    + (deletionV3 ? 'body{background:#f5f5f5}input{border-color:#bcbcbc}button{min-height:44px;background:#1c1e21}button.ghost{background:#e8e8e8}button.danger{background:#1c1e21;border:2px solid #1c1e21}.back{text-decoration:underline;color:#1c1e21}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline-color:#333}.err,.ok,.note{color:#454545}' : '')
+    + 'input{width:100%;box-sizing:border-box;padding:10px;border:1px solid #cccccc;border-radius:8px;font-size:15px}'
+    + 'button{margin-top:16px;padding:10px 18px;border:0;border-radius:8px;background:#1c1c1c;color:#fff;font-size:15px;cursor:pointer}'
+    + 'button.danger{background:#454545}button.ghost{background:#e5e5e5;color:#1c1c1c}'
+    + 'button[aria-disabled="true"]{cursor:wait;opacity:.75}.back{display:inline-flex;align-items:center;min-height:44px;color:#333333}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline:2px solid #333333;outline-offset:3px}'
+    + '.msg{margin-top:12px;font-size:14px}.err{color:#454545}.ok{color:#333333}.note{font-size:13px;color:#606060;line-height:1.6}'
+    + (deletionV3 ? 'body{background:#f5f5f5}input{border-color:#bcbcbc}button{min-height:44px;background:#1c1c1c}button.ghost{background:#e8e8e8}button.danger{background:#1c1c1c;border:2px solid #1c1c1c}.back{text-decoration:underline;color:#1c1c1c}.back:focus-visible,input:focus-visible,button:focus-visible,#del-state:focus{outline-color:#333}.err,.ok,.note{color:#454545}' : '')
     + '</style></head><body>'
     + '<main class="wrap"><a class="back" href="/home">返回个人主页</a><h1>账号安全</h1>'
     + '<div class="card"><h2>修改密码</h2>'
@@ -134,6 +134,16 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
   }
   function renderStatus(j) {
     if (!j || j.ok !== true || typeof j.pending !== 'boolean') return unavailable();
+    if (j.pending && j.phase !== undefined) {
+      if (j.status !== 'pending') return unavailable();
+      if (j.phase === 'uncertain') {
+        return state('账号清理已开始，部分结果待核对，尚未确认完成。请重新查询或联系站长。', 'retry');
+      }
+      if (j.phase === 'retry') {
+        return state('账号清理尚未完成，正在等待重试。请稍后重新查询，无需重复提交。', 'retry');
+      }
+      return unavailable();
+    }
     if (v3 && j.status === 'cleanup_pending') {
       return state('已开始清理账号，尚未完成。请稍后重新查询，无需重复提交。', 'retry');
     }
@@ -149,7 +159,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     }
     if (j.status === 'cancelled') return state('上一笔注销申请已撤销。', 'request');
     if (v3 && j.status === 'uncertain') return state('注销结果待核对，尚未确认完成。', 'retry');
-    if (j.status === 'executed') return state('服务器已记录注销执行完成。注销不等于清除应留存的订单和审计记录。');
+    if (j.status === 'executed') return state('服务器已记录注销执行完成。');
     if (v3 ? j.status !== 'none' : j.status !== undefined) return unavailable();
     state('当前没有进行中的注销申请。', 'request');
   }
@@ -224,6 +234,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
       VERIFY_FAILED: '密码核验未通过，本次操作未完成。',
       SETPASS_UNAVAILABLE: '暂时无法核验，请稍后再试或联系站长。',
       DELETION_PENDING: '已有注销申请，请勿重复提交。',
+      DELETION_REQUEST_REVOKE: '注销申请已记录，其他会话的退出尚未确认。请核对注销状态或联系站长。',
       NOT_PENDING: '当前没有可撤销的注销申请。'
     };
     var known = httpOK && j && j.ok === false && Object.prototype.hasOwnProperty.call(messages, j.code);
