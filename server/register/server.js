@@ -283,6 +283,9 @@ function main() {
      * An invitation is an optional opaque input, never an account identity.
      * Validate it before creating the account or reserving resources.
      */
+    if (data.inviteCode != null && (typeof data.inviteCode !== 'string' || data.inviteCode.length > 128)) {
+      return sendJson(res, 400, { ok: false, code: 'INVITE_CODE_INVALID', msg: '邀请码格式不正确，本次未创建账号。' });
+    }
 
     /* Durable registration resource claim.
      * The username, device and IP are registration-policy resources.
@@ -335,6 +338,8 @@ function main() {
      * Pass the confirmed username and the original request resources.
      */
     const licensePayload = { username: vu.name, deviceHash: did ? licDeviceHash : '', ip };
+    const inviteCode = typeof data.inviteCode === 'string' ? data.inviteCode.trim().toUpperCase() : '';
+    if (inviteCode) licensePayload.inviteCode = inviteCode;
     const licenseReceipt = await licInternal('/internal/license/register-success', licensePayload);
 
     /* Primary license receipt policy.
@@ -350,6 +355,15 @@ function main() {
      * Retain the supplied code and the authoritative registration timestamp.
      */
     const receiptRow = { username: vu.name, at: new Date().toISOString(), via: 'self-reg' };
+    if (inviteCode && licenseReceipt?.ok !== true && licenseReceipt?.registrationComplete !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_LICENSE_PENDING', msg: '账号已创建，许可登记待核对，请勿重复注册。' });
+    const invitation = inviteCode ? {
+      code: inviteCode,
+      registeredAt: Number.isSafeInteger(licenseReceipt.registeredAt) ? licenseReceipt.registeredAt : null,
+      pending: licenseReceipt.invite?.ok !== true && licenseReceipt.pending !== false,
+      resultCode: licenseReceipt.invite?.ok === true ? null : (licenseReceipt.invite?.code || 'INVITATION_PENDING'),
+    } : null;
+    if (invitation) receiptRow.invitation = invitation;
 
     /* Validate the existing success receipt file.
      * A malformed history must be preserved for reconciliation.
@@ -386,6 +400,11 @@ function main() {
      * A completed account may still have an unresolved invitation.
      * Return that outcome without promising a reward or recreating an account.
      */
+    if (invitation && licenseReceipt.invite?.ok !== true) return sendJson(res, invitation.pending ? 503 : 409, {
+      ok: false, accountCreated: true, registrationComplete: true, pending: invitation.pending,
+      invite: { ok: false, code: invitation.resultCode }, code: invitation.resultCode,
+      msg: '账号已创建并完成许可登记，邀请结果尚未完成。请保留账号，联系站长核对邀请记录，请勿重复注册。',
+    });
 
     /* Complete the registration response.
      * All installed completion policies have accepted their receipts.
