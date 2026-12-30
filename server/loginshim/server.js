@@ -1030,7 +1030,18 @@ function handleStatusQuery(req, res, p) {
 
 function findByToken(data, token) {
   if (!token || !/^[a-f0-9]{48}$/.test(token)) return null;
-  return data.appeals.find((a) => a.status === 'approved' && a.token === token) || null;
+  if (!Array.isArray(data?.appeals)) return null;
+  const matches = data.appeals.filter(a => a && typeof a === 'object' && a.token === token);
+  if (matches.length !== 1) return null;
+  const a = matches[0], now = Date.now();
+  if (a.status !== 'approved' || a.tokenPurpose !== 'password-reset' || a.banId || a.reasonCode ||
+      (a.type && !['freeze', 'password-reset'].includes(a.type)) ||
+      typeof a.username !== 'string' || !a.username.trim() ||
+      a.key !== a.username.trim().toLowerCase() ||
+      !Number.isSafeInteger(a.tokenIssuedAt) || a.tokenIssuedAt <= 0 || a.tokenIssuedAt > now ||
+      !Number.isSafeInteger(a.tokenExpiresAt) || a.tokenExpiresAt <= a.tokenIssuedAt ||
+      now >= a.tokenExpiresAt || !Number.isFinite(new Date(a.tokenExpiresAt).getTime())) return null;
+  return a;
 }
 function resetFormPage(token, errMsg) {
   const inner = (errMsg ? '<div class="err">' + esc(errMsg) + '</div>' : '')

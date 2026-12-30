@@ -95,8 +95,21 @@ if (cmd === 'list') {
   const a = findPending(data, key(name));
   if (!a) { console.error('没有找到该账号的待审申诉：' + name); process.exit(1); }
   if (cmd === 'approve') {
+    if (a.banId || a.reasonCode || (a.type && !['freeze', 'password-reset'].includes(a.type)) ||
+        typeof a.username !== 'string' || key(a.username) !== a.key) {
+      console.error('该申诉不属于冻结找回密码，请按申诉编号使用对应裁决接口。'); process.exit(2);
+    }
+    const ttl = Number(process.env.QF_RESET_TOKEN_TTL_MS);
+    const issuedAt = Date.now(), expiresAt = issuedAt + ttl;
+    if (!Number.isSafeInteger(ttl) || ttl <= 0 || !Number.isSafeInteger(expiresAt) ||
+        !Number.isFinite(new Date(expiresAt).getTime())) {
+      console.error('尚未配置经确认的 QF_RESET_TOKEN_TTL_MS，未签发改密凭证。'); process.exit(2);
+    }
     a.status = 'approved';
     a.token = crypto.randomBytes(24).toString('hex');
+    a.tokenPurpose = 'password-reset';
+    a.tokenIssuedAt = issuedAt;
+    a.tokenExpiresAt = expiresAt;
     a.decidedAt = new Date().toISOString();
     delete a.reason;
     save(data);
