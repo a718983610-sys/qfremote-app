@@ -2310,7 +2310,7 @@ function notifyOwnerOrderResult(order, out, actor, decision, now) {
 // ---------- 路由 ----------
 // Isolated product assembly point. No implicit authority, environment-driven
 // plugin loading, legacy SSO fallback or dependency on the P29 gateway.
-function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeLoginAssembly) {
+function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeLoginAssembly, touchRouteHolder) {
   let product = null, nativeProduct = null;
   try {
     const { createProductGateway } = loadProductSession('gateway.cjs', __filename);
@@ -2326,7 +2326,7 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
       log({ ev: 'native-gateway-unavailable', err: String(e && e.message || e) });
     }
   }
-  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly));
+  const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly, touchRouteHolder));
   // Optional in-process receipt composition only; no HTTP route or input sender.
   // The default launcher passes no ports and remains view-only.
   if (typeof touchReceiptPorts?.permits === 'function' &&
@@ -2375,7 +2375,7 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
 // also stays 503 rather than issuing unbound tickets. Device ownership
 // comes from the LEA binding ledger; softwareView stays unprovisioned
 // until a QFCore readonly worker exists, so view refuses honestly.
-let nativeLoginAssembly = null, nativeGatewayConfig = undefined;
+let nativeLoginAssembly = null, nativeGatewayConfig = undefined, touchAssembly = null;
 try {
   const nativeEnv = [process.env.QFR_NATIVE_CONFIG_FILE,
     process.env.QFR_NATIVE_SIGNING_KEY_FILE,
@@ -2427,15 +2427,46 @@ try {
     nativeGatewayConfig = nativeLoginAssembly.gatewayConfig(
       authorityAssembly.gatewayRest());
     log({ ev: 'native-login-assembly-ready' });
+    // Touch assembly (round10): env-gated like native login; unprovisioned
+    // stays view-only, misprovisioned logs loudly and stays unmounted
+    // without taking native login down with it.
+    try {
+      const { createTouchLauncherAssembly } =
+        loadProductSession('touch-launcher.cjs', __filename);
+      touchAssembly = createTouchLauncherAssembly({
+        env: process.env, nativeLoginAssembly, authorityAssembly,
+        leaCore, lic,
+        permissionSettings: require('./permission-settings'),
+        log,
+      });
+    } catch (e) {
+      log({ ev: 'touch-assembly-unavailable', err: String(e && e.message || e) });
+      touchAssembly = null;
+    }
   }
 } catch (e) {
   log({ ev: 'native-login-assembly-unavailable', err: String(e && e.message || e) });
   nativeLoginAssembly = null;
   nativeGatewayConfig = undefined;
 }
-const server = createExtServer(undefined, nativeGatewayConfig, undefined, nativeLoginAssembly);
+if (!touchAssembly && [process.env.QFR_TOUCH_HOST_SOCKET,
+    process.env.QFR_TOUCH_HOST_PINS_FILE,
+    process.env.QFR_TOUCH_PERMISSION_SETTINGS_FILE,
+    process.env.QFR_HOST_RELAY_TCP_PORT,
+    process.env.QFR_HOST_RELAY_LEA_DEVICE_ID].some(Boolean)) {
+  log({ ev: 'touch-assembly-unavailable',
+    err: 'touch provisioned without native login assembly' });
+}
+const touchRouteHolder = { route: null };
+const server = createExtServer(undefined, nativeGatewayConfig,
+  touchAssembly ? touchAssembly.ports : undefined, nativeLoginAssembly,
+  touchRouteHolder);
+touchRouteHolder.route = touchAssembly ? touchAssembly.attachRoute(server) : null;
+if (touchAssembly && !touchRouteHolder.route) {
+  log({ ev: 'touch-route-unavailable' });
+}
 
-async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly) {
+async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly, touchRouteHolder) {
   try {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
@@ -2457,6 +2488,12 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       if (!nativeProduct) return sendJson(res,503,{ok:false,code:'NATIVE_AUTHORITY_UNAVAILABLE'});
       return await nativeProduct.handle(req,res);
     }
+
+    // Touch session route (round10): before the generic qfcore namespace
+    // that would otherwise swallow /license/api/qfcore/touch/*. Unmounted
+    // (touchAssembly null) falls through to exactly today's behaviour.
+    if (touchRouteHolder && touchRouteHolder.route &&
+        await touchRouteHolder.route.handleHttp(req, res)) return;
 
     // Reserve this namespace BEFORE resolveAuth, version recording and Mesh.
     if (p === '/license/api/qfcore' || p.startsWith('/license/api/qfcore/') ||

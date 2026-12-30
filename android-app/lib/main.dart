@@ -20,6 +20,7 @@ import 'app/theme_session.dart';
 import 'app/permissions/permission_service.dart';
 import 'app/background/visible_session_feedback.dart';
 import 'app/session/session_coordinator.dart';
+import 'app/session/qf_native_android_bootstrap.dart';
 import 'app/session/qf_native_product_contract.dart';
 import 'app/permissions/notification_permission_flow.dart';
 import 'app/permissions/qf_bridge_permission_service.dart';
@@ -101,9 +102,25 @@ int? get bootFirstFrameMs => _bootFirstFrame.firstFrameMs;
 
 void main() => runQfrApp();
 
+const _sessionEngine = String.fromEnvironment('QFR_SESSION_ENGINE');
+
 /// Native build composition only. No preference, URL or browser-cookie path.
+///
+/// Production assembly: a product-session build composes its binding from
+/// the build-time provisioned defines (QfrNativeComposition), which is the
+/// one place the real QfrTouchSessionRegistry instance is created and its
+/// `bind` tear-off is injected as bindTouch alongside the same registry
+/// handed to the software port's touch adapter. Without this the
+/// product-session branch of [sessionRoot] could never be reached from
+/// the default entry and bindTouch was never injected. A legacy build
+/// composes nothing and keeps today's shell byte for byte; an
+/// unprovisioned product build composes null and stays unavailable.
 void runQfrApp({QfrNativeProductBinding? verifiedProductBinding}) {
   WidgetsFlutterBinding.ensureInitialized();
+  final product = verifiedProductBinding ??
+      (_sessionEngine == 'qfr.product-session.v1'
+          ? QfrNativeComposition.fromEnvironment()
+          : null);
   _qfTheme.value = (
     mode: resolveThemeMode(
       pref: null,
@@ -112,7 +129,7 @@ void runQfrApp({QfrNativeProductBinding? verifiedProductBinding}) {
     ),
     catalogId: 'classic',
   );
-  runApp(sessionRoot(product: verifiedProductBinding));
+  runApp(sessionRoot(product: product));
   _bootFirstFrame.recordFirstFrame();
 }
 
@@ -120,13 +137,12 @@ void runQfrApp({QfrNativeProductBinding? verifiedProductBinding}) {
 /// boot. Select the engine before constructing that shell, not in a callback
 /// that runs after the console has already executed JavaScript.
 Widget sessionRoot({QfrNativeProductBinding? product}) {
-  const engine = String.fromEnvironment('QFR_SESSION_ENGINE');
-  return switch (engine) {
+  return switch (_sessionEngine) {
     'qfr.legacy.mesh.v1' => const QfRemoteApp(),
     'qfr.product-session.v1' when product != null && product.configured =>
       QfrNativeProductPage(binding: product),
     _ => const ProductSessionUnavailable(
-      product: engine == 'qfr.product-session.v1',
+      product: _sessionEngine == 'qfr.product-session.v1',
     ),
   };
 }

@@ -8,7 +8,8 @@ import 'package:flutter/foundation.dart';
 abstract final class QfrNativeWire {
   static const path = '/license/api/qfcore/native/v1';
   static const responseSchema = 'qfr.product-native.v1';
-  static const audience = 'qfr.product-native.readonly.v1';
+  // R8-02-PURPOSE-01 scheme B: identity-only ticket audience.
+  static const audience = 'qfr.product-native.identity.v1';
   static final _id = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$');
   static final _hash = RegExp(r'^[a-f0-9]{64}$');
   static final _base64 = RegExp(r'^[A-Za-z0-9_-]+$');
@@ -46,18 +47,31 @@ abstract final class QfrNativeWire {
     return Uint8List.fromList(utf8.encode(jsonEncode(value)));
   }
 
+  static const touchPaths = {
+    '/license/api/qfcore/touch/v1/open',
+    '/license/api/qfcore/touch/v1/close',
+    '/license/api/qfcore/touch/v1/begin',
+    '/license/api/qfcore/touch/v1/finish',
+    '/license/api/qfcore/touch/v1/status',
+  };
+
   static Uint8List requestMessage({
     required String origin,
     required String compactTicket,
     required Uint8List body,
     required String nonce,
     required int unixTime,
+    String requestPath = path,
   }) {
-    if (!hash(nonce) || !positive(unixTime)) throw const FormatException();
+    if (!hash(nonce) ||
+        !positive(unixTime) ||
+        (requestPath != path && !touchPaths.contains(requestPath))) {
+      throw const FormatException();
+    }
     final parts = [
       'qfr.native-request/1',
       origin,
-      path,
+      requestPath,
       'POST',
       sha256.convert(utf8.encode(compactTicket)).toString(),
       sha256.convert(body).toString(),

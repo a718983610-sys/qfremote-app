@@ -146,7 +146,10 @@ function createNativeLoginIssuer(cfg) {
     const expires = issued + ttlSec;
     const claims = {
       schema: CLAIMS_SCHEMA, audience: AUDIENCE, issuer, deployment, origin,
-      channel: 'software', purpose: 'readonly', application,
+      // R8-02-PURPOSE-01 scheme B: identity-only ticket. Control is
+      // authorized per op by host consent + API permission settings,
+      // not by ticket purpose; no control-purpose ticket is minted.
+      channel: 'software', purpose: 'identity', application,
       token_id: sha256hex(randomBytes(32)),
       session_hash: bound ? bound.session_hash : sha256hex(randomBytes(32)),
       account_id: accountId,

@@ -9,6 +9,7 @@ import '../../services/qf_bridge.dart';
 import 'qf_native_product_contract.dart';
 import 'qf_native_software_port.dart';
 import 'qf_native_software_wire.dart';
+import 'qf_native_touch_port.dart';
 
 /// Android composition for the native product entry.
 ///
@@ -19,6 +20,11 @@ import 'qf_native_software_wire.dart';
 /// entry keeps showing the honest unavailable screen: no deep link,
 /// preference, browser cookie or user input can enable the native session.
 abstract final class QfrNativeComposition {
+  /// Touch sessions registered by QfrTouchSessionAdapter inside
+  /// QfrSoftwareNativePort after server-side host consent. Empty until
+  /// then: bindTouch returns null and the page stays read-only.
+  static final touchRegistry = QfrTouchSessionRegistry();
+
   static const _gateway = String.fromEnvironment('QFR_NATIVE_GATEWAY');
   static const _authority = String.fromEnvironment('QFR_NATIVE_AUTHORITY');
   static const _deployment = String.fromEnvironment('QFR_NATIVE_DEPLOYMENT');
@@ -58,11 +64,13 @@ abstract final class QfrNativeComposition {
       authority: _authority,
       webAssetSha256: _webAssetSha256,
       markerSha256: _markerSha256,
+      bindTouch: touchRegistry.bind,
       port: QfrSoftwareNativePort(
         gateway: _gateway,
         issuer: _authority,
         deployment: _deployment,
         bootstrap: bootstrap,
+        touchRegistry: touchRegistry,
       ),
     );
   }

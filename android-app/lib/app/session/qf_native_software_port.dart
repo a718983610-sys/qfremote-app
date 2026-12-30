@@ -8,6 +8,8 @@ import 'package:flutter/foundation.dart';
 import '../../core/constants.dart';
 import 'qf_native_product_contract.dart';
 import 'qf_native_software_wire.dart';
+import 'qf_native_touch_port.dart';
+import 'qf_native_touch_session_adapter.dart';
 
 /// Implement with the OS/app-protected key. Only canonical request bytes go
 /// into SHA256withECDSA; no private-key export or alternate signing route.
@@ -46,7 +48,16 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     required String issuer,
     required String deployment,
     required QfrSoftwareBootstrap bootstrap,
-  }) : this._(kServerOrigin, gateway, issuer, deployment, bootstrap, null);
+    QfrTouchSessionRegistry? touchRegistry,
+  }) : this._(
+          kServerOrigin,
+          gateway,
+          issuer,
+          deployment,
+          bootstrap,
+          null,
+          touchRegistry,
+        );
 
   /// Explicit test-only CA and literal loopback HTTPS. The debug build define
   /// is also required; neither it nor this constructor can override production.
@@ -57,7 +68,16 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     required String deployment,
     required QfrSoftwareBootstrap bootstrap,
     required SecurityContext trust,
-  }) : this._(origin, gateway, issuer, deployment, bootstrap, trust);
+    QfrTouchSessionRegistry? touchRegistry,
+  }) : this._(
+          origin,
+          gateway,
+          issuer,
+          deployment,
+          bootstrap,
+          trust,
+          touchRegistry,
+        );
 
   QfrSoftwareNativePort._(
     this._origin,
@@ -66,7 +86,10 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     this._deployment,
     this._bootstrap,
     this._testTrust,
-  ) {
+    QfrTouchSessionRegistry? touchRegistry,
+  ) : _touchAdapter = touchRegistry == null
+          ? null
+          : QfrTouchSessionAdapter(touchRegistry) {
     if (!QfrNativeProductBinding.allowsOrigin(_origin) ||
         (_testTrust != null && _origin == kServerOrigin) ||
         (_testTrust == null && _origin != kServerOrigin) ||
@@ -83,6 +106,10 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
   final String _deployment;
   final QfrSoftwareBootstrap _bootstrap;
   final SecurityContext? _testTrust;
+
+  /// Null unless composition supplies a registry: no registry, no touch
+  /// session is ever requested and the page stays read-only.
+  final QfrTouchSessionAdapter? _touchAdapter;
   _Session? _current;
   int _generation = 0;
   _OpenView? _view;
@@ -138,7 +165,7 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
           row['deployment'] != _deployment ||
           row['origin'] != _origin ||
           row['channel'] != 'software' ||
-          row['purpose'] != 'readonly' ||
+          row['purpose'] != 'identity' ||
           row['application'] != 'android' ||
           !QfrNativeWire.hash(row['token_id']) ||
           !QfrNativeWire.hash(row['session_hash']) ||
@@ -217,8 +244,9 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     _Session session,
     _Call call,
     Uint8List body,
-    String nonce,
-  ) async {
+    String nonce, {
+    String requestPath = QfrNativeWire.path,
+  }) async {
     if (!_live(session) || call.stopped) throw const FormatException();
     final stamp = _now();
     final waited = Stopwatch()..start();
@@ -229,6 +257,7 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       body: body,
       nonce: nonce,
       unixTime: stamp,
+      requestPath: requestPath,
     );
     final der = await session.identity.key
         .signSha256EcdsaDer(message)
@@ -243,7 +272,7 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       ..findProxy = ((_) => 'DIRECT');
     call.client = client;
     final request = await client
-        .postUrl(Uri.parse('$_origin${QfrNativeWire.path}'))
+        .postUrl(Uri.parse('$_origin$requestPath'))
         .timeout(_deadline);
     if (call.stopped || !_live(session) || waited.elapsed >= _proofMaxAge) {
       throw const FormatException();
@@ -309,6 +338,51 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     } finally {
       session.calls.remove(call);
       opening?.calls.remove(call);
+      call.abort();
+    }
+  }
+
+  /// Signed executor for touch ops, bound to this live login session.
+  /// Same ticket + P-256 proof as _json, proof bound to the touch path;
+  /// 128 KiB cap covers a 64 KiB clipboard text plus envelope. Non-200
+  /// (no consent, revoked, dead login) throws via _send and the adapter
+  /// stays read-only. Server re-checks consent permits on every op.
+  Future<Map<String, dynamic>> _touchJson(
+    _Session session,
+    String requestPath,
+    Map<String, Object?> body,
+  ) async {
+    final call = _Call()..limit(_deadline);
+    final bytes = Uint8List.fromList(utf8.encode(jsonEncode(body)));
+    session.calls.add(call);
+    try {
+      final response = await _send(
+        session,
+        call,
+        bytes,
+        QfrNativeChallenge.randomNonce(),
+        requestPath: requestPath,
+      );
+      if (response.headers.contentType?.mimeType != 'application/json' ||
+          response.contentLength > 131072) {
+        throw const FormatException();
+      }
+      final content = BytesBuilder(copy: false);
+      await for (final chunk in response.timeout(_deadline)) {
+        if (content.length + chunk.length > 131072) {
+          throw const FormatException();
+        }
+        content.add(chunk);
+      }
+      final decoded = jsonDecode(utf8.decode(content.takeBytes()));
+      if (decoded is! Map<String, dynamic> ||
+          !_live(session) ||
+          call.stopped) {
+        throw const FormatException();
+      }
+      return decoded;
+    } finally {
+      session.calls.remove(call);
       call.abort();
     }
   }
@@ -509,6 +583,20 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       }
       final intent = _LocalViewIntent(session, scope, request);
       view.intent = intent;
+      // Host consent is asynchronous: start the touch handshake now, do
+      // not delay the first frame. Registration lands in the registry
+      // when consent is granted; the page polls bindTouch meanwhile.
+      // Denied/absent consent leaves the page read-only.
+      final adapter = _touchAdapter;
+      if (adapter != null) {
+        unawaited(
+          adapter.attach(
+            request,
+            expectedRevision: scope.exactRevision,
+            executor: (path, body) => _touchJson(session, path, body),
+          ),
+        );
+      }
       return QfrNativeLease(
         login: request.login,
         // This binds the native HTTP request object. It is explicitly not a
@@ -547,6 +635,7 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
 
   @override
   void stop(QfrNativeOpen active, {required bool preserveContinuity}) {
+    if (!preserveContinuity) _touchAdapter?.detach(active);
     final view = _view;
     if (view == null || !identical(view.request, active)) {
       if (!preserveContinuity && identical(_parked?.request, active)) {
@@ -575,6 +664,8 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
   }
 
   void _closeSession(_Session previous) {
+    // Detach first, while the old ticket can still sign touch/v1/close.
+    _touchAdapter?.detachAll(notifyServer: true);
     _current = null;
     final view = _view;
     if (view != null) stop(view.request, preserveContinuity: false);

@@ -477,8 +477,23 @@ function createNativeAuthorityAssembly(config, deps) {
       softwareView: undefined};
   }
 
+  // Round10 touch supply: read-only registry projections for
+  // touch-provider.cjs. Username/LEA mapping only -- no authority state
+  // is exposed and nothing here grants access by itself.
+  const touchSupply = Object.freeze({
+    usernameForAccountId(accountId) {
+      const found = accountById(accountId);
+      return found ? found.username : null;
+    },
+    leaDeviceFor(username, deviceId) {
+      const rec = registry.accounts[username];
+      const dev = rec && rec.devices ? rec.devices[deviceId] : null;
+      return dev && dev.active && typeof dev.lea_device_id === 'string'
+        ? dev.lea_device_id : null;
+    },
+  });
   return Object.freeze({resolveIdentity, fetchSelected, revokeIdentity,
-    gatewayRest, authority,
+    gatewayRest, authority, touchSupply,
     publicFingerprints: Object.freeze(Object.fromEntries(ALL_ROLES.map(
       (r) => [r, sha(pub[r].export({type: 'spki', format: 'der'}))]))),
     close() { clearInterval(timer); replay.close(); authority.close(); }});

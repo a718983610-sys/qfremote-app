@@ -91,8 +91,11 @@ function requireHostControl(upstream,ownerFor,onRetire) {
         linked.get(handle)?.invalidate();return null;
       }
       const prior=linked.get(handle);
-      if(prior&&prior!==o){prior.invalidate();return null;}
-      if(!prior) {
+      // A new consented session for the same handle replaces the owner:
+      // invalidate the old grant and relink, instead of refusing forever
+      // (touch close -> reopen otherwise resurrects nothing and 403s).
+      if(prior&&prior!==o){prior.invalidate();linked.delete(handle);}
+      if(!linked.has(handle)) {
         if(!meta.listen(()=>onRetire(handle)))return null;
         linked.set(handle,o);
       }

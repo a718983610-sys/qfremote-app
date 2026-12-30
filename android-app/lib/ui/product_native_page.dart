@@ -112,6 +112,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   Timer? _authExpiry;
 
   QfrNativeOpen? _view;
+  Timer? _touchPoll;
   QfrNativeLease? _lease;
   StreamSubscription<ui.Image?>? _frames;
   Timer? _watchdog;
@@ -518,6 +519,30 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 _firstAt = _clock.elapsed;
                 _touch = _composeTouch(attempt, lease);
                 if (!_mayView(attempt)) return;
+                if (_touch == null && _stopTouchWatch == null) {
+                  // Host consent may still be pending: poll bindTouch
+                  // (local registry read) until registration lands.
+                  _touchPoll?.cancel();
+                  _touchPoll = Timer.periodic(
+                    const Duration(seconds: 1),
+                    (timer) {
+                      if (!_mayView(attempt) ||
+                          !identical(_lease, lease)) {
+                        timer.cancel();
+                        return;
+                      }
+                      final gate = _composeTouch(attempt, lease);
+                      if (gate != null) {
+                        _touch = gate;
+                        timer.cancel();
+                        _status = '正在查看实时画面';
+                        _refresh();
+                      } else if (_stopTouchWatch != null) {
+                        timer.cancel();
+                      }
+                    },
+                  );
+                }
               }
               _status = _touch == null ? '正在查看实时画面（只读）' : '正在查看实时画面';
               oldImage?.dispose();
@@ -589,13 +614,10 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       }
       if (watch == null) return null;
       _stopTouchWatch = watch;
-      return [
-            QfrTouchAction.tap,
-            QfrTouchAction.copy,
-            QfrTouchAction.paste,
-          ].any(gate.available)
-          ? gate
-          : null;
+      // Any single permitted action (key/scroll/move/doubleTap/right/...)
+      // must surface the touch UI; gating on tap/copy/paste alone hid
+      // keyboard-only, scroll-only and touchpad-only grants entirely.
+      return QfrTouchAction.values.any(gate.available) ? gate : null;
     } catch (_) {
       return null;
     }
@@ -628,6 +650,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
     _frames = null;
     _firstAt = null;
     _image = null; // lose display eligibility before the native port is called
+    _touchPoll?.cancel();
+    _touchPoll = null;
     final cancelTouchWatch = _stopTouchWatch;
     _stopTouchWatch = null;
     cancelTouchWatch?.call();
@@ -1429,6 +1453,15 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
       final g = _scrollGesture ?? _activeGesture;
       if (g != null) _stopScroll(g, 'permission-revoked');
     }
+    if (_touchpadMode && !retained.contains(QfrTouchAction.move)) {
+      // Pad without move is a dead surface that also suppresses direct
+      // gestures; fall back to direct mode. Host must auto-release any
+      // held left button on revocation (leftUp may no longer be sendable).
+      _padCancel();
+      _touchpadMode = false;
+      _suppressPointerActions = false;
+      _rememberedTouchpadMode = false;
+    }
     if (retained.isEmpty) {
       _scopeWatch?.cancel();
       _scopeWatch = null;
@@ -1469,7 +1502,9 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
     if (!mounted || !_has(action)) return;
     setState(() => _feedback = receipt == null ? '宿主未确认' : '宿主已确认');
     if (receipt?.editable == true &&
-        action == QfrTouchAction.tap &&
+        (action == QfrTouchAction.tap ||
+            action == QfrTouchAction.doubleTap ||
+            action == QfrTouchAction.right) &&
         _checkInput()) {
       _focus.requestFocus();
     }
@@ -2142,6 +2177,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   }
 
   void _toggleTouchpad() {
+    if (!_touchpadMode && !_has(QfrTouchAction.move)) return;
     if (!_touchpadMode) {
       if (_activeGesture != null) _stopScroll(_activeGesture!, 'mode-change');
       if (_scrollGesture != null) _stopScroll(_scrollGesture!, 'mode-change');
@@ -2191,10 +2227,25 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
   @override
   Widget build(BuildContext context) {
     final canInput = _has(QfrTouchAction.key);
-    final previewMaxHeight = MediaQuery.sizeOf(context).height * 0.6;
+    // Touchpad mode is a full-screen pad: use all height the column can
+    // give it instead of the 60% direct-view preview cap.
+    final previewMaxHeight = _touchpadMode
+        ? MediaQuery.sizeOf(context).height
+        : MediaQuery.sizeOf(context).height * 0.6;
+    final hasPointer = _has(QfrTouchAction.tap) ||
+        _has(QfrTouchAction.scroll) ||
+        _has(QfrTouchAction.doubleTap) ||
+        _has(QfrTouchAction.right) ||
+        _has(QfrTouchAction.move) ||
+        _has(QfrTouchAction.click) ||
+        _has(QfrTouchAction.doubleClick) ||
+        _has(QfrTouchAction.rightClick) ||
+        _has(QfrTouchAction.leftDown);
     return Column(
       children: [
-        ConstrainedBox(
+        Flexible(
+          fit: FlexFit.loose,
+          child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: previewMaxHeight),
           child: AspectRatio(
             aspectRatio: widget.image.width / widget.image.height,
@@ -2208,21 +2259,12 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
                 return Listener(
                   key: const ValueKey('qfr-native-scroll-listener'),
                   behavior: HitTestBehavior.opaque,
-                  onPointerDown: !_has(QfrTouchAction.tap) &&
-                          !_has(QfrTouchAction.scroll)
-                      ? null
-                      : _onPointerDown,
-                  onPointerMove: !_has(QfrTouchAction.scroll)
-                      ? null
-                      : _onPointerMove,
-                  onPointerUp: !_has(QfrTouchAction.tap) &&
-                          !_has(QfrTouchAction.scroll)
-                      ? null
-                      : _onPointerUp,
-                  onPointerCancel: !_has(QfrTouchAction.tap) &&
-                          !_has(QfrTouchAction.scroll)
-                      ? null
-                      : _onPointerCancel,
+                  // Pad gestures ride the same Listener; gating it on
+                  // tap/scroll alone killed touchpad-only grants.
+                  onPointerDown: hasPointer ? _onPointerDown : null,
+                  onPointerMove: hasPointer ? _onPointerMove : null,
+                  onPointerUp: hasPointer ? _onPointerUp : null,
+                  onPointerCancel: hasPointer ? _onPointerCancel : null,
                   child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTapUp: !_has(QfrTouchAction.tap)
@@ -2279,6 +2321,7 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
               },
             ),
           ),
+          ),
         ),
         if (canInput)
           TextField(
@@ -2287,13 +2330,20 @@ final class _TouchSurfaceState extends State<QfrNativeTouchSurface> {
             onChanged: (_) {
               _checkInput();
             },
+            onSubmitted: (value) {
+              if (value.isNotEmpty && _checkInput()) {
+                unawaited(_action(QfrTouchAction.key, {'text': value}));
+              }
+            },
             decoration: const InputDecoration(labelText: '远端文字输入'),
           ),
         Wrap(
           children: [
             TextButton(
               key: const ValueKey('qfr-touchpad-toggle'),
-              onPressed: _toggleTouchpad,
+              onPressed: _touchpadMode || _has(QfrTouchAction.move)
+                  ? _toggleTouchpad
+                  : null,
               child: Text(_touchpadMode ? '触控板：开' : '触控板：关'),
             ),
             if (_touchpadMode) ...[
