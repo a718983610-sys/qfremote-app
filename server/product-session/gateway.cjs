@@ -71,7 +71,7 @@ function checkTransport(req, origin, host, verifyPeer) {
   if (req.socket.encrypted === true) return;
   // A loopback address or X-Forwarded-Proto alone is NOT proof of trusted ingress.
   if (!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) ||
-      !one('x-forwarded-proto','https') || !verifyPeer || synchronous(verifyPeer(req.socket)) !== true) fail('deny');
+      !one('x-forwarded-proto','https') || !verifyPeer || synchronous(verifyPeer(req.socket, req)) !== true) fail('deny');
 }
 
 function extSessionHash(headers) {

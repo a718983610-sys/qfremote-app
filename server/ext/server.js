@@ -2530,7 +2530,55 @@ try {
   nativeLoginAssembly = null;
   nativeGatewayConfig = undefined;
 }
-const server = createExtServer(undefined, nativeGatewayConfig, undefined, nativeLoginAssembly);
+// Browser (web) product gateway assembly: directory/signin-status are
+// served from the LEA binding ledger + license ledger via the signed web
+// authority; session/view stay honest 503 (no desktop-session service, no
+// QFCore readonly worker provisioned). Mounted only when the deployment
+// provisions QFR_WEB_AUTHORITY_CONFIG_FILE (config + role keys + storage +
+// nginx ingress secret). Unconfigured keeps /license/api/qfcore/* at 503
+// QFCORE_UNAVAILABLE exactly as before; invalid configuration logs loudly
+// and also stays 503 rather than serving an unbound directory.
+let webProductConfig = undefined;
+try {
+  if (process.env.QFR_WEB_AUTHORITY_CONFIG_FILE) {
+    if (!leaCore) throw new Error('LEA binding ledger unavailable');
+    const { loadWebAuthorityConfig, createWebAuthorityAssembly } =
+      loadProductSession('web-authority-assembly.cjs', __filename);
+    const webAssembly = createWebAuthorityAssembly(
+      loadWebAuthorityConfig(process.env.QFR_WEB_AUTHORITY_CONFIG_FILE), {
+        ledger: lic,
+        readSessionByHash: (hash) =>
+          Object.hasOwn(sessions, hash) ? sessions[hash] : null,
+        listBoundDevices: (username) =>
+          leaCore.devicesForAccount(username).map((deviceId) => {
+            const b = leaCore.getBinding(deviceId);
+            return { deviceId, epoch: (b && b.binding_epoch) || 0,
+              state: (b && b.state) || 'ACTIVE' };
+          }),
+        // Online state from real presence observations only (MC nodes seen
+        // through this account's own presence/resolve traffic). No fresh
+        // observation -> online=false, never an invented state. Device
+        // name/platform are not in the LEA ledger; the assembly falls back
+        // to a generic name until a naming source is wired.
+        describeDevice: (username, leaDeviceId) => {
+          const obs = presenceObs.get(presenceObsKey(username, leaDeviceId));
+          const fresh = !!(obs && obs.lastSeenOnlineMs &&
+            Date.now() - obs.lastSeenOnlineMs <= PRESENCE_FRESH_MS &&
+            !(obs.lastSeenOfflineMs > obs.lastSeenOnlineMs));
+          return { online: fresh };
+        },
+        onSyncError: (deviceId, err) => log({
+          ev: 'web-authority-sync-error', device: deviceId,
+          err: String(err && err.message || err) }),
+      });
+    webProductConfig = webAssembly.gatewayConfig();
+    log({ ev: 'web-authority-assembly-ready' });
+  }
+} catch (e) {
+  log({ ev: 'web-authority-assembly-unavailable', err: String(e && e.message || e) });
+  webProductConfig = undefined;
+}
+const server = createExtServer(webProductConfig, nativeGatewayConfig, undefined, nativeLoginAssembly);
 
 async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly) {
   try {
