@@ -9118,23 +9118,37 @@ Views.apikeys = async function (view) {
   let records = keys, busy = false, manualTurn = 0;
   const selected = () => selector?.value || '';
   const planBox = $('#ak-plans', box);
-  let orderRequired = false;
+  let orderRequired = false, orderRows = [];
   const selectedOrder = () => $('#ak-order', box)?.value || '';
+  const planForSelection = () => orderRows.find(row => row.order_id === selectedOrder());
+  const usableFor = (device, previous) => {
+    if (!orderRequired) return true;
+    const plan = planForSelection();
+    return !!plan && (!plan.device_id || (apiKeyDevice(device) && plan.device_id === bareApiDevice(device) &&
+      (plan.replace_key_id ?? null) === (previous ?? null)));
+  };
   function renderPlans(plans) {
+    orderRows = [];
     orderRequired = plans !== undefined && plans !== null;
     if (!orderRequired) { planBox.replaceChildren(); return; }
     const valid = plans.ready === true && Array.isArray(plans.available) && plans.available.every(plan =>
       typeof plan?.order_id === 'string' && plan.order_id.trim() && typeof plan.plan_name === 'string' &&
       (plan.quota_limit === null || Number.isSafeInteger(plan.quota_limit) && plan.quota_limit > 0) &&
-      (plan.expires_at === null || Number.isSafeInteger(plan.expires_at)));
-    const rows = valid ? plans.available : [];
+      (plan.expires_at === null || Number.isSafeInteger(plan.expires_at)) &&
+      (plan.device_id === undefined || apiKeyDevice(plan.device_id)) &&
+      (plan.replace_key_id == null || (apiKeyDevice(plan.device_id) && apiKeyDevice(plan.replace_key_id))));
+    const rows = orderRows = valid ? plans.available.filter(plan => !plan.device_id ||
+      (validDevices && devices.some(d => bareApiDevice(d.device_id) === plan.device_id) &&
+       (!plan.replace_key_id || records?.some(k => k.key_id === plan.replace_key_id &&
+         !k.self_bind && ['active','expired','quota_exhausted'].includes(k.status) &&
+         bareApiDevice(k.device_scope || '') === plan.device_id)))) : [];
     const hint = !valid ? w('暂时无法读取订单，原密钥仍保留。','Orders unavailable. Existing keys are unchanged.')
       : !rows.length ? w('暂无可用订单。请核对已完成并激活的套餐。','No unused orders. Check that your purchase is completed and active.')
       : w('每笔额度订单可用一次，换钥后旧密钥立即失效。','Each order may be used once. Replacing a key disables the old one immediately.');
     planBox.innerHTML = `
       ${rows.length ? `<div class="field mt-10"><label for="ak-order">${w('选择额度订单','Select quota order')}</label>
       <select id="ak-order">${rows.length > 1 ? `<option value="">${w('请选择订单','Select an order')}</option>` : ''}
-      ${rows.map(plan => `<option value="${esc(plan.order_id)}">${esc(plan.plan_name)} · ${plan.quota_limit ?? w('不限','Unlimited')} · ${esc(plan.order_id)}</option>`).join('')}</select></div>` : ''}
+      ${rows.map(plan => `<option value="${esc(plan.order_id)}">${esc(plan.plan_name)} · ${plan.quota_limit ?? w('不限','Unlimited')} · ${esc(plan.order_id)}${plan.device_id ? ' · '+esc(plan.device_id) : ''}${plan.replace_key_id ? ' · '+w('换钥','Replace')+' '+esc(plan.replace_key_id) : ''}</option>`).join('')}</select></div>` : ''}
       <p class="fs-13 text-sub" role="status">${hint}</p>
       <div class="flex-row"><a href="#purchase" class="btn sm ghost">${w('购买新套餐','Buy a plan')}</a>
       <a href="#orders" class="btn sm ghost">${w('查看订单','View orders')}</a>
@@ -9145,12 +9159,18 @@ Views.apikeys = async function (view) {
   renderPlans(r.json.plans);
   function updateTarget() {
     const blocked = devices !== undefined && (!validDevices || !devices.length);
-    const noOrder = orderRequired && !selectedOrder();
-    genBtn.disabled = busy || blocked || noOrder || (choose && !selected()) || records === null;
+    const plan = planForSelection();
+    const wrongDevice = plan?.device_id && !usableFor(selected(),plan.replace_key_id);
+    genBtn.disabled = busy || blocked || (orderRequired && !plan) || !!wrongDevice ||
+      (choose && !selected()) || records === null;
     const order = $('#ak-order',box);
     if (order) order.disabled = busy || records === null;
-    for (const button of box.querySelectorAll('[data-replace]')) button.disabled = busy || noOrder || records === null;
+    for (const button of box.querySelectorAll('[data-replace]')) {
+      const record = records?.find(k => k.key_id === button.dataset.replace);
+      button.disabled = busy || !record || !usableFor(record.device_scope,record.key_id);
+    }
     $('#ak-target', box).textContent = blocked ? w('请先在电脑端登录同一账号，并刷新设备列表。','Sign in on the computer with the same account, then refresh.')
+      : wrongDevice ? w('此订单对应设备 ','This order is for device ') + plan.device_id
       : selected() ? 'device_id · ' + selected() : '';
     if (selector) selector.disabled = busy;
   }
@@ -9287,7 +9307,7 @@ Views.apikeys = async function (view) {
       });
   }
   async function generate(device, replaceId) {
-    if (!current() || busy || !records || (orderRequired && !selectedOrder())) return;
+    if (!current() || busy || !records || !usableFor(device,replaceId)) return;
     busy = true;
     updateTarget();
     invalidateManual();
@@ -9358,8 +9378,14 @@ Views.apikeys = async function (view) {
   }
   genBtn.onclick = () => {
     const device = selected();
+    const plan = planForSelection();
+    if (plan?.replace_key_id) return confirmReplace(byKey(plan.replace_key_id));
     const matches = records?.filter(row => !row.self_bind && ['active','quota_exhausted','expired'].includes(row.status) &&
       row.device_scope && bareApiDevice(row.device_scope) === bareApiDevice(device)) || [];
+    if (plan?.device_id && !plan.replace_key_id && matches.length) {
+      outEl.textContent = w('此订单用于首次生成，请选择对应原密钥的换钥订单。','Select a replacement order for your existing key.');
+      return;
+    }
     const active = matches.filter(row=>row.status==='active');
     const candidates = active.length ? active : matches;
     if (candidates.length > 1) {

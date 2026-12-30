@@ -252,3 +252,34 @@ test('a verified login signs an immediately usable binding for the first key, wi
   assert.ok(core.getGrant('alice').revoked_at);
   assert.notEqual((await call('/keys',{body:{}})).status,200);
 });
+
+test('owner sees only unspent exported orders, scoped to this device and the specified predecessor',async t=>{
+  const folder=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'qfr-export-test-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const file=path.join(folder,'orders.json');
+  const {issue,call,state}=fixture(t,{plan:keyPlanSource(file)});
+  const base={account_id:'alice',device_id:device,expires_at:state.now+60000,quota_limit:3,status:'paid'};
+  const orders=[{...base,order_id:'first'}, {...base,order_id:'other-host',device_id:'OTHERHOST'},
+    {...base,order_id:'pending',status:'reviewing'}, {...base,order_id:'another-account',account_id:'bob'},
+    {...base,order_id:'expired',expires_at:state.now}];
+  const persist=()=>fs.writeFileSync(file,JSON.stringify({orders}));
+  persist();
+  const list=async()=>(await call('/keys')).json.plans;
+  assert.deepEqual((await list()).available.map(r=>r.order_id),['first','other-host']);
+  assert.equal((await call('/keys',{body:{order_id:'other-host'}})).status,503);
+  const a=await issue({order_id:'first'});
+  const next={...base,replace_key_id:a.key_id,order_id:'next',quota_limit:8};
+  orders.push(next,{...next,order_id:'last'});
+  persist();
+  assert.deepEqual((await list()).available.map(r=>r.order_id),['other-host','next','last']);
+  assert.equal((await call('/keys',{body:{order_id:'next'}})).status,503);
+  assert.equal((await call('/keys',{body:{replace_key_id:a.key_id}})).status,503);
+  const b=await issue({replace_key_id:a.key_id,order_id:'next'});
+  assert.equal(b.record.quota_remaining,8);
+  assert.equal((await call('/me',{key:a.key})).status,401);
+  assert.equal((await call('/keys',{body:{replace_key_id:b.key_id,order_id:'last'}})).status,503);
+  orders.push({...next,order_id:'last',quota_limit:null});
+  persist();
+  assert.equal((await list()).ready,false);
+  assert.equal((await call('/me',{key:b.key})).status,200);
+});

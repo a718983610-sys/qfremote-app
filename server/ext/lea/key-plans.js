@@ -6,18 +6,36 @@ const fs = require('node:fs');
 // order id in the very same write that replaces that key.
 function keyPlanSource(file) {
   if (!file) return undefined;
-  return (account, device, _newId, previousId) => {
-    const { orders } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  function list(account,used,now) {
+    const {orders}=JSON.parse(fs.readFileSync(file,'utf8'));
     if (!Array.isArray(orders)) throw Error('invalid order source');
-    const matches = orders.filter(o => o && o.status === 'paid' &&
-      o.account_id === account && o.device_id === device &&
-      (o.replace_key_id ?? null) === (previousId ?? null));
-    if (matches.length !== 1) throw Error('missing or ambiguous order');
-    const o = matches[0];
-    if (typeof o.order_id !== 'string' || !o.order_id.trim() ||
-        !Object.hasOwn(o, 'quota_limit') || !Object.hasOwn(o, 'expires_at')) throw Error('invalid order');
-    return { planId: o.order_id, quotaLimit: o.quota_limit, expiresAt: o.expires_at };
+    const ids=new Set(), available=[];
+    const validId=id=>typeof id==='string' && id.length>0 && id.length<=256 &&
+      !/[\s\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(id);
+    for (const row of orders) {
+      if (!row || row.status!=='paid' || row.account_id!==account) continue;
+      const {order_id,device_id,replace_key_id=null,quota_limit,expires_at}=row;
+      if (!validId(order_id) || ids.has(order_id) || !validId(device_id) || device_id.startsWith('node//') ||
+          (replace_key_id!==null && !validId(replace_key_id)) ||
+          (quota_limit!==null && (!Number.isSafeInteger(quota_limit) || quota_limit<=0)) ||
+          (expires_at!==null && !Number.isSafeInteger(expires_at))) throw Error('invalid or duplicate order');
+      ids.add(order_id);
+      if (used.has(order_id) || (expires_at!==null && expires_at<=now)) continue;
+      available.push({order_id,plan_name:'API',device_id,replace_key_id,quota_limit,expires_at});
+    }
+    return available;
+  }
+  // Never guess among several orders. Recheck eligibility from disk when
+  // issuing, including after the customer has changed their device or key.
+  const source=(account,device,_newId,previousId,{orderId,used=new Set(),now=Date.now()}={})=>{
+    const matches=list(account,used,now).filter(o=>o.device_id===device &&
+      o.replace_key_id===(previousId ?? null) && (orderId==null || o.order_id===orderId));
+    if (matches.length!==1) throw Error('missing or ambiguous order');
+    const o=matches[0];
+    return {planId:o.order_id,quotaLimit:o.quota_limit,expiresAt:o.expires_at};
   };
+  source.list=list;
+  return source;
 }
 
 
