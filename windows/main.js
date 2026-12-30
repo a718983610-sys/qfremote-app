@@ -1375,7 +1375,8 @@ function startWatchdog() {
   if (PREVIEW || watchdog) return;
   // W-17：看护盯「当前活动视图」（控制台/会话），会话视图断线同样自动重连。
   watchdog = createWatchdog(() => activeWc(), {
-    enabled: () => !!activeWc() && !offlineActive && (activeKey() === 'session' || activeKey() === 'console'),
+    enabled: () => !!activeWc() && !offlineActive && activeKey() === 'session' && !!sessionCtx,
+    getIntent: () => sessionCtx,
     onStatus: (state) => {
       if (toolbarView) toolbarView.webContents.send('qf-conn-status', state);
     },
