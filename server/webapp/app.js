@@ -3490,8 +3490,10 @@ function wireSession(view) {
   });
   $('#qfKbBtn', view).onclick = () => { field.focus(); };
   $('#qfPasteBtn', view).onclick = async () => {
+    const gen = Sess.gen, node = Sess.nodeid, frame = Sess.frame, vm = Sess.vm;
     let text = '';
     try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) {}
+    if (!Sess.active || gen !== Sess.gen || node !== Sess.nodeid || frame !== Sess.frame || vm !== Sess.vm) return;
     if (text) {
       setDeskClipboard(text);
       if (sendDeskText(text)) { toast('已粘贴到电脑。', 'ok'); return; }
