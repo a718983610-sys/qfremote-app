@@ -1546,6 +1546,11 @@ function postInternalJson(urlStr, obj, timeoutMs) {
     const isHttps = u.protocol === 'https:';
     const rq = (isHttps ? https : http).request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: timeoutMs || 5000, rejectUnauthorized: false,
       headers: { 'Content-Type': 'application/json', 'Content-Length': data.length, 'x-qf-internal-secret': LIC_SECRET } }, (rs) => {
+      rs.on('error', () => resolve({ ok: false, code: 'INTERNAL_RESPONSE_UNAVAILABLE' }));
+      rs.on('aborted', () => resolve({ ok: false, code: 'INTERNAL_RESPONSE_UNAVAILABLE' }));
+      if (rs.statusCode < 200 || rs.statusCode >= 300) {
+        rs.resume(); return resolve({ ok: false, code: 'INTERNAL_HTTP_UNAVAILABLE', status: rs.statusCode });
+      }
       let b = '';
       rs.on('data', (c) => {
         b += c;

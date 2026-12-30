@@ -52,6 +52,9 @@ function licInternal(pathname, payload) {
     if (!secret) return resolve(null);
     const body = JSON.stringify(payload || {});
     const r = http.request({ hostname: '127.0.0.1', port: 8448, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-QF-Internal-Secret': secret }, timeout: 5000 }, (resp) => {
+      if (resp.statusCode < 200 || resp.statusCode >= 300) { resp.resume(); return resolve(null); }
+      resp.on('error', () => resolve(null));
+      resp.on('aborted', () => resolve(null));
       const chunks = [];
       resp.on('data', (c) => chunks.push(c));
       resp.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { resolve(null); } });
