@@ -135,14 +135,15 @@ function main() {
   const PAGE = fs.readFileSync(path.join(__dirname, 'register.html'), 'utf8');
   const stateFile = cfg.stateFile, logFile = cfg.logFile, accountsFile = cfg.accountsFile;
 
+  const registrationState = require('./registration-state.cjs').createRegistrationState(stateFile, { priorReceipts: accountsFile });
   let state = { devices: {}, ipWindows: {} };
-  try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { /* 首次运行 */ }
-  if (!state.devices) state.devices = {};
-  if (!state.ipWindows) state.ipWindows = {};
+  try { state = registrationState.read(); } catch { /* Mutating requests report unavailable below. */ }
   function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
+    registrationState.save(state);
   }
+  createAccount.registrationState = () => { state = registrationState.read(); };
+  createAccount.registrationState.validate = () => registrationState.read();
+  createAccount.registrationState.checkReceipts = () => registrationState.checkReceipts();
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
     try { fs.appendFileSync(logFile, line); } catch (e) { /* 日志写不了不拦正事 */ }
@@ -205,6 +206,9 @@ function main() {
   }
 
   async function handleRegister(req, res) {
+    try { createAccount.registrationState?.(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE',
+      msg: '注册数据暂时无法核对，本次未创建账号，请稍后重试。' }); }
     const now = Date.now();
     const ip = clientIp(req);
     const cookies = parseCookies(req);
@@ -229,6 +233,9 @@ function main() {
       log({ ev: 'blocked-while-banned', dev: devTag, ip });
       return sendJson(res, 403, { ok: false, banned: true, msg: '本设备今日注册失败次数过多，已暂停注册，次日 0 点恢复。如有疑问，请联系官方客服。' });
     }
+    try { saveState(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE',
+      msg: '注册数据尚未保存，本次未创建账号，请稍后重试。' }); }
 
     // 读 body（限 8KB）
     let body = '';
@@ -348,6 +355,9 @@ function main() {
      * A malformed history must be preserved for reconciliation.
      * Validate it before appending a new completion record.
      */
+    try { createAccount.registrationState?.checkReceipts?.(); }
+    catch { return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，原登记文件暂不可用，请联系站长核对。' }); }
 
     /* Persist the local completion receipt.
      * Record append and state persistence have separate error outcomes.
@@ -401,6 +411,9 @@ function main() {
       try { req.resume(); } catch (e) {} // 排空请求体再回执，防慢客户端挂住连接（门二 D5）
       return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH', msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
     }
+    try { createAccount.registrationState?.validate?.(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE',
+      msg: '注册数据暂时无法核对，本次未创建账号，请修复后重试。' }); }
     // 读体与 ext readJsonBody 同形态：Buffer 分块收集（多字节不跨块损坏，门二 D4）、
     // 超限只停累积继续 drain、不销毁连接，保证回单次明确的 BAD_BODY（门二 D3）。
     const chunks = [];
@@ -453,6 +466,9 @@ function main() {
      * Administrative creation uses the same persisted receipt history.
      * Preserve malformed history before any additional append.
      */
+    try { createAccount.registrationState?.checkReceipts?.(); }
+    catch { return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，原登记文件暂不可用，请联系站长核对。' }); }
 
     /* Administrator receipt persistence.
      * Store the confirmed username and the responsible operator.
@@ -477,6 +493,12 @@ function main() {
     return sendJson(res, 200, { ok: true, username: vu.name, licOk });
   }
 
+  let registrationQueue = Promise.resolve();
+  const runRegistration = (req, res) => {
+    const task = registrationQueue.then(() => handleRegister(req, res));
+    registrationQueue = task.catch(() => {});
+    return task;
+  };
   const server = https.createServer({ key: fs.readFileSync(cfg.tlsKey), cert: fs.readFileSync(cfg.tlsCert) }, (req, res) => {
     const u = new URL(req.url, 'https://localhost');
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/register')) {
@@ -496,7 +518,7 @@ function main() {
       return;
     }
     if (req.method === 'GET' && u.pathname === '/health') return sendJson(res, 200, { ok: true });
-    if (req.method === 'POST' && u.pathname === '/api/register') { handleRegister(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
+    if (req.method === 'POST' && u.pathname === '/api/register') { runRegistration(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     if (req.method === 'POST' && u.pathname === '/internal/admin-create') { handleAdminCreate(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('not found');
