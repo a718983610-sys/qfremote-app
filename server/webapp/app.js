@@ -3484,7 +3484,7 @@ function wireSession(view) {
     const v = field.value;
     if (Sess.kind === 'desktop') {
       if (sendDeskText(v || '\r')) field.value = '';
-      else toast('未能打到电脑（桌面会话未就绪），内容已保留，连接稳定后请重试。', 'warn');
+      else toast('未能提交输入（连接或输入权限未就绪），内容已保留。', 'warn');
       return;
     }
     if (!v) return;
@@ -3784,6 +3784,7 @@ function deskWin() {
 }
 function sendDeskText(text) {
   const w = deskWin(); if (!w || !text) return false;
+  if (w.desktop.m && w.desktop.m.stopInput) return false;
   try {
     if (typeof w.showDeskTypeEx === 'function') return w.showDeskTypeEx(text) !== false;
     if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') return w.desktop.m.SendStringUnicode(text) !== false;
