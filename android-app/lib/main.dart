@@ -2301,16 +2301,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int _stageIndex(SessionStage s) => SessionStage.values.indexOf(s);
 
-  /// 冷启动看门狗（B1）：_web 首次 loadUrl 时启动 15 秒看门狗，超时无
-  /// onLoadStop 且无 onReceivedError → _enterOffline()（离线卡＋立即
-  /// 重试）并记 boot-load-timeout 日志。
+  /// Cold-load budget is diagnostic. Actual transport errors own recovery;
+  /// a missing load-stop callback cannot veto a usable connection.
   void _startBootLoadWatchdog() {
     if (_firstLoaded || _bootLoadWatchdog != null) return;
     _bootLoadWatchdog = Timer(const Duration(seconds: 15), () {
       _bootLoadWatchdog = null;
       if (!mounted || _firstLoaded || _offline) return;
       unawaited(_sessionLog.log('boot-load-timeout', extra: '15s-no-loadstop'));
-      _enterOffline();
     });
   }
 
