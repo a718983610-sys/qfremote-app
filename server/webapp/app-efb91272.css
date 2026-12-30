@@ -1392,3 +1392,27 @@ html[data-qf-theme="custom"] img[data-theme-icon] { filter: grayscale(1); }
   inline-size:1px; block-size:1px; min-block-size:0;
   padding:0; border:0; clip-path:inset(50%); overflow:hidden;
 }
+
+/* Keep complete key and device IDs readable, including on 320 px phones. */
+.ak-intro{border-inline-start:3px solid var(--tx);padding:var(--sp-3) var(--sp-4);margin-bottom:var(--sp-4);background:var(--tint);border-radius:var(--radius-1);font-size:var(--fs-14);line-height:var(--lh-body)}
+.ak-intro p{margin-top:var(--sp-1)}
+#akBody,#akBody .row small,#akBody .row b{overflow-wrap:anywhere;white-space:normal}
+#akBody .row small{margin-top:var(--sp-1);color:var(--sub)}
+#akBody .btn{white-space:normal;overflow-wrap:anywhere;min-height:44px;max-width:100%}
+#akBody .btn.sm::before{inset:0}
+#akBody .ak-heading,#ak-perm-list label{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+#akBody .ak-heading{flex-wrap:wrap;margin-bottom:var(--sp-2)}
+#akBody .ak-heading :is(h3,h2){margin:0}
+#akBody .field :is(input,select,textarea){max-width:100%;width:100%;min-width:0}
+#akBody .field textarea{line-height:var(--lh-body);resize:vertical}
+#ak-target,#ak-out:not(:empty),#ak-manual:not(:empty){margin-top:var(--sp-3);font-size:var(--fs-14)}
+#ak-perm-list{border:0;min-inline-size:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));column-gap:var(--sp-6);margin:var(--sp-3) 0 0;padding:0}
+#ak-perm-list label{min-height:48px;padding:var(--sp-1) 0;border-top:1px solid var(--line);cursor:pointer;font-size:var(--fs-14)}
+#ak-perm-list label:first-child,#ak-perm-list label:has([data-perm="dangerousConfirmation"]){grid-column:1/-1;font-weight:600}
+#ak-perm-list input{width:20px;height:20px;flex-shrink:0;accent-color:var(--tx);cursor:pointer}
+@media(max-width:690px){
+  #akBody .row{padding-inline:0}
+  #akBody .row .ops{margin:0;flex-basis:100%;gap:var(--sp-2)}
+  #akBody .row .ops .btn{flex:auto}
+  #akBody .row .tile{display:none}
+}

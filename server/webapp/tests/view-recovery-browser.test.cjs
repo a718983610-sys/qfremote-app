@@ -11,7 +11,7 @@ const origin='https://reconnect.invalid';
 test('only a painted same-device read-only stream can resume',async t=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME_BIN||undefined,args:['--no-sandbox']});
   t.after(()=>browser.close());
-  for(const mode of ['page-two','offline-backoff','manual-stop','denied','missing-device','missing-proof']){
+  for(const mode of ['page-two','segment-end','stream-lost','offline-backoff','directory-timeout','manual-stop','denied','missing-device','missing-proof']){
     await t.test(mode,async()=>{
       const page=await browser.newPage({viewport:{width:390,height:820}});
       page.setDefaultTimeout(6500);
@@ -35,7 +35,8 @@ test('only a painted same-device read-only stream can resume',async t=>{
             bytes.set([81,70,86,49]);bytes[11]=1;bytes[15]=1;bytes[19]=1;
             bytes.set([17,42,window.views.length,255],20);
             ctrl.enqueue(bytes);
-            options.signal.addEventListener('abort',()=>ctrl.close(),{once:true});
+            window.interrupt=()=>mode==='stream-lost'?ctrl.error(new TypeError('Network error')):ctrl.close();
+            options.signal.addEventListener('abort',()=>{try{ctrl.close();}catch{}},{once:true});
           }});
           const res=new Response(stream,{headers:{
             'Content-Type':'application/vnd.qfr.view-rgba.v1','Cache-Control':'no-store',
@@ -57,6 +58,7 @@ test('only a painted same-device read-only stream can resume',async t=>{
           const query=req.postDataJSON();
           queries.push(query);
           const headers={'cache-control':'no-store'};
+          if(mode==='directory-timeout'&&queries.length===3)return route.abort();
           if(mode==='denied'&&queries.length===3)return route.fulfill({status:403,headers,json:{ok:false,code:'ACCESS_DENIED'}});
           const devices=query.after===undefined
             ? Array.from({length:32},(_,i)=>row('DEV-'+String(i).padStart(2,'0')))
@@ -80,11 +82,13 @@ test('only a painted same-device read-only stream can resume',async t=>{
         await page.getByRole('button',{name:/查看实时画面.*DEV-32/}).click();
         await canvas.waitFor({state:'visible'});
         assert.deepEqual(await pixels(),[17,42,1,255]);
-        await page.evaluate(()=>window.network(false));
+        const interrupted=['segment-end','stream-lost'].includes(mode);
+        if(interrupted)await page.evaluate(()=>window.interrupt());
+        else await page.evaluate(()=>window.network(false));
         await canvas.waitFor({state:'hidden'});
         assert.deepEqual(await pixels(),[0,0,0,0]);
         if(mode==='manual-stop')await stop.click();
-        await page.evaluate(()=>window.network(true));
+        if(!interrupted)await page.evaluate(()=>window.network(true));
         if(mode==='denied'||mode==='missing-device'){
           await status.getByText(mode==='denied'?/不能读取设备目录/:/不在目录/).waitFor();
           await page.evaluate(()=>{window.network(false);window.network(true);});
@@ -95,12 +99,12 @@ test('only a painted same-device read-only stream can resume',async t=>{
           assert.deepEqual(queries.at(-1),{});
         }else{
           if(mode==='offline-backoff'){
-            await status.getByText(/最多 5 次/).waitFor();
+            await status.getByText(/自动接回原设备/).waitFor();
             await page.evaluate(()=>{window.visible(false);window.visible(true);});
           }
           await canvas.waitFor({state:'visible'});
           assert.deepEqual(await pixels(),[17,42,2,255]);
-          assert.deepEqual(queries.slice(1),Array(mode==='offline-backoff'?3:2).fill({after:'DEV-31'}));
+          assert.deepEqual(queries.slice(1),Array(['offline-backoff','directory-timeout'].includes(mode)?3:2).fill({after:'DEV-31'}));
           const views=await page.evaluate(()=>window.views);
           assert.equal(views.length,2);
           assert.equal(views[0].page,views[1].page);

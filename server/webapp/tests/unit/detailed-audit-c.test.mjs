@@ -1,5 +1,6 @@
 // 详版实查线 C（界面文案/图标主题/官网）改字级守卫：定稿文案逐字、动效参数、命名。
 import assert from 'node:assert/strict';
+import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 
 const home = read('website/official/index.html');
-assert.ok(home.includes('<h1>随时连接你的电脑</h1>'), 'H1 定稿');
+assert.match(home, /<h1(?:\s[^>]*)?>随时连接你的电脑<\/h1>/, 'H1 文案允许焦点与无障碍属性');
 assert.ok(home.includes('通过 Windows 或 Android 客户端远程查看和操作自己的电脑。开通付费权益后，也可通过浏览器访问网页版。'), '副文案定稿逐字');
 assert.ok(home.includes('<span>下载 Windows 版</span>'), '主按钮定稿');
 assert.ok(home.includes('href="/features/"') && home.includes('<span>查看产品功能</span>'), '次按钮定稿');
@@ -22,11 +23,14 @@ assert.ok(!topic.includes('不是产品实拍') && !topic.includes('发布后补
 const changelog = read('website/official/changelog/index.html');
 // 11-24/B3: the published history contains issued versions only. Pre-release
 // information must not turn into a release record or an Apple timing claim.
-const released = [...changelog.matchAll(/<article class="log-entry" id="([^"]+)">/g)].map((x) => x[1]);
+const page = new JSDOM(changelog).window.document;
+const released = Array.from(page.querySelectorAll('article.log-entry'), e => e.id);
+assert.equal(new Set(released).size, released.length, 'one entry per release');
 assert.equal(released.length, 18, 'all approved historic entries retained');
 assert.equal(released[0], 'v2-4-4', 'latest published entry remains 2.4.4');
 assert.ok(!released.includes('v3-0-0'), 'unreleased 3.0 is not a historical entry');
-assert.match(changelog, /<aside id="v3-0-0" aria-label="3\.0 预告"><p>3\.0 尚未正式发布，正式更新记录将在发布后提供。/, 'separate status keeps the existing anchor');
+const preview = page.querySelector('aside#v3-0-0[aria-label="3.0 预告"]');
+assert.match(preview.querySelector('p').textContent, /^3\.0 尚未正式发布.*正式更新记录将在发布后提供。/, 'separate status with no release claim');
 assert.doesNotMatch(changelog, /苹果端（iPhone \/ iPad）(?:同步|随后)推出/, 'no unapproved Apple timing in published history');
 const download = read('website/official/download/index.html');
 assert.ok(download.includes('<a href="/changelog/#v3-0-0">查看发布状态</a>'), 'download card describes the link as status');

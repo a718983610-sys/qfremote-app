@@ -80,8 +80,8 @@ test('the web viewer no longer expires a hidden view at 90 seconds', () => {
   assert.equal(viewer.includes('function dropResume'), true);
   assert.equal(viewer.includes('不会改连其他设备'), true);
   assert.equal(viewer.includes('也不会自动重新连接'), true);
-  assert.equal(viewer.includes('HELD_RESUME_MAX_ATTEMPTS=5'), true);
-  assert.equal(viewer.includes('已停止自动接回'), true);
+  assert.equal(viewer.includes('HELD_RESUME_MAX_ATTEMPTS=5'), false);
+  assert.equal(viewer.includes('自动接回原设备'), true);
   assert.equal(viewer.includes('它恢复在线并回到此页后会再接回这台'), false);
-  assert.equal(viewer.includes('这一页仍是只读'), true);
+  assert.equal(viewer.includes('正在查看实时画面（只读'), true);
 });

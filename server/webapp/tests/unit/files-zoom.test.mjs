@@ -17,9 +17,12 @@ test('files-zoom: .dev 裸文本列可收缩且长名断行', () => {
   assert.match(css, /\.dev b,\.dev small\{overflow-wrap:anywhere\}/);
 });
 
-test('files-zoom: 文件/录像/邀请行文本列带 .devtx', () => {
-  assert.equal((app.match(/devic">\$\{ic\('file'\)\}<\/span><span class="devtx">/g) || []).length, 3);
+test('files-zoom: 文件、录像、邀请的旧行和新列表均可收缩', () => {
+  assert.equal((app.match(/devic">\$\{ic\('file'\)\}<\/span><span class="devtx">/g) || []).length, 2);
   assert.match(app, /devic">\$\{ic\('monitor'\)\}<\/span><span class="devtx"><b>\$\{esc\(v\.sessionId/);
-  assert.match(app, /devic">\$\{ic\('phone'\)\}<\/span><span class="devtx"><b>会话邀请/);
+  assert.match(app, /class="file-info"><b>旧会话邀请/);
+  assert.match(app, /class="file-info"><b>\$\{esc\(f\.filename\)/);
+  assert.match(css, /\.file-row\{[^}]*minmax\(0,1fr\)/);
+  assert.match(css, /\.file-info\{[^}]*min-width:0;overflow-wrap:anywhere/);
   assert.doesNotMatch(app, /devic">\$\{ic\('file'\)\}<\/span><span><b>/);
 });

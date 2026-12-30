@@ -28,6 +28,13 @@ test('generic API preview remains readable when the browser cannot save a file',
     });
     await p.route('**/*',async r=>{
       const req=r.request(),u=new URL(req.url());
+      // Signed-in key management reads this account's empty inventory on load.
+      // No devices are linked, so generation must stay unavailable. The preview
+      // itself must not issue a key, request a personal guide or touch the bridge.
+      if(signedIn&&u.origin===origin&&req.method()==='GET'){
+        if(u.pathname==='/api/lea/v1/keys')return r.fulfill({json:{ok:true,keys:[],devices:[]}});
+        if(u.pathname==='/api/lea/v1/permissions')return r.fulfill({json:{ok:true,settings:{master:true,items:{screen:true,input:true,clipboard:true,files:true,audio:true,system:true}}}});
+      }
       if(u.origin!==origin||req.method()!=='GET'||u.pathname.startsWith('/api/lea/')||u.pathname.startsWith('/license/api/qfcore/')){
         actions.push(req.method()+' '+u.pathname);return r.abort();
       }
