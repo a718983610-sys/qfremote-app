@@ -3050,13 +3050,25 @@ function driveConnect() {
   } catch (e) { return false; }
 }
 
-/* W-02 阶段超时落点：专用码＋阶段名＋已耗时间＋connectN/重载信息（文案见
-   showSessionMask 的 TIMEOUT_* 分支）。同时记 lastFail，供 W-04 复用门禁。 */
+/* Stage budgets describe a delayed connection. They keep retrying the same
+   target until the user disconnects; they never turn a slow frame into denial. */
+let sessionRecovery = { key: '', at: null };
 function failStage(view, code, stageName) {
-  Sess.state = 'failed';
-  Sess.lastFailCode = code; Sess.lastFailNodeid = Sess.nodeid; Sess.lastFailVm = Sess.vm;
-  showSessionMask(view, code, { stage: stageName, elapsedMs: Math.round(performance.now() - Sess.t0), connectN: Sess.connectN || 0, reloaded: !!Sess.reloaded, preflight: Sess.preflight || null });
+  if (!Sess.active || !Sess.frame) return;
+  const now = performance.now();
+  const key = Sess.gen + ':' + Sess.attemptGen + ':' + Sess.nodeid;
+  if (sessionRecovery.key !== key) sessionRecovery = { key, at: null };
+  Sess.lastReconnectReason = code;
+  // A stage budget is diagnostic, not permission to end a desired session.
+  if (sessionRecovery.at !== null && now - sessionRecovery.at < 30000) return;
+  sessionRecovery.at = now;
+  Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.lastConnectTry = 0;
+  armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
+  frameNavigate(sessionDeepLinkCurrent());
+  const strip = $('#qfStrip', view); if (strip) strip.hidden = false;
+  const text = $('#qfStripTxt', view); if (text) text.textContent = '正在接回原设备…';
 }
+
 
 /* 哨兵：onload＋8 秒同源尺寸/结构观察＋三级错误卡（空白/被拒/无 id），
    兼容模式顶层打开为用户主动触发的第 3 级（DS-DESIGN 哨兵规格）。
@@ -3065,8 +3077,8 @@ function failStage(view, code, stageName) {
    （深查原规格：总闸缩到 30 秒且只重载一次的语义不变——连接 20 秒未完成
    自动重载一次，Sess.reloaded 只许一次，总闸按首次 t0 计、不因重载顺延；
    任一阶段超时或总闸到即按该阶段落专用码遮罩）。
-   lost 态（W-07）不再无限挂着：进 lost 记 lostSince，每 5 秒主动重连一次
-   （真实次数进条文），30 秒未恢复自动重建一次，重建后仍 lost 满 20 秒落 FAIL。 */
+   Lost sessions retry every five seconds and periodically rebuild their own
+   frame. Neither a stage timeout nor a retry count ends the user's intent. */
 let sentinelGen = 0;
 function startSentinel(view) {
   stopSentinel(); // RC02 重建/重试先取消上一轮，任一时刻至多一条有效轮询
@@ -3095,7 +3107,7 @@ function startSentinel(view) {
           if (!Sess.guardToastShown) { Sess.guardToastShown = true; toast('已回到会话界面。', 'info'); }
           return;
         }
-        Sess.state = 'failed'; showSessionMask(view, 'FAIL', { reason: 'guard-escape' }); return;
+        failStage(view, 'FRAME_NAVIGATION', 'iframe-attach'); return;
       }
     } catch (e) {}
     const p = probeFrame();
@@ -3149,7 +3161,7 @@ function startSentinel(view) {
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
-        else if (now - Sess.blankSince > 16000) { Sess.state = 'failed'; showSessionMask(view, 'FAIL', null); return; }
+        else if (now - Sess.blankSince > 16000) { setLost(view); return; }
       } else Sess.blankSince = 0;
     } else if (Sess.state === 'lost') {
       if (p === 'connected') { setConnected(view); return; }
@@ -3169,7 +3181,8 @@ function startSentinel(view) {
         try { frameNavigate(sessionDeepLinkCurrent()); } catch (e) {}
         toast('连接中断，正在重建会话…', 'info');
       } else if (Sess.lostReloaded && Sess.lostSince && now - Sess.lostSince > 20000) {
-        Sess.state = 'failed'; showSessionMask(view, 'FAIL', { reason: 'lost-reconnect' }); return;
+        failStage(view, 'TRANSPORT_RETRY', Sess.stage);
+        Sess.lostSince = now;
       }
     }
   };
