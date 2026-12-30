@@ -91,12 +91,11 @@ const String kSessionStateJs = r'''(function () {
       (function loop(){ fc.n++; requestAnimationFrame(loop); })();
     }
     out.fps = fc.n; fc.n = 0;
-  try {
-    var pre = window.QF_PRE || null;
+    var pre = typeof QF_PRE !== 'undefined' ? QF_PRE : window.QF_PRE || null;
     if (pre) { out.frameExists = !!pre.frame; out.frameReady = !!pre.ready; out.winReady = !!pre.winReady; }
     var f = document.querySelector('#qfFrame') || (pre && pre.frame) || null;
     if (f) { out.frameExists = true; try { if (f.contentDocument) out.frameReady = out.frameReady || true; } catch (e) {} }
-    var sess = window.Sess || null;
+    var sess = typeof Sess !== 'undefined' ? Sess : window.Sess || null;
     if (sess && sess.state) out.sessState = String(sess.state);
     var ds = null;
     try {
