@@ -575,7 +575,7 @@ async function mcForceCloseUserSessions(username) {
     const ws = sess.ws;
     const cmd = (command, pred) => new Promise((resolve) => {
       const t = setTimeout(() => resolve({ ok: false, error: 'timeout' }), 8000);
-      const on = (d) => { try { const m = JSON.parse(d.toString()); if (pred(m)) { clearTimeout(t); try { ws.off('message', on); } catch (e) {} resolve({ ok: true, msg: m }); } } catch (e) {} };
+      const on = (d) => { try { const m = JSON.parse(d.toString()); if (pred(m)) { clearTimeout(t); try { ws.off('message', on); } catch (e) {} resolve({ ok: command.action === 'users' || m.result === 'ok', msg: m }); } } catch (e) {} };
       ws.on('message', on);
       try { ws.send(JSON.stringify(command)); } catch (e) { clearTimeout(t); resolve({ ok: false, error: 'send' }); }
     });
