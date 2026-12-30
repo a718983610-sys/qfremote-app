@@ -63,9 +63,18 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
     let parsed;
     try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); }
     catch (e) { if (e.code === 'ENOENT') return; throw e; }
-    if (!parsed || !Array.isArray(parsed.rows)) return;
+    const bad = () => { throw new Error('api-key-store-invalid'); };
+    if (!parsed || !Array.isArray(parsed.rows)) bad();
+    const seen = new Set();
     for (const row of parsed.rows) {
-      if (!row || typeof row.account !== 'string' || typeof row.id !== 'string' || typeof row.hash !== 'string') continue;
+      if (!row || typeof row.account !== 'string' || !row.account.trim() || row.account !== row.account.trim().toLowerCase() ||
+          typeof row.id !== 'string' || !/^[a-z0-9]{8,16}$/i.test(row.id) ||
+          typeof row.hash !== 'string' || !/^[a-f0-9]{64}$/.test(row.hash) ||
+          typeof row.deviceId !== 'string' || !/^[a-f0-9]{64}$/.test(row.deviceId) ||
+          typeof row.revoked !== 'boolean' || !Number.isFinite(row.at) || row.at < 0) bad();
+      const key = row.account + '\n' + row.id;
+      if (seen.has(key)) bad();
+      seen.add(key);
       rows.set(row.account + '\n' + row.id, {
         id: row.id,
         account: row.account,
