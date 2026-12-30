@@ -2498,9 +2498,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // A8：记探针往返耗时（Dart→页面求值一来一回）与 rAF 帧数进 HUD。
     final probeSw = Stopwatch()..start();
     try {
-      final r = await _web!
-          .evaluateJavascript(source: kSessionStateJs)
-          .timeout(const Duration(seconds: 5));
+      final r = await _observeSessionJavascript();
       probeSw.stop();
       var s = r?.toString() ?? '';
       if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
@@ -2518,6 +2516,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (reading != null && mounted && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
     }
+  }
+
+  Future<dynamic> _observeSessionJavascript() async {
+    final view = _web;
+    final attempt = _sessionStartedAt;
+    final nodeid = _sessionNodeid;
+    if (view == null) return null;
+    final result = await view.evaluateJavascript(source: kSessionStateJs)
+        .timeout(const Duration(seconds: 5));
+    if (!mounted || !_sessionConnecting || !identical(view, _web) ||
+        !identical(attempt, _sessionStartedAt) || nodeid != _sessionNodeid) {
+      throw StateError('SESSION_OBSERVATION_SUPERSEDED');
+    }
+    return result;
   }
 
   /// 阶段推进（只前进不后退；handler 打点与探针兜底共用）。
