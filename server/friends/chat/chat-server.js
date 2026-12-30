@@ -885,6 +885,15 @@ function createChatHandler(configOverrides) {
   }
   handler.purgeUserSessions = purgeUserSessions;
 
+  handler.revokeRecoverySessions = username => {
+    let recovery;
+    try { recovery = require('../../ext/recovery-social-sessions.cjs'); }
+    catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; recovery = require('/opt/qfremote-ext/recovery-social-sessions.cjs'); }
+    return recovery.revokeSocialSessions(username, { file: store.file, kind: 'chat',
+      memory: () => store.data, publish: next => { store.data = next; }, clearLive: () => ({ ok: true }) });
+  };
+
+
   return handler;
 }
 

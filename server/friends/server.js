@@ -992,6 +992,29 @@ function main() {
       const p = u.pathname;
       if (p === '/chat' || p.startsWith('/chat/')) return await chatHandler(req, res);
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发；与回复台同一 store 操作口径）
+      if (req.method === 'POST' && p === '/internal/recovery-sessions') {
+        let secret = ''; try { secret = fs.readFileSync(process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret', 'utf8').trim(); } catch {}
+        const loop = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress);
+        if (!loop || !secret || req.headers['x-qf-internal-secret'] !== secret) { res.writeHead(403); return res.end(JSON.stringify({ ok: false, code: 'INTERNAL_AUTH' })); }
+        const body = await readBody(req), target = String(body.username || '').trim().toLowerCase();
+        if (!/^[A-Za-z0-9@._+\-]{1,80}$/.test(target)) { res.writeHead(400); return res.end(JSON.stringify({ ok: false, code: 'VALIDATION' })); }
+        let recovery;
+        try { recovery = require('../ext/recovery-social-sessions.cjs'); }
+        catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; recovery = require('/opt/qfremote-ext/recovery-social-sessions.cjs'); }
+        const out = recovery.revokeSocialSessions(target, {
+          file: stateFile, kind: 'friends', memory: () => state, publish: next => { state = next; },
+          clearLive: user => {
+            const chat = chatHandler.revokeRecoverySessions?.(user);
+            if (chat?.ok !== true || chat.allRevoked !== true) return { ok: false };
+            const lock = lockBridge.purgeUser(user);
+            for (const [id, row] of ssoCache) {
+              if (String(row?.user || '').trim().toLowerCase() === user) ssoCache.delete(id);
+            }
+            return { ok: Number.isSafeInteger(lock) && lock >= 0 };
+          },
+        });
+        res.writeHead(out.ok ? 200 : 503, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(out));
+      }
       // 封禁联动 purge（P5-010，DS 稿 §3.5）：ext executeBanEnforcement ④ 调用
       if (req.method === 'POST' && p === '/internal/ban-purge') {
         let secret = ''; try { secret = fs.readFileSync(process.env.QFLIC_SECRET_FILE || '/opt/qfremote-license/internal.secret', 'utf8').trim(); } catch (e) {}

@@ -2820,6 +2820,26 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       if (req.method === 'POST' && p === '/internal/license/register-check') {
         return sendJson(res, 200, Object.assign({ ok: true }, lic.registerCheck(String(body.deviceHash || ''), String(body.ip || ''), now)));
       }
+      if (req.method === 'POST' && p === '/internal/license/recovery-session-revoke') {
+        const username = String(body.username || '').trim().toLowerCase();
+        if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        const receipt = await require('./recovery-session-revoke.cjs').revokeRecoverySessions(username, {
+          sessionsFile: SESSIONS_FILE, revokedFile: REVOKED_XID_FILE, ttl: SESSION_TTL_MS,
+          sessions: () => sessions, revoked: () => revokedXids, cache: validateCache, sso: ssoTokens,
+          publish: (next, revocations) => { sessions = next; revokedXids = revocations; },
+          closeWeb: mcForceCloseUserSessions,
+          closeNative: user => nativeLoginAssembly == null ? 0 : nativeLoginAssembly.revokeAccount(user),
+          closeSocial: async user => {
+            const results = await Promise.all([
+              postInternalJson(SOCIAL_INTERNAL_BASE + '/internal/recovery-sessions', { username: user }, 8000),
+              postInternalJson(FORUM_INTERNAL_BASE + '/api/forum/internal/recovery-sessions', { username: user }, 8000),
+            ]);
+            const confirmed = results.every(row => row?.ok === true && row.allRevoked === true && row.username === user);
+            return { ok: confirmed, allRevoked: confirmed };
+          },
+        });
+        return sendJson(res, receipt.ok ? 200 : 503, receipt);
+      }
       if (req.method === 'POST' && p === '/internal/license/register-success') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });

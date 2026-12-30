@@ -1344,6 +1344,24 @@ function main() {
         return sendJson(res, 200, { ok: true, stats, totalPosts: allMyPosts.length, totalReplies: allMyReplies.length, page, posts: myPosts, replies: myReplies });
       }
       // 站长 API 内网裁定（#22/#31：助手接口经 ext 转发，复用 adminReview 同一裁定逻辑与台账）
+      if (req.method === 'POST' && sub === '/internal/recovery-sessions') {
+        const secret = licInternalSecret();
+        const loop = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket?.remoteAddress);
+        if (!loop || !secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH' });
+        const body = await readBody(req), target = String(body.username || '').trim().toLowerCase();
+        if (!/^[A-Za-z0-9@._+\-]{1,80}$/.test(target)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        let recovery;
+        try { recovery = require('../ext/recovery-social-sessions.cjs'); }
+        catch (error) { if (error.code !== 'MODULE_NOT_FOUND') throw error; recovery = require('/opt/qfremote-ext/recovery-social-sessions.cjs'); }
+        const out = recovery.revokeSocialSessions(target, {
+          file: files.sessions, kind: 'forum', memory: () => sessions, publish: next => { sessions = next; },
+          clearLive: user => {
+            for (const [id, row] of ssoTokens) if (String(row?.user || '').trim().toLowerCase() === user) ssoTokens.delete(id);
+            return { ok: true };
+          },
+        });
+        return sendJson(res, out.ok ? 200 : 503, out);
+      }
       if (req.method === 'POST' && sub === '/internal/purge-sessions') {
         const secret = licInternalSecret();
         if (!secret || req.headers['x-qf-internal-secret'] !== secret) return sendJson(res, 403, { ok: false, msg: '内部鉴权失败。' });
