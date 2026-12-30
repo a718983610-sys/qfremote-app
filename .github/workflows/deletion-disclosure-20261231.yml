@@ -1,0 +1,22 @@
+name: Account deletion disclosure (static only)
+on:
+  push:
+    branches: ["candidate/deletion-disclosure-20261231"]
+    paths:
+      - ".github/workflows/deletion-disclosure-20261231.yml"
+      - "ops/integrate-20261230/check-deletion-disclosure.py"
+      - "server/ext/account-selfservice-page.js"
+permissions:
+  contents: read
+jobs:
+  disclosure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify text only, no service execution
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 ops/integrate-20261230/check-deletion-disclosure.py
