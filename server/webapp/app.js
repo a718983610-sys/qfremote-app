@@ -2373,7 +2373,9 @@ function upgradePreheat(nodeid, vm) {
 const Sess = {
   active: false, gen: 0, root: null, frame: null, adopted: false,
   name: '', nodeid: '', kind: 'desktop', vm: 11, linkedVm: 0, pendingVm: 0, pendingGen: 0,
-  state: 'idle', t0: 0, connectMs: 0, reloaded: false, guardN: 0, guardToastShown: false,
+  state: 'idle', t0: 0, connectMs: null, firstFrameMs: null, reconnectMs: null,
+  inputEchoMs: null, hostReceipt: 'unavailable', reconnectStartedAt: null,
+  reloaded: false, guardN: 0, guardToastShown: false,
   discN: 0, blankSince: 0, timers: [], listeners: [], kbMode: 'auto', trapArmed: false,
   /* W-02 阶段态：iframe-attach → webapp-ready → peer-connecting → video-ready
      （preflight 在 t0 置位前，见 buildSessionFrame；iframe-load 12 秒预算见
@@ -2435,6 +2437,8 @@ function teardownSession(forceDestroy) {
   Sess.morphTries = 0; Sess.morphRetryAt = 0; Sess.morphPrev = null; Sess.morphAwaitConfirm = false;
   Sess.retryBusy = false; Sess.sendBusy = false; Sess.sendGen++; Sess.attemptState = 'ended';
   Sess.fsNative = false; Sess.fsImmersive = false;
+  Sess.connectMs = null; Sess.firstFrameMs = null; Sess.reconnectMs = null;
+  Sess.inputEchoMs = null; Sess.hostReceipt = 'unavailable'; Sess.reconnectStartedAt = null;
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -2714,6 +2718,7 @@ function sessionMarkup(name, kind) {
         </ul>
         <p class="sv-sheet__lbl">${capLive ? '会话能力（全部保留，按新样式重排）' : '会话能力（未接入，仅记录偏好）'}</p>
         <ul class="sv-opts">${capRows}</ul>
+        <p class="sv-sheet__lbl" id="qfSessionTiming">连接、首帧、重连等待实测；输入回显未度量，宿主执行回执不可用。</p>
       </div>
     </div></div>
     <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl">
@@ -3163,7 +3168,7 @@ function startSentinel(view) {
       if (p === 'lost') { setLost(view); return; }
       /* UX 连接质量：无延迟/帧率实测数据，已连接只示中性徽章（不用绿色
          冒充质量良好）；探针非 connected 超 1.5 秒即示「画面确认中」不假绿。 */
-      if (p === 'connected') setBadge(view, '', '已连接');
+      if (p === 'connected') updateSessionMeasurements(view);
       else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 1500) setBadge(view, 'retry', '画面确认中');
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
@@ -3195,6 +3200,35 @@ function startSentinel(view) {
   };
   Sess.sentinelTimer = setTimeout(tick, 250);
 }
+const sessionDrawObservers = new WeakMap();
+function observeSessionDraw(w) {
+  try {
+    const channel = w.desktop, canvas = channel && channel.m && channel.m.Canvas;
+    const matches = () => {
+      const u = new URL(w.location.href, location.href);
+      const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+      return u.origin === location.origin && u.searchParams.getAll('node').length === 1 &&
+        bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame' &&
+        (!current || bareNodeId(current) === Sess.nodeid) && bareNodeId(channel.nodeid || current) === Sess.nodeid;
+    };
+    if (!canvas || typeof canvas.drawImage !== 'function' || !matches()) return;
+    const existing = sessionDrawObservers.get(canvas);
+    if (existing && existing.gen === Sess.gen && existing.channel === channel) return;
+    const original = existing ? existing.original : canvas.drawImage;
+    const gen = Sess.gen, node = Sess.nodeid;
+    canvas.drawImage = function (...args) {
+      const result = original.apply(this, args); // A failed draw produces no measurement.
+      if (Sess.active && gen === Sess.gen && node === Sess.nodeid && w.desktop === channel &&
+          channel.State === 3 && matches()) {
+        const now = performance.now();
+        if (Sess.firstFrameMs === null) Sess.firstFrameMs = Math.round(now - (Sess.clickT0 || Sess.t0));
+        Sess.lastFrameAt = now;
+      }
+      return result;
+    };
+    sessionDrawObservers.set(canvas, { original, gen, channel });
+  } catch (e) { /* Missing drawing hooks remain unmeasured; input is unaffected. */ }
+}
 function probeFrame() {
   let doc = null, w = null;
   try { w = Sess.frame.contentWindow; doc = Sess.frame.contentDocument; } catch (e) { return 'blank'; }
@@ -3212,12 +3246,13 @@ function probeFrame() {
   const stTxt = st ? String(st.textContent || '') : '';
   if (/disconnect|not connected|断开|未连接/i.test(stTxt)) return 'lost';
   const desk = doc.querySelector('#Desk');
+  if (Sess.vm === 11) observeSessionDraw(w);
   /* W-05：桌面形态的「已连接」须三重成立——状态文本给出完整 Connected（Connecting
      不算）＋画布有尺寸＋引擎会话对象真实存在且 currentNode 是本台设备（只看
      文本与画布会在引擎尚在加载/串设备时假绿）。文本已 Connected 但画布仍为 0
      时回 videopending（引擎已连、画面通道未就绪，走 video-ready 阶段超时）。 */
   if (Sess.vm === 11 && (/^\s*connected\b/i.test(stTxt) || stTxt.indexOf('已连接') >= 0)) {
-    if (desk && desk.width > 10 && desk.height > 10 && w.desktop && frameNodeMatches(w)) return 'connected';
+    if (w.desktop && w.desktop.State === 3 && frameNodeMatches(w)) return 'connected';
     if (desk) return 'videopending'; // 画布元素已在、但尺寸/会话对象未就绪：画面通道未就绪
     // #Desk 元素尚未出现：仍在绑定中，落到下方的 binding/blank 判定
   }
@@ -3247,16 +3282,19 @@ function setBadge(view, kind, txt) {
   const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
 }
 function setConnected(view) {
+  const now = performance.now();
+  if (Sess.connectMs === null) Sess.connectMs = Math.round(now - (Sess.clickT0 || Sess.t0));
+  if (Sess.reconnectStartedAt !== null) {
+    Sess.reconnectMs = Math.round(now - Sess.reconnectStartedAt); Sess.reconnectStartedAt = null;
+  }
   Sess.state = 'connected'; sessAttempt('connected'); Sess.lastConnectedProbeAt = performance.now();
   Sess.stage = 'video-ready';
-  Sess.connectMs = Math.round(performance.now() - Sess.t0);
   // 成功连上即清失败标记（W-04：下次同设备同形态可正常复用预热框）。
   Sess.lastFailCode = ''; Sess.lastFailNodeid = ''; Sess.lastFailVm = 0;
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
   const c = $('#qfConnecting', view); if (c) c.hidden = true;
   const s = $('#qfStrip', view); if (s) s.hidden = true;
-  setBadge(view, '', '已连接');
-  const bd = $('#qfBadge', view); if (bd) bd.title = '已连接（连接质量未知：暂无延迟/帧率数据，不以绿色冒充良好）';
+  updateSessionMeasurements(view);
   if (Sess.name) { try { localStorage.setItem('qfLastSessionDevice', Sess.name); } catch (e) {} }
   // X-11：连上后若有待办形态切换，重试一次 go()（setMorph 的等待路径）。
   if (Sess.pendingVm && Sess.pendingGen === Sess.gen) {
@@ -3264,7 +3302,16 @@ function setConnected(view) {
     if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.linkedVm = pv; Sess.effVm = pv; Sess.effKind = Sess.kind; Sess.morphPrev = null; Sess.morphTries = 0; }
   }
 }
+function updateSessionMeasurements(view) {
+  const format = v => v === null ? '未度量' : v + 'ms';
+  const text = '连接 ' + format(Sess.connectMs) + ' · 首帧 ' + format(Sess.firstFrameMs) +
+    ' · 重连 ' + format(Sess.reconnectMs) + ' · 输入回显未度量 · 宿主执行回执不可用';
+  setBadge(view, '', Sess.vm === 11 && Sess.firstFrameMs === null ? '已连接 · 等待首帧' : '已连接');
+  const badge = $('#qfBadge', view); if (badge) badge.title = text;
+  const timing = $('#qfSessionTiming', view); if (timing) timing.textContent = text;
+}
 function setLost(view) {
+  if (Sess.state !== 'lost') Sess.reconnectStartedAt = performance.now();
   if (Sess.state !== 'lost') { Sess.lostSince = performance.now(); Sess.reconnectN = 0; Sess.lastLostTry = 0; }
   Sess.state = 'lost';
   Sess.discN++;
