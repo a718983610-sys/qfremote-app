@@ -6,8 +6,7 @@
  *  3) flattenMeshNodes 的 agct 透传（连接建立时间，只作诊断参考）；
  *  4) 越权隔离：A 账号的观测记录绝不用来回答 B 账号的查询（B 查 → NOT_FOUND）；
  *  5) savePointsSoon 的 5 秒合并：同一进程 10 秒内多次调用只落盘 ≤2 次。
- * 路由 HTTP 层（401/403/400）须 MC 才能跑通，沙箱内无法验证，
- * 由协调人在服务端冒烟（见回报），此处不伪造。
+ * 路由层见 tests/presence-http.test.js，使用随机本地端口和模拟上游。
  * 运行前置：QFEXT_NO_LISTEN=1（不监听端口）、QFEXT_DATA_DIR 指临时目录。 */
 const assert = require('assert');
 const fs = require('fs');
@@ -15,10 +14,8 @@ const os = require('os');
 const path = require('path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qfext-presence-'));
-process.env.QFEXT_NO_LISTEN = '1';
-process.env.QFEXT_DATA_DIR = path.join(tmp, 'data');
-process.env.QFEXT_DB_FILE = path.join(tmp, 'no-such.db');
-process.env.QFEXT_LEDGER_FILE = path.join(tmp, 'no-ledger.json');
+process.on('exit', () => fs.rmSync(tmp, {recursive:true, force:true}));
+require('./tests/isolated-ext.cjs').isolate(tmp);
 
 const S = require('./server');
 

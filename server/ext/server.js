@@ -21,10 +21,10 @@
  * /admin 与 /points/api 也直接接受手动附带的控制台 cookie（App 主
  * 进程就是这样调的）。
  *
- * Node 无第三方依赖；WS 客户端照好友服务口径取 MeshCentral 自带模块
- * /opt/meshcentral/node_modules/ws（服务器 Node v20、ws 8.21.1 已核）。
+ * WS 客户端优先使用本服务锁定安装的 ws，兼容已有 MeshCentral 部署。
  */
 const http = require('http');
+const {performance: monotonic} = require('node:perf_hooks');
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -60,7 +60,7 @@ try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = requi
 let _themeAiMod = null;
 try { _themeAiMod = require('./theme-ai-core'); } catch (e) { try { _themeAiMod = require('../ext-svc/theme-ai-core'); } catch (e2) {} }
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
-const lic = createLicenseCore({ dir: LIC_DIR });
+const lic = createLicenseCore({ dir: LIC_DIR, mirrorFile: process.env.QFEXT_LICENSE_MIRROR_FILE });
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
 let LIC_SECRET = '';
 try { LIC_SECRET = fs.readFileSync(LIC_SECRET_FILE, 'utf8').trim(); } catch (e) {}
@@ -68,8 +68,11 @@ if (!LIC_SECRET) {
   LIC_SECRET = crypto.randomBytes(32).toString('hex');
   try { fs.mkdirSync(LIC_DIR, { recursive: true }); fs.writeFileSync(LIC_SECRET_FILE, LIC_SECRET, { mode: 0o640 }); } catch (e) { log({ ev: 'lic-secret-error', err: String(e && e.message) }); }
 }
+const runBackground = !process.env.QFEXT_NO_LISTEN;
 let passmod = null;
-try { passmod = require('/opt/meshcentral/node_modules/meshcentral/pass.js'); } catch (e) {}
+if (runBackground) {
+  try { passmod = require('/opt/meshcentral/node_modules/meshcentral/pass.js'); } catch (e) {}
+}
 function verifyAccountPassword(username, password) {
   return new Promise((resolve) => {
     if (!passmod || !password) return resolve(false);
@@ -200,7 +203,9 @@ try {
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
-  leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
+  leaCore = _leaCoreMod.createLeaCore({
+    enableSweeps:runBackground,
+    dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
   leaRoutes = _leaRoutesMod.createLeaRoutes(leaCore, leaChannel, {
@@ -269,7 +274,9 @@ try {
       onProofMatched: (o, now) => { try { payVerifyQueue.retryUnverified(now); } catch (e) { log({ ev: 'pay-verify-retry-failed', orderId: o && o.id, err: String(e && e.message || e) }); } },
     });
   }
-  try { payVerifyQueue.startWorker(5000); } catch (e) { log({ ev: 'pay-verify-worker-failed', err: String(e && e.message || e) }); }
+  if (runBackground) {
+    try { payVerifyQueue.startWorker(5000); } catch (e) { log({ ev: 'pay-verify-worker-failed', err: String(e && e.message || e) }); }
+  }
   try {
     // SECTION16-01：付款截图 24 小时自动 sweep 已停用（定时器摘除，不再调用 sweep）。
   } catch (e) { log({ ev: 'shot-retention-interval-failed', err: String(e && e.message || e) }); }
@@ -319,7 +326,7 @@ const profileCore = (_profileCoreMod && _profileReviewMod) ? _profileCoreMod.cre
   accountStatus: profileAccountStatus,
   imageMod: profileImageMod,
 }) : null;
-const fileStage = createFilesCore({ dir: LIC_DIR, lic, log });
+const fileStage = createFilesCore({ dir: LIC_DIR, lic, log, enableSweeps:runBackground });
 // L5 画面与传输（RC-03/07/08/09/10）：协议＋服务端模块。加载失败不
 // 拖垮整服务——对应端点回 503（见下），启动日志留痕。
 let l5 = null;
@@ -348,7 +355,7 @@ try {
   const QUALITY_SESSION_IDLE_MS = Number(process.env.QFEXT_QUALITY_IDLE_MS) > 0 ? Number(process.env.QFEXT_QUALITY_IDLE_MS) : 10 * 60 * 1000;
   const IDR_BINDING_IDLE_MS = Number(process.env.QFEXT_IDR_IDLE_MS) > 0 ? Number(process.env.QFEXT_IDR_IDLE_MS) : 30 * 60 * 1000;
   const L5_SWEEP_MS = Number(process.env.QFEXT_L5_SWEEP_MS) > 0 ? Number(process.env.QFEXT_L5_SWEEP_MS) : 60000;
-  const l5SweepTimer = setInterval(() => {
+  const l5SweepTimer = runBackground && setInterval(() => {
     try { transferCore.sweep(Date.now()); } catch (e) { log({ ev: 'l5-transfer-sweep-error', err: String(e && e.message || e) }); }
     try { recordingCore.sweep(Date.now()); } catch (e) { log({ ev: 'l5-recording-sweep-error', err: String(e && e.message || e) }); }
     try {
@@ -405,8 +412,8 @@ function log(obj) {
 let _WebSocket = null;
 function loadWebSocket() {
   if (_WebSocket) return _WebSocket;
-  try { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _WebSocket = require('ws'); }
+  try { _WebSocket = require('ws'); }
+  catch (e) { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _WebSocket;
 }
 
@@ -449,7 +456,22 @@ function mcConnectCookieOnce(cookieHeader, timeoutMs, fwdIp) {
     ws.on('close', () => finish(new Error('mc-auth-failed')));
   });
 }
-async function mcConnectCookie(cookieHeader, timeoutMs, extraIps) {
+// One deadline covers the caller's wait, all IP candidates, a possible
+// authentication retry and the nodes response. A shared in-flight lookup
+// can have an earlier or later deadline than its current waiter.
+function remainingMs(until, cap = 8000) {
+  return until == null ? cap : Math.max(0, Math.min(cap, Math.ceil(until - monotonic.now())));
+}
+async function withinDeadline(task, until) {
+  let timer;
+  const timeout = new Promise(resolve => { timer = setTimeout(() => resolve(null), remainingMs(until)); });
+  try { return await Promise.race([task,timeout]); }
+  finally { clearTimeout(timer); }
+}
+function closeConsoleSocket(sess) {
+  try { sess?.ws.close(); } catch (_) {}
+}
+async function mcConnectCookie(cookieHeader, timeoutMs, extraIps, until) {
   const candidates = [];
   const sip = sessionIpFromCookie(cookieHeader);
   if (sip) candidates.push(sip);
@@ -457,7 +479,9 @@ async function mcConnectCookie(cookieHeader, timeoutMs, extraIps) {
   candidates.push(null);
   let lastErr = new Error('mc-auth-failed');
   for (const ip of candidates) {
-    try { return await mcConnectCookieOnce(cookieHeader, timeoutMs, ip); }
+    const remaining = remainingMs(until, timeoutMs);
+    if (!remaining) throw new Error('mc-connect-timeout');
+    try { return await mcConnectCookieOnce(cookieHeader, remaining, ip); }
     catch (e) { lastErr = e; if (e && e.message === 'mc-connect-timeout') break; }
   }
   throw lastErr;
@@ -1014,7 +1038,14 @@ function denyIfBanned(res, username) {
 // 16 秒、还放大 MC 负载）；现共享同一份在途校验，语义不变（等值结果、
 // 失败仍不缓存——X-06 口径不动），只省掉重复开通道。
 const validateInflight = new Map();
-async function validateConsoleCookie(cookieHeader, clientIpHint) {
+const validationUnavailable = Symbol('validation unavailable');
+function xidRevoked(key) {
+  return !!(revokedXids[key] && revokedXids[key].exp > Date.now());
+}
+function consoleUsername(sess) {
+  return String(sess?.userinfo?._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
+}
+async function validateConsoleCookie(cookieHeader, clientIpHint, probe) {
   if (!cookieHeader) return null;
   // 只摘 xid / xid.sig（照好友服务 trySso 的拼法，不把其他 cookie 带给控制通道）
   const jar = {};
@@ -1027,12 +1058,17 @@ async function validateConsoleCookie(cookieHeader, clientIpHint) {
   // 结果缓存住、连带拒绝随后带签名的真请求（2026-10-25 验收实测踩中）。
   const key = crypto.createHash('sha256').update(String(jar.xid) + '.' + String(jar['xid.sig'] || '')).digest('hex');
   // 已撤销的 xid（17:29 领取后原主人会话）直接拒，不走缓存、不开通道
-  const rv = revokedXids[key];
-  if (rv && rv.exp > Date.now()) return null;
+  if (xidRevoked(key)) return null;
   const hit = validateCache.get(key);
   if (hit && Date.now() - hit.at < 30000) return hit.user ? { user: hit.user, siteadmin: hit.siteadmin } : null;
   const inflight = validateInflight.get(key);
-  if (inflight) return inflight;
+  const result = value => {
+    if (xidRevoked(key)) return null;
+    if (value !== validationUnavailable) return value;
+    if (probe) probe.transient = true;
+    return null;
+  };
+  if (inflight) return result(await inflight);
   const p = (async () => {
     const parts = ['xid=' + jar.xid];
     if (jar['xid.sig']) parts.push('xid.sig=' + jar['xid.sig']);
@@ -1042,15 +1078,24 @@ async function validateConsoleCookie(cookieHeader, clientIpHint) {
     for (let attempt = 0; attempt < 2 && !out; attempt++) {
       let sess = null;
       try {
-        sess = await mcConnectCookie(cookieStr, 8000, [clientIpHint]);
-        const info = sess.userinfo || {};
-        const user = String(info._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
-        if (user) out = { user, siteadmin: info.siteadmin || 0 };
+        sess = await mcConnectCookie(cookieStr, 8000, [clientIpHint], probe?.until);
+        const user = consoleUsername(sess);
+        if (user && !xidRevoked(key)) {
+          out = {user,siteadmin:sess.userinfo.siteadmin || 0};
+          // Only the owner of this validation can claim its socket. Keep
+          // it out of the result shared with other requests and the cache.
+          if (probe && !probe.closed && remainingMs(probe.until)) {
+            probe.session = sess;
+            sess = null;
+          }
+        }
       } catch (e) {
         lastErrMsg = (e && e.message) || 'unknown';
         if (e && e.message === 'mc-session-rejected') break; // 明确拒绝不再重试
-      } finally { if (sess) { try { sess.ws.close(); } catch (e) {} } }
+      } finally { closeConsoleSocket(sess); }
+      if (probe && (probe.closed || !remainingMs(probe.until))) break;
     }
+    if (xidRevoked(key)) return null;
     pruneValidateCache(Date.now());
     // X-06 缓存口径（2.4.5 定版，三类失败分开处理）：
     //  成功 → 缓存 30 秒；明确拒绝（mc-session-rejected，真无效会话）→ 缓存 30 秒，防反复打 MC；
@@ -1059,10 +1104,10 @@ async function validateConsoleCookie(cookieHeader, clientIpHint) {
     if (out) validateCache.set(key, { at: Date.now(), user: out.user, siteadmin: out.siteadmin });
     else if (lastErrMsg === 'mc-session-rejected') validateCache.set(key, { at: Date.now(), user: null, siteadmin: 0 });
     else log({ ev: 'validate-not-cached', reason: lastErrMsg || 'unknown' });
-    return out;
-  })().catch((e) => { log({ ev: 'validate-unexpected-error', err: String((e && e.message) || e) }); return null; });
+    return out || (lastErrMsg === 'mc-session-rejected' ? null : validationUnavailable);
+  })().catch((e) => { log({ ev: 'validate-unexpected-error', err: String((e && e.message) || e) }); return validationUnavailable; });
   validateInflight.set(key, p);
-  try { return await p; }
+  try { return result(await p); }
   finally { if (validateInflight.get(key) === p) validateInflight.delete(key); }
 }
 
@@ -1130,13 +1175,13 @@ function sessionAuth(req) {
 const ssoTokens = new Map(); // token -> {user, siteadmin, exp}
 
 // 统一鉴权：先本站会话，再手动附带的控制台 cookie
-async function resolveAuth(req) {
+async function resolveAuth(req, probe) {
   const s = sessionAuth(req);
   if (s) return s;
   if (extSsoSuppressed(req)) return null; // 已手动退出：同一控制台会话内不再自动鉴权带回
   const cookieHeader = req.headers.cookie;
   if (cookieHeader && /(?:^|;\s*)xid=/.test(cookieHeader)) {
-    return await validateConsoleCookie(cookieHeader, clientIpFromReq(req));
+    return await validateConsoleCookie(cookieHeader, clientIpFromReq(req), probe);
   }
   return null;
 }
@@ -2100,27 +2145,42 @@ function resolvePresence(nodesByMesh, nodeid, now, user) {
   }
   return { ok: true, code: 'NOT_FOUND', nodeid: id, name: '', online: false, fresh: false, lastAgentPong: last, lastAgentPongAgeMs: age, agentConnectedAt: null, serverTime: now };
 }
-function mcFetchNodesUncached(cookieHeader, clientIpHint) {
-  return new Promise(async (resolve) => {
-    const jar = {};
-    String(cookieHeader || '').split(';').forEach((part) => { const i = part.indexOf('='); if (i > 0) jar[part.slice(0, i).trim()] = part.slice(i + 1).trim(); });
-    if (!jar.xid) return resolve(null);
-    const parts = ['xid=' + jar.xid]; if (jar['xid.sig']) parts.push('xid.sig=' + jar['xid.sig']);
-    let sess = null;
-    try { sess = await mcConnectCookie(parts.join('; '), 8000, [clientIpHint]); }
-    catch (e) { return resolve(null); }
-    const rid = 'qfhome' + Date.now();
-    let done = false;
-    const timer = setTimeout(() => finish(null), 8000);
-    function finish(v) { if (done) return; done = true; clearTimeout(timer); try { sess.ws.close(); } catch (e) {} resolve(v); }
-    sess.ws.on('message', (data) => {
-      let m; try { m = JSON.parse(data.toString()); } catch (e) { return; }
-      if (m && m.action === 'nodes' && m.responseid === rid) finish(m.nodes || {});
+async function mcFetchNodesUncached(cookieHeader, clientIpHint, observerUser, probe) {
+  const jar = parseCookies({headers:{cookie:cookieHeader}});
+  if (!jar.xid) return null;
+  const parts = ['xid=' + jar.xid];
+  if (jar['xid.sig']) parts.push('xid.sig=' + jar['xid.sig']);
+  let sess = probe?.session;
+  if (sess) probe.session = null;
+  try {
+    if (!sess) sess = await mcConnectCookie(parts.join('; '), 8000, [clientIpHint], probe?.until);
+    if (observerUser && consoleUsername(sess) !== String(observerUser).toLowerCase()) return null;
+    const remaining = remainingMs(probe?.until);
+    if (!remaining || probe?.closed || xidRevoked(nodesCacheKey(cookieHeader))) return null;
+    return await new Promise(resolve => {
+      const rid = 'qfhome' + Date.now();
+      const timer = setTimeout(() => finish(null), remaining);
+      function finish(v) {
+        clearTimeout(timer);
+        sess.ws.removeListener('message',message);
+        sess.ws.removeListener('error',failed);
+        sess.ws.removeListener('close',failed);
+        resolve(v);
+      }
+      function failed() { finish(null); }
+      function message(data) {
+        let m;
+        try { m = JSON.parse(data.toString()); } catch (_) { return; }
+        if (m && m.action === 'nodes' && m.responseid === rid) finish(m.nodes || {});
+      }
+      sess.ws.on('message',message);
+      sess.ws.once('error',failed);
+      sess.ws.once('close',failed);
+      try { sess.ws.send(JSON.stringify({action:'nodes',responseid:rid})); }
+      catch (_) { failed(); }
     });
-    sess.ws.on('error', () => finish(null));
-    sess.ws.on('close', () => finish(null));
-    try { sess.ws.send(JSON.stringify({ action: 'nodes', responseid: rid })); } catch (e) { finish(null); }
-  });
+  } catch (_) { return null; }
+  finally { closeConsoleSocket(sess); }
 }
 // X-05：nodes 取数 5 秒共享缓存＋单飞（键＝sha256(xid+'.'+xid.sig)，与验真
 // 缓存同构造，不存明文）。设备在线态是秒级事件，5 秒陈旧可接受；写路径与
@@ -2134,13 +2194,17 @@ function nodesCacheKey(cookieHeader) {
   String(cookieHeader || '').split(';').forEach((part) => { const i = part.indexOf('='); if (i > 0) jar[part.slice(0, i).trim()] = part.slice(i + 1).trim(); });
   return crypto.createHash('sha256').update(String(jar.xid || '') + '.' + String(jar['xid.sig'] || '')).digest('hex');
 }
-function mcFetchNodes(cookieHeader, clientIpHint, observerUser) {
-  const key = nodesCacheKey(cookieHeader);
+function mcFetchNodes(cookieHeader, clientIpHint, observerUser, probe) {
+  const xid = nodesCacheKey(cookieHeader);
+  if (xidRevoked(xid)) return Promise.resolve(null);
+  const key = xid + ':' + String(observerUser || '').toLowerCase();
   const now = Date.now();
   const hit = nodesCache.get(key);
   if (hit && hit.nodes && now - hit.at < NODES_CACHE_TTL_MS) return Promise.resolve(hit.nodes);
   if (hit && hit.promise) return hit.promise;
-  const p = mcFetchNodesUncached(cookieHeader, clientIpHint).then((nodes) => {
+  const p = mcFetchNodesUncached(cookieHeader, clientIpHint, observerUser, probe).then((nodes) => {
+    if (xidRevoked(xid)) nodes = null;
+    if (nodesCache.get(key)?.promise !== p) return nodes;
     if (nodes) {
       if (nodesCache.size >= NODES_CACHE_MAX) { const oldest = nodesCache.keys().next(); if (!oldest.done) nodesCache.delete(oldest.value); }
       nodesCache.set(key, { at: Date.now(), nodes, promise: null });
@@ -2153,14 +2217,28 @@ function mcFetchNodes(cookieHeader, clientIpHint, observerUser) {
   nodesCache.set(key, { at: now, nodes: null, promise: p });
   return p;
 }
-// presence 预检的总预算：mcFetchNodes 内部是 8 秒鉴权＋8 秒 nodes 两段，
-// 预检必须在 8 秒内给答案（B-2 硬指标），超时即回 TIMEOUT 码，不干等 16 秒。
-// 注意：超时的那条底层 WS 仍会在后台跑完并关闭，不泄漏连接。
 function mcFetchNodesBudgeted(cookieHeader, clientIpHint, observerUser, budgetMs) {
-  return Promise.race([
-    mcFetchNodes(cookieHeader, clientIpHint, observerUser),
-    new Promise((resolve) => setTimeout(() => resolve(null), budgetMs || 8000)),
-  ]);
+  const until = monotonic.now() + (budgetMs || 8000);
+  return withinDeadline(mcFetchNodes(cookieHeader, clientIpHint, observerUser, {until}), until);
+}
+async function handlePresence(req, res, u, receivedAt) {
+  const probe = {until:receivedAt + 8000};
+  const node = (u.searchParams.get('nodeid') || '').trim();
+  const timeout = () => sendJson(res, 200, resolvePresence(null, node, Date.now()));
+  const denied = () => sendJson(res, 401, {ok:false, code:'UNAUTHORIZED', msg:'登录已过期，请重新登录后再试。'});
+  try {
+    const auth = await withinDeadline(resolveAuth(req,probe),probe.until);
+    if (!auth) return probe.transient || !remainingMs(probe.until) ? timeout() : denied();
+    if (denyIfBanned(res,auth.user)) return;
+    if (!node) return sendJson(res,400,{ok:false,code:'VALIDATION',msg:'请提供要查询的设备标识。'});
+    if (!remainingMs(probe.until)) return timeout();
+    const nodes = await withinDeadline(mcFetchNodes(req.headers.cookie,clientIpFromReq(req),auth.user,probe),probe.until);
+    if (xidRevoked(xidHashFromReq(req))) return denied();
+    return sendJson(res,200,resolvePresence(nodes,node,Date.now(),auth.user));
+  } finally {
+    probe.closed = true;
+    closeConsoleSocket(probe.session);
+  }
 }
 const MC_FILES_DIR = process.env.QFEXT_MC_FILES_DIR || '/opt/meshcentral/meshcentral-files';
 function userStorageBytes(username) {
@@ -2457,6 +2535,7 @@ try {
 const server = createExtServer(undefined, nativeGatewayConfig, undefined, nativeLoginAssembly);
 
 async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly) {
+  const receivedAt = monotonic.now();
   try {
     const u = new URL(req.url, 'http://localhost');
     const p = u.pathname;
@@ -3834,13 +3913,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
     // NOT_FOUND，不区分「不存在」与「无权看」。取数复用 mcFetchNodes 的 5 秒
     // 共享缓存＋单飞（X-05），不得每次新开 WS；总预算 8 秒，超时回 TIMEOUT。
     if (req.method === 'GET' && p === '/api/device/presence') {
-      const auth = await resolveAuth(req);
-      if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
-      if (denyIfBanned(res, auth.user)) return;
-      const qid = u.searchParams.get('nodeid');
-      if (!qid || !String(qid).trim()) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: '请提供要查询的设备标识。' });
-      const nodesByMesh = await mcFetchNodesBudgeted(req.headers.cookie, clientIpFromReq(req), auth.user, 8000);
-      return sendJson(res, 200, resolvePresence(nodesByMesh, String(qid).trim(), Date.now(), auth.user));
+      return await handlePresence(req, res, u, receivedAt);
     }
     // ===== 删除设备（用户面接线 deleteNode，2026-12-13 详版实查 D）=====
     // 后端 lea-channel.deleteNode 此前只有卸载注销（设备签名）一条路，用户

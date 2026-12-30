@@ -52,8 +52,8 @@ const CONFIG_PATH = process.env.QFFRD_CONFIG || '/opt/qfremote-friends/config.js
 let _WebSocket = null;
 function loadWebSocket() {
   if (_WebSocket) return _WebSocket;
-  try { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _WebSocket = require('ws'); }
+  try { _WebSocket = require('ws'); }
+  catch (e) { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _WebSocket;
 }
 

@@ -296,8 +296,8 @@ const WHOAMI_SITEADMIN_FULL = 4294967295;
 let _whoamiWebSocket = null;
 function whoamiLoadWebSocket() {
   if (_whoamiWebSocket) return _whoamiWebSocket;
-  try { _whoamiWebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _whoamiWebSocket = require('ws'); }
+  try { _whoamiWebSocket = require('ws'); }
+  catch (e) { _whoamiWebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _whoamiWebSocket;
 }
 function whoamiSessionIp(cookieHeader) {

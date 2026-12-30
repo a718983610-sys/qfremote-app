@@ -20,6 +20,14 @@ jobs:
         working-directory: server/webapp/tests
       - run: npm test
         working-directory: server/webapp/tests
+      - name: Install isolated service dependencies and exercise offline entry points
+        run: |
+          for service in ext friends loginshim register; do
+            npm ci --prefix server/$service --ignore-scripts --no-fund --no-audit
+          done
+          node server/ext/test-presence.js
+          node server/ext/test-guardcheck.js
+          node server/friends/test-lock-bridge.js
       - run: node --test server/ext/tests/*.test.js
       - run: node --test android-app/test/session_probe_syntax.test.cjs
       - run: python -m unittest discover -s windows/scripts -p 'test_*.py'
