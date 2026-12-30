@@ -4,6 +4,9 @@ on:
     branches: ['3.0']
     paths:
       - 'server/assistbridge/**'
+      - 'server/ext/**'
+      - 'integrations/qfremote-ai/**'
+      - 'windows/**'
       - 'server/product-session/**'
       - 'server/webapp/**'
       - 'android-app/**'
@@ -24,10 +27,16 @@ jobs:
       - name: Exercise local streams across the 120 second ticket deadline
         env:
           QFR_SOAK_MS: '135000'
+          QFR_SOAK_FPS: '60'
         run: |
-          npm install --prefix "$RUNNER_TEMP/bridge" --ignore-scripts --no-fund --no-audit --package-lock=false jpeg-js@0.4.4
+          npm install --prefix "$RUNNER_TEMP/bridge" --ignore-scripts --no-fund --no-audit --package-lock=false jpeg-js@0.4.4 ws@8.18.3
           export NODE_PATH="$RUNNER_TEMP/bridge/node_modules"
           node --test --test-concurrency=2 server/assistbridge/tests/*.test.cjs server/assistbridge/tests/poller.test.js
+          node --test --test-concurrency=2 server/ext/lea/test/*.test.cjs integrations/qfremote-ai/tests/*.mjs windows/test/lea-auto-bind.test.cjs server/ext/test-codex-commerce.js
+          node server/ext/test-permission-settings.js
+          node server/ext/lea/test/test-lea.js
+          python3 windows/syshelper/gen_whitelist.py --check
+          pwsh -NoProfile -File windows/test/lea-install-report.ps1
           cd server/assistbridge
           MG09_REAL_DEPS=1 node tests/test-mg09-wiring.cjs
           node tests/test-u6-abort.cjs
@@ -45,9 +54,11 @@ jobs:
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           chrome="$(command -v google-chrome)"
-          export QF_CHROMIUM="$chrome" CHROME_BIN="$chrome"
+          export QF_CHROMIUM="$chrome" CHROME_BIN="$chrome" CHROMIUM="$chrome"
           node lint-versioned-assets.mjs
-          node --test --test-concurrency=1 unit/view-pipeline.test.mjs touch5-client.test.cjs view-recovery-browser.test.cjs touch-scroll-browser.cjs
+          npm run test:unit
+          node --test --test-concurrency=1 api-key-lifecycle-browser.test.cjs api-preview-local-browser.test.cjs touch5-client.test.cjs view-recovery-browser.test.cjs touch-scroll-browser.cjs
+          node --test --test-concurrency=2 first-device-help-browser.test.cjs ordinary-sign-in-recovery.test.cjs profile-feedback-closed-browser.test.cjs clipboard-lifecycle-browser.cjs qfcore-no-legacy-browser.cjs
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
