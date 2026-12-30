@@ -2632,6 +2632,10 @@ function openSession(kind, ctx) {
 }
 
 function sessionMarkup(name, kind) {
+  // Appearance only. Fast-channel authorization remains entirely server-side.
+  const pro = S.license && S.license.entitlement;
+  const proAppearance = !!(pro && pro.proActive === true &&
+    (pro.permanent === true || pro.proUntil == null || (Number.isFinite(pro.proUntil) && pro.proUntil > Date.now())));
   const capLive = capBridgeLive();
   const capRows = QF_CAP_DEFS.map(c => {
     const on = sessCapOn(c.key);
@@ -2639,7 +2643,7 @@ function sessionMarkup(name, kind) {
     // 按钮收不到点击，toast 说明就永远弹不出来；样式上同样置灰不可点）。
     return `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span class="sv-opt__s${capLive && on ? ' sv-opt__s--ok' : ''}">${capLive ? (on ? '已开启' : '已关闭') : '未接入'}</span><button class="sv-opt__k" data-cap="${c.key}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(c.name)}开关"${capLive ? '' : ' aria-disabled="true"'}></button></div></li>`;
   }).join('');
-  return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
+  return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-pro="${proAppearance}" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
       <button class="sv-iconbtn" data-act="back" aria-label="返回设备详情（会先确认是否断开）" title="返回设备详情（会先确认是否断开）">${ic('back')}</button>
       <div class="sv-bar__id">

@@ -37,7 +37,7 @@ class SplashView extends StatelessWidget {
               padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
                 // 品牌标牌面：浅色底深蓝牌、深色底白牌（与 Windows 壳同一口径）
-                color: palette.isDark ? Colors.white : const Color(0xFF0B2B5B),
+                color: palette.isDark ? Colors.white : const Color(0xFF282828),
                 borderRadius: BorderRadius.circular(24),
               ),
               child: ClipRRect(
@@ -49,7 +49,7 @@ class SplashView extends StatelessWidget {
             Text(
               'QFRemote',
               style: TextStyle(
-                color: palette.isDark ? Colors.white : const Color(0xFF1F2D47),
+                color: palette.isDark ? Colors.white : const Color(0xFF2C2C2C),
                 fontSize: 27,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.2,
@@ -59,7 +59,7 @@ class SplashView extends StatelessWidget {
             Text(
               '远程控制',
               style: TextStyle(
-                color: palette.isDark ? const Color(0xFF9AA1AB) : const Color(0xFF5D6E84),
+                color: palette.isDark ? const Color(0xFFA0A0A0) : const Color(0xFF6C6C6C),
                 fontSize: 14,
                 letterSpacing: 5,
               ),
@@ -70,7 +70,7 @@ class SplashView extends StatelessWidget {
               height: 5,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(3),
-                color: palette.isDark ? Colors.white24 : const Color(0xFFDFE7F2),
+                color: palette.isDark ? Colors.white24 : const Color(0xFFE6E6E6),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(3),
@@ -85,7 +85,7 @@ class SplashView extends StatelessWidget {
               Text(
                 note!,
                 style: TextStyle(
-                  color: palette.isDark ? const Color(0xFF9AA1AB) : const Color(0xFF5D6E84),
+                  color: palette.isDark ? const Color(0xFFA0A0A0) : const Color(0xFF6C6C6C),
                   fontSize: 13,
                 ),
               ),
@@ -95,9 +95,9 @@ class SplashView extends StatelessWidget {
               OutlinedButton(
                 onPressed: onCancelRecovery,
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: palette.isDark ? Colors.white : const Color(0xFF1F2D47),
+                  foregroundColor: palette.isDark ? Colors.white : const Color(0xFF2C2C2C),
                   side: BorderSide(
-                      color: palette.isDark ? Colors.white38 : const Color(0xFF9AA1AB)),
+                      color: palette.isDark ? Colors.white38 : const Color(0xFFA0A0A0)),
                   minimumSize: const Size(0, 48),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
@@ -107,7 +107,7 @@ class SplashView extends StatelessWidget {
             const SizedBox(height: 26),
             Text('v$version',
                 style: TextStyle(
-                  color: palette.isDark ? Colors.white38 : const Color(0xFF5D6E84),
+                  color: palette.isDark ? Colors.white38 : const Color(0xFF6C6C6C),
                   fontSize: 12,
                 )),
           ],

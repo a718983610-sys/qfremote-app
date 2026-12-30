@@ -66,7 +66,10 @@ class QfRemoteApp extends StatelessWidget {
       title: 'QFRemote',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2470E0)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF303030),
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        ),
         useMaterial3: true,
         // 排版批1（P30）：字阶地基与三端标度对齐（正文 14/次文案 12/标题 16）
         textTheme: const TextTheme(
@@ -79,7 +82,8 @@ class QfRemoteApp extends StatelessWidget {
       // 壳内自绘面（工具栏/卡片等）走 QfPalette 双主题令牌，口径一致。
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2470E0),
+          seedColor: const Color(0xFF303030),
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
