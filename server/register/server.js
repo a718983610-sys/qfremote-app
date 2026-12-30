@@ -302,6 +302,9 @@ function main() {
      * A created MeshCentral account does not confirm license registration.
      * Keep unknown outcomes visible so callers do not repeat creation.
      */
+    if (licenseReceipt?.ok !== true && licenseReceipt?.registrationComplete !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_LICENSE_PENDING',
+      msg: '账号已创建，许可登记尚未确认，请联系站长核对，请勿重复创建账号。' });
 
     /* Invitation receipt metadata.
      * Registration and invitation completion have separate receipts.
@@ -326,7 +329,8 @@ function main() {
      * Only confirmed local writes can complete registration.
      * Failures here happen after account creation and must say so.
      */
-    if (stateError) throw stateError;
+    if (receiptError || stateError) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，登记回执尚未保存，请联系站长核对。' });
 
     /* Release the completed registration claim.
      * Release resources only after the completion writes finish.
@@ -401,12 +405,14 @@ function main() {
      * Empty device and IP fields do not consume self-registration resources.
      */
     const licRes = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: '', ip: '' });
-    const licOk = !!(licRes && licRes.ok);
+    const licOk = licRes?.ok === true;
 
     /* Administrator primary receipt policy.
      * The administrative caller needs a confirmed license outcome.
      * A partial account must remain visible to its operator.
      */
+    if (!licOk) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_LICENSE_PENDING', msg: '账号已创建，许可登记尚未确认，请核对后续登记，请勿重复创建。' });
 
     /* Administrator existing receipt validation.
      * Administrative creation uses the same persisted receipt history.
@@ -425,6 +431,8 @@ function main() {
      * A failed receipt append cannot confirm complete account creation.
      * Report the already-created account for operator reconciliation.
      */
+    if (receiptError) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，登记回执尚未保存，请核对。' });
 
     /* Administrator completion response.
      * The response carries both the username and license receipt.
