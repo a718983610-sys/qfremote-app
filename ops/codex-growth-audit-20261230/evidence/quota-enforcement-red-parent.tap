@@ -1,0 +1,46 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# Subtest: G3 is a real device quota refusal in both admission and binding even for a non-test account
+not ok 1 - G3 is a real device quota refusal in both admission and binding even for a non-test account
+  ---
+  duration_ms: 35.47006
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-quota-enforcement.cjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-quota-enforcement.cjs:23:12)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: ordinary shadow behavior, configured enforcement and valid Pro connections keep their existing semantics
+ok 2 - ordinary shadow behavior, configured enforcement and valid Pro connections keep their existing semantics
+  ---
+  duration_ms: 0.248258
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 171.382863

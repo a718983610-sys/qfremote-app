@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: registration forwards and durably retains the supplied invitation code without guessing identity
+ok 1 - registration forwards and durably retains the supplied invitation code without guessing identity
+  ---
+  duration_ms: 27.605625
+  type: 'test'
+  ...
+# Subtest: old or incomplete license replies cannot silently discard a requested invitation
+ok 2 - old or incomplete license replies cannot silently discard a requested invitation
+  ---
+  duration_ms: 4.531895
+  type: 'test'
+  ...
+# Subtest: a known declined invitation is reported honestly and its receipt is retained
+ok 3 - a known declined invitation is reported honestly and its receipt is retained
+  ---
+  duration_ms: 3.708966
+  type: 'test'
+  ...
+# Subtest: malformed invitation transport is rejected before account creation
+ok 4 - malformed invitation transport is rejected before account creation
+  ---
+  duration_ms: 5.257521
+  type: 'test'
+  ...
+# Subtest: ordinary registration has no invitation dependency
+ok 5 - ordinary registration has no invitation dependency
+  ---
+  duration_ms: 2.573984
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 157.989242

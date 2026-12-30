@@ -1,0 +1,177 @@
+TAP version 13
+# node:internal/modules/cjs/loader:1568
+#   throw err;
+#   ^
+# Error: Cannot find module '../register/registration-reservations.cjs'
+# Require stack:
+# - /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs
+#     at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+#     at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+#     at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+#     at Module._load (node:internal/modules/cjs/loader:1341:5)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+#     at Module.require (node:internal/modules/cjs/loader:1674:12)
+#     at require (node:internal/modules/helpers:157:16)
+#     at factory (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:13:25)
+#     at Object.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:15:15) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs'
+#   ]
+# }
+# Node.js v24.22.3
+# node:internal/modules/cjs/loader:1568
+#   throw err;
+#   ^
+# Error: Cannot find module '../register/registration-reservations.cjs'
+# Require stack:
+# - /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs
+#     at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+#     at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+#     at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+#     at Module._load (node:internal/modules/cjs/loader:1341:5)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+#     at Module.require (node:internal/modules/cjs/loader:1674:12)
+#     at require (node:internal/modules/helpers:157:16)
+#     at factory (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:13:25)
+#     at Object.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:15:15) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs'
+#   ]
+# }
+# Node.js v24.22.3
+# Subtest: parallel real processes cannot both reserve the same registration IP
+not ok 1 - parallel real processes cannot both reserve the same registration IP
+  ---
+  duration_ms: 233.299876
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:19:3'
+  failureType: 'testCodeFailure'
+  error: 'claim worker exited 1'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    ChildProcess.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:24:53)
+    ChildProcess.wrapper (node:events:639:12)
+    ChildProcess.emit (node:events:514:28)
+    ChildProcess._handle.onexit (node:internal/child_process:324:12)
+  ...
+# Subtest: pending and confirmed-created claims survive restart without adopting an account by IP or device
+not ok 2 - pending and confirmed-created claims survive restart without adopting an account by IP or device
+  ---
+  duration_ms: 3.062132
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:30:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Cannot find module '../register/registration-reservations.cjs'
+    Require stack:
+    - /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs
+  code: 'MODULE_NOT_FOUND'
+  stack: |-
+    Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    Module._load (node:internal/modules/cjs/loader:1341:5)
+    wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    Module.require (node:internal/modules/cjs/loader:1674:12)
+    require (node:internal/modules/helpers:157:16)
+    factory (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:13:25)
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:31:64)
+  ...
+# node:internal/modules/cjs/loader:1568
+#   throw err;
+#   ^
+# Error: Cannot find module '../register/registration-reservations.cjs'
+# Require stack:
+# - /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs
+#     at Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+#     at wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+#     at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+#     at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+#     at Module._load (node:internal/modules/cjs/loader:1341:5)
+#     at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+#     at Module.require (node:internal/modules/cjs/loader:1674:12)
+#     at require (node:internal/modules/helpers:157:16)
+#     at factory (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:13:25)
+#     at Object.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:15:15) {
+#   code: 'MODULE_NOT_FOUND',
+#   requireStack: [
+#     '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs'
+#   ]
+# }
+# Node.js v24.22.3
+# Subtest: SIGKILL preserves an unconfirmed create reservation and never steals it by elapsed time
+not ok 3 - SIGKILL preserves an unconfirmed create reservation and never steals it by elapsed time
+  ---
+  duration_ms: 106.124598
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:44:3'
+  failureType: 'testCodeFailure'
+  error: 'claim worker did not issue a receipt'
+  code: 'ERR_TEST_FAILURE'
+  stack: |-
+    /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:52:31
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:51:21)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a damaged reservation file or failed write is preserved and never grants a claim
+not ok 4 - a damaged reservation file or failed write is preserved and never grants a claim
+  ---
+  duration_ms: 2.261921
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:58:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Cannot find module '../register/registration-reservations.cjs'
+    Require stack:
+    - /workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs
+  code: 'MODULE_NOT_FOUND'
+  stack: |-
+    Module._resolveFilename (node:internal/modules/cjs/loader:1564:15)
+    wrapResolveFilename (node:internal/modules/cjs/loader:1118:27)
+    defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1142:10)
+    resolveForCJSWithHooks (node:internal/modules/cjs/loader:1169:12)
+    Module._load (node:internal/modules/cjs/loader:1341:5)
+    wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    Module.require (node:internal/modules/cjs/loader:1674:12)
+    require (node:internal/modules/helpers:157:16)
+    factory (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:13:25)
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:61:18)
+  ...
+# Subtest: the actual registration handler serializes competing creates before a successful ledger commit
+not ok 5 - the actual registration handler serializes competing creates before a successful ledger commit
+  ---
+  duration_ms: 27.96272
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:68:3'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    2 !== 1
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1
+  actual: 2
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-reservation.cjs:106:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 525.863188

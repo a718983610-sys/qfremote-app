@@ -1,0 +1,8 @@
+Auto-merging server/ext/server.js
+Auto-merging server/loginshim/appeal-admin.js
+Auto-merging server/loginshim/server.js
+Auto-merging server/register/server.js
+[detached HEAD 54d727d] fix(internal): reject failed HTTP status before trusting license receipts
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 5 files changed, 53 insertions(+)
+ create mode 100644 server/ext/test-growth-internal-receipts.cjs

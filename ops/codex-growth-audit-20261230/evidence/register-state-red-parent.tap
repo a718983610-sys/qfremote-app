@@ -1,0 +1,108 @@
+TAP version 13
+# Subtest: startup corruption and malformed registration records are preserved and unavailable
+not ok 1 - startup corruption and malformed registration records are preserved and unavailable
+  ---
+  duration_ms: 25.257382
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:22:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:26:12)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.start (node:internal/test_runner/test:1262:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17)
+  ...
+# Subtest: damage arriving after startup cannot be overwritten from cached state
+not ok 2 - damage arriving after startup cannot be overwritten from cached state
+  ---
+  duration_ms: 13.14752
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:30:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:34:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: stale state writers cannot erase another committed IP window
+not ok 3 - stale state writers cannot erase another committed IP window
+  ---
+  duration_ms: 14.785237
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:37:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:44:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: fresh startup can persist valid state, while a missing known file and interrupted prior write are refused
+not ok 4 - fresh startup can persist valid state, while a missing known file and interrupted prior write are refused
+  ---
+  duration_ms: 5.802577
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:47:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:52:10)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a damaged successful-registration JSONL is never treated as an empty or writable receipt ledger
+not ok 5 - a damaged successful-registration JSONL is never treated as an empty or writable receipt ledger
+  ---
+  duration_ms: 11.436029
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:56:1'
+  failureType: 'testCodeFailure'
+  error: 'Missing expected exception.'
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  operator: 'throws'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-register-state.cjs:60:12)
+    Test.runInAsyncScope (node:async_hooks:227:14)
+    Test.run (node:internal/test_runner/test:1402:25)
+    Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+    Test.postRun (node:internal/test_runner/test:1542:19)
+    Test.run (node:internal/test_runner/test:1467:12)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 0
+# fail 5
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 322.090642

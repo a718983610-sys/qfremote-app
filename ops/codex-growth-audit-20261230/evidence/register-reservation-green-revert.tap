@@ -1,0 +1,748 @@
+TAP version 13
+# Subtest: an unconfirmed create result cannot be promoted to success by account age, future=false
+ok 1 - an unconfirmed create result cannot be promoted to success by account age, future=false
+  ---
+  duration_ms: 4.993679
+  type: 'test'
+  ...
+# Subtest: an unconfirmed create result cannot be promoted to success by account age, future=true
+ok 2 - an unconfirmed create result cannot be promoted to success by account age, future=true
+  ---
+  duration_ms: 6.378792
+  type: 'test'
+  ...
+# Subtest: a trusted partial creation receipt is passed through without regranting the trial
+ok 3 - a trusted partial creation receipt is passed through without regranting the trial
+  ---
+  duration_ms: 6.939922
+  type: 'test'
+  ...
+# Subtest: a complete create receipt requires the requested account and a matching license trial owner
+ok 4 - a complete create receipt requires the requested account and a matching license trial owner
+  ---
+  duration_ms: 22.629268
+  type: 'test'
+  ...
+# Subtest: confirmed existing-business failures and a fully confirmed creation preserve their normal results
+ok 5 - confirmed existing-business failures and a fully confirmed creation preserve their normal results
+  ---
+  duration_ms: 8.39649
+  type: 'test'
+  ...
+# Subtest: one second before the inclusive Shanghai end is open only with a healthy launched ledger
+ok 6 - one second before the inclusive Shanghai end is open only with a healthy launched ledger
+  ---
+  duration_ms: 12.188479
+  type: 'test'
+  ...
+# Subtest: at and one second after the fixed end the entry closes even with a stale-open or missing module
+ok 7 - at and one second after the fixed end the entry closes even with a stale-open or missing module
+  ---
+  duration_ms: 5.421042
+  type: 'test'
+  ...
+# Subtest: corrupt or unavailable ledgers cannot announce an open campaign
+ok 8 - corrupt or unavailable ledgers cannot announce an open campaign
+  ---
+  duration_ms: 0.805343
+  type: 'test'
+  ...
+# Subtest: equivalent UTC and Shanghai instants use the same calendar boundary
+ok 9 - equivalent UTC and Shanghai instants use the same calendar boundary
+  ---
+  duration_ms: 0.840686
+  type: 'test'
+  ...
+# Subtest: the same operation is acknowledged twice without a second credential write or changing another account
+ok 10 - the same operation is acknowledged twice without a second credential write or changing another account
+  ---
+  duration_ms: 20.951853
+  type: 'test'
+  ...
+# Subtest: a mismatched previous credential revision cannot overwrite a newer password
+ok 11 - a mismatched previous credential revision cannot overwrite a newer password
+  ---
+  duration_ms: 8.936871
+  type: 'test'
+  ...
+# Subtest: corrupt NeDB lines and invalid spool types fail without changing the original file
+ok 12 - corrupt NeDB lines and invalid spool types fail without changing the original file
+  ---
+  duration_ms: 27.315051
+  type: 'test'
+  ...
+# Subtest: standard NeDB index records remain valid and legacy callers still use the established writer
+ok 13 - standard NeDB index records remain valid and legacy callers still use the established writer
+  ---
+  duration_ms: 11.087718
+  type: 'test'
+  ...
+# Subtest: a missing final newline is preserved as valid NeDB framing
+ok 14 - a missing final newline is preserved as valid NeDB framing
+  ---
+  duration_ms: 10.389804
+  type: 'test'
+  ...
+# Subtest: an atomic publish failure leaves the complete original credential database intact
+ok 15 - an atomic publish failure leaves the complete original credential database intact
+  ---
+  duration_ms: 18.044445
+  type: 'test'
+  ...
+# Subtest: a committed operation receipt is bound to current credentials and does not survive an unrelated password change
+ok 16 - a committed operation receipt is bound to current credentials and does not survive an unrelated password change
+  ---
+  duration_ms: 13.121231
+  type: 'test'
+  ...
+# Subtest: the ext internal caller also rejects non-success status with a misleading success body
+ok 17 - the ext internal caller also rejects non-success status with a misleading success body
+  ---
+  duration_ms: 34.621337
+  type: 'test'
+  ...
+# Subtest: internal client rejects failed HTTP receipts and invalid JSON from ../register/server
+ok 18 - internal client rejects failed HTTP receipts and invalid JSON from ../register/server
+  ---
+  duration_ms: 12.2769
+  type: 'test'
+  ...
+# Subtest: internal client rejects failed HTTP receipts and invalid JSON from ../loginshim/server
+ok 19 - internal client rejects failed HTTP receipts and invalid JSON from ../loginshim/server
+  ---
+  duration_ms: 9.236495
+  type: 'test'
+  ...
+# Subtest: internal client rejects failed HTTP receipts and invalid JSON from ../loginshim/appeal-admin
+ok 20 - internal client rejects failed HTTP receipts and invalid JSON from ../loginshim/appeal-admin
+  ---
+  duration_ms: 9.792999
+  type: 'test'
+  ...
+# Subtest: registration forwards and durably retains the supplied invitation code without guessing identity
+ok 21 - registration forwards and durably retains the supplied invitation code without guessing identity
+  ---
+  duration_ms: 39.070468
+  type: 'test'
+  ...
+# Subtest: old or incomplete license replies cannot silently discard a requested invitation
+ok 22 - old or incomplete license replies cannot silently discard a requested invitation
+  ---
+  duration_ms: 4.656459
+  type: 'test'
+  ...
+# Subtest: a known declined invitation is reported honestly and its receipt is retained
+ok 23 - a known declined invitation is reported honestly and its receipt is retained
+  ---
+  duration_ms: 2.644379
+  type: 'test'
+  ...
+# Subtest: malformed invitation transport is rejected before account creation
+ok 24 - malformed invitation transport is rejected before account creation
+  ---
+  duration_ms: 4.877226
+  type: 'test'
+  ...
+# Subtest: ordinary registration has no invitation dependency
+ok 25 - ordinary registration has no invitation dependency
+  ---
+  duration_ms: 2.29498
+  type: 'test'
+  ...
+# Subtest: damage or disappearance after startup cannot be overwritten by a cached points ledger
+ok 26 - damage or disappearance after startup cannot be overwritten by a cached points ledger
+  ---
+  duration_ms: 18.590343
+  type: 'test'
+  ...
+# Subtest: two ledger instances reject stale writes rather than losing another account balance
+ok 27 - two ledger instances reject stale writes rather than losing another account balance
+  ---
+  duration_ms: 19.872594
+  type: 'test'
+  ...
+# Subtest: syntactically valid damaged wallets are held and their original bytes are preserved
+ok 28 - syntactically valid damaged wallets are held and their original bytes are preserved
+  ---
+  duration_ms: 5.276638
+  type: 'test'
+  ...
+# Subtest: a failed atomic publish preserves the original and can be retried without a duplicate update
+ok 29 - a failed atomic publish preserves the original and can be retried without a duplicate update
+  ---
+  duration_ms: 18.159606
+  type: 'test'
+  ...
+# Subtest: an unfinished first write cannot be adopted as an empty ledger after restart
+ok 30 - an unfinished first write cannot be adopted as an empty ledger after restart
+  ---
+  duration_ms: 1.59925
+  type: 'test'
+  ...
+# Subtest: legacy records without an earn wallet remain readable and committed writes round trip
+ok 31 - legacy records without an earn wallet remain readable and committed writes round trip
+  ---
+  duration_ms: 8.44329
+  type: 'test'
+  ...
+# Subtest: a known failed first publish releases only its own temporary file so a live retry can finish
+ok 32 - a known failed first publish releases only its own temporary file so a live retry can finish
+  ---
+  duration_ms: 15.700533
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# Subtest: Pro point redemption respects the published Shanghai monthly and annual limits
+ok 33 - Pro point redemption respects the published Shanghai monthly and annual limits
+  ---
+  duration_ms: 34.199812
+  type: 'test'
+  ...
+# Subtest: quota reads the authoritative Pro grants even when point ledger rows have been truncated
+ok 34 - quota reads the authoritative Pro grants even when point ledger rows have been truncated
+  ---
+  duration_ms: 1.088282
+  type: 'test'
+  ...
+# Subtest: unavailable, malformed and conflicting grant evidence never turns into empty quota history
+ok 35 - unavailable, malformed and conflicting grant evidence never turns into empty quota history
+  ---
+  duration_ms: 0.545999
+  type: 'test'
+  ...
+# Subtest: two serialized Pro requests grant and debit once, with retries blocked by the committed grant
+ok 36 - two serialized Pro requests grant and debit once, with retries blocked by the committed grant
+  ---
+  duration_ms: 29.437625
+  type: 'test'
+  ...
+# Subtest: Windows preserves the explicit unlimited sentinel and defaults to 2+2
+ok 37 - Windows preserves the explicit unlimited sentinel and defaults to 2+2
+  ---
+  duration_ms: 2.346277
+  type: 'test'
+  ...
+# Subtest: Windows actual quota rendering shows unlimited instead of a standard fallback for Pro
+ok 38 - Windows actual quota rendering shows unlimited instead of a standard fallback for Pro
+  ---
+  duration_ms: 9.176627
+  type: 'test'
+  ...
+# Subtest: the generated account-status page renders the server Pro quota as unlimited
+ok 39 - the generated account-status page renders the server Pro quota as unlimited
+  ---
+  duration_ms: 14.559672
+  type: 'test'
+  ...
+# Subtest: Android pure Dart parser agrees with the same authoritative quota protocol
+ok 40 - Android pure Dart parser agrees with the same authoritative quota protocol
+  ---
+  duration_ms: 621.844154
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":8}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":9}
+# Subtest: G3 is a real device quota refusal in both admission and binding even for a non-test account
+ok 41 - G3 is a real device quota refusal in both admission and binding even for a non-test account
+  ---
+  duration_ms: 37.686429
+  type: 'test'
+  ...
+# Subtest: ordinary shadow behavior, configured enforcement and valid Pro connections keep their existing semantics
+ok 42 - ordinary shadow behavior, configured enforcement and valid Pro connections keep their existing semantics
+  ---
+  duration_ms: 0.257001
+  type: 'test'
+  ...
+# Subtest: recovery invalidates only the target web, local and native sessions with persisted receipts
+ok 43 - recovery invalidates only the target web, local and native sessions with persisted receipts
+  ---
+  duration_ms: 45.479952
+  type: 'test'
+  ...
+# Subtest: failed sessionsFile persistence remains unconfirmed and a repaired retry finishes
+ok 44 - failed sessionsFile persistence remains unconfirmed and a repaired retry finishes
+  ---
+  duration_ms: 18.970012
+  type: 'test'
+  ...
+# Subtest: failed revokedFile persistence remains unconfirmed and a repaired retry finishes
+ok 45 - failed revokedFile persistence remains unconfirmed and a repaired retry finishes
+  ---
+  duration_ms: 7.58567
+  type: 'test'
+  ...
+# Subtest: malformed session files are preserved and no remote closure is called
+ok 46 - malformed session files are preserved and no remote closure is called
+  ---
+  duration_ms: 2.963892
+  type: 'test'
+  ...
+# Subtest: a generic push or failed native receipt cannot report all sessions revoked
+ok 47 - a generic push or failed native receipt cannot report all sessions revoked
+  ---
+  duration_ms: 75.436888
+  type: 'test'
+  ...
+# Subtest: session recovery leaves existing API key policy and other account data unchanged
+ok 48 - session recovery leaves existing API key policy and other account data unchanged
+  ---
+  duration_ms: 17.327524
+  type: 'test'
+  ...
+# Subtest: missing, failed or partial independent social receipts hold recovery completion
+ok 49 - missing, failed or partial independent social receipts hold recovery completion
+  ---
+  duration_ms: 34.840322
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable null
+ok 50 - registration cannot create an account when the registration authority is unavailable null
+  ---
+  duration_ms: 33.218168
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":false}
+ok 51 - registration cannot create an account when the registration authority is unavailable {"ok":false}
+  ---
+  duration_ms: 2.535957
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":true}
+ok 52 - registration cannot create an account when the registration authority is unavailable {"ok":true}
+  ---
+  duration_ms: 1.960285
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":true,"allow":"yes"}
+ok 53 - registration cannot create an account when the registration authority is unavailable {"ok":true,"allow":"yes"}
+  ---
+  duration_ms: 2.403611
+  type: 'test'
+  ...
+# Subtest: unverified registration origin is an operational error, distinct from an existing-account rejection
+ok 54 - unverified registration origin is an operational error, distinct from an existing-account rejection
+  ---
+  duration_ms: 7.408006
+  type: 'test'
+  ...
+# Subtest: a verified registration gate preserves the existing successful create path
+ok 55 - a verified registration gate preserves the existing successful create path
+  ---
+  duration_ms: 4.242507
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt=null
+ok 56 - created account is reported as pending when license completion fails, admin=false receipt=null
+  ---
+  duration_ms: 33.360179
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt={"ok":false}
+ok 57 - created account is reported as pending when license completion fails, admin=false receipt={"ok":false}
+  ---
+  duration_ms: 2.504731
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt={"ok":"yes"}
+ok 58 - created account is reported as pending when license completion fails, admin=false receipt={"ok":"yes"}
+  ---
+  duration_ms: 4.304298
+  type: 'test'
+  ...
+# Subtest: failed receipt storage is not successful registration, admin=false
+ok 59 - failed receipt storage is not successful registration, admin=false
+  ---
+  duration_ms: 4.041548
+  type: 'test'
+  ...
+# Subtest: all confirmed stages preserve successful registration, admin=false
+ok 60 - all confirmed stages preserve successful registration, admin=false
+  ---
+  duration_ms: 4.50897
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt=null
+ok 61 - created account is reported as pending when license completion fails, admin=true receipt=null
+  ---
+  duration_ms: 4.053847
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt={"ok":false}
+ok 62 - created account is reported as pending when license completion fails, admin=true receipt={"ok":false}
+  ---
+  duration_ms: 1.267268
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt={"ok":"yes"}
+ok 63 - created account is reported as pending when license completion fails, admin=true receipt={"ok":"yes"}
+  ---
+  duration_ms: 0.982705
+  type: 'test'
+  ...
+# Subtest: failed receipt storage is not successful registration, admin=true
+ok 64 - failed receipt storage is not successful registration, admin=true
+  ---
+  duration_ms: 3.086072
+  type: 'test'
+  ...
+# Subtest: all confirmed stages preserve successful registration, admin=true
+ok 65 - all confirmed stages preserve successful registration, admin=true
+  ---
+  duration_ms: 5.76302
+  type: 'test'
+  ...
+# Subtest: startup corruption and malformed registration records are preserved and unavailable
+ok 66 - startup corruption and malformed registration records are preserved and unavailable
+  ---
+  duration_ms: 12.13497
+  type: 'test'
+  ...
+# Subtest: damage arriving after startup cannot be overwritten from cached state
+ok 67 - damage arriving after startup cannot be overwritten from cached state
+  ---
+  duration_ms: 8.620563
+  type: 'test'
+  ...
+# Subtest: stale state writers cannot erase another committed IP window
+ok 68 - stale state writers cannot erase another committed IP window
+  ---
+  duration_ms: 28.798589
+  type: 'test'
+  ...
+# Subtest: fresh startup can persist valid state, while a missing known file and interrupted prior write are refused
+ok 69 - fresh startup can persist valid state, while a missing known file and interrupted prior write are refused
+  ---
+  duration_ms: 17.770045
+  type: 'test'
+  ...
+# Subtest: a damaged successful-registration JSONL is never treated as an empty or writable receipt ledger
+ok 70 - a damaged successful-registration JSONL is never treated as an empty or writable receipt ledger
+  ---
+  duration_ms: 5.326647
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# Subtest: duplicate completion preserves the original registration time and grants the trial once
+ok 71 - duplicate completion preserves the original registration time and grants the trial once
+  ---
+  duration_ms: 21.697569
+  type: 'test'
+  ...
+# Subtest: a completion cannot overwrite another account device or public-IP ledger row
+ok 72 - a completion cannot overwrite another account device or public-IP ledger row
+  ---
+  duration_ms: 16.227495
+  type: 'test'
+  ...
+# Subtest: legacy or inconsistent account state is held without guessing a new registration or trial
+ok 73 - legacy or inconsistent account state is held without guessing a new registration or trial
+  ---
+  duration_ms: 3.890003
+  type: 'test'
+  ...
+# Subtest: missing invitation service is an honest partial result after confirmed license registration
+ok 74 - missing invitation service is an honest partial result after confirmed license registration
+  ---
+  duration_ms: 3.540706
+  type: 'test'
+  ...
+# Subtest: invitation binding uses original registration time and is never extended by a callback retry
+ok 75 - invitation binding uses original registration time and is never extended by a callback retry
+  ---
+  duration_ms: 3.776125
+  type: 'test'
+  ...
+# Subtest: self invitations, deleted inviters and unknown identity generations do not reach the reward service
+ok 76 - self invitations, deleted inviters and unknown identity generations do not reach the reward service
+  ---
+  duration_ms: 13.872664
+  type: 'test'
+  ...
+# Subtest: binding failure or exception is not converted into a successful complete registration chain
+ok 77 - binding failure or exception is not converted into a successful complete registration chain
+  ---
+  duration_ms: 7.695122
+  type: 'test'
+  ...
+# Subtest: an already registered account cannot use completion retries to attach someone else new device/IP history
+ok 78 - an already registered account cannot use completion retries to attach someone else new device/IP history
+  ---
+  duration_ms: 3.085301
+  type: 'test'
+  ...
+# Subtest: successful reset consumes the token only after confirmed cleanup and never follows a caller account field
+ok 79 - successful reset consumes the token only after confirmed cleanup and never follows a caller account field
+  ---
+  duration_ms: 64.533537
+  type: 'test'
+  ...
+# Subtest: two concurrent reset requests execute the password effect once
+ok 80 - two concurrent reset requests execute the password effect once
+  ---
+  duration_ms: 52.568849
+  type: 'test'
+  ...
+# Subtest: different outstanding reset tokens for one account cannot run password commands in parallel
+ok 81 - different outstanding reset tokens for one account cannot run password commands in parallel
+  ---
+  duration_ms: 54.072057
+  type: 'test'
+  ...
+# Subtest: a concurrent unrelated appeal write survives reset checkpoints
+ok 82 - a concurrent unrelated appeal write survives reset checkpoints
+  ---
+  duration_ms: 38.078139
+  type: 'test'
+  ...
+# Subtest: unconfirmed privileged command result holds the credential and does not claim the password was unchanged
+ok 83 - unconfirmed privileged command result holds the credential and does not claim the password was unchanged
+  ---
+  duration_ms: 33.547586
+  type: 'test'
+  ...
+# Subtest: session or freeze failure retries only cleanup after the password checkpoint
+ok 84 - session or freeze failure retries only cleanup after the password checkpoint
+  ---
+  duration_ms: 61.337006
+  type: 'test'
+  ...
+# Subtest: expiry is rechecked after slow hashing and before any password write
+ok 85 - expiry is rechecked after slow hashing and before any password write
+  ---
+  duration_ms: 21.752826
+  type: 'test'
+  ...
+# Subtest: corrupt appeal rows are preserved instead of filtered away during reset
+ok 86 - corrupt appeal rows are preserved instead of filtered away during reset
+  ---
+  duration_ms: 3.521848
+  type: 'test'
+  ...
+# Subtest: a failed applied-checkpoint write remains uncertain and cannot repeat the effect
+ok 87 - a failed applied-checkpoint write remains uncertain and cannot repeat the effect
+  ---
+  duration_ms: 37.971812
+  type: 'test'
+  ...
+# Subtest: edited valid JSON cannot promote an unconfirmed effect to an applied password
+ok 88 - edited valid JSON cannot promote an unconfirmed effect to an applied password
+  ---
+  duration_ms: 37.360906
+  type: 'test'
+  ...
+# Subtest: only a trusted receipt for the exact account and operation can reconcile an unconfirmed command
+ok 89 - only a trusted receipt for the exact account and operation can reconcile an unconfirmed command
+  ---
+  duration_ms: 59.534661
+  type: 'test'
+  ...
+# Subtest: real SIGKILL at executing releases the lock without replaying a password write
+ok 90 - real SIGKILL at executing releases the lock without replaying a password write
+  ---
+  duration_ms: 122.28392
+  type: 'test'
+  ...
+# Subtest: real SIGKILL at applied releases the lock without replaying a password write
+ok 91 - real SIGKILL at applied releases the lock without replaying a password write
+  ---
+  duration_ms: 130.568174
+  type: 'test'
+  ...
+# Subtest: a reset credential is valid up to the last millisecond, expires at the exact deadline and cannot be replayed after done
+ok 92 - a reset credential is valid up to the last millisecond, expires at the exact deadline and cannot be replayed after done
+  ---
+  duration_ms: 3.629067
+  type: 'test'
+  ...
+# Subtest: missing or malformed expiry is an explicit unavailable credential, never a permanent reset link
+ok 93 - missing or malformed expiry is an explicit unavailable credential, never a permanent reset link
+  ---
+  duration_ms: 0.51912
+  type: 'test'
+  ...
+# Subtest: tokens cannot select an ambiguous account, corrupt owner mapping or a different appeal purpose
+ok 94 - tokens cannot select an ambiguous account, corrupt owner mapping or a different appeal purpose
+  ---
+  duration_ms: 0.396127
+  type: 'test'
+  ...
+# Subtest: approval requires an explicitly configured token lifetime instead of inventing a default
+ok 95 - approval requires an explicitly configured token lifetime instead of inventing a default
+  ---
+  duration_ms: 459.660561
+  type: 'test'
+  ...
+# Subtest: approved lifetime is persisted with issue time and an exact expiry
+ok 96 - approved lifetime is persisted with issue time and an exact expiry
+  ---
+  duration_ms: 96.745134
+  type: 'test'
+  ...
+# Subtest: the legacy approval command cannot mint a password reset for a rebind or ban appeal
+ok 97 - the legacy approval command cannot mint a password reset for a rebind or ban appeal
+  ---
+  duration_ms: 303.119105
+  type: 'test'
+  ...
+# Subtest: a rejected account lock cannot confirm recovery session closure
+ok 98 - a rejected account lock cannot confirm recovery session closure
+  ---
+  duration_ms: 10.485335
+  type: 'test'
+  ...
+# Subtest: a rejected account restore remains visibly unconfirmed and is retried without claiming restored permissions
+ok 99 - a rejected account restore remains visibly unconfirmed and is retried without claiming restored permissions
+  ---
+  duration_ms: 6.021442
+  type: 'test'
+  ...
+# Subtest: matching successful MeshCentral command receipts confirm closure and restore the original rights
+ok 100 - matching successful MeshCentral command receipts confirm closure and restore the original rights
+  ---
+  duration_ms: 4.673644
+  type: 'test'
+  ...
+# Subtest: corrupt wallets are not repaired into a different spendable or refundable balance
+ok 101 - corrupt wallets are not repaired into a different spendable or refundable balance
+  ---
+  duration_ms: 25.855639
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when missing-debit
+ok 102 - an ambiguous persisted intent is held without refund or reissuance when missing-debit
+  ---
+  duration_ms: 2.987867
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when duplicate-debit
+ok 103 - an ambiguous persisted intent is held without refund or reissuance when duplicate-debit
+  ---
+  duration_ms: 0.966272
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-cost
+ok 104 - an ambiguous persisted intent is held without refund or reissuance when wrong-cost
+  ---
+  duration_ms: 3.638451
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-plan
+ok 105 - an ambiguous persisted intent is held without refund or reissuance when wrong-plan
+  ---
+  duration_ms: 1.185597
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-owner
+ok 106 - an ambiguous persisted intent is held without refund or reissuance when wrong-owner
+  ---
+  duration_ms: 1.270893
+  type: 'test'
+  ...
+# Subtest: a committed grant survives final-receipt failure and retry without another debit or issue
+ok 107 - a committed grant survives final-receipt failure and retry without another debit or issue
+  ---
+  duration_ms: 1.726959
+  type: 'test'
+  ...
+# Subtest: an interrupted debit with no authoritative grant refunds exactly once after restart
+ok 108 - an interrupted debit with no authoritative grant refunds exactly once after restart
+  ---
+  duration_ms: 1.279586
+  type: 'test'
+  ...
+# Subtest: friends recovery revokes only the target with durable confirmation and no ban semantics
+ok 109 - friends recovery revokes only the target with durable confirmation and no ban semantics
+  ---
+  duration_ms: 22.718391
+  type: 'test'
+  ...
+# Subtest: forum recovery revokes only the target with durable confirmation and no ban semantics
+ok 110 - forum recovery revokes only the target with durable confirmation and no ban semantics
+  ---
+  duration_ms: 11.628459
+  type: 'test'
+  ...
+# Subtest: social persistence failure, corrupt files and unknown live cleanup never confirm recovery
+ok 111 - social persistence failure, corrupt files and unknown live cleanup never confirm recovery
+  ---
+  duration_ms: 30.251381
+  type: 'test'
+  ...
+# Subtest: a different on-disk snapshot or quarantined chat file is held without overwriting it
+ok 112 - a different on-disk snapshot or quarantined chat file is held without overwriting it
+  ---
+  duration_ms: 8.412916
+  type: 'test'
+  ...
+# Subtest: chat exposes a dedicated recovery revoker instead of swallowing failure through the ban helper
+ok 113 - chat exposes a dedicated recovery revoker instead of swallowing failure through the ban helper
+  ---
+  duration_ms: 17.196664
+  type: 'test'
+  ...
+# Subtest: a never-persisted empty session authority confirms zero without inventing or overwriting a data file
+ok 114 - a never-persisted empty session authority confirms zero without inventing or overwriting a data file
+  ---
+  duration_ms: 13.727805
+  type: 'test'
+  ...
+# Subtest: actual neutral friends/forum route bodies enforce internal authority and leave profile status unchanged
+ok 115 - actual neutral friends/forum route bodies enforce internal authority and leave profile status unchanged
+  ---
+  duration_ms: 43.440327
+  type: 'test'
+  ...
+1..115
+# tests 115
+# suites 0
+# pass 115
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5488.693605

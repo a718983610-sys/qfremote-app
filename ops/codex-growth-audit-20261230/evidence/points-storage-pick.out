@@ -1,0 +1,6 @@
+Auto-merging server/ext/server.js
+[detached HEAD b9724bd] fix(points): preserve damaged ledgers and reject stale cached writes
+ Date: Wed Dec 30 10:50:11 2026 +0800
+ 3 files changed, 130 insertions(+), 17 deletions(-)
+ create mode 100644 server/ext/points-store.cjs
+ create mode 100644 server/ext/test-growth-points-storage.cjs

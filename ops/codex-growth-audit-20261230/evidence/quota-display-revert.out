@@ -1,0 +1,5 @@
+[detached HEAD 5127901] Revert "fix(quota): preserve unlimited Pro caps and the standard 2+2 protocol in client views"
+ Date: Wed Dec 30 11:17:09 2026 +0800
+ 8 files changed, 15 insertions(+), 75 deletions(-)
+ delete mode 100644 android-app/test/growth_quota_test.dart
+ delete mode 100644 server/ext/test-growth-quota-display.cjs

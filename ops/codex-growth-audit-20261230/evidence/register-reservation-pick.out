@@ -1,0 +1,6 @@
+Auto-merging server/register/server.js
+[detached HEAD 6f5726a] fix(register): persist exclusive create claims and retain uncertain remote outcomes
+ Date: Wed Dec 30 10:45:10 2026 +0800
+ 3 files changed, 235 insertions(+)
+ create mode 100644 server/ext/test-growth-register-reservation.cjs
+ create mode 100644 server/register/registration-reservations.cjs

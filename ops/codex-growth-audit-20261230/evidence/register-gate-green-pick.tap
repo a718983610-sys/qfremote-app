@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: registration cannot create an account when the registration authority is unavailable null
+ok 1 - registration cannot create an account when the registration authority is unavailable null
+  ---
+  duration_ms: 62.342079
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":false}
+ok 2 - registration cannot create an account when the registration authority is unavailable {"ok":false}
+  ---
+  duration_ms: 6.242419
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":true}
+ok 3 - registration cannot create an account when the registration authority is unavailable {"ok":true}
+  ---
+  duration_ms: 1.851343
+  type: 'test'
+  ...
+# Subtest: registration cannot create an account when the registration authority is unavailable {"ok":true,"allow":"yes"}
+ok 4 - registration cannot create an account when the registration authority is unavailable {"ok":true,"allow":"yes"}
+  ---
+  duration_ms: 3.645671
+  type: 'test'
+  ...
+# Subtest: unverified registration origin is an operational error, distinct from an existing-account rejection
+ok 5 - unverified registration origin is an operational error, distinct from an existing-account rejection
+  ---
+  duration_ms: 7.962047
+  type: 'test'
+  ...
+# Subtest: a verified registration gate preserves the existing successful create path
+ok 6 - a verified registration gate preserves the existing successful create path
+  ---
+  duration_ms: 2.791596
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 304.64927

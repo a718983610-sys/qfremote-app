@@ -1,0 +1,5 @@
+Auto-merging server/register/server.js
+[detached HEAD 4d90faf] fix(register): expose partial creation and reject unconfirmed license and disk receipts
+ Date: Wed Dec 30 10:45:10 2026 +0800
+ 2 files changed, 63 insertions(+), 2 deletions(-)
+ create mode 100644 server/ext/test-growth-register-receipt.cjs

@@ -1,0 +1,5 @@
+Auto-merging server/register/server.js
+[detached HEAD b36a3e7] Revert "fix(register): require a confirmed registration gate before creating an account"
+ Date: Wed Dec 30 11:16:38 2026 +0800
+ 2 files changed, 1 insertion(+), 55 deletions(-)
+ delete mode 100644 server/ext/test-growth-register-gate.cjs

@@ -1,0 +1,217 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# Subtest: duplicate completion preserves the original registration time and grants the trial once
+not ok 1 - duplicate completion preserves the original registration time and grants the trial once
+  ---
+  duration_ms: 45.16367
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:28:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + '{"version":1,"accounts":{"alice123":{"username":"alice123","createdAt":1796083200000,"legacy":false,"trial":{"startAt":1796083200000,"expiresMs":1796342400000},"contactEmail":null,"trialKeyId":"key_c92daf19d376"}},"keys":{"key_c92daf19d376":{"id":"key_c92daf19d376","str":"PKTTG-DVSB5-Z4UT7-GYGNR-97UAY","username":"alice123","plan":"trial","planName":"QFRemote 试用套餐","source":"free","createdAt":1796083200000,"lifecycle":"activated","link":"normal","timing":"active","expiresBaseMs":1796342400000,"activatedAt":1796083200000,"extraDays":0,"pausedAccumMs":0,"pauseStartMs":null,"remainingSecAtRecycle":null,"slots":{"pc":[],"mobile":[]},"everBanned":false,"transferredOnce":false,"orderId":null,"issuedBy":"register","revokedReason":null,"revokedBanId":null}},"keyStrHashes":{"b37f25107b4b61c396c1e2df564e2a15a4ee710d279efc07561a8e4e33a64150":"key_c92daf19d376"},"bans":[],"orders":{},"grantsByOrder":{},"deviceAccounts":{},"regLedger":{"byDevice":{"device-A":{"username":"alice123","at":1796090400000}},"byIp":{"8.8.8.8":{"username":"alice123","at":1796090400000}}},"bindAbuse":{},"deviceReviews":[],"transfers":[],"shadowEvents":[],"audit":[]}'
+    - '{"version":1,"accounts":{"alice123":{"username":"alice123","createdAt":1796083200000,"legacy":false,"trial":{"startAt":1796083200000,"expiresMs":1796342400000},"contactEmail":null,"trialKeyId":"key_c92daf19d376"}},"keys":{"key_c92daf19d376":{"id":"key_c92daf19d376","str":"PKTTG-DVSB5-Z4UT7-GYGNR-97UAY","username":"alice123","plan":"trial","planName":"QFRemote 试用套餐","source":"free","createdAt":1796083200000,"lifecycle":"activated","link":"normal","timing":"active","expiresBaseMs":1796342400000,"activatedAt":1796083200000,"extraDays":0,"pausedAccumMs":0,"pauseStartMs":null,"remainingSecAtRecycle":null,"slots":{"pc":[],"mobile":[]},"everBanned":false,"transferredOnce":false,"orderId":null,"issuedBy":"register","revokedReason":null,"revokedBanId":null}},"keyStrHashes":{"b37f25107b4b61c396c1e2df564e2a15a4ee710d279efc07561a8e4e33a64150":"key_c92daf19d376"},"bans":[],"orders":{},"grantsByOrder":{},"deviceAccounts":{},"regLedger":{"byDevice":{"device-A":{"username":"alice123","at":1796083200000}},"byIp":{"8.8.8.8":{"username":"alice123","at":1796083200000}}},"bindAbuse":{},"deviceReviews":[],"transfers":[],"shadowEvents":[],"audit":[]}'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: '{"version":1,"accounts":{"alice123":{"username":"alice123","createdAt":1796083200000,"legacy":false,"trial":{"startAt":1796083200000,"expiresMs":1796342400000},"contactEmail":null,"trialKeyId":"key_c92daf19d376"}},"keys":{"key_c92daf19d376":{"id":"key_c92daf19d376","str":"PKTTG-DVSB5-Z4UT7-GYGNR-97UAY","username":"alice123","plan":"trial","planName":"QFRemote 试用套餐","source":"free","createdAt":1796083200000,"lifecycle":"activated","link":"normal","timing":"active","expiresBaseMs":1796342400000,"activatedAt":1796083200000,"extraDays":0,"pausedAccumMs":0,"pauseStartMs":null,"remainingSecAtRecycle":null,"slots":{"pc":[],"mobile":[]},"everBanned":false,"transferredOnce":false,"orderId":null,"issuedBy":"register","revokedReason":null,"revokedBanId":null}},"keyStrHashes":{"b37f25107b4b61c396c1e2df564e2a15a4ee710d279efc07561a8e4e33a64150":"key_c92daf19d376"},"bans":[],"orders":{},"grantsByOrder":{},"deviceAccounts":{},"regLedger":{"byDevice":{"device-A":{"username":"alice123","at":1796083200000}},"byIp":{"8.8.8.8":{"username":"alice123","at":1796083200000}}},"bindAbuse":{},"deviceReviews":[],"transfers":[],"shadowEvents":[],"audit":[]}'
+  actual: '{"version":1,"accounts":{"alice123":{"username":"alice123","createdAt":1796083200000,"legacy":false,"trial":{"startAt":1796083200000,"expiresMs":1796342400000},"contactEmail":null,"trialKeyId":"key_c92daf19d376"}},"keys":{"key_c92daf19d376":{"id":"key_c92daf19d376","str":"PKTTG-DVSB5-Z4UT7-GYGNR-97UAY","username":"alice123","plan":"trial","planName":"QFRemote 试用套餐","source":"free","createdAt":1796083200000,"lifecycle":"activated","link":"normal","timing":"active","expiresBaseMs":1796342400000,"activatedAt":1796083200000,"extraDays":0,"pausedAccumMs":0,"pauseStartMs":null,"remainingSecAtRecycle":null,"slots":{"pc":[],"mobile":[]},"everBanned":false,"transferredOnce":false,"orderId":null,"issuedBy":"register","revokedReason":null,"revokedBanId":null}},"keyStrHashes":{"b37f25107b4b61c396c1e2df564e2a15a4ee710d279efc07561a8e4e33a64150":"key_c92daf19d376"},"bans":[],"orders":{},"grantsByOrder":{},"deviceAccounts":{},"regLedger":{"byDevice":{"device-A":{"username":"alice123","at":1796090400000}},"byIp":{"8.8.8.8":{"username":"alice123","at":1796090400000}}},"bindAbuse":{},"deviceReviews":[],"transfers":[],"shadowEvents":[],"audit":[]}'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:33:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: a completion cannot overwrite another account device or public-IP ledger row
+not ok 2 - a completion cannot overwrite another account device or public-IP ledger row
+  ---
+  duration_ms: 13.166348
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:36:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:42:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: legacy or inconsistent account state is held without guessing a new registration or trial
+not ok 3 - legacy or inconsistent account state is held without guessing a new registration or trial
+  ---
+  duration_ms: 13.196984
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:46:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:50:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: missing invitation service is an honest partial result after confirmed license registration
+not ok 4 - missing invitation service is an honest partial result after confirmed license registration
+  ---
+  duration_ms: 6.804122
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:53:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:56:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: invitation binding uses original registration time and is never extended by a callback retry
+not ok 5 - invitation binding uses original registration time and is never extended by a callback retry
+  ---
+  duration_ms: 8.975744
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:69:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + 1796086800000
+    - 1796083200000
+            ^
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 1796083200000
+  actual: 1796086800000
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:76:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: self invitations, deleted inviters and unknown identity generations do not reach the reward service
+not ok 6 - self invitations, deleted inviters and unknown identity generations do not reach the reward service
+  ---
+  duration_ms: 5.700777
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:78:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:81:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: binding failure or exception is not converted into a successful complete registration chain
+not ok 7 - binding failure or exception is not converted into a successful complete registration chain
+  ---
+  duration_ms: 6.096593
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:94:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:100:12)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: an already registered account cannot use completion retries to attach someone else new device/IP history
+not ok 8 - an already registered account cannot use completion retries to attach someone else new device/IP history
+  ---
+  duration_ms: 15.876775
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:105:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-registration-completion.cjs:109:10)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 0
+# fail 8
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 259.431996

@@ -1,0 +1,6 @@
+Auto-merging server/register/server.js
+[detached HEAD 397efe1] fix(register): preserve corrupt state and reject stale registration ledger writes
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 3 files changed, 164 insertions(+), 6 deletions(-)
+ create mode 100644 server/ext/test-growth-register-state.cjs
+ create mode 100644 server/register/registration-state.cjs

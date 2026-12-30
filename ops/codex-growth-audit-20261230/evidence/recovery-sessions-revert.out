@@ -1,0 +1,8 @@
+Auto-merging server/ext/server.js
+[detached HEAD a96c885] Revert "fix(recovery): confirm persisted local and remote session revocation before completion"
+ Date: Wed Dec 30 11:17:23 2026 +0800
+ 8 files changed, 376 deletions(-)
+ delete mode 100644 server/ext/recovery-session-revoke.cjs
+ delete mode 100644 server/ext/recovery-social-sessions.cjs
+ delete mode 100644 server/ext/test-growth-recovery-sessions.cjs
+ delete mode 100644 server/ext/test-growth-social-recovery.cjs

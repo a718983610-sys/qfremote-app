@@ -1,0 +1,58 @@
+TAP version 13
+# Subtest: corrupt wallets are not repaired into a different spendable or refundable balance
+ok 1 - corrupt wallets are not repaired into a different spendable or refundable balance
+  ---
+  duration_ms: 37.397715
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when missing-debit
+ok 2 - an ambiguous persisted intent is held without refund or reissuance when missing-debit
+  ---
+  duration_ms: 2.741112
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when duplicate-debit
+ok 3 - an ambiguous persisted intent is held without refund or reissuance when duplicate-debit
+  ---
+  duration_ms: 1.035594
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-cost
+ok 4 - an ambiguous persisted intent is held without refund or reissuance when wrong-cost
+  ---
+  duration_ms: 1.18109
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-plan
+ok 5 - an ambiguous persisted intent is held without refund or reissuance when wrong-plan
+  ---
+  duration_ms: 2.690135
+  type: 'test'
+  ...
+# Subtest: an ambiguous persisted intent is held without refund or reissuance when wrong-owner
+ok 6 - an ambiguous persisted intent is held without refund or reissuance when wrong-owner
+  ---
+  duration_ms: 0.88426
+  type: 'test'
+  ...
+# Subtest: a committed grant survives final-receipt failure and retry without another debit or issue
+ok 7 - a committed grant survives final-receipt failure and retry without another debit or issue
+  ---
+  duration_ms: 1.416008
+  type: 'test'
+  ...
+# Subtest: an interrupted debit with no authoritative grant refunds exactly once after restart
+ok 8 - an interrupted debit with no authoritative grant refunds exactly once after restart
+  ---
+  duration_ms: 9.757748
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 207.20682

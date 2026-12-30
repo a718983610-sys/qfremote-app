@@ -1,0 +1,88 @@
+TAP version 13
+# Subtest: successful reset consumes the token only after confirmed cleanup and never follows a caller account field
+ok 1 - successful reset consumes the token only after confirmed cleanup and never follows a caller account field
+  ---
+  duration_ms: 73.715279
+  type: 'test'
+  ...
+# Subtest: two concurrent reset requests execute the password effect once
+ok 2 - two concurrent reset requests execute the password effect once
+  ---
+  duration_ms: 349.487682
+  type: 'test'
+  ...
+# Subtest: different outstanding reset tokens for one account cannot run password commands in parallel
+ok 3 - different outstanding reset tokens for one account cannot run password commands in parallel
+  ---
+  duration_ms: 58.454128
+  type: 'test'
+  ...
+# Subtest: a concurrent unrelated appeal write survives reset checkpoints
+ok 4 - a concurrent unrelated appeal write survives reset checkpoints
+  ---
+  duration_ms: 58.068832
+  type: 'test'
+  ...
+# Subtest: unconfirmed privileged command result holds the credential and does not claim the password was unchanged
+ok 5 - unconfirmed privileged command result holds the credential and does not claim the password was unchanged
+  ---
+  duration_ms: 30.380202
+  type: 'test'
+  ...
+# Subtest: session or freeze failure retries only cleanup after the password checkpoint
+ok 6 - session or freeze failure retries only cleanup after the password checkpoint
+  ---
+  duration_ms: 82.11858
+  type: 'test'
+  ...
+# Subtest: expiry is rechecked after slow hashing and before any password write
+ok 7 - expiry is rechecked after slow hashing and before any password write
+  ---
+  duration_ms: 19.645953
+  type: 'test'
+  ...
+# Subtest: corrupt appeal rows are preserved instead of filtered away during reset
+ok 8 - corrupt appeal rows are preserved instead of filtered away during reset
+  ---
+  duration_ms: 5.657292
+  type: 'test'
+  ...
+# Subtest: a failed applied-checkpoint write remains uncertain and cannot repeat the effect
+ok 9 - a failed applied-checkpoint write remains uncertain and cannot repeat the effect
+  ---
+  duration_ms: 41.922349
+  type: 'test'
+  ...
+# Subtest: edited valid JSON cannot promote an unconfirmed effect to an applied password
+ok 10 - edited valid JSON cannot promote an unconfirmed effect to an applied password
+  ---
+  duration_ms: 32.634712
+  type: 'test'
+  ...
+# Subtest: only a trusted receipt for the exact account and operation can reconcile an unconfirmed command
+ok 11 - only a trusted receipt for the exact account and operation can reconcile an unconfirmed command
+  ---
+  duration_ms: 63.611114
+  type: 'test'
+  ...
+# Subtest: real SIGKILL at executing releases the lock without replaying a password write
+ok 12 - real SIGKILL at executing releases the lock without replaying a password write
+  ---
+  duration_ms: 159.615842
+  type: 'test'
+  ...
+# Subtest: real SIGKILL at applied releases the lock without replaying a password write
+ok 13 - real SIGKILL at applied releases the lock without replaying a password write
+  ---
+  duration_ms: 131.335086
+  type: 'test'
+  ...
+1..13
+# tests 13
+# suites 0
+# pass 13
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1275.050048

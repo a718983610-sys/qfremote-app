@@ -1,0 +1,109 @@
+TAP version 13
+# Subtest: registration forwards and durably retains the supplied invitation code without guessing identity
+not ok 1 - registration forwards and durably retains the supplied invitation code without guessing identity
+  ---
+  duration_ms: 34.548172
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:32:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    + actual - expected
+    
+    + undefined
+    - 'CODE0001'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 'CODE0001'
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:34:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: old or incomplete license replies cannot silently discard a requested invitation
+not ok 2 - old or incomplete license replies cannot silently discard a requested invitation
+  ---
+  duration_ms: 3.662778
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:41:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:45:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: a known declined invitation is reported honestly and its receipt is retained
+not ok 3 - a known declined invitation is reported honestly and its receipt is retained
+  ---
+  duration_ms: 3.542098
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:54:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:57:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: malformed invitation transport is rejected before account creation
+not ok 4 - malformed invitation transport is rejected before account creation
+  ---
+  duration_ms: 4.636561
+  type: 'test'
+  location: '/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:61:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    Expected values to be strictly equal:
+    
+    true !== false
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: false
+  actual: true
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/growth-audit/tmp/growth-commit-check-v3p_fqm8/worktree/server/ext/test-growth-invitation-intent.cjs:64:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+# Subtest: ordinary registration has no invitation dependency
+ok 5 - ordinary registration has no invitation dependency
+  ---
+  duration_ms: 3.144219
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 1
+# fail 4
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 198.684293

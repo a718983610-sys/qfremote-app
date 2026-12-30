@@ -1,0 +1,36 @@
+TAP version 13
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# Subtest: Pro point redemption respects the published Shanghai monthly and annual limits
+ok 1 - Pro point redemption respects the published Shanghai monthly and annual limits
+  ---
+  duration_ms: 41.526231
+  type: 'test'
+  ...
+# Subtest: quota reads the authoritative Pro grants even when point ledger rows have been truncated
+ok 2 - quota reads the authoritative Pro grants even when point ledger rows have been truncated
+  ---
+  duration_ms: 1.40382
+  type: 'test'
+  ...
+# Subtest: unavailable, malformed and conflicting grant evidence never turns into empty quota history
+ok 3 - unavailable, malformed and conflicting grant evidence never turns into empty quota history
+  ---
+  duration_ms: 0.493401
+  type: 'test'
+  ...
+# Subtest: two serialized Pro requests grant and debit once, with retries blocked by the committed grant
+ok 4 - two serialized Pro requests grant and debit once, with retries blocked by the committed grant
+  ---
+  duration_ms: 25.881907
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 217.412299

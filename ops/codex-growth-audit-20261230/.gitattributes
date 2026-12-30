@@ -1,0 +1,2 @@
+# Preserve the test runner's raw diagnostic indentation in recorded evidence.
+evidence/*.tap -whitespace

@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: Windows preserves the explicit unlimited sentinel and defaults to 2+2
+ok 1 - Windows preserves the explicit unlimited sentinel and defaults to 2+2
+  ---
+  duration_ms: 1.087191
+  type: 'test'
+  ...
+# Subtest: Windows actual quota rendering shows unlimited instead of a standard fallback for Pro
+ok 2 - Windows actual quota rendering shows unlimited instead of a standard fallback for Pro
+  ---
+  duration_ms: 3.001297
+  type: 'test'
+  ...
+# Subtest: the generated account-status page renders the server Pro quota as unlimited
+ok 3 - the generated account-status page renders the server Pro quota as unlimited
+  ---
+  duration_ms: 7.980504
+  type: 'test'
+  ...
+# Subtest: Android pure Dart parser agrees with the same authoritative quota protocol
+ok 4 - Android pure Dart parser agrees with the same authoritative quota protocol
+  ---
+  duration_ms: 585.295151
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 675.896476

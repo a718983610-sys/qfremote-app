@@ -1,0 +1,5 @@
+Auto-merging server/ext/server.js
+[detached HEAD ca3254b] Revert "fix(points): restore Pro redemption quota using the authoritative grant history"
+ Date: Wed Dec 30 11:16:16 2026 +0800
+ 3 files changed, 2 insertions(+), 89 deletions(-)
+ delete mode 100644 server/ext/test-growth-pro-quota.cjs

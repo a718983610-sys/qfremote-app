@@ -1,0 +1,6 @@
+Auto-merging server/register/server.js
+[detached HEAD 152814c] Revert "fix(register): persist exclusive create claims and retain uncertain remote outcomes"
+ Date: Wed Dec 30 11:16:54 2026 +0800
+ 3 files changed, 235 deletions(-)
+ delete mode 100644 server/ext/test-growth-register-reservation.cjs
+ delete mode 100644 server/register/registration-reservations.cjs

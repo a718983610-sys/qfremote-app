@@ -1,0 +1,5 @@
+Auto-merging server/ext/server.js
+[detached HEAD 74cfea7] Revert "fix(quota): enforce the existing G3 limit consistently across admission routes"
+ Date: Wed Dec 30 11:17:15 2026 +0800
+ 2 files changed, 4 insertions(+), 43 deletions(-)
+ delete mode 100644 server/ext/test-growth-quota-enforcement.cjs

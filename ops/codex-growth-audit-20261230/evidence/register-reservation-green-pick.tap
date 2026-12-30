@@ -1,0 +1,40 @@
+TAP version 13
+# Subtest: parallel real processes cannot both reserve the same registration IP
+ok 1 - parallel real processes cannot both reserve the same registration IP
+  ---
+  duration_ms: 197.944623
+  type: 'test'
+  ...
+# Subtest: pending and confirmed-created claims survive restart without adopting an account by IP or device
+ok 2 - pending and confirmed-created claims survive restart without adopting an account by IP or device
+  ---
+  duration_ms: 59.762196
+  type: 'test'
+  ...
+# Subtest: SIGKILL preserves an unconfirmed create reservation and never steals it by elapsed time
+ok 3 - SIGKILL preserves an unconfirmed create reservation and never steals it by elapsed time
+  ---
+  duration_ms: 129.636593
+  type: 'test'
+  ...
+# Subtest: a damaged reservation file or failed write is preserved and never grants a claim
+ok 4 - a damaged reservation file or failed write is preserved and never grants a claim
+  ---
+  duration_ms: 15.166342
+  type: 'test'
+  ...
+# Subtest: the actual registration handler serializes competing creates before a successful ledger commit
+ok 5 - the actual registration handler serializes competing creates before a successful ledger commit
+  ---
+  duration_ms: 81.981216
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 639.213708

@@ -1,0 +1,692 @@
+{
+  "base": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+  "head": "40e6ece48fe743a702c6d6acb76c38d0bf0c3cbb",
+  "foundation": "733754192b072b18a15dcfa55fd3553b515c77d5",
+  "fixes": [
+    {
+      "rev": "62a4bd7f149e62cb054fb30a1c407f280eba279c",
+      "name": "pro-quota",
+      "tests": [
+        "server/ext/test-growth-pro-quota.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 116,
+        "pass": 116,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "e223cb0d9bcba8e1244db7e3bf39362b1847a544",
+      "name": "settlement",
+      "tests": [
+        "server/ext/test-growth-settlement.cjs"
+      ],
+      "red-parent": {
+        "tests": 8,
+        "pass": 4,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 112,
+        "pass": 112,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "1ebd4518f1f07dc3f5c517bf584e53b9e829ef93",
+      "name": "register-gate",
+      "tests": [
+        "server/ext/test-growth-register-gate.cjs"
+      ],
+      "red-parent": {
+        "tests": 6,
+        "pass": 1,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 114,
+        "pass": 114,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "4749994d63555c1211646e2f1a03daf9f39cf711",
+      "name": "register-receipt",
+      "tests": [
+        "server/ext/test-growth-register-receipt.cjs"
+      ],
+      "red-parent": {
+        "tests": 10,
+        "pass": 2,
+        "fail": 8,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 10,
+        "pass": 10,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 110,
+        "pass": 110,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "e7329d9de10b06384089f64aba526f7b04f4d26b",
+      "name": "register-reservation",
+      "tests": [
+        "server/ext/test-growth-register-reservation.cjs"
+      ],
+      "red-parent": {
+        "tests": 5,
+        "pass": 0,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 115,
+        "pass": 115,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "43bf8c9dd0c72cd9a351c9a6e1f2d2c4d832b13c",
+      "name": "reset-token",
+      "tests": [
+        "server/ext/test-growth-reset-token.cjs"
+      ],
+      "red-parent": {
+        "tests": 6,
+        "pass": 0,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 114,
+        "pass": 114,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "a6678e21545e75d3f543a86c5ad7f78a77fc34cf",
+      "name": "quota-display",
+      "tests": [
+        "server/ext/test-growth-quota-display.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 116,
+        "pass": 116,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "96f883bfadeba89b1ca0821475d421125456cb4a",
+      "name": "quota-enforcement",
+      "tests": [
+        "server/ext/test-growth-quota-enforcement.cjs"
+      ],
+      "red-parent": {
+        "tests": 2,
+        "pass": 1,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 118,
+        "pass": 118,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "b84a146be9f474ba665f5976af0fda151815dd3d",
+      "name": "recovery-sessions",
+      "tests": [
+        "server/ext/test-growth-recovery-sessions.cjs",
+        "server/ext/test-growth-social-recovery.cjs"
+      ],
+      "red-parent": {
+        "tests": 14,
+        "pass": 1,
+        "fail": 13,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 14,
+        "pass": 14,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 106,
+        "pass": 106,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "4ec25a78a88f13b9a689a3784b96a925589ca25e",
+      "name": "internal-receipts",
+      "tests": [
+        "server/ext/test-growth-internal-receipts.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 116,
+        "pass": 116,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "9a2f67db5dab2c01b1ad36e48e72d34989e70c2b",
+      "name": "register-state",
+      "tests": [
+        "server/ext/test-growth-register-state.cjs"
+      ],
+      "red-parent": {
+        "tests": 5,
+        "pass": 0,
+        "fail": 5,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 115,
+        "pass": 115,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "356eccbc0cd6a4ca90f5d86f15bd5f8d4e37d1c9",
+      "name": "reset-flow",
+      "tests": [
+        "server/ext/test-growth-reset-flow.cjs"
+      ],
+      "red-parent": {
+        "tests": 13,
+        "pass": 1,
+        "fail": 12,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 13,
+        "pass": 13,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 107,
+        "pass": 107,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "3696e22e2eff8822041e3d00b168cdab60d437ca",
+      "name": "credential-writer",
+      "tests": [
+        "server/ext/test-growth-credential-writer.cjs"
+      ],
+      "red-parent": {
+        "tests": 7,
+        "pass": 1,
+        "fail": 6,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 113,
+        "pass": 113,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "76988dc6d2b339017b5bb0381063f40686fa6a90",
+      "name": "admin-create",
+      "tests": [
+        "server/ext/test-growth-admin-create.cjs"
+      ],
+      "red-parent": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 115,
+        "pass": 115,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "7155d7947c0f4001737d817f6180ef56a6bda126",
+      "name": "registration-completion",
+      "tests": [
+        "server/ext/test-growth-registration-completion.cjs"
+      ],
+      "red-parent": {
+        "tests": 8,
+        "pass": 0,
+        "fail": 8,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 8,
+        "pass": 8,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 112,
+        "pass": 112,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "03472a6c715bac85bb4fe63d0a29b13590ff44df",
+      "name": "invitation-intent",
+      "tests": [
+        "server/ext/test-growth-invitation-intent.cjs"
+      ],
+      "red-parent": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 115,
+        "pass": 115,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "47d352fc7ac6eb9175dc3dd2ad6fcfdbcd1c7c2c",
+      "name": "campaign-boundary",
+      "tests": [
+        "server/ext/test-growth-campaign-boundary.cjs"
+      ],
+      "red-parent": {
+        "tests": 4,
+        "pass": 0,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 116,
+        "pass": 116,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "1311baf69b303a9e6d197c30cdc3e5de663e03a8",
+      "name": "session-ack",
+      "tests": [
+        "server/ext/test-growth-session-ack.cjs"
+      ],
+      "red-parent": {
+        "tests": 3,
+        "pass": 1,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 117,
+        "pass": 117,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    },
+    {
+      "rev": "40e6ece48fe743a702c6d6acb76c38d0bf0c3cbb",
+      "name": "points-storage",
+      "tests": [
+        "server/ext/test-growth-points-storage.cjs"
+      ],
+      "red-parent": {
+        "tests": 7,
+        "pass": 3,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 1
+      },
+      "pick": true,
+      "green-pick": {
+        "tests": 7,
+        "pass": 7,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      },
+      "revert": true,
+      "green-revert": {
+        "tests": 113,
+        "pass": 113,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0,
+        "exit": 0
+      }
+    }
+  ]
+}

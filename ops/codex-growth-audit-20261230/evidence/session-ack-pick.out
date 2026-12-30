@@ -1,0 +1,5 @@
+Auto-merging server/ext/server.js
+[detached HEAD 5961a5f] fix(recovery): require successful MeshCentral lock and restore acknowledgements
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 2 files changed, 43 insertions(+), 1 deletion(-)
+ create mode 100644 server/ext/test-growth-session-ack.cjs

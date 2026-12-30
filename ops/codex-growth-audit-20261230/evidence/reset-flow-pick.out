@@ -1,0 +1,9 @@
+Auto-merging server/ext/server.js
+Auto-merging server/loginshim/appeal-admin.js
+Auto-merging server/loginshim/server.js
+[detached HEAD 0222aca] fix(recovery): journal one-time password changes and resume only confirmed cleanup
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 6 files changed, 570 insertions(+), 88 deletions(-)
+ create mode 100644 server/ext/test-growth-reset-flow.cjs
+ create mode 100644 server/loginshim/appeal-store.cjs
+ create mode 100644 server/loginshim/password-reset-flow.cjs

@@ -1,0 +1,6 @@
+Auto-merging server/ext/server.js
+[detached HEAD e25905f] fix(register): make completion idempotent and report unconfirmed invitations honestly
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 3 files changed, 199 insertions(+), 23 deletions(-)
+ create mode 100644 server/ext/registration-completion.cjs
+ create mode 100644 server/ext/test-growth-registration-completion.cjs

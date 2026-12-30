@@ -1,0 +1,5 @@
+Auto-merging server/ext/server.js
+[detached HEAD 70e45f7] fix(register): stop reconstructing account creation success from record age
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 2 files changed, 83 insertions(+), 45 deletions(-)
+ create mode 100644 server/ext/test-growth-admin-create.cjs

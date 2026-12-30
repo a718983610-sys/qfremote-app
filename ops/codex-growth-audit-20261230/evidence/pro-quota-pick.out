@@ -1,0 +1,4 @@
+[detached HEAD 3c028ad] fix(points): restore Pro redemption quota using the authoritative grant history
+ Date: Wed Dec 30 10:45:10 2026 +0800
+ 3 files changed, 89 insertions(+), 2 deletions(-)
+ create mode 100644 server/ext/test-growth-pro-quota.cjs

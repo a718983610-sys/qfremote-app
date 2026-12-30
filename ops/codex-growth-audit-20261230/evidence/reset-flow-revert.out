@@ -1,0 +1,7 @@
+Auto-merging server/ext/server.js
+[detached HEAD a240e62] Revert "fix(recovery): journal one-time password changes and resume only confirmed cleanup"
+ Date: Wed Dec 30 11:17:52 2026 +0800
+ 6 files changed, 88 insertions(+), 570 deletions(-)
+ delete mode 100644 server/ext/test-growth-reset-flow.cjs
+ delete mode 100644 server/loginshim/appeal-store.cjs
+ delete mode 100644 server/loginshim/password-reset-flow.cjs

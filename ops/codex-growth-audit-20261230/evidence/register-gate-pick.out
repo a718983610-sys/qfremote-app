@@ -1,0 +1,4 @@
+[detached HEAD a8e9a7d] fix(register): require a confirmed registration gate before creating an account
+ Date: Wed Dec 30 10:45:10 2026 +0800
+ 2 files changed, 55 insertions(+), 1 deletion(-)
+ create mode 100644 server/ext/test-growth-register-gate.cjs

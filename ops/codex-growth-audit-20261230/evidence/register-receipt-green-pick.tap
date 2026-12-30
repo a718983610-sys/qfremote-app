@@ -1,0 +1,70 @@
+TAP version 13
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt=null
+ok 1 - created account is reported as pending when license completion fails, admin=false receipt=null
+  ---
+  duration_ms: 25.027723
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt={"ok":false}
+ok 2 - created account is reported as pending when license completion fails, admin=false receipt={"ok":false}
+  ---
+  duration_ms: 3.252008
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=false receipt={"ok":"yes"}
+ok 3 - created account is reported as pending when license completion fails, admin=false receipt={"ok":"yes"}
+  ---
+  duration_ms: 1.716503
+  type: 'test'
+  ...
+# Subtest: failed receipt storage is not successful registration, admin=false
+ok 4 - failed receipt storage is not successful registration, admin=false
+  ---
+  duration_ms: 2.600072
+  type: 'test'
+  ...
+# Subtest: all confirmed stages preserve successful registration, admin=false
+ok 5 - all confirmed stages preserve successful registration, admin=false
+  ---
+  duration_ms: 3.107414
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt=null
+ok 6 - created account is reported as pending when license completion fails, admin=true receipt=null
+  ---
+  duration_ms: 1.965853
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt={"ok":false}
+ok 7 - created account is reported as pending when license completion fails, admin=true receipt={"ok":false}
+  ---
+  duration_ms: 1.567383
+  type: 'test'
+  ...
+# Subtest: created account is reported as pending when license completion fails, admin=true receipt={"ok":"yes"}
+ok 8 - created account is reported as pending when license completion fails, admin=true receipt={"ok":"yes"}
+  ---
+  duration_ms: 1.5996
+  type: 'test'
+  ...
+# Subtest: failed receipt storage is not successful registration, admin=true
+ok 9 - failed receipt storage is not successful registration, admin=true
+  ---
+  duration_ms: 2.127873
+  type: 'test'
+  ...
+# Subtest: all confirmed stages preserve successful registration, admin=true
+ok 10 - all confirmed stages preserve successful registration, admin=true
+  ---
+  duration_ms: 2.104839
+  type: 'test'
+  ...
+1..10
+# tests 10
+# suites 0
+# pass 10
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 180.226629

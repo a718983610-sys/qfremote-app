@@ -1,0 +1,6 @@
+Auto-merging server/ext/server.js
+[detached HEAD 84b72a0] fix(growth): close invitation entry at the published Shanghai deadline
+ Date: Wed Dec 30 10:45:11 2026 +0800
+ 3 files changed, 59 insertions(+), 3 deletions(-)
+ create mode 100644 server/ext/growth-activity-policy.cjs
+ create mode 100644 server/ext/test-growth-campaign-boundary.cjs

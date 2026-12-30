@@ -1,0 +1,94 @@
+TAP version 13
+# Subtest: recovery invalidates only the target web, local and native sessions with persisted receipts
+ok 1 - recovery invalidates only the target web, local and native sessions with persisted receipts
+  ---
+  duration_ms: 24.290131
+  type: 'test'
+  ...
+# Subtest: failed sessionsFile persistence remains unconfirmed and a repaired retry finishes
+ok 2 - failed sessionsFile persistence remains unconfirmed and a repaired retry finishes
+  ---
+  duration_ms: 8.049276
+  type: 'test'
+  ...
+# Subtest: failed revokedFile persistence remains unconfirmed and a repaired retry finishes
+ok 3 - failed revokedFile persistence remains unconfirmed and a repaired retry finishes
+  ---
+  duration_ms: 4.83605
+  type: 'test'
+  ...
+# Subtest: malformed session files are preserved and no remote closure is called
+ok 4 - malformed session files are preserved and no remote closure is called
+  ---
+  duration_ms: 2.995327
+  type: 'test'
+  ...
+# Subtest: a generic push or failed native receipt cannot report all sessions revoked
+ok 5 - a generic push or failed native receipt cannot report all sessions revoked
+  ---
+  duration_ms: 24.649157
+  type: 'test'
+  ...
+# Subtest: session recovery leaves existing API key policy and other account data unchanged
+ok 6 - session recovery leaves existing API key policy and other account data unchanged
+  ---
+  duration_ms: 6.72265
+  type: 'test'
+  ...
+# Subtest: missing, failed or partial independent social receipts hold recovery completion
+ok 7 - missing, failed or partial independent social receipts hold recovery completion
+  ---
+  duration_ms: 12.32453
+  type: 'test'
+  ...
+# Subtest: friends recovery revokes only the target with durable confirmation and no ban semantics
+ok 8 - friends recovery revokes only the target with durable confirmation and no ban semantics
+  ---
+  duration_ms: 18.515494
+  type: 'test'
+  ...
+# Subtest: forum recovery revokes only the target with durable confirmation and no ban semantics
+ok 9 - forum recovery revokes only the target with durable confirmation and no ban semantics
+  ---
+  duration_ms: 10.888172
+  type: 'test'
+  ...
+# Subtest: social persistence failure, corrupt files and unknown live cleanup never confirm recovery
+ok 10 - social persistence failure, corrupt files and unknown live cleanup never confirm recovery
+  ---
+  duration_ms: 21.98893
+  type: 'test'
+  ...
+# Subtest: a different on-disk snapshot or quarantined chat file is held without overwriting it
+ok 11 - a different on-disk snapshot or quarantined chat file is held without overwriting it
+  ---
+  duration_ms: 6.014591
+  type: 'test'
+  ...
+# Subtest: chat exposes a dedicated recovery revoker instead of swallowing failure through the ban helper
+ok 12 - chat exposes a dedicated recovery revoker instead of swallowing failure through the ban helper
+  ---
+  duration_ms: 9.864346
+  type: 'test'
+  ...
+# Subtest: a never-persisted empty session authority confirms zero without inventing or overwriting a data file
+ok 13 - a never-persisted empty session authority confirms zero without inventing or overwriting a data file
+  ---
+  duration_ms: 8.103797
+  type: 'test'
+  ...
+# Subtest: actual neutral friends/forum route bodies enforce internal authority and leave profile status unchanged
+ok 14 - actual neutral friends/forum route bodies enforce internal authority and leave profile status unchanged
+  ---
+  duration_ms: 28.925517
+  type: 'test'
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 359.656552
