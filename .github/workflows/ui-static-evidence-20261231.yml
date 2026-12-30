@@ -1,0 +1,57 @@
+name: UI static evidence (isolated)
+on:
+  push:
+    branches: ["ci/ui-static-20261231"]
+    paths:
+      - ".github/workflows/ui-static-evidence-20261231.yml"
+permissions:
+  contents: read
+jobs:
+  ui-static:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Check pinned source identities (read only)
+        shell: bash
+        run: |
+          set -eu
+          printf 'HEAD='; git rev-parse HEAD
+          test "$(git rev-parse HEAD:android-app/lib/ui/theme.dart)" = 5d0d20d46ce60ea52c988a2ce452d64b20db87e9
+          test "$(git rev-parse HEAD:server/ext/license-core.js)" = fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37
+          echo 'IDENTITY PASS: visual source and frozen license blob'
+      - name: Check neutral palette and visual contrast without executing product code
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path("android-app/lib/ui/theme.dart").read_text(encoding="utf-8")
+          colors = re.findall(r"0xFF([0-9A-Fa-f]{6})", text)
+          assert len(colors) == 25, len(colors)
+          for c in colors:
+              assert c[:2].upper() == c[2:4].upper() == c[4:].upper() or c.upper() in {"1DB954", "E5484D", "F5A623"}, c
+          assert "p.isDark ? p.onCardDim : QfPalette.brand" in text
+          def lum(h):
+              rgb = [int(h[i:i+2], 16) / 255 for i in (0,2,4)]
+              a = [x/12.92 if x <= .04045 else ((x+.055)/1.055)**2.4 for x in rgb]
+              return sum(x*y for x,y in zip(a, (.2126,.7152,.0722)))
+          pairs = [
+              ("light toolbar","FFFFFF","686868"),
+              ("dark toolbar","FFFFFF","262626"),
+              ("light body","2C2C2C","FFFFFF"),
+              ("dark body","EFEFEF","262626"),
+              ("light secondary","6C6C6C","FFFFFF"),
+              ("dark secondary","A0A0A0","262626"),
+              ("light list icon","686868","F3F3F3"),
+              ("dark list icon","A0A0A0","303030"),
+          ]
+          for name, f, b in pairs:
+              lf, lb = sorted((lum(f),lum(b)), reverse=True)
+              ratio = (lf+.05)/(lb+.05)
+              print(f"{name}: {ratio:.2f}:1")
+              assert ratio >= 4.5, (name, ratio)
+          print("STATIC PASS: 25 literals, 8 design-pair calculations; not Flutter or runtime verification")
+          PY
