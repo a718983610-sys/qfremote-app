@@ -2961,13 +2961,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _scheduleOfflineRetry() {
     _offlineTimer?.cancel();
-    // B11：自动重试总次数上限 10 次（约 5 分钟），超限后停在离线卡片
-    // 并改文案为「已停止自动重试」，保留手动重试按钮。
-    if (_offlineAttempts >= 10) {
-      _offlineRetryStopped = true;
-      if (mounted) setState(() {});
-      return;
-    }
+    // Keep desired page recovery alive until the page loads or the user exits.
     final secs = _offlineBackoff[_offlineIdx.clamp(0, _offlineBackoff.length - 1)];
     _offlineSecondsLeft = secs;
     if (mounted) setState(() {});
@@ -2981,12 +2975,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         t.cancel();
         if (_offlineIdx < _offlineBackoff.length - 1) _offlineIdx++;
         _offlineAttempts++;
-        // 重载前先探活（B11）：探活不通则跳过本次重载，省一次完整页面加载。
-        unawaited(_runProbe().then((r) {
-          if (!mounted || !_offline) return;
-          if (r.ok) _web?.reload();
-          _scheduleOfflineRetry();
+        // A failed health endpoint cannot veto an authenticated page retry.
+        unawaited(_runProbe());
+        unawaited(_web?.reload().catchError((Object error) {
+          debugPrint('QFPAGE retry unavailable: $error');
         }));
+        _scheduleOfflineRetry();
       }
       setState(() {});
     });
