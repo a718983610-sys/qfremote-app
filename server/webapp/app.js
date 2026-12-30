@@ -2554,15 +2554,23 @@ function refreshStageClock(view) {
   if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + ' · 已用 ' + sec + ' 秒'
     + (sec >= 12 ? ' · 仍在等待，点左上角返回可取消连接' : '');
 }
-/* 框内引擎会话对象是否与本会话同一台设备（W-05：probeFrame 的 connected 判定
-   与 driveConnect 的 stale 判定共用；currentNode 不存在时不作否定，只认有值且不符）。 */
+/* URL and redirector identity bind every operation to the originally selected
+   device. Text fragments, duplicate parameters and similar IDs are not identity. */
+function frameDocumentMatches(w) {
+  try {
+    const u = new URL(w.location.href, location.href);
+    return u.origin === new URL(QF_CANON_ORIGIN).origin &&
+      u.searchParams.getAll('node').length === 1 && u.searchParams.getAll('qfm').length === 1 &&
+      bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame';
+  } catch (e) { return false; }
+}
 function frameNodeMatches(w) {
   try {
     const cn = w && w.currentNode;
-    if (!cn) return true;
-    const id = bareNodeId(cn._id || cn.id || cn.nodeid || '');
-    return !id || id === Sess.nodeid;
-  } catch (e) { return true; }
+    const channel = w && w[Sess.vm === 12 ? 'terminal' : Sess.vm === 13 ? 'files' : 'desktop'];
+    const ids = [cn && (cn._id || cn.id || cn.nodeid), channel && channel.nodeid].filter(Boolean).map(bareNodeId);
+    return ids.length > 0 && ids.every(id => id === Sess.nodeid);
+  } catch (e) { return false; }
 }
 function frameSessionStale(w, doc) {
   try {
@@ -2887,7 +2895,7 @@ async function buildSessionFrame(view, preflightResult) {
       && !(Sess.lastFailCode && Sess.lastFailNodeid === Sess.nodeid && Sess.lastFailVm === Sess.vm)) {
     try {
       const href = String(f.contentWindow && f.contentWindow.location.href || '');
-      reuseOk = href.indexOf('node=' + Sess.nodeid) >= 0 && href.indexOf('qfm=frame') >= 0;
+      reuseOk = frameDocumentMatches(QF_PRE.frame.contentWindow) && frameNodeMatches(QF_PRE.frame.contentWindow);
     } catch (e) { reuseOk = false; }
   }
   if (!reuseOk) {
@@ -3008,8 +3016,7 @@ function driveConnect() {
     if (!Sess.active || (Sess.state !== 'connecting' && Sess.state !== 'lost') || !Sess.frame) return false;
     const w = Sess.frame.contentWindow, doc = Sess.frame.contentDocument;
     if (!w || !doc) return false;
-    const href = String(w.location.href || '');
-    if (href.indexOf('node=' + Sess.nodeid) < 0 || href.indexOf('qfm=frame') < 0) return false;
+    if (!frameDocumentMatches(w) || !frameNodeMatches(w)) return false;
     if (w.xxdialogMode) return false;
     const now = performance.now();
     if (Sess.lastConnectTry && now - Sess.lastConnectTry < 4000) return false;
@@ -3196,8 +3203,7 @@ function probeFrame() {
      本身也带桌面画布与 Connected 字样，帧导航未提交时误判「已连接」即假绿
      （影子 rig 重载荷实证）。非目标文档一律按绑定中处理。 */
   try {
-    const href = String(w.location.href || '');
-    if (href.indexOf('node=' + Sess.nodeid) < 0 || href.indexOf('qfm=frame') < 0) return 'binding';
+    if (!frameDocumentMatches(w)) return 'binding';
   } catch (e) { return 'binding'; }
   try {
     if (/login/i.test(w.location.pathname || '') || doc.querySelector('#loginform, form[action*="login" i]')) return 'reject';
@@ -3229,7 +3235,7 @@ function probeFrame() {
       const txt = String(p13.textContent || '').trim();
       const hasEntry = !!p13.querySelector('[data-file], .file') || /\.(txt|pdf|zip|png|jpg|jpeg|docx?|xlsx?|mp4|mp3)\b/i.test(txt);
       const emptyNote = /空目录|没有文件|暂无文件|empty/i.test(txt);
-      if (hasEntry || emptyNote) return 'connected';
+      if ((hasEntry || emptyNote) && w.files && frameNodeMatches(w)) return 'connected';
     }
   }
   if (desk || doc.querySelector('#p11')) return 'binding';
@@ -3702,7 +3708,7 @@ function sendTermText(text) {
 function deskWin() {
   try {
     const w = Sess.frame && Sess.frame.contentWindow;
-    if (!w || !w.desktop || w.desktop.State !== 3) return null;
+    if (!Sess.active || !w || !w.desktop || w.desktop.State !== 3 || !frameDocumentMatches(w) || !frameNodeMatches(w)) return null;
     return w;
   } catch (e) { return null; }
 }
