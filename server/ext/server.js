@@ -1666,7 +1666,7 @@ function isInternal(req) {
   const loop = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
   return loop && LIC_SECRET && req.headers['x-qf-internal-secret'] === LIC_SECRET;
 }
-function licEnforce(cfg, username) { return !cfg.shadow || cfg.testUsers.includes(String(username || '').toLowerCase()); }
+function licEnforce(cfg, username, decision) { return (decision?.allow === false && decision.code === 'G3') || !cfg.shadow || cfg.testUsers.includes(String(username || '').toLowerCase()); }
 // 执法联动：被统一台账封禁/冻结的账号同步 mcdb 冻结（MeshCentral 层硬拦），
 // 解封联动解冻。guardCheck 拒绝的对象（站长/服务账号）跳过 mcdb 层，许可门仍生效。
 async function licLockAccount(username) {
@@ -2731,7 +2731,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
         const d = lic.evaluate(username, now, { channel: body.channel === 'web' ? 'web' : 'software', deviceCode: body.deviceCode || null, platform: body.platform || null });
-        d.enforce = licEnforce(cfg, username);
+        d.enforce = licEnforce(cfg, username, d);
         if (!d.allow && cfg.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username, code: d.code, channel: body.channel || 'software' });
         if (!d.allow) lic.save();
         // ⑥删号冷静期标记（附加字段，不改 allow 判定：撤销入口须可达）
@@ -3382,7 +3382,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         // 名单外账号的拟拦截判定照常记入影子事件册（与 login-check 一致）。
         const cfgMe = lic.readConfig();
         const decisionMe = lic.evaluate(auth.user, now, { channel: 'software' });
-        decisionMe.enforce = licEnforce(cfgMe, auth.user);
+        decisionMe.enforce = licEnforce(cfgMe, auth.user, decisionMe);
         if (!decisionMe.allow && cfgMe.shadow && !decisionMe.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: decisionMe.code, channel: 'software' });
         if (!decisionMe.allow) lic.save();
         return sendJson(res, 200, Object.assign({ ok: true }, lic.buildStatusView(auth.user, now), { decision: decisionMe }, fls2 ? { forceLogout: true, gateCode: 'G1' } : {}));
@@ -3401,7 +3401,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const d = lic.evaluate(auth.user, now, { channel: 'software', deviceCode, platform });
         // enforce 与内网 login-check 同口径补填（阶段 D 缺口修复，口径同 /license/api/me）
         const cfgDr = lic.readConfig();
-        d.enforce = licEnforce(cfgDr, auth.user);
+        d.enforce = licEnforce(cfgDr, auth.user, d);
         if (!d.allow && cfgDr.shadow && !d.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: d.code, channel: 'software' });
         if (!d.allow) lic.save();
         if (d.allow) growthConfirmExperience(auth.user, 'device-report');
