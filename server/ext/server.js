@@ -100,6 +100,17 @@ const MC_DATA_DIR = process.env.QFEXT_MC_DATA_DIR || '/opt/meshcentral/meshcentr
 const DB_FILE = process.env.QFEXT_DB_FILE || path.join(MC_DATA_DIR, 'meshcentral.db');
 const LEDGER_FILE = process.env.QFEXT_LEDGER_FILE || path.join(MC_DATA_DIR, 'qf-account-ledger.json');
 const APPEALS_FILE = process.env.QFEXT_APPEALS_FILE || '/opt/qfremote-loginshim/data/appeals.json';
+let sharedAppealStore = null;
+function getAppealStore() {
+  if (sharedAppealStore) return sharedAppealStore;
+  let implementation;
+  try { implementation = require('../loginshim/appeal-store.cjs'); }
+  catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    implementation = require('/opt/qfremote-loginshim/appeal-store.cjs');
+  }
+  return sharedAppealStore = implementation.createAppealStore(APPEALS_FILE);
+}
 const APPEAL_ADMIN = process.env.QFEXT_APPEAL_ADMIN || '/opt/qfremote-loginshim/appeal-admin.js';
 const MCDB = process.env.QFEXT_MCDB || '/opt/meshcentral/account-kit/mcdb.js';
 const RENAME_SH = process.env.QFEXT_RENAME_SH || '/opt/meshcentral/account-kit/rename-account.sh';
@@ -1769,8 +1780,9 @@ let appealDecideChain = Promise.resolve();
 function decideAppealLocked(fn) { const run = appealDecideChain.then(fn, fn); appealDecideChain = run.then(() => {}, () => {}); return run; }
 async function decideAppeal(appealId, decision, reason, actor, extra) {
   return decideAppealLocked(async () => {
-    let data = { appeals: [] };
-    try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); if (v && Array.isArray(v.appeals)) { v.appeals = v.appeals.filter((x) => x && typeof x === 'object'); data = v; } } catch (e) {}
+    let data;
+    try { data = getAppealStore().read(); }
+    catch { return { ok: false, code: 'APPEAL_STORE_UNAVAILABLE', msg: '申诉台账暂不可用，未写入裁决。' }; }
     const a = data.appeals.find((x) => x.id === appealId);
     if (!a) return { ok: false, code: 'NOT_FOUND', msg: '申诉不存在。' };
     const now = Date.now();
@@ -1782,7 +1794,7 @@ async function decideAppeal(appealId, decision, reason, actor, extra) {
         if (ov === 'FRESH') { /* 已重置待审，继续走下方正常裁决流程 */ }
         else if (ov && ov.handled) {
           try {
-            const tmp = APPEALS_FILE + '.tmp-lic'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 }); fs.renameSync(tmp, APPEALS_FILE);
+            getAppealStore().save(data);
             try { const st = fs.statSync(path.dirname(APPEALS_FILE)); fs.chownSync(APPEALS_FILE, st.uid, st.gid); } catch (e) {}
           } catch (e) { return { ok: false, code: 'IO', msg: '申诉结论落盘失败。' }; }
           if (ov.lockUser && a.username) await licLockAccount(String(a.username).toLowerCase());
@@ -1813,9 +1825,9 @@ async function decideAppeal(appealId, decision, reason, actor, extra) {
           a.executionNote = '执行被拒（' + (exec.code || 'ERROR') + '）：' + (exec.msg || '');
           a.executionAttempts = (Array.isArray(a.executionAttempts) ? a.executionAttempts : []).concat([{ at: now, by: actor, code: exec.code || 'ERROR' }]).slice(-10);
           try {
-            const tmp2 = APPEALS_FILE + '.tmp-lic'; fs.writeFileSync(tmp2, JSON.stringify(data, null, 1), { mode: 0o600 }); fs.renameSync(tmp2, APPEALS_FILE);
+            getAppealStore().save(data);
             try { const st2 = fs.statSync(path.dirname(APPEALS_FILE)); fs.chownSync(APPEALS_FILE, st2.uid, st2.gid); } catch (e) {}
-          } catch (e) {}
+          } catch { return { ok: false, code: 'IO', msg: '换绑执行被拒，审核备注尚未保存，请核对台账。' }; }
           log({ ev: 'rebind-exec-rejected', appealId: a.id, code: exec.code, actor, target: a.username });
           return { ok: false, code: exec.code || 'REBIND_EXEC_FAILED', msg: '换绑执行被拒：' + (exec.msg || '') + '审核备注已回写，申诉保持待审。' };
         }
@@ -1824,7 +1836,7 @@ async function decideAppeal(appealId, decision, reason, actor, extra) {
         delete a.executionNote;
       } else return { ok: false, code: 'VALIDATION', msg: '换绑申诉结论只支持通过或驳回。' };
       try {
-        const tmp = APPEALS_FILE + '.tmp-lic'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 }); fs.renameSync(tmp, APPEALS_FILE);
+        getAppealStore().save(data);
         try { const st = fs.statSync(path.dirname(APPEALS_FILE)); fs.chownSync(APPEALS_FILE, st.uid, st.gid); } catch (e) {}
       } catch (e) { return { ok: false, code: 'IO', msg: '申诉结论落盘失败。' }; }
       log({ ev: 'appeal-decided', appealId: a.id, decision, actor, target: a.username, kind: 'rebind' });
@@ -1845,7 +1857,7 @@ async function decideAppeal(appealId, decision, reason, actor, extra) {
       a.decisionKind = decision;
     } else return { ok: false, code: 'VALIDATION', msg: '结论类型不正确。' };
     try {
-      const tmp = APPEALS_FILE + '.tmp-lic'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 }); fs.renameSync(tmp, APPEALS_FILE);
+      getAppealStore().save(data);
       try { const st = fs.statSync(path.dirname(APPEALS_FILE)); fs.chownSync(APPEALS_FILE, st.uid, st.gid); } catch (e) {}
     } catch (e) { return { ok: false, code: 'IO', msg: '申诉结论落盘失败。' }; }
     if (decision !== 'reject' && a.username) await licUnlockAccount(String(a.username).toLowerCase());
@@ -3204,7 +3216,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         licVerifyHit(lockKey, true);
         const view = lic.buildStatusView(username, now);
         let appeals = [];
-        try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); appeals = (v.appeals || []).filter((a) => a && String(a.key || a.username || '').toLowerCase() === username).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((a) => ({ id: a.id, status: a.status, statusText: ({ pending: '处理中', approved: '已通过', rejected: '已驳回', done: '已通过' })[a.status] || a.status, reasonCode: a.reasonCode || (a.banId ? '' : 'B1'), type: a.type || '', desc: a.desc || '', reason: a.reason || '', createdAt: a.createdAt })); } catch (e) {}
+        try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); appeals = (v.appeals || []).filter((a) => a && String(a.key || a.username || '').toLowerCase() === username).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).map((a) => ({ id: a.id, status: a.status, statusText: ({ pending: '处理中', approved: '已通过', rejected: '已驳回', done: '已通过', resetting: '找回处理中' })[a.status] || a.status, reasonCode: a.reasonCode || (a.banId ? '' : 'B1'), type: a.type || '', desc: a.desc || '', reason: a.reason || '', createdAt: a.createdAt })); } catch (e) {}
         // 购买记录进度（#21：查询密钥处可看审核进度）＋积分兑换记录（#23：密钥查询处可见）
         const payOrdersMine = payOrders.listUser(username, now).slice(0, 5).map((o) => ({ planName: o.planName, amount: o.amount, statusText: o.statusText, createdAt: o.createdAt }));
         let redemptions = [];
@@ -3367,8 +3379,9 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const elig = lic.rebindEligibilityByHash(username, crypto.createHash('sha256').update(deviceCode).digest('hex'), platform, now);
         if (!elig.ok) return sendJson(res, 200, { ok: false, code: elig.code, msg: elig.msg });
         // 防重复：同账号同类槽位已有一笔待审换绑时不受理第二笔（不同类可独立提交）
-        let data = { appeals: [] };
-        try { const v = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); if (v && Array.isArray(v.appeals)) { v.appeals = v.appeals.filter((x) => x && typeof x === 'object'); data = v; } } catch (e) {}
+        let data;
+        try { data = getAppealStore().read(); }
+        catch { return sendJson(res, 503, { ok: false, code: 'APPEAL_STORE_UNAVAILABLE', msg: '申诉台账暂不可用，本次未提交。' }); }
         const exist = data.appeals.find((x) => x.type === 'rebind' && x.status === 'pending' && String(x.key || x.username || '').toLowerCase() === username && x.platform === platform);
         if (exist) return sendJson(res, 200, { ok: false, code: 'REBIND_PENDING', appealId: exist.id, msg: '该类设备已有一笔换绑申诉正在审核中，无需重复提交。申诉编号：' + exist.id + '，请凭编号在申诉进度页查询。' });
         const appeal = {
@@ -3383,7 +3396,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         };
         data.appeals.push(appeal);
         try {
-          const tmp = APPEALS_FILE + '.tmp-lic'; fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 }); fs.renameSync(tmp, APPEALS_FILE);
+          getAppealStore().save(data);
           try { const st = fs.statSync(path.dirname(APPEALS_FILE)); fs.chownSync(APPEALS_FILE, st.uid, st.gid); } catch (e) {}
         } catch (e) { return sendJson(res, 500, { ok: false, code: 'IO', msg: '提交失败，请稍后再试。' }); }
         lic.audit({ ev: 'rebind-submitted', username, ok: true, appealId: appeal.id, platform });
@@ -4215,7 +4228,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         };
         for (const a of data.appeals) {
           if (!a || typeof a.username !== 'string' || !a.username.trim() ||
-              !['pending','approved','rejected','done'].includes(a.status) ||
+              !['pending','approved','rejected','done','resetting'].includes(a.status) ||
               ['id','type','reasonCode','email','desc','platform','channel','oldDeviceCode','newDeviceCodeHash','executionNote']
                 .some(k => a[k] != null && typeof a[k] !== 'string')) return fail();
           const rebind = a.type === 'rebind', kind = rebind ? 'rebind' : 'login';
@@ -4245,7 +4258,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         let data;
         try { data = JSON.parse(fs.readFileSync(APPEALS_FILE, 'utf8')); } catch (_) { data = null; }
         if (!data || !Array.isArray(data.appeals) || !data.appeals.every(a => a && typeof a.username === 'string'
-            && a.username.trim() && ['pending','approved','rejected','done'].includes(a.status))) {
+            && a.username.trim() && ['pending','approved','rejected','done','resetting'].includes(a.status))) {
           return sendJson(res, 503, { ok: false, code: 'APPEALS_UNAVAILABLE', msg: '申诉列表暂时无法确认，请稍后重试。' });
         }
         const pick = (a) => ({ id: a.id, username: a.username, email: a.email || '', desc: a.desc || '', freezeDay: a.freezeDay || '', status: a.status, createdAt: a.createdAt, decidedAt: a.decidedAt || null, reason: a.reason || '', reasonCode: a.reasonCode || '', banId: a.banId || '', decidedBy: a.decidedBy || '', type: a.type || '', platform: a.platform || '', channel: a.channel || '', oldDeviceCode: a.oldDeviceCode || '', newDeviceCodeHash: a.newDeviceCodeHash || '', executionNote: a.executionNote || '', rebindExec: a.rebindExec || null });

@@ -803,13 +803,12 @@ server.on('upgrade', (req, socket, head) => {
 
 /* ================= 申诉 ================= */
 
-function loadAppeals() {
-  const v = loadJson(APPEALS_FILE, { appeals: [] });
-  if (!v || !Array.isArray(v.appeals)) return { appeals: [] };
-  v.appeals = v.appeals.filter((a) => a && typeof a === 'object'); // 历史文件曾混入 null，先过滤防崩
-  return v;
+let sharedAppealStore = null;
+function getAppealStore() {
+  return sharedAppealStore ||= require('./appeal-store.cjs').createAppealStore(APPEALS_FILE);
 }
-function saveAppeals(data) { atomicWriteJson(APPEALS_FILE, data); }
+function loadAppeals() { return getAppealStore().read(); }
+function saveAppeals(data) { getAppealStore().save(data); }
 function appealKey(username) { return String(username || '').trim().toLowerCase(); }
 function latestAppeal(data, key) {
   let best = null;
@@ -823,20 +822,20 @@ function pageShell(title, inner) {
     + '<meta name="viewport" content="width=device-width,initial-scale=1">'
     + '<title>' + esc(title) + ' · QFRemote</title>'
     + '<style>'
-    + 'body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef3fa;color:#1c2733}'
+    + 'body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#f5f5f5;color:#1c1c1c}'
     + '.wrap{max-width:430px;margin:0 auto;padding:26px 16px 40px}'
-    + '.brand{font-size:20px;font-weight:700;color:#1450b4;margin:8px 2px 4px}'
-    + '.sub{font-size:13px;color:#5b6b7d;margin:0 2px 18px}'
-    + '.card{background:#fff;border-radius:14px;padding:22px 20px;box-shadow:0 6px 24px rgba(20,60,140,.08)}'
-    + 'label{display:block;font-size:13px;color:#43536a;margin:14px 0 6px}'
-    + 'input,textarea{box-sizing:border-box;width:100%;border:1px solid #c9d6e8;border-radius:8px;padding:10px;font-size:15px;background:#fff}'
+    + '.brand{font-size:20px;font-weight:700;color:#1c1c1c;margin:8px 2px 4px}'
+    + '.sub{font-size:13px;color:#606060;margin:0 2px 18px}'
+    + '.card{background:#fff;border-radius:14px;padding:22px 20px;box-shadow:0 6px 24px rgba(0,0,0,.08)}'
+    + 'label{display:block;font-size:13px;color:#454545;margin:14px 0 6px}'
+    + 'input,textarea{box-sizing:border-box;width:100%;border:1px solid #cccccc;border-radius:8px;padding:10px;font-size:15px;background:#fff}'
     + 'textarea{min-height:96px;resize:vertical}'
-    + '.btn{display:block;width:100%;box-sizing:border-box;text-align:center;border:0;border-radius:9px;background:linear-gradient(135deg,#3f8cff,#2470e0);color:#fff;font-size:16px;padding:12px;margin-top:20px;cursor:pointer;text-decoration:none}'
-    + '.note{font-size:13px;color:#5b6b7d;line-height:1.7}'
-    + '.err{background:#fdf0f0;border:1px solid #f3c2c2;color:#a40000;border-radius:9px;padding:10px 12px;font-size:14px;line-height:1.7}'
-    + '.ok{background:#eefaf0;border:1px solid #bfe6c8;color:#14632a;border-radius:9px;padding:10px 12px;font-size:14px;line-height:1.7}'
+    + '.btn{display:block;width:100%;box-sizing:border-box;text-align:center;border:0;border-radius:9px;background:linear-gradient(135deg,#1c1c1c,#1c1c1c);color:#fff;font-size:16px;padding:12px;margin-top:20px;cursor:pointer;text-decoration:none}'
+    + '.note{font-size:13px;color:#606060;line-height:1.7}'
+    + '.err{background:#f5f5f5;border:1px solid #cccccc;color:#333333;border-radius:9px;padding:10px 12px;font-size:14px;line-height:1.7}'
+    + '.ok{background:#f5f5f5;border:1px solid #cccccc;color:#333333;border-radius:9px;padding:10px 12px;font-size:14px;line-height:1.7}'
     + '.status{font-size:19px;font-weight:700;margin:4px 0 8px}'
-    + 'a{color:#2470e0}'
+    + 'a{color:#1c1c1c}'
     + '</style></head><body><div class="wrap">'
     + '<div class="brand">QFRemote</div>'
     + '<p class="sub">' + esc(title) + '</p>'
@@ -884,19 +883,29 @@ function statusFormPage(username, resultHtml) {
 
 function handleAppeal(req, res, pathname) {
   const q = new URL(req.url, 'http://localhost').searchParams;
+  const safely = fn => {
+    let called = false;
+    return params => {
+      if (called) return;
+      called = true;
+      Promise.resolve().then(() => fn(req, res, params)).catch(() => {
+        if (!res.writableEnded) sendHtml(res, 503, pageShell('申诉服务', '<div class="err">申诉记录暂不可用，请稍后重试或联系站长核对。</div>'));
+      });
+    };
+  };
   if (pathname === '/appeal') {
     // 收编二期收口（2026-10-26）：独立申诉页退役，活路只剩控制台 SPA 的申诉视图（/#appeal）；
     // POST /appeal 提交、POST /appeal/status 进度、/appeal/reset 一次性改密页原样保留。
     if (req.method === 'GET') { res.writeHead(302, { 'Location': '/#appeal', 'Cache-Control': 'no-store' }); return res.end(); }
-    if (req.method === 'POST') return readForm(req, (p) => handleAppealSubmit(req, res, p));
+    if (req.method === 'POST') return readForm(req, safely(handleAppealSubmit));
   }
   if (pathname === '/appeal/status') {
     if (req.method === 'GET') { res.writeHead(302, { 'Location': '/#appeal', 'Cache-Control': 'no-store' }); return res.end(); }
-    if (req.method === 'POST') return readForm(req, (p) => handleStatusQuery(req, res, p));
+    if (req.method === 'POST') return readForm(req, safely(handleStatusQuery));
   }
   if (pathname === '/appeal/reset') {
     if (req.method === 'GET') return handleResetGet(req, res, q.get('t') || '');
-    if (req.method === 'POST') return readForm(req, (p) => handleResetPost(req, res, p));
+    if (req.method === 'POST') return readForm(req, safely(handleResetPost));
   }
   res.writeHead(404, { 'Content-Type': 'text/plain' });
   res.end('Not Found');
@@ -965,7 +974,7 @@ async function handleAppealSubmit(req, res, p) {
     return sendHtml(res, 200, pageShell('账号冻结申诉',
       '<div class="ok">该账号今日已提交申诉，正在审核中，无需重复提交。<br><a href="/appeal/status?u=' + encodeURIComponent(username) + '">去看申诉进度</a></div>'));
   }
-  const approvedOpen = data.appeals.find((a) => a.key === key && a.status === 'approved');
+  const approvedOpen = data.appeals.find((a) => a.key === key && ['approved', 'resetting'].includes(a.status));
   if (approvedOpen) {
     return sendHtml(res, 200, pageShell('账号冻结申诉',
       '<div class="ok">该账号的申诉已通过。<br><a href="/appeal/status?u=' + encodeURIComponent(username) + '">去申诉进度页改密码</a></div>'));
@@ -1019,6 +1028,8 @@ function handleStatusQuery(req, res, p) {
     html = '<div style="margin-top:18px"><div class="status">已通过</div>'
       + '<p class="note">申诉已通过，请点下方按钮设置新密码。设置完成后冻结自动解除，请使用新密码登录。</p>'
       + '<a class="btn" href="/appeal/reset?t=' + encodeURIComponent(a.token || '') + '">修改密码</a></div>';
+  } else if (a.status === 'resetting') {
+    html = '<div class="status">找回处理中</div><p class="note">结果或清理步骤尚待核对，请勿重复设置密码。请稍后重试或联系站长。</p>';
   } else if (a.status === 'rejected') {
     html = '<div style="margin-top:18px"><div class="status">已驳回</div>'
       + '<p class="note">原因：' + esc(a.reason || '未说明') + '</p></div>';
@@ -1057,7 +1068,9 @@ function resetFormPage(token, errMsg) {
   return pageShell('修改密码', inner);
 }
 function handleResetGet(req, res, token) {
-  const data = loadAppeals();
+  let data;
+  try { data = loadAppeals(); }
+  catch { return sendHtml(res, 503, pageShell('修改密码', '<div class="err">找回记录暂不可用，请稍后重试。</div>')); }
   const a = findByToken(data, token);
   if (!a) {
     return sendHtml(res, 200, pageShell('修改密码',
@@ -1065,46 +1078,71 @@ function handleResetGet(req, res, token) {
   }
   return sendHtml(res, 200, resetFormPage(token, ''));
 }
-function handleResetPost(req, res, p) {
+async function handleResetPost(req, res, p) {
+  if (!passmod) return sendHtml(res, 503, pageShell('修改密码', '<div class="err">改密服务暂不可用，请稍后再试。</div>'));
   const token = String(p.get('t') || '');
-  const pw = String(p.get('password') || '');
-  const pw2 = String(p.get('password2') || '');
-  const data = loadAppeals();
-  const a = findByToken(data, token);
-  if (!a) {
-    return sendHtml(res, 200, pageShell('修改密码',
-      '<div class="err">本改密入口不正确，或已被使用。请返回「申诉进度」页输入账号重新查看。</div>'));
-  }
-  if (pw.length < 8) return sendHtml(res, 200, resetFormPage(token, '新密码至少为 8 位。'));
-  if (pw !== pw2) return sendHtml(res, 200, resetFormPage(token, '两次输入的新密码不一致，请重新输入。'));
-  if (!passmod) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
-  passmod.hash(pw, (err, salt, hash) => {
-    if (err) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
-    let spoolFile;
-    try {
-      fs.mkdirSync(SPOOL_DIR, { recursive: true });
-      spoolFile = path.join(SPOOL_DIR, token + '.json');
-      fs.writeFileSync(spoolFile, JSON.stringify({ username: a.username, salt, hash }), { mode: 0o600 });
-    } catch (e) {
-      return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
-    }
-    execFile('sudo', ['-n', SETPASS_CMD, token], { timeout: 90000 }, (e2) => {
-      if (e2) {
-        try { fs.unlinkSync(spoolFile); } catch (e) {}
-        console.error('申诉改密执行失败：', e2.message);
-        return sendHtml(res, 500, resetFormPage(token, '修改未成功，请稍后再试；如仍不成功，请联系站长。'));
+  const flow = require('./password-reset-flow.cjs').createPasswordResetFlow({
+    file: APPEALS_FILE, select: findByToken,
+    hashPassword: password => new Promise((resolve, reject) => {
+      passmod.hash(password, (error, salt, hash) => error ? reject(error) : resolve({ salt, hash }));
+    }),
+    applyPassword: async request => {
+      const current = await licInternal('/internal/license/recovery-credential-revision', { username: request.username });
+      if (current?.ok !== true || current.username !== request.username.trim().toLowerCase() ||
+          typeof current.revision !== 'string' || !/^[a-f0-9]{64}$/.test(current.revision)) return { ok: false, noEffect: true };
+      return new Promise(resolve => {
+      let spoolFile;
+      try {
+        fs.mkdirSync(SPOOL_DIR, { recursive: true });
+        spoolFile = path.join(SPOOL_DIR, request.token + '.json');
+        fs.writeFileSync(spoolFile, JSON.stringify({ username: request.username, salt: request.salt, hash: request.hash,
+          operationId: request.operationId, expectedRevision: current.revision }),
+          { mode: 0o600, flag: 'wx' });
+      } catch (error) { return resolve({ ok: false, noEffect: error.code !== 'EEXIST' }); }
+      execFile('sudo', ['-n', SETPASS_CMD, request.token], { timeout: 90000 }, (error, stdout) => {
+        const expected = 'OK user//' + request.username.trim().toLowerCase() + ' operation=' + request.operationId + ' ';
+        resolve({ ok: !error && typeof stdout === 'string' && stdout.split('\n').some(line => line.startsWith(expected)) });
+      });
+      });
+    },
+    revokeSessions: username => licInternal('/internal/license/recovery-session-revoke', { username }),
+    reconcilePassword: (username, context) => licInternal('/internal/license/recovery-operation-status',
+      { username, operationId: context.operationId }),
+    clearFreeze: (key, context) => {
+      const spoolFile = path.join(SPOOL_DIR, context.token + '.json');
+      try { fs.unlinkSync(spoolFile); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      let current;
+      try { current = JSON.parse(fs.readFileSync(FREEZE_FILE, 'utf8')); }
+      catch (error) {
+        if (error.code !== 'ENOENT' || Object.keys(freezeState.accounts || {}).length) throw error;
+        return { ok: true };
       }
-      a.status = 'done';
-      delete a.token;
-      a.doneAt = Date.now();
-      try { saveAppeals(data); } catch (e) {}
-      const st = freezeState.accounts[a.key];
-      if (st) { st.fails = 0; st.frozen = false; saveFreeze(); }
-      return sendHtml(res, 200, pageShell('修改密码',
-        '<div class="ok">密码已修改，冻结已解除。请用新密码登录。</div>'
-        + '<a class="btn" href="/">去登录</a>'));
-    });
+      if (!current || !current.accounts || typeof current.accounts !== 'object' || Array.isArray(current.accounts)) throw new Error('freeze data unavailable');
+      if (!Object.hasOwn(current.accounts, key)) { freezeState = current; return { ok: true }; }
+      const record = current.accounts[key];
+      if (!record || typeof record !== 'object' || typeof record.frozen !== 'boolean' ||
+          !Number.isSafeInteger(record.fails) || record.fails < 0) throw new Error('invalid freeze record');
+      record.fails = 0; record.frozen = false;
+      atomicWriteJson(FREEZE_FILE, current);
+      freezeState = current;
+      return { ok: true };
+    },
   });
+  const outcome = await flow.run({ token, password: String(p.get('password') || ''),
+    password2: String(p.get('password2') || '') });
+  if (outcome.ok) return sendHtml(res, 200, pageShell('修改密码',
+    '<div class="ok">密码已修改，旧会话已撤销，冻结已解除。请用新密码登录。</div><a class="btn" href="/">去登录</a>'));
+  const messages = {
+    RESET_TOKEN_INVALID: '本改密入口已过期、已使用或尚未确认有效，请联系站长核对。',
+    RESET_PASSWORD_INVALID: '新密码须为 8 至 256 位，两次输入须一致。',
+    RESET_BUSY: '正在处理本次找回，请稍后核对结果，请勿重复设置密码。',
+    RESET_RESULT_UNCONFIRMED: '改密命令的结果待核对，请联系站长，请勿重复设置密码。',
+    RESET_SESSIONS_PENDING: '密码已修改，旧会话的退出尚未确认，请稍后重试以完成清理。',
+    RESET_FREEZE_PENDING: '密码已修改，解冻尚未确认，请稍后重试以完成清理。',
+  };
+  const message = messages[outcome.code] || '找回记录或完成回执暂不可用，请稍后重试或联系站长核对。';
+  return sendHtml(res, outcome.code === 'RESET_TOKEN_INVALID' || outcome.code === 'RESET_PASSWORD_INVALID' ? 400 : 503,
+    pageShell('修改密码', '<div class="err">' + esc(message) + '</div>'));
 }
 
 server.listen(8450, '127.0.0.1', () => {

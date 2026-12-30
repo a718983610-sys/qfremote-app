@@ -14,22 +14,9 @@ const crypto = require('crypto');
 
 const FILE = process.env.QF_APPEALS_FILE || '/opt/qfremote-loginshim/data/appeals.json';
 
-function load() {
-  try { const v = JSON.parse(fs.readFileSync(FILE, 'utf8')); if (v && Array.isArray(v.appeals)) { v.appeals = v.appeals.filter((a) => a && typeof a === 'object'); return v; } } catch (e) {}
-  return { appeals: [] };
-}
-function save(data) {
-  const tmp = FILE + '.tmp-admin';
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 1), { mode: 0o600 });
-  fs.renameSync(tmp, FILE);
-  // 文件平时归垫片（nobody）所有；本脚本以 root 改写后必须把所有权归还，
-  // 否则垫片读不了申诉数据（0600）。按数据目录的属主对齐。
-  try {
-    const st = fs.statSync(path.dirname(FILE));
-    fs.chownSync(FILE, st.uid, st.gid);
-    fs.chmodSync(FILE, 0o600);
-  } catch (e) { console.error('警告：申诉文件所有权归还失败：' + e.message); }
-}
+const appealStore = require('./appeal-store.cjs').createAppealStore(FILE);
+function load() { return appealStore.read(); }
+function save(data) { appealStore.save(data); }
 function key(name) { return String(name || '').trim().toLowerCase(); }
 function findPending(data, k) {
   let best = null;
