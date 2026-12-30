@@ -2744,6 +2744,24 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       const body = await readJsonBody(req);
       const now = Date.now();
       const cfg = lic.readConfig();
+      if (req.method === 'POST' && ['/internal/license/recovery-credential-revision', '/internal/license/recovery-operation-status'].includes(p)) {
+        const username = String(body.username || '').trim().toLowerCase();
+        if (!ACCOUNT_RE.test(username)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        try {
+          let reader;
+          try { reader = require('../loginshim/credential-reset-receipt.cjs'); }
+          catch (error) {
+            if (error.code !== 'MODULE_NOT_FOUND') throw error;
+            reader = require('/opt/qfremote-loginshim/credential-reset-receipt.cjs');
+          }
+          if (p.endsWith('operation-status') && !reader.validOperationId(body.operationId)) {
+            return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+          }
+          const receipt = reader.readCredentialResetState(DB_FILE, username,
+            p.endsWith('operation-status') ? body.operationId : undefined);
+          return sendJson(res, 200, receipt);
+        } catch { return sendJson(res, 503, { ok: false, code: 'RECOVERY_CREDENTIAL_UNAVAILABLE' }); }
+      }
       if (req.method === 'POST' && p === '/internal/license/login-check') {
         const username = String(body.username || '').trim().toLowerCase();
         if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
