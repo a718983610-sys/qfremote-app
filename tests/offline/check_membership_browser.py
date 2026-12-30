@@ -8,7 +8,7 @@ from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 TITLE = '普通与 Pro 权益对比'
 HEADINGS = ['普通会员', 'Pro 会员', '积分与有效期', '计费与查询']
-WORDS = ['¥2／1天、¥6／7天、¥9.9／30天、¥18／永久', 'Pro 三档金额为 ¥2、¥6、¥18', '2000 积分可兑换 7 天 Pro', '服务端按双余额正式合同核算']
+WORDS = ['¥2／1天、¥6／7天、¥9.9／30天。永久套餐已下架，不能新购', 'Pro 三档金额为 ¥2、¥6、¥18', '2000 积分可兑换 7 天 Pro', '服务端按双余额正式合同核算']
 
 def run(webapp, chromium, out, container_no_sandbox=False):
     webapp = webapp.resolve()

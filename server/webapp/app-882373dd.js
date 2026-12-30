@@ -8065,7 +8065,6 @@ const PLANS = [
   { id: 'd1', name: '1 日套餐', price: 2, amt: '2', desc: '自激活起 24 小时有效' },
   { id: 'd7', name: '7 日套餐', price: 6, amt: '6', desc: '自激活起 168 小时有效' },
   { id: 'd30', name: '30 日套餐', price: 9.9, amt: '9.9', desc: '自激活起 720 小时有效' },
-  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' },
   { id: 'pro1', name: 'Pro 1 日', price: 2, amt: '2', desc: 'Pro 设备名额不限，自生效起 24 小时' },
   { id: 'pro7', name: 'Pro 7 日', price: 6, amt: '6', desc: 'Pro 设备名额不限，自生效起 168 小时' },
   { id: 'pro30', name: 'Pro 30 日', price: 18, amt: '18', desc: 'Pro 设备名额不限，自生效起 720 小时；不售永久 Pro' }
@@ -8163,11 +8162,11 @@ Views.purchase = async function (view, param, _s, opts) {
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备绑定名额不限。Pro 到期后，普通会员仍在有效期内才可继续使用普通权益。超额设备暂停访问，不删除设备记录。权益恢复后也要重新核对设备。2000 积分可兑换 7 天 Pro。激活符合条件的付费密钥后方可使用网页版；Pro 身份本身不代表网页版资格。展开套餐后点击购买，付款后提交账单截图等待审核。</p>'}
     ${guest || opts.restricted ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
+    <p class="text-sub fs-13 mb-14">永久套餐已下架，不能新购。已有的永久套餐仍按原记录生效。</p>
     <div class="planlist" id="purList">${PLANS.map(p => {
-      const dis = hasPerm && p.id === 'permanent';
       return `<div class="planitem" data-planitem="${p.id}">
-        <button class="planhead" data-plan="${p.id}" aria-expanded="false" ${dis ? 'disabled' : ''}>
-          <span><b>${esc(p.name)}</b><small>${dis ? '您已持有永久套餐，不可重复购买' : esc(p.desc)}</small></span>
+        <button class="planhead" data-plan="${p.id}" aria-expanded="false">
+          <span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span>
           <span class="planprice">¥${esc(p.amt)}</span><span class="chev">${ic('chevR')}</span>
         </button>
         <div class="drawerpay" data-drawer="${p.id}" hidden></div>

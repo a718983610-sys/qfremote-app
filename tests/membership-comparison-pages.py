@@ -33,7 +33,8 @@ class Disclosure(HTMLParser):
             self.inside = True
         if self.inside:
             self.tags.append((tag, values))
-            self.current = tag
+            if tag != 'span':
+                self.current = tag
             if tag == "dt":
                 self.label = ""
             if tag == "dd":
@@ -51,6 +52,8 @@ class Disclosure(HTMLParser):
 
     def handle_endtag(self, tag):
         if not self.inside:
+            return
+        if tag == "span":
             return
         if tag == "dd":
             self.sections.append((self.label, self.body))
@@ -97,6 +100,9 @@ class Pages(unittest.TestCase):
 
     def test_read_only(self):
         for tag, attrs in self.web.tags + self.win.tags:
+            if tag == "span":
+                self.assertEqual(attrs, {"class": "qf-pro-type"})
+                continue
             self.assertIn(tag, {"details", "summary", "dl", "dt", "dd"})
             self.assertEqual(attrs, {"class": "membership-info"} if tag == "details" else {})
         self.assertIn("showQfBottomSheet<void>", self.sheet)
@@ -110,8 +116,9 @@ class Pages(unittest.TestCase):
         self.assertNotRegex(self.entry + self.sheet + self.modal, r"\b(?:http|https|Uri|MethodChannel|launchUrl|Navigator|fetch|buy|redeem|purchase)\b")
 
     def test_prices_and_quota(self):
-        for term in ["¥2／1天", "¥6／7天", "¥9.9／30天", "¥18／永久", "¥2、¥6、¥18", "不出售永久 Pro",
-                     "2 台电脑", "合计 2 台移动设备", "名额不限", "不代表无限并发", "过期超额设备暂停，不删除",
+        self.assertNotIn("¥18／永久", self.text)
+        for term in ["¥2／1天", "¥6／7天", "¥9.9／30天", "永久套餐已下架，不能新购", "已有的永久套餐仍按原记录生效", "¥2、¥6、¥18", "不出售永久 Pro",
+                     "2 台电脑", "合计 2 台移动设备", "名额不限", "不代表无限并发", "超额设备暂停访问，不删除设备记录", "画面回到快照",
                      "续费后按当前权益恢复", "双余额正式合同"]:
             self.assertIn(term, self.text)
 
