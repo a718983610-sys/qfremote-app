@@ -1,0 +1,22 @@
+name: Read-only integration manifest identity
+on:
+  push:
+    branches: ["candidate/manifest-evidence-20261231"]
+    paths:
+      - ".github/workflows/manifest-identity-20261231.yml"
+      - "ops/integrate-20261230/verify_manifest_identity.py"
+permissions:
+  contents: read
+jobs:
+  verify-manifest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+          lfs: false
+      - name: Test the standalone manifest checker
+        run: python3 ops/integrate-20261230/verify_manifest_identity.py --self-test
+      - name: Read raw Git blobs and calculate all manifest SHA-256 rows
+        run: python3 ops/integrate-20261230/verify_manifest_identity.py
