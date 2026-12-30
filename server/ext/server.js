@@ -1274,14 +1274,16 @@ function savePointsSoon() {
 }
 
 // ---------- 账号库只读解析（照 mcdb.js 的 loadDb 做法） ----------
-function loadDb() {
+function loadDb(strict = false) {
   const docs = new Map();
   const lines = fs.readFileSync(DB_FILE, 'utf8').split('\n');
   for (const line of lines) {
     const s = line.trim();
     if (!s) continue;
     let doc;
-    try { doc = JSON.parse(s); } catch (e) { continue; }
+    try { doc = JSON.parse(s); } catch (e) { if (strict) throw e; continue; }
+    if (strict && (!doc || typeof doc !== 'object' || Array.isArray(doc) ||
+        (typeof doc._id !== 'string' && !doc.$$indexCreated && !doc.$$indexRemoved))) throw new Error('Account data is corrupt');
     if (!doc || typeof doc._id !== 'string') continue;
     if (doc.$$deleted) docs.delete(doc._id); else docs.set(doc._id, doc);
   }
@@ -2876,27 +2878,13 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         return sendJson(res, receipt.ok ? 200 : 503, receipt);
       }
       if (req.method === 'POST' && p === '/internal/license/register-success') {
-        const username = String(body.username || '').trim().toLowerCase();
-        if (!username) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
-        const registrationIP = lic.registrationLedgerIP(body.ip);
-        lic.registerSuccess(username, String(body.deviceHash || ''), registrationIP, now);
-        // 注册时填邀请码：绑定失败不影响注册成功（补填窗内可再绑）
-        let invite = null;
-        if (growthLedger && body.inviteCode) {
-          try {
-            const reg = lic.state().regLedger || { byDevice: {}, byIp: {} };
-            const codeRec = growthLedger._store().codes[String(body.inviteCode).trim().toUpperCase()];
-            const inviter = codeRec ? (codeRec.official ? codeRec.beneficiary : codeRec.owner) : null;
-            const dh = String(body.deviceHash || ''), ip = registrationIP;
-            invite = growthLedger.bindInvite({
-              invitee: username, code: body.inviteCode, registeredAt: now,
-              sameDeviceAsInviter: !!(inviter && dh && reg.byDevice[dh] && reg.byDevice[dh].username === inviter),
-              sameIpAsInviter: !!(inviter && ip && reg.byIp[ip] && reg.byIp[ip].username === inviter),
-              deviceSeenForOtherAccount: !!(dh && reg.byDevice[dh] && reg.byDevice[dh].username !== username),
-            }, now);
-          } catch (e) { log({ ev: 'growth-register-bind-error', user: username, err: String(e && e.message || e) }); }
-        }
-        return sendJson(res, 200, { ok: true, invite });
+        const result = await require('./registration-completion.cjs').completeRegistration(body, {
+          lic, now, growth: growthLedger,
+          lookupInviter: username => ({ ok: true, exists: !!findDbUser(loadDb(true), username), subject: null }),
+        });
+        // A confirmed primary registration is a valid RPC receipt even when
+        // its invitation remains pending; the body must still report ok:false.
+        return sendJson(res, result.body.registrationComplete ? 200 : result.status, result.body);
       }
       if (req.method === 'POST' && p === '/internal/license/issue') {
         // 内网发码（代审/协调工具与测试用；与站长后台同一口径：来源必选无默认）
