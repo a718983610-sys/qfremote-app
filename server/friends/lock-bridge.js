@@ -22,7 +22,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 let WebSocket;
-try { WebSocket = require('/opt/meshcentral/node_modules/ws'); } catch (e) { WebSocket = require('ws'); }
+try { WebSocket = require('ws'); } catch (e) { WebSocket = require('/opt/meshcentral/node_modules/ws'); }
 const envelope = require('./lock-envelope');
 // C 线（定夺 §4.2／§4.3／§4.4）：服务端锁状态机、对账、幂等与操作挑战，见 CONTRACT.md。
 const lockState = require('./lock-state');

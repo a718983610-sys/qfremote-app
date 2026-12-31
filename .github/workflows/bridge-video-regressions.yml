@@ -5,6 +5,9 @@ on:
     paths:
       - 'server/assistbridge/**'
       - 'server/ext/**'
+      - 'server/friends/**'
+      - 'server/register/**'
+      - 'server/loginshim/**'
       - 'integrations/qfremote-ai/**'
       - 'windows/**'
       - 'server/product-session/**'
@@ -24,6 +27,14 @@ jobs:
         with: {persist-credentials: false}
       - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
         with: {node-version: '24', package-manager-cache: false}
+      - name: Verify desktop preflight and locally installed control dependencies
+        run: |
+          for service in ext friends loginshim register; do
+            npm ci --prefix server/$service --ignore-scripts --no-fund --no-audit
+          done
+          npm run test:presence --prefix server/ext
+          node server/friends/test-lock-bridge.js
+          node server/ext/lea/test/test-d2-server-visibility.js
       - name: Exercise local streams across the 120 second ticket deadline
         env:
           QFR_SOAK_MS: '135000'

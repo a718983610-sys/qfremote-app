@@ -67,8 +67,8 @@ const CONFIG_PATH = process.env.QFREG_CONFIG || '/opt/qfremote-register/config.j
 let _WebSocket = null;
 function loadWebSocket() {
   if (_WebSocket) return _WebSocket;
-  try { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _WebSocket = require('ws'); }
+  try { _WebSocket = require('ws'); }
+  catch (e) { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _WebSocket;
 }
 

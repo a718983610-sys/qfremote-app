@@ -560,7 +560,7 @@ function createFilesCore(deps) {
     return { ok: false, code: 'NOT_FOUND', msg: '记录状态不正确。' };
   }
 
-  const sweepTimer = setInterval(() => {
+  const sweepTimer = deps.enableSweeps !== false && setInterval(() => {
     try {
       sweep(Date.now());
     } catch (e) {

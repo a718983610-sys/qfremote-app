@@ -46,8 +46,8 @@ function createLeaChannel(opts) {
   const log = typeof opts.log === 'function' ? opts.log : function () {};
   let WebSocketCtor = opts.WebSocketCtor || null;
   if (!WebSocketCtor) {
-    try { WebSocketCtor = require('/opt/meshcentral/node_modules/ws'); }
-    catch (e) { try { WebSocketCtor = require('ws'); } catch (e2) { WebSocketCtor = null; } }
+    try { WebSocketCtor = require('ws'); }
+    catch (e) { try { WebSocketCtor = require('/opt/meshcentral/node_modules/ws'); } catch (e2) { WebSocketCtor = null; } }
   }
   const cfgPath = opts.configPath || process.env.QFR_LEA_BRIDGE_CFG || BRIDGE_CFG_PATH;
   let cfg = null; // { svcUser, svcPass, mcUrl }

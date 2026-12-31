@@ -9,14 +9,8 @@ const os = require('os');
 const path = require('path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qfext-guardcheck-'));
-process.env.QFEXT_NO_LISTEN = '1';
-process.env.QFEXT_DATA_DIR = path.join(tmp, 'data');
-process.env.QFEXT_DB_FILE = path.join(tmp, 'no-such.db');
-process.env.QFEXT_LEDGER_FILE = path.join(tmp, 'no-ledger.json');
-// license-core 现为 fail-closed 且默认指生产目录：隔离夹具须自带种好的空台账
-fs.mkdirSync(path.join(tmp, 'lic'), { recursive: true });
-fs.writeFileSync(path.join(tmp, 'lic', 'state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
-process.env.QFLIC_DIR = path.join(tmp, 'lic');
+process.on('exit', () => fs.rmSync(tmp, {recursive:true, force:true}));
+require('./tests/isolated-ext.cjs').isolate(tmp);
 
 const S = require('./server');
 const F = require('../friends/server.js');
