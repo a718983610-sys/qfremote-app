@@ -1,0 +1,50 @@
+$ grep -n -E "href=|src=" pages for assets/app.js
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for app.js
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for dafeiyu-qq-change-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for pet-persona-patch-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for pet-persona-patch-q12-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for pet-persona-patch-v2-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for pet-persona-patch-v3-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for product.json.bak-241-20261105
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for product.json.bak-242-20261107
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for product.json.bak-243-20261107
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for product.json.bak-244-20261109
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for qq-persona-patch-q12-20261123.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for qq-persona-patch-v3-20261125.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for qq-persona-patch-v4-20261126.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for qq-persona-patch-v41-20261126.zip
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for read_pet_memory.py
+(no href/src hit)
+
+$ grep -n -E "href=|src=" pages for verify_v41.py
+(no href/src hit)

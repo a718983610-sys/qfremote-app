@@ -1,0 +1,11 @@
+# public pages
+download:20:<p class="q-data">Windows 10 / 11（64 位） · 116.5 MiB</p>
+download:22:<details class="package-detail" open=""><summary>文件信息与 SHA-256 <span class="plus"></span></summary><div class="detail-body"><dl class="specs"><div><dt>文件名</dt><dd>QFRemote-Setup-v2.4.4.exe</dd></div><div><dt>实际大小</dt><dd>122,133,944 B（116.5 MiB）</dd></div><div><dt>SHA-256</dt><dd><button class="copy
+download:26:<p class="q-data">Android 手机或平板 · 51.7 MiB</p>
+download:28:<details class="package-detail" open=""><summary>文件信息与 SHA-256 <span class="plus"></span></summary><div class="detail-body"><dl class="specs"><div><dt>文件名</dt><dd>QFRemote-v2.4.4.apk</dd></div><div><dt>实际大小</dt><dd>54,260,943 B（51.7 MiB）</dd></div><div><dt>SHA-256</dt><dd><button class="copy-btn" ar
+product.json:233:"sizeText": "51.7 MB",
+product.json:247:"sizeText": "116.5 MB",
+
+# branch website/unit-label-20261231/product.json
+product.json:233:"sizeText": "51.7 MiB",
+product.json:247:"sizeText": "116.5 MiB",
