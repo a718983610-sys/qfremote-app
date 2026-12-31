@@ -1,0 +1,44 @@
+{
+  "schema": "qfremote/stranger-provenance/1",
+  "purpose": "Execution evidence is separate from plans, observations, and a CI build.",
+  "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "base_tree": "44835706fd113851a384307bf22be725592c6a3b",
+  "historical_source": {
+    "ref": "bot/qfr30-formal-acceptance-20261225",
+    "commit": "96d36eecb85f893cc109010b104976bce8fb8dfb",
+    "merge_base": "0d7df83a4d52c92be5937644fbc3097fde5c136e",
+    "ahead": 965,
+    "behind": 41,
+    "documents": [
+      {
+        "role": "acceptance_plan",
+        "path": "docs/qf30-bot/07-stranger-acceptance.md",
+        "blob": "64324830b6fd23c6e72c7a1887bb2c4f161e1323"
+      },
+      {
+        "role": "journey_notes",
+        "path": "docs/qf30-bot/09-stranger-path.md",
+        "blob": "74d5c2b29ef865166001627098e959590a968bc8"
+      }
+    ]
+  },
+  "qualified_originals": {
+    "owner_consent_identity": null,
+    "package_and_user_disclosure": null,
+    "same_subject_authorization": null,
+    "revocation_outcome": null,
+    "independent_host_execution": null,
+    "human_verified_correspondence": null,
+    "human_verified_payment": null
+  },
+  "evidence_status": "HOLD",
+  "boundaries": [
+    "Surface only aggregate counts and anonymized document identity; actual identities, keys, mail, payment data and receipts must not be committed to this public repository.",
+    "Consent, package identity, account/device authorization and revocation require independent authorized review. One acknowledgement or a simulated session is not substitute evidence.",
+    "Server intake, host execution and visual observation are different outcomes. First visible frame and input round-trip have different measuring boundaries.",
+    "Email delivery and payment verification are external, independently controlled human assessments. A send, provider acknowledgement or queued order is not proof of receipt or settlement.",
+    "A missing public receipt does not prove the event never happened. Request a restricted original and reviewer attestation, not a public copy.",
+    "No acceptance, release, production action, or architecture change is authorized by this record."
+  ],
+  "formal": "0/8"
+}
