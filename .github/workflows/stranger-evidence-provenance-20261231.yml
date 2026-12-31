@@ -1,0 +1,19 @@
+name: Stranger original evidence (read-only provenance)
+on:
+  push:
+    branches: ["candidate/stranger-original-evidence-20261231"]
+    paths:
+      - "ops/stranger-evidence-20261231/**"
+      - ".github/workflows/stranger-evidence-provenance-20261231.yml"
+permissions:
+  contents: read
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify records; exit 2 when no current independent original qualifies
+        run: python3 ops/stranger-evidence-20261231/check_provenance.py
