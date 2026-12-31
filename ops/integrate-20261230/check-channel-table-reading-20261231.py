@@ -41,11 +41,11 @@ for name,ident in headings:
     assert expected.count(old)==1
     expected=expected.replace(old,new)
 old_css="td.k{width:22%;color:var(--muted);white-space:nowrap}"
-new_css='th[scope="row"].k{width:22%;color:var(--muted);white-space:normal;font-weight:400;background:transparent;overflow-wrap:anywhere}'
+new_css='th[scope="row"].k{width:22%;color:var(--muted);white-space:nowrap;font-weight:400;background:transparent}'
 assert expected.count(old_css)==1
 expected=expected.replace(old_css,new_css)
 old_mobile="@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px}td.k{width:34%}}"
-new_mobile='@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px;table-layout:fixed}th,td{padding:8px 6px;overflow-wrap:anywhere}th[scope="row"].k,th[scope="col"]:first-child{width:34%}}'
+new_mobile='@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px}th[scope="row"].k{width:34%}}'
 assert expected.count(old_mobile)==1
 expected=expected.replace(old_mobile,new_mobile)
 
