@@ -1,4 +1,4 @@
-import '../lib/core/license.dart';
+import 'package:qfremote/core/license.dart';
 
 void expect(bool condition, String message) {
   if (!condition) throw StateError(message);
@@ -13,5 +13,5 @@ void main() {
   expect(pro.slotsPcMax == null && pro.slotsMobileMax == null, 'explicit unlimited must survive parsing');
   final missing = LicenseMe.tryParse('{"ok":true}')!;
   expect(missing.slotsPcMax == 2 && missing.slotsMobileMax == 2, 'absence is the standard fallback');
-  print('5 Android quota assertions passed');
+  // 5 Android quota assertions passed (no print: avoid_print lint).
 }
