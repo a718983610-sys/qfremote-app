@@ -4,6 +4,9 @@ name: Gate1 隔离清装覆盖实测
 # CI 专用分支手动触发；只出证据产物，不发布、不上架、不部署生产。
 on:
   workflow_dispatch:
+  push:
+    branches: [ci/gate1-install-20261231]
+    paths: ['.github/workflows/android-gate1-install.yml', '.github/scripts/gate1-install-test.sh']
 
 permissions:
   contents: read
