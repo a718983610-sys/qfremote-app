@@ -177,11 +177,14 @@ class TokenStore {
         const doc = this._envelope === 'tokens'
             ? this._docFrom(this._rowsForPersist())
             : { version: 1, records: [...this.records.values()] };
+        const tmp = this.filePath + '.tmp-' + process.pid;
+        let fd=null;
         try {
             fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
-            const tmp = this.filePath + '.tmp-' + process.pid;
             const body=JSON.stringify(doc, null, 2) + '\n';
-            fs.writeFileSync(tmp, body, { mode: 0o600 });
+            fd=fs.openSync(tmp,'w',0o600);
+            fs.writeFileSync(fd,body);
+            fs.fsyncSync(fd);fs.closeSync(fd);fd=null;
             fs.renameSync(tmp, this.filePath);
             try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
             const list = this._envelope === 'tokens' ? doc.tokens : doc.records;
@@ -190,6 +193,8 @@ class TokenStore {
             this._persistFailed = false;
             return true;
         } catch (e) {
+            if(fd!==null){try{fs.closeSync(fd);}catch{}}
+            try{fs.unlinkSync(tmp);}catch{}
             console.error('[tokens] cannot persist token file ' + this.filePath + ': ' + e.message);
             this._persistFailed = true;
             return false;
@@ -472,8 +477,12 @@ class TokenStore {
             createdAt: typeof record.createdAt === 'number' ? record.createdAt : Date.now(),
             ...boundFields(record),
         };
+        const previous=this.records.get(stored.plaintextHash);
         this.records.set(stored.plaintextHash, stored);
-        this._persist();
+        if(!this._persist()){
+            if(previous)this.records.set(stored.plaintextHash,previous);else this.records.delete(stored.plaintextHash);
+            throw Object.assign(new Error('Credential creation was not committed'),{code:'TOKEN_STORE_PERSIST_FAILED'});
+        }
         return { ...stored };
     }
 
@@ -501,10 +510,14 @@ class TokenStore {
         if (typeof id !== 'string') return false;
         this._assertWritable();
         let removed = false;
+        const previous=new Map();
         for (const [h, r] of this.records) {
-            if (r.id === id) { this.records.delete(h); removed = true; }
+            if (r.id === id) { previous.set(h,r);this.records.delete(h); removed = true; }
         }
-        if (removed) this._persist();
+        if (removed&&!this._persist()){
+            for(const [hash,record] of previous)this.records.set(hash,record);
+            throw Object.assign(new Error('Credential revocation was not committed'),{code:'TOKEN_STORE_PERSIST_FAILED'});
+        }
         return removed;
     }
 
