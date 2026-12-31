@@ -1,0 +1,36 @@
+name: Measurement evidence vocabulary (static only)
+on:
+  push:
+    branches: ["candidate/measurement-receipt-vocabulary-20261231"]
+permissions:
+  contents: read
+jobs:
+  vocabulary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Synthetic isolated vocabulary checks
+        shell: bash
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 - <<'PY'
+          import subprocess
+          base = 'f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa'
+          paths = {
+              'ops/integrate-20261230/measurement-evidence-vocabulary-20261231.json',
+              'ops/integrate-20261230/check-measurement-evidence-vocabulary.py',
+              '.github/workflows/measurement-receipt-vocabulary-20261231.yml',
+          }
+          raw = subprocess.check_output(['git','diff','--name-only','-z',base,'HEAD'])
+          assert set(raw.decode().split('\0')) == paths | {''}
+          subprocess.check_call(['git','diff','--exit-code',base,'HEAD','--','.'] + [':(exclude)'+p for p in sorted(paths)])
+          print('EVIDENCE_ONLY_PATHS 3/3')
+          print('ALL_ORIGINAL_TREE_ENTRIES_UNCHANGED PASS')
+          PY
+          PYTHONDONTWRITEBYTECODE=1 python3 ops/integrate-20261230/check-measurement-evidence-vocabulary.py
+          echo "CURRENT_PLATFORM_OBSERVATION_RECEIPTS 0/3 HOLD"
+          echo "FORMAL_ACCEPTANCE 0/8"
+          echo "Synthetic labels only; no application execution, measurement, network probe, build, or deployment."
