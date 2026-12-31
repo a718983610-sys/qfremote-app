@@ -1,0 +1,22 @@
+name: MC transition disclosure (static only)
+on:
+  push:
+    branches: ["candidate/mc-transition-disclosure-20261231"]
+    paths:
+      - ".github/workflows/mc-transition-disclosure-20261231.yml"
+      - "ops/integrate-20261230/check-mc-transition-disclosure.py"
+      - "website/live-snapshot-20261228/3.0/index.html"
+permissions:
+  contents: read
+jobs:
+  disclosure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify static disclosure only
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 ops/integrate-20261230/check-mc-transition-disclosure.py
