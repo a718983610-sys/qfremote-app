@@ -1,0 +1,16 @@
+name: Website update continuity disclosure (static)
+on:
+  push:
+    branches: ["candidate/website-update-continuity-disclosure-20261231"]
+permissions:
+  contents: read
+jobs:
+  disclosure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact public guidance text only
+        run: PYTHONDONTWRITEBYTECODE=1 python3 ops/integrate-20261230/check-update-continuity-copy-20261231.py
