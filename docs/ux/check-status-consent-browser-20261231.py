@@ -95,7 +95,7 @@ function measure(frame) {
     for(let i=0;i<rects.length;i++)for(let j=i+1;j<rects.length;j++)if(overlaps(rects[i],rects[j]))cardOverlap++;
   }
   return {case:frame.dataset.label,desired,innerWidth:w.innerWidth,clientWidth:width,scrollWidth:scroll,scale,
-    horizontalOverflow:Math.max(0,scroll-width),textClipping:clipping,textOverlap,cardOverlap,
+    horizontalOverflow:Math.max(0,scroll-width),verticalScrollbarWidth:w.innerWidth-width,scrollHeight:d.documentElement.scrollHeight,clientHeight:d.documentElement.clientHeight,textClipping:clipping,textOverlap,cardOverlap,
     stateLabels,headingOK,contrastChecked,minContrast:Number(minContrast.toFixed(2)),minFontPx:minFont};
 }
 function run(){
@@ -131,7 +131,11 @@ assert len(rows) == len(cases)
 passes=0
 for row in rows:
     print("BROWSER_GEOMETRY",json.dumps(row,ensure_ascii=True,sort_keys=True))
-    ok = (row["innerWidth"]==row["desired"] and row["clientWidth"]==row["desired"] and
+    # A classic vertical scrollbar reduces the layout width without causing horizontal overflow.
+    # Accept it only when the document genuinely requires vertical scrolling.
+    vertical_ok = (row["clientWidth"] == row["desired"] or
+                   (0 < row["verticalScrollbarWidth"] <= 24 and row["scrollHeight"] > row["clientHeight"]))
+    ok = (row["innerWidth"]==row["desired"] and vertical_ok and
           row["horizontalOverflow"]<=1 and row["textClipping"]==0 and row["textOverlap"]==0 and
           row["cardOverlap"]==0 and row["stateLabels"]==6 and row["headingOK"] and
           row["contrastChecked"]>0 and row["minContrast"]>=4.5 and row["minFontPx"]>=12)
