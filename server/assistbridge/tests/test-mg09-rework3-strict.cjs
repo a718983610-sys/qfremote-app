@@ -204,9 +204,13 @@ function httpReq(sock, method, p, { token, body } = {}) {
 }
 async function openAcked(b, { token, nodeId } = {}) {
     const p = httpReq(b.sock, 'POST', '/session/open', { token: token || b.token, body: { nodeId: nodeId || NODE } });
-    await sleep(150);
-    for (const ev of b.bridge.outbox.pending()) b.bridge.outbox.ack(ev.eventId, 'test-owner');
-    return p;
+    // A slow HTTP read may enqueue the request after 150ms. Keep the
+    // simulated owner polling until the response. Leave the real ACK
+    // timeout, connect deadline and all timing assertions unchanged.
+    const owner = setInterval(() => {
+        for (const ev of b.bridge.outbox.pending()) b.bridge.outbox.ack(ev.eventId, 'test-owner');
+    }, 150);
+    try { return await p; } finally { clearInterval(owner); }
 }
 function readAudit(auditDir) {
     const lines = [];
