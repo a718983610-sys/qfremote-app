@@ -36,7 +36,8 @@ def exists(ref, path):
 
 def api(path):
     req = Request("https://api.github.com/repos/a718983610-sys/qfremote-app/" + path,
-                  headers={"Accept":"application/vnd.github+json","User-Agent":"qf-pr-metadata-audit"})
+                  headers={"Accept":"application/vnd.github+json","User-Agent":"qf-pr-metadata-audit",
+                           "Authorization":"Bearer "+os.environ["GITHUB_TOKEN"]})
     with urlopen(req,timeout=20) as r:
         return json.load(r)
 
