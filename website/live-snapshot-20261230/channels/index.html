@@ -21,9 +21,9 @@ small,.meta{color:var(--muted)}
 table{width:100%;border-collapse:collapse;margin:16px 0;font-size:15px}
 th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
 th{font-weight:600;background:var(--wash)}
-td.k{width:22%;color:var(--muted);white-space:nowrap}
+th[scope="row"].k{width:22%;color:var(--muted);white-space:nowrap;font-weight:400;background:transparent}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:16px 0}
-@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px}td.k{width:34%}}
+@media (max-width:720px){.grid{grid-template-columns:1fr}table{font-size:14px}th[scope="row"].k{width:34%}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
 .card h3{margin-top:0}
 .tag{display:inline-block;font-size:12px;padding:2px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);margin-right:6px}
@@ -67,33 +67,33 @@ ul{padding-left:20px}
 <li>帧间隔由被控端节流与网络状况共同决定；抖动时客户端丢旧帧、保最新帧，避免越放越卡。</li>
 </ul>
 
-<h2>三、速度、延迟、帧率与流畅度</h2>
-<table>
-<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
-<tr><td class="k">首次出画面</td><td>一次取图往返即可出图，通常比建立订阅更快得到“第一张”</td><td>要先建会话、开通道、等首帧推送；首帧依赖被控端关键帧</td></tr>
-<tr><td class="k">持续刷新</td><td>按请求节奏刷新，两次刷新之间画面不动（可能看到旧状态）</td><td>持续推送，画面跟随被控端变化</td></tr>
-<tr><td class="k">延迟性质</td><td>延迟 = 一次取图往返 + 抓屏时间；不累积</td><td>延迟 = 帧间隔 + 网络 + 解码；抖动时可能累积，需靠丢旧帧抑制</td></tr>
-<tr><td class="k">帧率</td><td>无“帧率”，只有刷新频率（受请求与限速约束）</td><td>有实际帧率，受被控端编码、带宽、客户端解码三方共同限制</td></tr>
-<tr><td class="k">流畅度</td><td>表现为“一跳一跳”的定格画面，看静态内容足够</td><td>连续运动，拖动窗口、滚动页面、看动画才顺</td></tr>
-<tr><td class="k">断线影响</td><td>单次请求失败只影响这一次</td><td>断流需重连并重新等关键帧</td></tr>
+<h2 id="channel-speed-comparison">三、速度、延迟、帧率与流畅度</h2>
+<table aria-labelledby="channel-speed-comparison">
+<tr><th scope="col">维度</th><th scope="col">快照流</th><th scope="col">视频流</th></tr>
+<tr><th scope="row" class="k">首次出画面</th><td>一次取图往返即可出图，通常比建立订阅更快得到“第一张”</td><td>要先建会话、开通道、等首帧推送；首帧依赖被控端关键帧</td></tr>
+<tr><th scope="row" class="k">持续刷新</th><td>按请求节奏刷新，两次刷新之间画面不动（可能看到旧状态）</td><td>持续推送，画面跟随被控端变化</td></tr>
+<tr><th scope="row" class="k">延迟性质</th><td>延迟 = 一次取图往返 + 抓屏时间；不累积</td><td>延迟 = 帧间隔 + 网络 + 解码；抖动时可能累积，需靠丢旧帧抑制</td></tr>
+<tr><th scope="row" class="k">帧率</th><td>无“帧率”，只有刷新频率（受请求与限速约束）</td><td>有实际帧率，受被控端编码、带宽、客户端解码三方共同限制</td></tr>
+<tr><th scope="row" class="k">流畅度</th><td>表现为“一跳一跳”的定格画面，看静态内容足够</td><td>连续运动，拖动窗口、滚动页面、看动画才顺</td></tr>
+<tr><th scope="row" class="k">断线影响</th><td>单次请求失败只影响这一次</td><td>断流需重连并重新等关键帧</td></tr>
 </table>
 <p class="note">目标口径：连接 ≤ 2 秒、首帧 ≤ 1 秒；输入回显只认宿主真实执行回执，不以“已发送”充当生效。两段与连接、重连分开计时，不合并成一个“总耗时”对外宣称。</p>
 
-<h2>四、输入回显</h2>
-<table>
-<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
-<tr><td class="k">能否操作</td><td>可以，基础点击/键入</td><td>可以，快速键鼠与批量操作</td></tr>
-<tr><td class="k">回执口径</td><td>宿主执行后回执才算生效；拒绝与超时要分开报</td><td>同左，且每一步都要有独立的执行状态</td></tr>
-<tr><td class="k">看不到回显时</td><td>只在下次刷新时才能看到结果</td><td>回执回来即可在下一帧看到结果</td></tr>
+<h2 id="channel-input-comparison">四、输入回显</h2>
+<table aria-labelledby="channel-input-comparison">
+<tr><th scope="col">维度</th><th scope="col">快照流</th><th scope="col">视频流</th></tr>
+<tr><th scope="row" class="k">能否操作</th><td>可以，基础点击/键入</td><td>可以，快速键鼠与批量操作</td></tr>
+<tr><th scope="row" class="k">回执口径</th><td>宿主执行后回执才算生效；拒绝与超时要分开报</td><td>同左，且每一步都要有独立的执行状态</td></tr>
+<tr><th scope="row" class="k">看不到回显时</th><td>只在下次刷新时才能看到结果</td><td>回执回来即可在下一帧看到结果</td></tr>
 </table>
 <p class="note">“已发送/未确认”不等于生效。看到“未确认”时应如实提示，而不是当成成功。</p>
 
-<h2>五、流量占用</h2>
-<table>
-<tr><th>维度</th><th>快照流</th><th>视频流</th></tr>
-<tr><td class="k">计费形态</td><td>按次数：每刷新一次一张图</td><td>按持续：只要在订阅就持续消耗</td></tr>
-<tr><td class="k">典型占用</td><td>低，且完全由刷新频率决定；不动就不花</td><td>高于快照，随画面变化量与帧率上升</td></tr>
-<tr><td class="k">流量敏感场景</td><td>适合流量受限、只看不动的场景</td><td>适合需要持续观察的场景；静止画面时增量小</td></tr>
+<h2 id="channel-traffic-comparison">五、流量占用</h2>
+<table aria-labelledby="channel-traffic-comparison">
+<tr><th scope="col">维度</th><th scope="col">快照流</th><th scope="col">视频流</th></tr>
+<tr><th scope="row" class="k">计费形态</th><td>按次数：每刷新一次一张图</td><td>按持续：只要在订阅就持续消耗</td></tr>
+<tr><th scope="row" class="k">典型占用</th><td>低，且完全由刷新频率决定；不动就不花</td><td>高于快照，随画面变化量与帧率上升</td></tr>
+<tr><th scope="row" class="k">流量敏感场景</th><td>适合流量受限、只看不动的场景</td><td>适合需要持续观察的场景；静止画面时增量小</td></tr>
 </table>
 
 <h2>六、适用场景</h2>
