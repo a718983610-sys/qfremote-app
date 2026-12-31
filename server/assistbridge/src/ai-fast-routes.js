@@ -134,7 +134,6 @@ function fastOf(bridge, sess, claim) {
         operationId: () => crypto.randomUUID(),
         liveAuthority: () => bridge.session === sess && sess.state === 'live' && authorityAllows(bridge,sess,sess.fastClaim),
         continuePinned: (current) => canContinuePinned(bridge, sess, current),
-        queueWaitMs: bridge._hostReceiptDeadlineMs,
         onExecuted: () => {
             if (bridge.session === sess && sess.state === 'live' && !sess.cancelled && !sess.inputCancelled &&
                 typeof bridge._touch === 'function') bridge._touch(sess, 'effective-input');

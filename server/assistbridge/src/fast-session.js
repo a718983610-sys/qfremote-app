@@ -57,7 +57,9 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
     let queueTail=Promise.resolve();
     let pendingWork=0;
     const MAX_PENDING_WORK=128;
-    const maxWait = Number.isFinite(queueWaitMs) && queueWaitMs > 0 ? queueWaitMs : 1200;
+    // A caller may explicitly bound a queued operation. Receipt observation
+    // budgets are not input expiry settings; default to no time-based veto.
+    const maxWait = Number.isFinite(queueWaitMs) && queueWaitMs > 0 ? queueWaitMs : Infinity;
     let inputEpoch = 0;
     function enqueueWork(work) {
         if (pendingWork>=MAX_PENDING_WORK) return Promise.resolve(closed('INPUT_BUSY'));
