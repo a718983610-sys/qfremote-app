@@ -1,0 +1,18 @@
+name: 13:23 evidence delta (metadata only)
+on:
+  push:
+    branches: ["candidate/evidence-delta-1323-20261231"]
+    paths:
+      - ".github/workflows/evidence-delta-1323-20261231.yml"
+permissions:
+  contents: read
+jobs:
+  provenance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify source identities and metadata only
+        run: python3 ops/integrate-20261230/check-evidence-delta-1323-20261231.py
