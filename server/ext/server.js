@@ -1252,7 +1252,9 @@ function destroySession(req, res) {
   // 第一门真实链修复：正常登出即吊销本次 xid（revokedXids 落盘），
   // 旧 cookie 此后调 ext 一切接口 401；新登录新 xid 不受影响。
   const xh = xidHashFromReq(req);
-  if (xh) { const hit = validateCache.get(xh); revokeSingleXid(xh, (hit && hit.user) || 'logout'); }
+  if (xh) { const hit = validateCache.get(xh); revokeSingleXid(xh, (hit && hit.user) || 'logout');
+    // 第一门 APK 链补证实证: 登出须同时吊销该账号原生票据会话, 旧票目录 401。
+    if (hit && hit.user && nativeLoginAssembly) nativeLoginAssembly.revokeAccount(hit.user); }
   const tok = parseCookies(req).qfr_ext;
   if (tok) {
     const hash = crypto.createHash('sha256').update(tok).digest('hex');
@@ -2978,6 +2980,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         if (!/^[0-9a-f]{64}$/.test(xh)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
         const hit = validateCache.get(xh);
         revokeSingleXid(xh, (hit && hit.user) || 'logout');
+        if (hit && hit.user && nativeLoginAssembly) nativeLoginAssembly.revokeAccount(hit.user);
         const sh = String(body.extSessionHash || '');
         if (/^[0-9a-f]{64}$/.test(sh) && sessions[sh]) { delete sessions[sh]; saveSessions(); }
         log({ ev: 'logout-revoke', user: (hit && hit.user) || null });
