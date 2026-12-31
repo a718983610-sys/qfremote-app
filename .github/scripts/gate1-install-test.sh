@@ -27,6 +27,42 @@ coldstart(){ # tag
   sleep 8; cat "$EV/coldstart-$1.txt"
 }
 
+
+uidump(){ # tag -> $EV/ui-$1.xml
+  adb shell uiautomator dump /sdcard/ui.xml > "$EV/uidump-$1.log" 2>&1 || true
+  adb pull /sdcard/ui.xml "$EV/ui-$1.xml" >> "$EV/uidump-$1.log" 2>&1 || true
+  grep -oE 'text="[^"]+"' "$EV/ui-$1.xml" 2>/dev/null | sort -u | tee "$EV/ui-$1-texts.txt"
+}
+tap_relogin(){ # tag: 点「重新登录以查看设备」，确认进账号密码登录表单
+  uidump "$1-before"
+  XY=$(python3 - "$EV/ui-$1-before.xml" <<'PYEOF'
+import re,sys
+try: x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
+except Exception: x=''
+m=re.search(r'text="[^"]*重新登录[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+if m:
+    a,b,c,d=map(int,m.groups()); print((a+c)//2,(b+d)//2)
+PYEOF
+)
+  if [ -z "$XY" ]; then
+    SIZE=$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | head -1)
+    XY=$(echo "$SIZE" | awk '{printf "%d %d", $1/2, $2*0.163}')
+    log "relogin tap fallback-coords size=$SIZE xy=$XY"
+  else
+    log "relogin tap ui-coords xy=$XY"
+  fi
+  echo "$XY" > "$EV/relogin-tap-$1.txt"
+  adb shell input tap $XY
+  sleep 8
+  shot "$1-after-relogin"
+  uidump "$1-after"
+  if grep -qE '密码|账号|用户名' "$EV/ui-$1-after-texts.txt" && ! grep -q '只读查看' "$EV/ui-$1-after-texts.txt"; then
+    verdict "relogin-to-login-form-$1" 1 "texts=$(tr '\n' ' ' < "$EV/ui-$1-after-texts.txt")"
+  else
+    verdict "relogin-to-login-form-$1" 0 "texts=$(tr '\n' ' ' < "$EV/ui-$1-after-texts.txt" 2>/dev/null)"
+  fi
+}
+
 adb wait-for-device
 adb shell getprop ro.build.version.release > "$EV/device.txt"
 adb shell getprop ro.product.model >> "$EV/device.txt"
@@ -44,6 +80,7 @@ VC=$(vcode); pkginfo | tee "$EV/01-pkginfo.txt"
 echo "$OUT" | grep -qx Success && [ "$VC" = "30001" ] && verdict clean-install-30001 1 "versionCode=$VC" || verdict clean-install-30001 0 "out=$OUT vc=$VC"
 launch 01-clean; shot 01-clean-30001-launch
 [ -s "$EV/pid-01-clean.txt" ] && verdict clean-launch 1 "" || verdict clean-launch 0 "no pid"
+tap_relogin 01-clean
 coldstart 01-clean; shot 02-clean-30001-coldstart
 grep -qE 'TotalTime|Complete' "$EV/coldstart-01-clean.txt" && verdict clean-coldstart 1 "$(grep TotalTime "$EV/coldstart-01-clean.txt")" || verdict clean-coldstart 0 ""
 
