@@ -69,7 +69,7 @@ if (!LIC_SECRET) {
   try { fs.mkdirSync(LIC_DIR, { recursive: true }); fs.writeFileSync(LIC_SECRET_FILE, LIC_SECRET, { mode: 0o640 }); } catch (e) { log({ ev: 'lic-secret-error', err: String(e && e.message) }); }
 }
 let passmod = null;
-try { passmod = require('/opt/meshcentral/node_modules/meshcentral/pass.js'); } catch (e) {}
+try { passmod = require('/opt/meshcentral/node_modules/meshcentral/pass.js'); } catch (e) { try { passmod = require('meshcentral/pass.js'); } catch (e2) {} }
 function verifyAccountPassword(username, password) {
   return new Promise((resolve) => {
     if (!passmod || !password) return resolve(false);
@@ -613,9 +613,14 @@ const validateCache = new Map();
 // 写入前剪枝：先删过期（与读侧 30 秒新鲜判定同口径），仍超限按插入序淘汰最旧——被淘汰等价
 // 从未缓存，下次验真走 MC 重查，不改变任何会话语义。mcForceClose/G1 吊销门仍是兜底。
 const VALIDATE_CACHE_MAX = 5000;
+// 第一门真实链定版（2026-12-31）：正缓存 5 秒、负缓存（明确拒绝）30 秒。
+// MC 停机后已验真会话至多再被缓存放行 5 秒，之后重验失败即 401，不假报；
+// 单飞表仍合并并发校验，5 秒窗口对心跳负载足够。
+const VALIDATE_CACHE_POSITIVE_MS = 5000;
+const VALIDATE_CACHE_NEGATIVE_MS = 30000;
 function pruneValidateCache(now) {
   if (validateCache.size < VALIDATE_CACHE_MAX) return;
-  for (const [k, v] of validateCache) { if (!v || now - v.at >= 30000) validateCache.delete(k); }
+  for (const [k, v] of validateCache) { if (!v || now - v.at >= (v.user ? VALIDATE_CACHE_POSITIVE_MS : VALIDATE_CACHE_NEGATIVE_MS)) validateCache.delete(k); }
   while (validateCache.size >= VALIDATE_CACHE_MAX) {
     const oldest = validateCache.keys().next();
     if (oldest.done) break;
@@ -1168,7 +1173,7 @@ async function validateConsoleCookie(cookieHeader, clientIpHint) {
   const rv = revokedXids[key];
   if (rv && rv.exp > Date.now()) return null;
   const hit = validateCache.get(key);
-  if (hit && Date.now() - hit.at < 30000) return hit.user ? { user: hit.user, siteadmin: hit.siteadmin } : null;
+  if (hit && Date.now() - hit.at < (hit.user ? VALIDATE_CACHE_POSITIVE_MS : VALIDATE_CACHE_NEGATIVE_MS)) return hit.user ? { user: hit.user, siteadmin: hit.siteadmin } : null;
   const inflight = validateInflight.get(key);
   if (inflight) return inflight;
   const p = (async () => {
@@ -1244,6 +1249,10 @@ function extSsoSuppressed(req) {
   return jar.qfr_ext_out === xidHashFromReq(req);
 }
 function destroySession(req, res) {
+  // 第一门真实链修复：正常登出即吊销本次 xid（revokedXids 落盘），
+  // 旧 cookie 此后调 ext 一切接口 401；新登录新 xid 不受影响。
+  const xh = xidHashFromReq(req);
+  if (xh) { const hit = validateCache.get(xh); revokeSingleXid(xh, (hit && hit.user) || 'logout'); }
   const tok = parseCookies(req).qfr_ext;
   if (tok) {
     const hash = crypto.createHash('sha256').update(tok).digest('hex');
@@ -2464,6 +2473,39 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
     }
   }
   const server = http.createServer((req, res) => dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly));
+  // 第一门真实链修复（生产装配定版候选）：原生网关要求 TLS socket，
+  // ext 主监听为 http（nginx 反代）时目录恒 403。定版路径：ext 进程
+  // 另开原生专用 TLS 监听（QFR_NATIVE_TLS_PORT + QFR_NATIVE_TLS_CERT_FILE
+  // + QFR_NATIVE_TLS_KEY_FILE，证书须覆盖原生 origin 主机名），只放行
+  // 原生路径与健康检查，其余 404；未配置则不监听、行为与今日一致。
+  // 生产部署时该端口由防火墙/nginx stream 转发对外，不切现网 http 面。
+  server.nativeTlsServer = null;
+  try {
+    const tlsPort = Number(process.env.QFR_NATIVE_TLS_PORT || 0);
+    const certFile = process.env.QFR_NATIVE_TLS_CERT_FILE || '';
+    const keyFile = process.env.QFR_NATIVE_TLS_KEY_FILE || '';
+    if (tlsPort > 0 && certFile && keyFile) {
+      const tlsOpts = { cert: fs.readFileSync(certFile), key: fs.readFileSync(keyFile),
+        headersTimeout: 5000, requestTimeout: 10000, maxHeaderSize: 8192 };
+      server.nativeTlsServer = https.createServer(tlsOpts, (req, res) => {
+        const pathname = (req.url || '').split('?')[0];
+        if (pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ ok: true, code: 'LIVE' })); }
+        if (pathname !== '/license/api/qfcore/native/v1' &&
+            pathname !== '/license/api/qfcore/native-login/v1' &&
+            pathname !== '/license/api/qfcore/native-marker/v1') {
+          res.writeHead(404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          return res.end(JSON.stringify({ ok: false, code: 'NOT_FOUND' }));
+        }
+        return dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly);
+      });
+      server.nativeTlsServer.on('error', (e) => log({ ev: 'native-tls-listen-error', err: String(e && e.message || e) }));
+      if (!process.env.QFEXT_NO_LISTEN) {
+        server.nativeTlsServer.listen(tlsPort, process.env.QFR_NATIVE_TLS_BIND || '127.0.0.1', () => {
+          log({ ev: 'native-tls-listening', bind: process.env.QFR_NATIVE_TLS_BIND || '127.0.0.1', port: tlsPort });
+        });
+      }
+    }
+  } catch (e) { log({ ev: 'native-tls-unavailable', err: String(e && e.message || e) }); server.nativeTlsServer = null; }
   // Optional in-process receipt composition only; no HTTP route or input sender.
   // The default launcher passes no ports and remains view-only.
   if (typeof touchReceiptPorts?.permits === 'function' &&
@@ -2929,6 +2971,17 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             p.endsWith('operation-status') ? body.operationId : undefined);
           return sendJson(res, 200, receipt);
         } catch { return sendJson(res, 503, { ok: false, code: 'RECOVERY_CREDENTIAL_UNAVAILABLE' }); }
+      }
+      if (req.method === 'POST' && p === '/internal/license/logout-revoke') {
+        // 垫片正常登出通知（第一门真实链修复）：只收哈希，不收 cookie 原文。
+        const xh = String(body.xidHash || '');
+        if (!/^[0-9a-f]{64}$/.test(xh)) return sendJson(res, 400, { ok: false, code: 'VALIDATION' });
+        const hit = validateCache.get(xh);
+        revokeSingleXid(xh, (hit && hit.user) || 'logout');
+        const sh = String(body.extSessionHash || '');
+        if (/^[0-9a-f]{64}$/.test(sh) && sessions[sh]) { delete sessions[sh]; saveSessions(); }
+        log({ ev: 'logout-revoke', user: (hit && hit.user) || null });
+        return sendJson(res, 200, { ok: true, revoked: 1 });
       }
       if (req.method === 'POST' && p === '/internal/license/login-check') {
         const username = String(body.username || '').trim().toLowerCase();
@@ -3610,6 +3663,13 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         log({ ev: 'rebind-submitted', appealId: appeal.id, target: username, platform, channel });
         reviewEvents.enqueue('rebind', appeal.id, { username, platform });
         return sendJson(res, 200, { ok: true, appealId: appeal.id, msg: '换绑申诉已提交，申诉编号：' + appeal.id + '，请保存编号。申诉已进入人工审核队列，处理结果将在申诉进度页更新。' });
+      }
+      // 正常登出（第一门真实链修复）：不要求先过鉴权，吊销本次 xid +
+      // 作废本站会话；旧 cookie 此后 ext me 须 401。
+      if (req.method === 'POST' && p === '/license/api/logout') {
+        destroySession(req, res);
+        log({ ev: 'license-logout' });
+        return sendJson(res, 200, { ok: true, msg: '已退出登录。' });
       }
       // 其余 /license/api/* 须控制台会话
       const auth = await resolveAuth(req);
@@ -5060,4 +5120,4 @@ if (!process.env.QFEXT_NO_LISTEN) {
 }
 
 // 供本地单测使用（生产路径不依赖）
-module.exports = { createExtServer, buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };
+module.exports = { createExtServer, buildUsersList, guardCheck, adminGuardCheck, decideAppeal, validateConsoleCookie, loadDb, ACCOUNT_RE, validateCache, pruneValidateCache, revokeSingleXid, VALIDATE_CACHE_POSITIVE_MS, VALIDATE_CACHE_NEGATIVE_MS, revokedXids: () => revokedXids, normalizeNodeId, flattenMeshNodes, resolveDeviceByName, resolvePresence, observeNodesForPresence, presenceObsFor, PRESENCE_FRESH_MS, PRESENCE_STALE_MS, savePointsSoon, listVisibleDeviceIds, decideDeviceDeleteOwned, forceLogoutFeedback };

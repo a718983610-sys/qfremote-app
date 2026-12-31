@@ -712,6 +712,30 @@ function serveFrozenPage(req, res, usernameRaw) {
 
 // —— 通用转发：记住用户的控制台流量（含普通请求，流式透传） ——
 function handleGeneric(req, res, isLogout) {
+  // 第一门真实链修复：正常登出先通知 ext 吊销本次 xid（只发哈希），
+  // 等回执（至多约 2 秒）再透传 MC 登出，旧 cookie 此后 ext me 须 401。
+  // ext 不可达不阻塞登出本身（MC 侧照常登出），但记日志不假报已吊销。
+  if (isLogout) {
+    const jar = {};
+    String(req.headers.cookie || '').split(';').forEach((part) => {
+      const i = part.indexOf('=');
+      if (i > 0) jar[part.slice(0, i).trim()] = part.slice(i + 1).trim();
+    });
+    if (jar.xid) {
+      const xidHash = crypto.createHash('sha256').update(String(jar.xid) + '.' + String(jar['xid.sig'] || '')).digest('hex');
+      const extSessionHash = jar.qfr_ext ? crypto.createHash('sha256').update(String(jar.qfr_ext)).digest('hex') : '';
+      let done = false;
+      const go = () => { if (!done) { done = true; handleGenericProxy(req, res, isLogout); } };
+      const timer = setTimeout(() => { console.warn('logout-revoke notify timeout'); go(); }, 2000);
+      licInternal('/internal/license/logout-revoke', { xidHash, extSessionHash })
+        .then((r) => { clearTimeout(timer); if (!r || r.ok !== true) console.warn('logout-revoke notify unconfirmed'); go(); })
+        .catch(() => { clearTimeout(timer); go(); });
+      return;
+    }
+  }
+  return handleGenericProxy(req, res, isLogout);
+}
+function handleGenericProxy(req, res, isLogout) {
   const marked = hasMarker(req);
   const headers = Object.assign({}, req.headers, { host: MC_HOST + ':' + MC_PORT });
   const up = https.request({ hostname: MC_HOST, port: MC_PORT, path: req.url, method: req.method, headers, rejectUnauthorized: false }, (ur) => {

@@ -10,13 +10,15 @@ name: Android native signed candidate (stage A isolated)
 on:
   workflow_dispatch:
   push:
-    branches: [candidate/gate1-locked-20261231]
+    branches: [candidate/gate1-locked-20261231, candidate/gate1-realchain-fix-20261231]
     paths:
       - '.github/workflows/android-signed-candidate.yml'
       - 'android-app/android/app/build.gradle.kts'
       - 'android-app/android/buildSrc/src/main/java/qfremote/build/SessionEnginePolicy.java'
       - 'android-app/tool/SessionEnginePolicyCheck.java'
       - 'version.json'
+      - 'server/ext/server.js'
+      - 'server/loginshim/server.js'
 
 permissions:
   contents: read

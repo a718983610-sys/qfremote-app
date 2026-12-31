@@ -607,7 +607,7 @@ function doLogout(){
   showDialog('退出登录','<p>退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？</p>',[
     {label:'取消'},
     {label:'退出登录', danger:true, onClick:function(){
-      var posts=['/api/friends/logout','/api/forum/logout','/admin/api/logout'].map(function(u){ return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(function(){}); });
+      var posts=['/license/api/logout','/api/friends/logout','/api/forum/logout','/admin/api/logout'].map(function(u){ return fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',keepalive:true}).catch(function(){}); });
       Promise.race([Promise.all(posts), new Promise(function(r){ setTimeout(r,2000); })]).then(function(){ location.href='/logout'; });
     }}
   ]);
