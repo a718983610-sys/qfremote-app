@@ -21,7 +21,11 @@ function tile(height = 100) {
     return b;
 }
 function socket() {
-    return { closed: false, socket: { writable: true }, getStats: () => ({ readyState: 1, closed: false }) };
+    return {
+        closed: false, socket: { writable: true },
+        close() { this.closed = true; this.socket.writable = false; this.socket.destroyed = true; },
+        getStats() { return { readyState:this.closed ? 3 : 1, closed:this.closed }; },
+    };
 }
 
 // Real grant, open, KVM framing and input queue, with only the network

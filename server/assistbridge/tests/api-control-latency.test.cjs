@@ -244,5 +244,7 @@ test('lost input permission query is retried read-only and a lock reply or close
     k.inputLocked=null;
     k._pollInputPermission(k.relay);
     await KvmSession.prototype.close.call(k);
+    assert.equal(k.ctrl.closed,true);
+    assert.equal(k.relay.closed,true);
     assert.equal(k._inputPermissionTimer,null);
 });

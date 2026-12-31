@@ -668,6 +668,31 @@ function parseVisibleNodes(nodesMsg) {
     return out;
 }
 
+// Initiate both WebSocket closes immediately, then wait only for sockets
+// that have not drained yet. A half-open peer cannot outlive the grace
+// period. Capture the socket now so a late event cannot close a new one.
+async function closeTransport(transport) {
+    if (!transport) return;
+    const socket = transport.socket;
+    try { transport.close(); } catch (error) {
+        if (!socket || typeof socket.destroy !== 'function') throw error;
+        socket.destroy();
+    }
+    if (!socket || socket.destroyed || socket.closed || typeof socket.once !== 'function') return;
+    return new Promise((resolve,reject) => {
+        const done = () => {
+            clearTimeout(timer);
+            socket.removeListener('close',done);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            socket.removeListener('close',done);
+            try { socket.destroy(); resolve(); } catch (error) { reject(error); }
+        }, 200);
+        socket.once('close',done);
+    });
+}
+
 class KvmSession {
     // P1 选项（SHARED-CONTRACT §三/§六；全部有默认值，bridge.js 现有构造调用无需改动）：
     //  - rttIntervalMs（默认 10,000）：RTT 探针发送间隔（沿用 0b 定版 10 s）。
@@ -790,6 +815,9 @@ class KvmSession {
     // WS 升级请求被 destroy、已建 WS 被 close+terminate、ctrlPing 与
     // 全部等待定时器被清除、迟到结果被 _connectDead 守卫丢弃。
     async connect(timeoutMsOrOpts = 30000) {
+        if (this._closing) throw new Error('CONTROL_FAIL: transport still closing');
+        this._closePromise = null;
+        this._closeFailed = false;
         const opts = (timeoutMsOrOpts && typeof timeoutMsOrOpts === 'object') ? timeoutMsOrOpts : { timeoutMs: timeoutMsOrOpts };
         const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : 30000;
         const externalSignal = opts.signal || null;
@@ -1904,7 +1932,17 @@ class KvmSession {
         return 'desktop';
     }
 
-    async close() {
+    close() {
+        if (this._closePromise) return this._closePromise;
+        this._closing = true;
+        let complete, fail;
+        this._closePromise = new Promise((resolve,reject) => { complete = resolve; fail = reject; });
+        // Install the promise before calling close on the sockets: onclose
+        // can synchronously re-enter through the session owner's callback.
+        this._closeOnce().finally(() => { this._closing = false; }).then(complete,fail);
+        return this._closePromise;
+    }
+    async _closeOnce() {
         clearTimeout(this._inputPermissionTimer);
         this._inputPermissionTimer=null;
         // MISC-1-R1（关闭扫尾，第三处）：先中断在途 combo（置位后 keyCombo
@@ -1926,7 +1964,11 @@ class KvmSession {
         // 2 秒未完成即放行关闭（后台扫尾继续跑，其后帧按通道状态诚实结算），
         // 不阻塞关闭。
         try {
-            if (this.input) {
+            // A cancelled opening has never held keys. Sending synthetic
+            // key-ups to it can race manual takeover on the same device.
+            // Any attempted input (even an ambiguous write) still requires
+            // the complete release sweep. Unknown adapters stay conservative.
+            if (this.input && (!(this.input instanceof InputChannel) || this.input.frameStats.attempted !== 0)) {
                 let timeout;
                 try {
                     releaseResults = await Promise.race([
@@ -1946,13 +1988,17 @@ class KvmSession {
         this._stopRtt(); // P1：停探针间隔＋清全部在途探针定时器（原先只停间隔，waiter 定时器无、
         // 应答停后条目无限累积；见调查 E1）。ctrl/relay WS 各自的 Ping 定时器由其 close() 停。
         clearInterval(this.ctrlPing);
-        try { this.relay && this.relay.close(); } catch (e) {}
-        try { this.ctrl && this.ctrl.close(); } catch (e) {}
+        const drained = [closeTransport(this.relay), closeTransport(this.ctrl)];
         this.closed = true; this.closeAt = Date.now();
         this._wakeOpening();
         // GAP-B（合同 V2 §二 2.1）：对端错误后资源状态由 'pending-cleanup' 改为 'cleaned'。
+        const results = await Promise.allSettled(drained);
+        const failure = results.find(r => r.status === 'rejected');
+        if (failure) {
+            this._closeFailed = true;
+            throw failure.reason;
+        }
         if (this._peerError) this._resourceStateAfterPeerError = 'cleaned';
-        await sleep(200);
     }
     // MG-09 rework 3 (R3-02): fencing probe — true only when this session's
     // underlying transport is provably destroyed, so the bridge can fence
@@ -1965,6 +2011,7 @@ class KvmSession {
     // Anything else — including "close() was never called" — is false:
     // the absence of proof is UNKNOWN, never FENCED.
     isTransportDestroyed() {
+        if (this._closeFailed) return false;
         if (this.closed === true) return true;
         if (this._connectDead === true && this.relay == null && this.ctrl == null) return true;
         return false;

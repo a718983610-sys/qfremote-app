@@ -3562,12 +3562,14 @@ class Bridge {
                             (e) => this._noteLateCloseSettled(sess, 'rejected', e),
                         );
                     }
+                    let closeTimer;
                     try {
                         closeOutcome = await Promise.race([
                             Promise.resolve(closeP).then(() => 'resolved', (e) => { closeError = e; return 'rejected'; }),
-                            sleep(this.cfg.closeTimeoutMs).then(() => 'timeout'),
+                            new Promise(resolve => { closeTimer = setTimeout(() => resolve('timeout'), this.cfg.closeTimeoutMs); }),
                         ]);
                     } catch (e) { closeOutcome = 'rejected'; closeError = e; }
+                    finally { clearTimeout(closeTimer); }
                 }
                 // MG-09 rework 3 (R3-08): T10 = cleanup settled.
                 sess._timeline.T10 = monoMs();
