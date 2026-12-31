@@ -11,7 +11,7 @@ WORKFLOW = ".github/workflows/website-scope-copy-20261231.yml"
 REPLACEMENTS = {
     PREVIEW: [
         ("按手机屏幕宽度调整常用操作的位置和触控区域。", "iPhone 原生客户端列入 3.0.1 规划，敬请期待；网页端以正式说明为准。"),
-        ("优化横屏和窄分屏下的设备列表与会话切换。", "iPad 原生客户端列入 3.0.1 规划，敬请期待。"),
+        ("优化横屏和窄分屏下的设备列表与会话切换。", "iPad 原生版列入 3.0.1 规划，敬请期待。"),
         ("iPhone 和 iPad 暂未公布实机画面。", "iPhone 和 iPad 原生客户端列入 3.0.1 规划，敬请期待。"),
         ("3.0 尚未开放下载。Windows、Android、iPhone 和 iPad 四端发布后，将在下载中心提供新版安装包。", "3.0 尚未开放下载。3.0 规划范围为 Windows、Android 和网页端；iPhone 与 iPad 原生客户端列入 3.0.1 规划，敬请期待。实际下载与开放时间以正式发布说明为准。"),
         ("iPhone 与 iPad 版", "iPhone 与 iPad 原生版（3.0.1）"),
