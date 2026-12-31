@@ -31,17 +31,17 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -la /dev/kvm
 
-      - name: 取锁定包产物并校验 SHA（run 52977405535 / eb9bf120）
+      - name: 取锁定包产物并校验 SHA（run 52980407545 / e3e4d310 最终同头）
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p apks locked
-          gh run download 52977405535 --repo ${{ github.repository }} \
-            -n android-signed-candidate-eb9bf1204a48c83c641ed7bcf5e1b809fda659e3 -D locked
+          gh run download 52980407545 --repo ${{ github.repository }} \
+            -n android-signed-candidate-e3e4d31018f3b6865cc5824bf3c6f328436434ec -D locked
           find locked -type f | head
           APK=$(find locked -name '*.apk' | head -1)
           cp "$APK" apks/locked-30001.apk
-          echo "685cd25f27b26cf48ac265467d7c513afa84b1989d114a02aa7dfb0914ea11a4  apks/locked-30001.apk" | sha256sum -c -
+          echo "11805d0c596e52340ea1b03069318a35c0057ce215c4b8e735c3550598a9e3ef  apks/locked-30001.apk" | sha256sum -c -
 
       - name: 取线上 2.4.4 正式包并校验 SHA
         run: |
