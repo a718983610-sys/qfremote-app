@@ -334,6 +334,10 @@ let gateUsername = '';         // 拦截面「当前账号」展示
 let gateForced = false;        // 当前拦截来自会话已被终止的路径（forceLogout/待审）
 let gateCredsMemory = null;    // {username, password} 仅内存
 let licenseCheckedSession = false; // 本会话已跑过许可门检查（契约 §3 时机：会话建立后一次）
+let accountGeneration = 0;
+let activeConsoleUser = null;
+let accountLogout = null;
+let lastAccountPost = 0;
 let licenseCheckBusy = false;
 let licenseErrorToastShown = false; // 接口全失败的诚实提示每会话只出一次
 let browsingExt = false;       // 首页视图正以「壳内网页」模式展示购买/查询/申诉/客服（带返回栏）
@@ -420,7 +424,54 @@ function scheduleCookieFlush() {
 // processAuthPage 永不跑，cookie 永不清——致登出后重启仍自动登录
 // （03:27/03:33 阿里真机实测）。此处登出即清（与 processAuthPage 登录
 // 分支同函数、同会话），不再押在一次可能永不发生的页面事件上。
+// A POST can replace the cookie before the SPA renders the new user. Retire
+// the old callbacks at request start, including a new login by the same user.
+function beginConsoleLogin() {
+  accountGeneration++;
+  lastLoginPostAt = Date.now();
+  activeConsoleUser = null;
+  gateCredsMemory = null;
+  gateUsername = '';
+  gateDecision = null;
+  gateForced = false;
+  licenseCheckBusy = licenseCheckedSession = licenseErrorToastShown = false;
+  devicesLanded = false;
+  resetAdminStatus();
+}
+
+function observeConsoleAccount(user) {
+  const id = String(user || '').trim().toLowerCase();
+  if (!accountLogout && activeConsoleUser !== null && (!id || activeConsoleUser === id) &&
+      lastAccountPost === lastLoginPostAt) return;
+  if (activeConsoleUser && id && activeConsoleUser !== id) {
+    gateCredsMemory = null;
+    gateUsername = '';
+    gateDecision = null;
+    gateForced = false;
+    devicesLanded = false;
+    if (typeof clearAccountPresentation === 'function') clearAccountPresentation();
+    if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
+  }
+  activeConsoleUser = id || activeConsoleUser || '';
+  resetAdminStatus();
+  lastAccountPost = lastLoginPostAt;
+  accountGeneration++;
+  accountLogout = null;
+  licenseCheckBusy = licenseCheckedSession = licenseErrorToastShown = false;
+}
+
 function handleManualLogout() {
+  if (accountLogout && !lastLoginPostAt) return accountLogout.done;
+  const generation = ++accountGeneration;
+  activeConsoleUser = null;
+  licenseCheckBusy = false;
+  resetAdminStatus();
+  const retiring = accountLogout = {generation};
+  // Capture only the retiring identity. Network cleanup never reads cookies
+  // again and never holds up local logout, even when every service is down.
+  let snapshot;
+  try { snapshot = authSession().cookies.get({}).catch(() => []); }
+  catch (_) { snapshot = Promise.resolve([]); }
   clearAccountPresentation();
   openSessionSeq++;
   if (desktopWindow.active()) { disposeDesktopWindow(); viewMgr.markUnloaded('session'); }
@@ -448,20 +499,21 @@ function handleManualLogout() {
   saveSettings();
   // 子会话级联终止（好友/聊天/论坛/管理）＋保活视图回落到各自起始页；
   // 与「正式退出登录」共用同一条路径，不另造平行退出。
-  terminateSubSessions().catch(() => {});
-  reloadSocialViewsToStart();
-  // P1（2026-11-11）：登出即清控制台会话 cookie（fire-and-forget；
-  // /logout 请求照常放行，服务端会话失效与客户端 cookie 清除互不阻塞；
-  // 旧“回到登录页时清”路径在 SPA 登出下永不跑，见函数头注释）。
-  try {
-    autologinMod.clearConsoleSession(authSession(), CONSOLE_URL).then(
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } },
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } }
-    );
-  } catch (e) { /* ignore */ }
-  // 许可门复位（2.3.1）：手动退出后内存核验凭据清掉、拦截消解、检查
-  // 标记复位，下次登录成功重新按 §3 时机跑门检查；首页视图回空白，
-  // 不许残留上一个账号的页面（设备码不清，口径见 device-code.js）。
+  void terminateSubSessions(snapshot).catch(() => bootLog('logout.remote-unavailable'));
+  const current = () => accountGeneration === generation && !lastLoginPostAt;
+  retiring.done = (async () => {
+    try {
+      const cookies = await snapshot;
+      if (!current()) return false;
+      const serviceUrls = [FRIENDS_URL, FRIENDS_FALLBACK_URL, svcUrls.forumApi('logout'), svcUrls.adminApi('logout')];
+      await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL, {cookies, current, serviceUrls});
+      if (!current()) return false;
+      await authSession().cookies.flushStore();
+    } catch (_) { bootLog('logout.local-clear-failed'); }
+    if (!current()) return false;
+    reloadSocialViewsToStart();
+    return true;
+  })();
   gateCredsMemory = null;
   gateDecision = null;
   gateForced = false;
@@ -492,6 +544,7 @@ function handleManualLogout() {
   }
   // P1-4a（2026-11-11）：登出后登录表单须立即出现（见 recoverConsoleViewAfterLogout）。
   recoverConsoleViewAfterLogout();
+  return retiring.done;
 }
 // P1-4a（2026-11-11）登出后控制台视图恢复：r4 真机实证——登出后内容区变深蓝
 // 空白（控制台视图底色 contentBg()=#0d2f66，实测像素 #0f2f68），工具栏刷新与
@@ -505,14 +558,15 @@ function handleManualLogout() {
 //    不触发；manualLogout 已清时不触发；/logout 慢回包时 state 仍为 'console'，
 //    不触发（等页内 showAuth 自行跑）。重载与否记 bootLog 供真机复核。
 function recoverConsoleViewAfterLogout() {
+  const generation = accountGeneration;
   try { showView('console'); } catch (e) { /* ignore */ }
   setTimeout(() => {
     try {
-      if (!settings.auth.manualLogout) return;
+      if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
       if (!view || view.webContents.isDestroyed()) return;
       view.webContents.executeJavaScript(autologinMod.DETECT_JS, true).then((det) => {
         try {
-          if (!settings.auth.manualLogout) return;
+          if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
           if (!det || det.state === 'other') {
             bootLog('logout.recover-reload', 'state=' + (det && det.state));
             if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
@@ -520,7 +574,7 @@ function recoverConsoleViewAfterLogout() {
         } catch (e) { /* ignore */ }
       }).catch(() => {
         try {
-          if (!settings.auth.manualLogout) return;
+          if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
           bootLog('logout.recover-reload', 'state=detect-failed');
           if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
         } catch (e) { /* ignore */ }
@@ -529,20 +583,24 @@ function recoverConsoleViewAfterLogout() {
   }, 3000);
 }
 // ---- end recoverConsoleViewAfterLogout ----
-// 子服务会话级联终止：复用 H 线各服务自己的退出端点（服务端会话作废＋
-// 落单点登录抑制标记），请求走 extRequest 的整罐 cookie 转发；5 秒内去重，
-// 避免多路检测命中时重复打。失败一律安静忽略（本地凭据与标记已先清）。
-let lastSubTerminateAt = 0;
-async function terminateSubSessions() {
-  const now = Date.now();
-  if (now - lastSubTerminateAt < 5000) return;
-  lastSubTerminateAt = now;
-  const targets = [];
+// 只发送退出前取得的 Cookie，按服务地址过滤。请求同时发出，
+// 共用一个超时信号，不重试，不占用新登录的会话。
+async function terminateSubSessions(snapshot) {
+  const cookies = await snapshot;
+  if (!cookies.length) return;
+  const deadline = AbortSignal.timeout(3500);
+  const targets = [new URL('logout', CONSOLE_URL).href];
   try { targets.push(new URL(FRIENDS_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ }
   if (FRIENDS_FALLBACK_URL) { try { targets.push(new URL(FRIENDS_FALLBACK_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ } }
   try { targets.push(svcUrls.forumApi('logout')); } catch (e) { /* ignore */ }
   try { targets.push(svcUrls.adminApi('logout')); } catch (e) { /* ignore */ }
-  await Promise.all(targets.map((u) => extRequest('POST', u, {}, { retries: 2 }).catch(() => null)));
+  const results = await Promise.all([...new Set(targets)].map(async u => {
+    const cookieHeader = svcUrlsMod.cookiesHeaderForUrl(cookies,u);
+    if (!cookieHeader) return true;
+    const r = await extRequest('POST',u,{}, {retries:0, cookieHeader, signal:deadline});
+    return !!r && ((r.status >= 200 && r.status < 300) || r.status === 401);
+  }));
+  if (!results.every(Boolean)) bootLog('logout.remote-unavailable');
 }
 function reloadSocialViewsToStart() {
   const starts = { friends: FRIENDS_URL, chat: CHAT_URL, forum: FORUM_URL };
@@ -617,11 +675,12 @@ async function processAuthPage() {
   const wc = view.webContents;
   if (!isTargetUrl(wc.getURL())) return;
 
+  const detectedAt = accountGeneration;
   authProcessing = true;
   try {
     let det = null;
     try { det = await wc.executeJavaScript(autologinMod.DETECT_JS, true); } catch (e) { return; }
-    if (!det || wc.isDestroyed()) return;
+    if (!det || wc.isDestroyed() || detectedAt !== accountGeneration) return;
     if (det.state === 'login' || (det.state === 'console' && (det.pending || det.freshLogin ||
         (det.username && det.username !== gateUsername)))) {
       clearAccountPresentation();
@@ -660,6 +719,9 @@ async function processAuthPage() {
     }
 
     if (det.state === 'console') {
+      if (settings.auth.manualLogout && !det.pending && !det.freshLogin) return;
+      observeConsoleAccount(det.username || det.pending?.u);
+      const generation = accountGeneration;
       // QFR webapp 登录：detection 带回的用户名即当前账号——先落 gateUsername，
       // 使 currentGateUsername() 在 maybeInstallSystemServices 同步取 owner 时
       // 已有值（不等 runLicenseGateCheck 的 /me 网络回包，避免 no-owner 竞态）。
@@ -697,12 +759,14 @@ async function processAuthPage() {
         try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
       }
 
+      if (generation !== accountGeneration || settings.auth.manualLogout) return;
       authPolicy.noteSuccess();
       // 振荡计数只在「页面真实提交进的控制台」才清零（det.pending 在场）；
       // 壳静默登录进控制台不留 pending、不得清零，否则交替振荡永远攒不满阈值（门三 D-1）。
       if (det.pending) resetOscillation();
       authNoticePending = false;
       viewMgr.noteLogin();
+      void checkAdminStatus();
       schedulePreload();
 
       if (!devicesLanded) {
@@ -1707,8 +1771,9 @@ function createWindow() {
   // 手动退出检测（第一路：会话请求拦截，/logout 请求一出就记下）
   if (PREVIEW !== 'offline') {
     try {
-      ses.webRequest.onBeforeRequest({ urls: ['*://' + ALLOWED_HOST + '/logout*'] }, (details, cb) => {
-        handleManualLogout();
+      ses.webRequest.onBeforeRequest({ urls: ['*://' + ALLOWED_HOST + '/logout*', '*://' + ALLOWED_HOST + '/qf-login*'] }, (details, cb) => {
+        if (autologinMod.isLogoutUrl(details.url)) handleManualLogout();
+        else if (details.method === 'POST' && new URL(details.url).pathname === '/qf-login') beginConsoleLogin();
         cb({});
       });
     } catch (e) { /* ignore */ }
@@ -1980,10 +2045,12 @@ const sessionWiring = sessionWiringMod.createSessionWiring({
 // 时先开新会话（session_id 由客户端生成，规范 §1）；无本机设备 id
 // 时跳过（不编假 id 上报）。失败只记 bootLog，票据缺失不影响使用。
 async function refreshReconnectTicketAfterLogin() {
+  const generation = accountGeneration;
   try {
     if (!reconnectTicketStore.getSessionId()) reconnectTicketStore.startSession();
     let deviceId = null;
     try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
+    if (generation !== accountGeneration || settings.auth.manualLogout) return;
     if (!deviceId) { bootLog('ticket.issue-skip', 'no-device-id'); return; }
     const r = await reconnectTicketStore.ensureTicket({ deviceId });
     bootLog('ticket.issue', r.ok ? 'ok ' + reconnectTicketStore.describeForLog()
@@ -2136,7 +2203,7 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // opts.noCookie：不附会话 cookie（许可领取的无会话核验入口专用——体里
   // 带账号＋密码只核验不签发登录态，契约 §7.5.3；其余调用口径不变）。
   // opts.retries：显式重试次数（见 ext-retry.js；GET 默认 1、POST 默认 0）。
-  const cookie = (opts && opts.noCookie) ? '' : await getConsoleCookieHeader(urlStr);
+  const cookie = opts?.noCookie ? '' : (opts?.cookieHeader ?? await getConsoleCookieHeader(urlStr));
   let u;
   try { u = new URL(urlStr); } catch (e) { return { status: 0, json: null, text: '' }; }
   // 2026-10-29 审计 J-2 定案：本通道承载会话 Cookie 与密钥领取核验，只许
@@ -2158,7 +2225,7 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // 按幂等性显式 opt-in）；收到任何 HTTP 状态码即服务器已回答，不重试。
   const requestOnce = () => new Promise((resolve) => {
     let timedOut = false;
-    const req = lib.request(u, { method, headers, timeout: 8000 }, (res) => {
+    const req = lib.request(u, { method, headers, timeout: 8000, signal:opts?.signal }, (res) => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
@@ -2217,8 +2284,11 @@ function startPointsHeartbeat() {
     try {
       if (!win || win.isDestroyed() || !view || view.webContents.isDestroyed()) return;
       if (!consoleLoaded || !isTargetUrl(view.webContents.getURL())) return;
+      if (settings.auth.manualLogout || activeConsoleUser === null) return;
+      const generation = accountGeneration;
       const r = await extRequest('POST', svcUrls.pointsApi('heartbeat'), { client: 'win' }, { retries: 1 });
-      if (r && r.json && r.json.forceLogout) {
+      if (generation !== accountGeneration) return;
+      if (r && r.status === 200 && r.json && r.json.forceLogout) {
         await handleForceLogoutSignal(typeof r.json.gateCode === 'string' && r.json.gateCode ? r.json.gateCode : 'G1');
       }
     } catch (e) { /* 安静忽略 */ }
@@ -2268,9 +2338,11 @@ async function fetchLicenseMeRaw() {
 }
 // 取 /me 并顺带执行其顶层 forceLogout 信号（§7.5.7 三通道之一）
 async function fetchLicenseMe() {
+  const generation = accountGeneration;
   const me = await fetchLicenseMeRaw();
+  if (generation !== accountGeneration) return null;
   if (me && me.forceLogout) await handleForceLogoutSignal(me.gateCode || 'G1');
-  return me;
+  return generation === accountGeneration ? me : null;
 }
 async function reportDevice() {
   const code = deviceCodeStore.ensure();
@@ -2361,20 +2433,21 @@ function hideGate() {
 // 登录拉回（与安卓 _noteManualLogout 后果同口径）。
 async function gateTerminateSession() {
   const keep = gateCredsMemory || (credStore.has() ? credStore.load() : null);
-  handleManualLogout();
+  const done = handleManualLogout();
+  const generation = accountGeneration;
+  if (!await done || generation !== accountGeneration) return false;
   gateCredsMemory = keep;
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  flushConsoleCookies();
   if (view && !view.webContents.isDestroyed()) {
     try { view.webContents.loadURL(CONSOLE_URL); } catch (e) { /* ignore */ }
   }
+  return true;
 }
 // forceLogout 即时执行（契约 §7.5.7）：立即登出本机会话并落 G1 拦截面，
 // 不许延迟到下次冷启动。已在强制下线拦截态时不重复执行。
 async function handleForceLogoutSignal(gateCode) {
   if (gateDecision && gateDecision.forceLogout) return;
   const code = (typeof gateCode === 'string' && gateCode) ? gateCode : 'G1';
-  await gateTerminateSession();
+  if (!await gateTerminateSession()) return;
   showGate({ allow: false, code, shadow: false, enforce: true, forceLogout: true, endsAtMs: null, trialExpiresMs: null, banCode: null }, true);
 }
 // 执行门裁决。返回 true＝已落拦截/登出态，调用方到此为止。
@@ -2383,7 +2456,7 @@ async function applyGateAction(action) {
   if (action.kind === 'showGate') { showGate(action.decision, false); return true; }
   if (action.kind === 'deviceReview') {
     // §7.6：待审期间强制登出该设备会话＋落「设备异常登录」面
-    await gateTerminateSession();
+    if (!await gateTerminateSession()) return true;
     showGate(action.decision || { allow: false, code: 'DEVICE_REVIEW', shadow: false, enforce: true, forceLogout: false, endsAtMs: null, trialExpiresMs: null, banCode: null }, true);
     return true;
   }
@@ -2398,10 +2471,12 @@ async function applyGateAction(action) {
 // 每会话只跑一次；接口失败不拦人，只给一次诚实提示（不许拿假状态冒充）。
 async function runLicenseGateCheck() {
   if (licenseCheckedSession || licenseCheckBusy) return;
+  const generation = accountGeneration;
   licenseCheckedSession = true;
   licenseCheckBusy = true;
   try {
     const report = await reportDevice();
+    if (generation !== accountGeneration) return;
     if (report) {
       const action = licenseMod.resolveGateAction({
         decision: report.decision || (report.reviewPending
@@ -2412,9 +2487,10 @@ async function runLicenseGateCheck() {
         // 待审与转赠门同走 forceLogout 字段：待审优先落 DEVICE_REVIEW 面
         forceLogoutSignal: report.deviceForceLogout && !report.reviewPending
       });
-      if (await applyGateAction(action)) return;
+      if (await applyGateAction(action) || generation !== accountGeneration) return;
     }
     const me = await fetchLicenseMeRaw();
+    if (generation !== accountGeneration) return;
     if (me) {
       if (me.username && me.username !== gateUsername) { clearAccountPresentation(); stopDesktopWindow(); gateUsername = me.username; }
       const action = licenseMod.resolveGateAction({
@@ -2422,7 +2498,7 @@ async function runLicenseGateCheck() {
         forceLogoutSignal: me.forceLogout,
         forceLogoutGateCode: me.gateCode
       });
-      if (await applyGateAction(action)) return;
+      if (await applyGateAction(action) || generation !== accountGeneration) return;
       if (me.username && me.username === gateUsername) void refreshAccountTheme();
     }
     if (!report && !me && !licenseErrorToastShown) {
@@ -2431,18 +2507,20 @@ async function runLicenseGateCheck() {
     }
   } catch (e) {
     // 许可检查本身失败不锁死使用：口径同上，只提示不拦截
-    if (!licenseErrorToastShown) {
+    if (generation === accountGeneration && !licenseErrorToastShown) {
       licenseErrorToastShown = true;
       licenseToast('许可信息读取失败，请检查网络后重试。');
     }
   } finally {
-    licenseCheckBusy = false;
+    if (generation === accountGeneration) licenseCheckBusy = false;
   }
 }
 // 拦截面「重新检查」/购买返回后复查：判定放行（或影子只记录）即消解
 // 拦截；仍是 enforce 的未允许判定则换上最新拦截面。
 async function recheckLicense() {
+  const generation = accountGeneration;
   const me = await fetchLicenseMeRaw();
+  if (generation !== accountGeneration) return {ok:false, cancelled:true};
   if (!me) return { ok: false, error: '许可信息读取失败，请检查网络后重试。' };
   if (me.username && me.username !== gateUsername) { clearAccountPresentation(); stopDesktopWindow(); gateUsername = me.username; }
   const action = licenseMod.resolveGateAction({
@@ -2484,9 +2562,12 @@ trustedHandle('qf-gate-claim', async (event, key) => {
   if (!licenseMod.isKeyFormatValid(input)) {
     return { ok: false, display: licenseMod.claimDisplayText(input, null) };
   }
+  const generation = accountGeneration;
   const result = await claimLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   const display = licenseMod.claimDisplayText(input, result);
   if (result && result.ok) await afterClaimSuccess();
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
   return { ok: !!(result && result.ok), display };
 });
 trustedOn('qf-gate-open', (event, target) => { openExtPage(target).catch(() => {}); });
@@ -2494,9 +2575,10 @@ trustedHandle('qf-gate-recheck', async () => {
   try { return await recheckLicense(); } catch (e) { return { ok: false, error: '许可信息读取失败，请检查网络后重试。' }; }
 });
 // 拦截面「退出账号」：与正式退出登录（qf-logout-request）同一段口径——
-// 原生确认（同文案）-> 级联终止 -> handleManualLogout（内含许可门复位）
+// 原生确认后立即清理本机状态，旧会话请求后台并发退出。
 // -> 控制台回登录页；取消则什么都不发生。
 trustedHandle('qf-gate-logout', async () => {
+  const generation = accountGeneration;
   const owner = (aboutWin && !aboutWin.isDestroyed()) ? aboutWin : win;
   let r = null;
   try {
@@ -2507,20 +2589,10 @@ trustedHandle('qf-gate-logout', async () => {
     });
   } catch (e) { /* ignore */ }
   if (!r || r.response !== 0) return { ok: false, cancelled: true };
-  await terminateSubSessions().catch(() => {});
-  handleManualLogout();
-  // P1-4a（2026-11-11 第三轮）：登出清 cookie 须在回登录页之前完成。
-  // handleManualLogout 内是 fire-and-forget，loadURL 立即走会与重载后
-  // 页面的 checkSession /me 竞速；cookie 未清净时 /me 仍回 200，
-  // checkSession 把 S.auth 翻回 'in'、出登录态首页（r6 真机实测），
-  // 之后心跳 401 才落 BanLock 插页，表单迟迟不出。主进程登出路径不走
-  // webapp doLogout、不置 S._manualLogout/持久标记，checkSession 守门
-  // 对此路径无效，唯一确定性保障就是清净再 load。此处按
-  // gateTerminateSession 同款口径先等清净再 loadURL。
-  // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
-  // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  try { flushConsoleCookies(); } catch (e) { /* ignore */ }
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
+  const done = handleManualLogout();
+  const signedOut = accountGeneration;
+  if (!await done || signedOut !== accountGeneration) return {ok:false,cancelled:true};
   try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
@@ -2586,7 +2658,9 @@ trustedHandle('qf-license-me', async (event) => {
 trustedHandle('qf-license-bind', async (event, key) => {
   const input = String(key == null ? '' : key);
   if (!licenseMod.isKeyFormatValid(input)) return { ok: false, display: '密钥格式不正确，请检查后重新输入。' };
+  const generation = accountGeneration;
   const result = await bindLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   if (!result) return { ok: false, display: '网络异常，请稍后再试。' };
   return { ok: result.ok, display: result.msg ? result.msg : (result.ok ? '绑定成功。' : '绑定未成功，请核对后重试。') };
 });
@@ -2595,9 +2669,12 @@ trustedHandle('qf-license-claim', async (event, key) => {
   if (!licenseMod.isKeyFormatValid(input)) {
     return { ok: false, display: licenseMod.claimDisplayText(input, null) };
   }
+  const generation = accountGeneration;
   const result = await claimLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   const display = licenseMod.claimDisplayText(input, result);
   if (result && result.ok) await afterClaimSuccess();
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
   return { ok: !!(result && result.ok), display };
 });
 trustedOn('qf-license-open', (event, target) => {
@@ -2612,30 +2689,42 @@ function broadcastAdmin() {
     toolbarView.webContents.send('qf-admin-state', isAdminUser);
   }
 }
+let adminCheckSeq = 0;
+function resetAdminStatus() {
+  adminCheckSeq++;
+  lastAdminCheckAt = 0;
+  if (!isAdminUser) return;
+  isAdminUser = false;
+  broadcastAdmin();
+}
 async function checkAdminStatus() {
+  if (!activeConsoleUser || settings.auth.manualLogout) return;
   const now = Date.now();
-  if (now - lastAdminCheckAt < 30000) return;
+  if (lastAdminCheckAt && now - lastAdminCheckAt < 30000) return;
   lastAdminCheckAt = now;
-  try {
-    const me = await extRequest('GET', svcUrls.pointsApi('me'), null);
-    let admin = false;
-    if (me.status === 200 && me.json && (me.json.user || me.json.username || me.json.account)) {
-      const users = await extRequest('GET', svcUrls.adminApi('users'), null);
-      admin = users.status === 200;
-    }
-    if (admin !== isAdminUser) { isAdminUser = admin; }
-    broadcastAdmin();
-  } catch (e) { /* 安静忽略 */ }
+  const generation = accountGeneration;
+  const seq = ++adminCheckSeq;
+  let result;
+  try { result = await extRequest('GET', svcUrls.adminApi('me'), null, { retries: 0 }); }
+  catch (_) { /* A temporary outage should not cache the previous role. */ }
+  if (seq !== adminCheckSeq || generation !== accountGeneration) return;
+  const username = String(result?.json?.user || '').trim().toLowerCase();
+  isAdminUser = result?.status === 200 && result.json?.ok === true && username === activeConsoleUser;
+  if (!result || ![200, 401, 403].includes(result.status)) lastAdminCheckAt = 0;
+  broadcastAdmin();
 }
 trustedOn('qf-admin-open', async () => {
+  if (!isAdminUser || settings.auth.manualLogout) return;
+  const generation = accountGeneration;
   if (!view || view.webContents.isDestroyed()) return;
   showView('console');
   try {
     const r = await extRequest('POST', svcUrls.pointsApi('sso-token'), {});
+    if (generation !== accountGeneration || !isAdminUser) return;
     const token = r.json && (r.json.token || r.json.ssoToken);
     if (r.status === 200 && token) { view.webContents.loadURL(svcUrls.adminLoginUrl(token)); return; }
   } catch (e) { /* 落到直开管理页 */ }
-  view.webContents.loadURL(ADMIN_URL);
+  if (generation === accountGeneration && isAdminUser) view.webContents.loadURL(ADMIN_URL);
 });
 
 // ---------- 持久视图：创建 / 加载 / 切换 / 预加载（2.3.0 M 线） ----------
@@ -2702,11 +2791,13 @@ function createSocialView(key) {
 // xid——先把同一组 cookie 种到扩展源，视图打开这些页时即同源带上，
 // 不再被要求二次登录（与安卓 _transplantSessionToExt 同手法同名单）。
 async function transplantSessionToExt() {
+  const generation = accountGeneration;
   try {
     const origin = svcUrls.extOrigin();
     if (!origin) return;
     const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
     for (const c of cookies) {
+      if (generation !== accountGeneration || settings.auth.manualLogout) return;
       if (['xid', 'xid.sig', 'qfrem'].indexOf(c.name) < 0 || !c.value) continue;
       const detail = { url: origin + '/', name: c.name, value: c.value, path: '/' };
       if (c.expirationDate) detail.expirationDate = c.expirationDate;
@@ -5702,11 +5793,11 @@ trustedOn('qf-about-close', (event) => {
   const w = BrowserWindow.fromWebContents(event.sender);
   if (w) w.close();
 });
-// 正式「退出登录」（v2.3.0）：「我的」页入口 -> 原生确认 -> 级联终止各子
-// 会话 -> 走既有手动退出 machinery（清保险箱/标记）-> 控制台回登录页。
+// 正式「退出登录」由两个入口共享本地清理和后台并发退出。
 // 许可拦截面的退出按钮（qf-gate-logout）走同一段口径（确认文案、级联
 // 终止、handleManualLogout、回登录页逐项一致，不另造平行退出）。
 trustedHandle('qf-logout-request', async () => {
+  const generation = accountGeneration;
   const owner = (aboutWin && !aboutWin.isDestroyed()) ? aboutWin : win;
   let r = null;
   try {
@@ -5717,20 +5808,10 @@ trustedHandle('qf-logout-request', async () => {
     });
   } catch (e) { /* ignore */ }
   if (!r || r.response !== 0) return { ok: false, cancelled: true };
-  await terminateSubSessions().catch(() => {});
-  handleManualLogout();
-  // P1-4a（2026-11-11 第三轮）：登出清 cookie 须在回登录页之前完成。
-  // handleManualLogout 内是 fire-and-forget，loadURL 立即走会与重载后
-  // 页面的 checkSession /me 竞速；cookie 未清净时 /me 仍回 200，
-  // checkSession 把 S.auth 翻回 'in'、出登录态首页（r6 真机实测），
-  // 之后心跳 401 才落 BanLock 插页，表单迟迟不出。主进程登出路径不走
-  // webapp doLogout、不置 S._manualLogout/持久标记，checkSession 守门
-  // 对此路径无效，唯一确定性保障就是清净再 load。此处按
-  // gateTerminateSession 同款口径先等清净再 loadURL。
-  // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
-  // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  try { flushConsoleCookies(); } catch (e) { /* ignore */ }
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
+  const done = handleManualLogout();
+  const signedOut = accountGeneration;
+  if (!await done || signedOut !== accountGeneration) return {ok:false,cancelled:true};
   try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }

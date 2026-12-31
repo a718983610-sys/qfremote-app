@@ -35,6 +35,13 @@ jobs:
           npm run test:presence --prefix server/ext
           node server/friends/test-lock-bridge.js
           node server/ext/lea/test/test-d2-server-visibility.js
+      - name: Windows portable tests including account isolation and login lifecycle
+        run: |
+          # Electron and release-receipt checks run in separate jobs.
+          for suite in logout logout-p1 login1-r8 autologin ext-retry mc-midgroup desktop-window session-defense-a; do
+            QFTEST_OUT="$RUNNER_TEMP/$suite.json" node windows/test/"$suite"-test.js
+          done
+          node --test windows/test/account-lifetime.test.cjs
       - name: Exercise local streams across the 120 second ticket deadline
         env:
           QFR_SOAK_MS: '135000'

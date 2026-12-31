@@ -71,7 +71,8 @@ const handler = extractBody(mainJs, handlerAt);
 ok('C1_confirm_copy_exact', handler.includes("message: '" + COPY + "'"));
 ok('C2_confirm_buttons', handler.includes("buttons: ['退出登录', '取消'], defaultId: 1, cancelId: 1"));
 ok('C3_cancel_is_noop', /if \(!r \|\| r\.response !== 0\) return \{ ok: false, cancelled: true \};/.test(handler));
-ok('D1_cascade_first', handler.indexOf('terminateSubSessions()') >= 0 && handler.indexOf('terminateSubSessions()') < handler.indexOf('handleManualLogout()'));
+ok('D1_no_network_barrier', !handler.includes('await terminateSubSessions(') &&
+  handler.includes('if (!await done || signedOut !== accountGeneration)'));
 ok('D2_reuses_manual_logout', handler.includes('handleManualLogout();'));
 ok('D3_console_to_logout', handler.includes("loadURL(CONSOLE_URL + 'logout')"));
 ok('D4_no_parallel_vault_clear', !/credStore\.clear\(\)/.test(handler));
@@ -81,7 +82,7 @@ const ml = extractBody(mainJs, mlAt);
 ok('E1_manual_flags', ml.includes('settings.auth.manualLogout = true;') && ml.includes('settings.auth.rememberDevice = false;'));
 ok('E2_vault_clear', ml.includes('credStore.clear()'));
 ok('E3_settings_saved', ml.includes('saveSettings();'));
-ok('E4_subsession_cascade_shared', ml.includes('terminateSubSessions()'));
+ok('E4_subsession_cascade_shared', ml.includes('terminateSubSessions(snapshot)') && ml.includes('authSession().cookies.get({})'));
 
 ok('F1_web_copy_exact', customJs.includes("var QF_LOGOUT_TEXT = '" + WEB_COPY + "';"));
 ok('F2_web_epoch', customJs.includes("localStorage.setItem('qfLogoutEpoch'"));

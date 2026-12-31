@@ -108,6 +108,8 @@ function fixture() {
     qfProtocol:{unbindSession:why=>events.push(why)}, bootLog:noop, ensureGateView:noop, sendGateState:noop,
     app:new EventEmitter(),powerMonitor:new EventEmitter(),BrowserWindow:Host, PREVIEW:false, IS_TEST:false, flushConsoleCookies:noop,
     reconnectTicketStore:{hasUsableTicket:()=>true,attemptResume:async()=>({kind:'credential'}),stopSession:noop},
+    accountGeneration:1, accountLogout:null, activeConsoleUser:'a', lastLoginPostAt:0,
+    resetAdminStatus:noop, checkAdminStatus:later, observeConsoleAccount:noop, licenseCheckBusy:false,
     notifyLeaLogout:later,terminateSubSessions:later,credStore:{clear:noop,has:()=>false},settings:{auth:{}},
     saveSettings:noop,reloadSocialViewsToStart:noop,recoverConsoleViewAfterLogout:noop,
     authSession:noop, CONSOLE_URL:'fixture',autologinMod:{clearConsoleSession:later},gateCredsMemory:null,

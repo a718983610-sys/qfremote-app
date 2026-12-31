@@ -33,7 +33,7 @@ function fixture() {
     devicesView:{webContents:{isDestroyed:()=>false,send:(...args)=>sent.push(args)}}, currentTheme:()=> 'dark',
     Date:{now:()=>s.now}, now:1000, setTimeout:(fn,ms)=>{const t={fn,ms};timers.add(t);return t;},
     clearTimeout:t=>timers.delete(t), clearAboutActivity(){}, stopDesktopWindow(){},
-    licenseCheckedSession:false, licenseCheckBusy:false, licenseErrorToastShown:false,
+    accountGeneration:1, licenseCheckedSession:false, licenseCheckBusy:false, licenseErrorToastShown:false,
     reportDevice:async()=>null, fetchLicenseMeRaw:async()=>({username:s.gateUsername}),
     licenseMod:{resolveGateAction:()=>({kind:'none'})}, applyGateAction:async()=>false,
     hideGate(){s.gateDecision=null;}, extRequest:(...args)=>new Promise(done=>reads.push({args,done}))
