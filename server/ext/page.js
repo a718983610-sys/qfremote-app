@@ -498,6 +498,12 @@ function fmtTime(ts){
   if (!ts) return '';
   try { return new Date(ts).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false }); } catch (e) { return ''; }
 }
+// V2 §5.2：datetime-local 输入框的值（本地时间 YYYY-MM-DDTHH:mm），到账时间默认
+// 买家提交截图的时间（付款在提交前，服务端在 24 小时窗口内校验），站长可改。
+function fmtLocalInput(ts){
+  if (!ts) return '';
+  try { var d = new Date(ts); function p(n){ return (n < 10 ? '0' : '') + n; } return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); } catch (e) { return ''; }
+}
 // ===== 状态代码 → 中文展示（P11-08，DeepSeek 成稿；仅显示层，查不到原样兜底） =====
 var TXT_LIFE = { unactivated: '未激活', activated: '已激活', expired: '已过期', revoked: '已收回' };
 var TXT_LINK = { normal: '正常', frozen: '已冻结', banned: '已封禁' };
@@ -1114,7 +1120,7 @@ function confirmedAdminOrders(rows){
     return true;
   });
 }
-function loadPayOrders(){
+function loadPayOrders(cursor){
   var read = ++adminOrderRead, box = $('payOrders');
   var keepFocus = box.contains(document.activeElement);
   setPill('orders', 0);
@@ -1126,14 +1132,20 @@ function loadPayOrders(){
     failBox('payOrders', message, loadPayOrders);
     if (refocus) box.querySelector('button')?.focus({preventScroll:true});
   }
-  return api('/admin/api/orders').then(function(r){
+  return api('/admin/api/orders' + (cursor ? '?cursor=' + encodeURIComponent(cursor) : '')).then(function(r){
     if (read !== adminOrderRead) return;
     if (r?.ok !== true) { failed(r?.msg || '订单加载失败。'); return; }
-    if (typeof r.enabled !== 'boolean' || !confirmedAdminOrders(r.orders)) { failed('订单列表尚未确认，请重新加载。'); return; }
+    if (typeof r.enabled !== 'boolean' || !confirmedAdminOrders(r.orders) || (r.recent != null && !confirmedAdminOrders(r.recent))) { failed('订单列表尚未确认，请重新加载。'); return; }
     var list = (r.orders || []).filter(function(o){ return o.status === 'reviewing' || o.status === 'pending_pay'; });
-    var done = (r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
-    setPill('orders', list.filter(function(o){ return o.status === 'reviewing'; }).length);
+    var done = (r.recent || r.orders || []).filter(function(o){ return o.status !== 'reviewing' && o.status !== 'pending_pay'; }).slice(0, 8);
+    setPill('orders', r.reviewing == null ? list.filter(function(o){ return o.status === 'reviewing'; }).length : r.reviewing);
     var h = '<p class="hint" id="payOrdersReadState" tabindex="-1">截图付款通道：' + (r.enabled ? '已开放' : '未开放（点火时开启）') + '。审核中 ' + list.filter(function(o){return o.status==='reviewing';}).length + ' 单。</p>';
+    // V2 §5.3：官方账单 CSV 导入（辅路径）＋截图保留清理（180 天）手动触发
+    h += '<div class="row"><div class="who"><div class="meta">官方账单导入：从微信收款小账本 / 支付宝商家服务导出 CSV 后上传；服务端按渠道＋收款主体＋平台交易单号去重入库，导入后未确认订单自动重跑匹配。文件不长期存明文流水。</div></div>'
+      + '<label class="btn ghost">选择账单 CSV<input type="file" id="billCsvFile" accept=".csv,text/csv" style="display:none"></label>'
+      + '<button class="btn" id="btnImportBill">导入账单</button>'
+      + '<button class="btn ghost" id="btnRetentionSweep">清理过期截图</button></div>'
+      + '<p class="meta" id="billResult"></p>';
     if (!list.length) h += '<p class="empty">暂无待处理订单。</p>';
     list.forEach(function(o){
       /* 金额/渠道缺字段时不许原样印出 undefined（2026-11-13 修）：缺金额显 —，
@@ -1143,10 +1155,21 @@ function loadPayOrders(){
       h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + amt + ' 元 · ' + meth + ' · ' + esc(o.statusText || '') + (o.status === 'reviewing' ? '（第 ' + o.stage + ' 审）' : '') + '</div>'
         + '<div class="meta">单号 ' + esc(o.id) + (o.orderNo ? ' · 付款订单号 ' + esc(o.orderNo) : '') + ' · ' + (Number.isSafeInteger(o.createdAt) && o.createdAt > 0 && o.createdAt <= 8640000000000000 ? fmtTime(o.createdAt) : '时间待确认') + '</div></div>';
       if (o.status === 'reviewing') {
+        var guard = ' data-stage="' + o.stage + '" data-revision="' + esc(o.revision || '') + '"';
+        if (!(o.stage === 1 && o.review1)) {
         h += '<a class="btn ghost" href="/admin/api/orders/' + encodeURIComponent(o.id) + '/screenshot" target="_blank" rel="noopener">看截图</a>'
-          + '<button class="btn" data-po-act="approve" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（核对通过）') + '</button>'
-          + '<button class="btn danger" data-po-act="reject" data-id="' + esc(o.id) + '" data-stage="' + (o.stage || '') + '">驳回</button>';
-        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake" data-id="' + esc(o.id) + '" data-stage="2">判假封禁</button>';
+          + '<button class="btn" data-po-act="approve"' + guard + ' data-id="' + esc(o.id) + '">' + (o.stage === 2 ? '二审通过（结案）' : '一审通过（预审）') + '</button>'
+          + '<button class="btn danger" data-po-act="reject"' + guard + ' data-id="' + esc(o.id) + '">驳回</button>';
+        if (o.stage === 2) h += '<button class="btn danger" data-po-act="fake"' + guard + ' data-id="' + esc(o.id) + '">判假封禁</button>';
+        }
+        // V2 §5.2 到账核对区（未发钥的审核单）：站长在官方 App 看到到账后点
+        // 「确认到账」，服务端写可信台账、worker 随即匹配并发钥；到账时间默认
+        // 买家提交截图的时间，可改。预审未过时先确认到账亦可，仍须等预审通过才发钥。
+        if (!o.keyId) {
+          h += '<div class="meta" style="margin-top:8px">到账核对：' + esc(o.statusText || '') + ' · 金额 ' + o.amount + ' 元 · 交易单号 ' + esc(o.orderNo || '—') + ' · 提交 ' + fmtTime(o.submittedAt || o.createdAt) + '</div>'
+            + '<label class="meta" style="margin-top:4px">到账时间 <input type="datetime-local" step="1" id="paidat-' + esc(o.id) + '" value="' + fmtLocalInput(o.submittedAt || o.createdAt) + '"></label>'
+            + ' <button class="btn" data-po-confirm="1" data-id="' + esc(o.id) + '" data-channel="' + esc(o.method || '') + '" data-amount="' + (o.amountCents || '') + '" data-txid="' + esc(o.orderNo || '') + '">确认到账</button>';
+        }
       }
       h += '</div>';
     });
@@ -1154,9 +1177,12 @@ function loadPayOrders(){
       h += '<h2 style="margin-top:14px">近期已结束</h2>';
       done.forEach(function(o){ h += '<div class="row"><div class="who"><div class="meta">' + esc(o.username || '') + ' · ' + esc(o.planName || '') + ' · ' + (Number.isFinite(o.amount) && o.amount > 0 ? String(o.amount) : '—') + ' 元 · ' + esc(o.statusText || '') + (o.fakeFlag ? ' · 已判假' : '') + '</div></div></div>'; });
     }
+    h += '<p>待办共 ' + (r.total || 0) + ' 单。</p>' + (r.nextCursor ? '<button class="btn" id="orders-next">下一页待办</button>' : '') + (cursor ? '<button class="btn ghost" id="orders-first">返回首屏</button>' : '');
     var refocus = document.activeElement === loading;
     box.innerHTML = h;
     if (refocus) $('payOrdersReadState').focus({preventScroll:true});
+    if ($('orders-next')) $('orders-next').onclick = function(){ loadPayOrders(r.nextCursor); };
+    if ($('orders-first')) $('orders-first').onclick = function(){ loadPayOrders(); };
     box.querySelectorAll('[data-po-act]').forEach(function(el){
       el.onclick = function(){
         if (el.disabled) return;
@@ -1164,12 +1190,52 @@ function loadPayOrders(){
         var st = parseInt(el.getAttribute('data-stage') || '0', 10);
         var label = act === 'approve' ? '确认裁定通过？' : (act === 'fake' ? '确认判假？将封禁该账号并回收其密钥。' : '确认驳回该订单？');
         if (!confirm(label)) return;
-        // 阶段随请求同发（服务端 expectStage 强制核对：重复点「一审通过」
-        // 不得越级走到二审结案）；请求在途禁用本钮，防双击重复裁决。
         el.disabled = true;
-        api('/admin/api/orders/decide', { orderId: id, decision: act, stage: st }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(); loadLicense(); }).catch(function(){ el.disabled = false; toast('网络连接异常，请稍后再试。'); })
+        api('/admin/api/orders/decide', { orderId: id, decision: act, expectStage: st, expectRevision: el.getAttribute('data-revision') }).then(function(rr){ toast(rr.ok ? '已处理。' : (rr.msg || '处理未成功。')); loadPayOrders(cursor); loadLicense(); }).catch(function(){ el.disabled = false; toast('网络连接异常，请稍后再试。'); })
       };
     });
+    // V2 §5.2：确认到账（主路径）。金额/单号/渠道取订单自身值，到账时间默认
+    // 提交时间、可改；服务端逐项核对，对不上回 409、不写台账。
+    box.querySelectorAll('[data-po-confirm]').forEach(function(el){
+      el.onclick = function(){
+        var id = el.getAttribute('data-id');
+        var channel = el.getAttribute('data-channel');
+        var amountCents = parseInt(el.getAttribute('data-amount'), 10);
+        var txid = el.getAttribute('data-txid');
+        var input = document.getElementById('paidat-' + id);
+        var paidAt = input && input.value ? new Date(input.value).getTime() : null;
+        if (!channel || !amountCents || !txid || !paidAt) { toast('到账信息不完整，无法确认。'); return; }
+        if (!confirm('确认该笔 ' + (channel === 'wechat' ? '微信' : '支付宝') + ' 收款 ' + (amountCents / 100) + ' 元已到账？确认后将写入可信台账并自动发钥（交易单号 ' + txid + '）。')) return;
+        api('/admin/api/orders/confirm-receipt', { orderId: id, channel: channel, amountCents: amountCents, providerTxId: txid, paidAt: paidAt }).then(function(rr){
+          toast(rr.ok ? (rr.keyId ? '已确认到账，密钥已发放。' : '已确认到账，正在发钥。') : (rr.msg || '确认未成功。'));
+          loadPayOrders(); loadLicense();
+        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+      };
+    });
+    // V2 §5.3：官方账单 CSV 导入（辅路径）——读 dataURL 去前缀后发 base64，
+    // 服务端按 UTF-8/GBK 解码、去重入库、导入后自动重跑未确认队列。
+    var billBtn = $('btnImportBill');
+    if (billBtn) billBtn.onclick = function(){
+      var f = $('billCsvFile'); var file = f && f.files && f.files[0];
+      if (!file) { toast('请先选择官方账单 CSV 文件。'); return; }
+      var rd = new FileReader();
+      rd.onload = function(){
+        var b64 = String(rd.result || '').replace(/^data:[^,]*,/, '');
+        api('/admin/api/orders/import-bill', { csvBase64: b64, fileName: file.name }).then(function(rr){
+          var msg = rr.ok ? ('已导入 ' + (rr.imported || 0) + ' 条，跳过 ' + (rr.skipped || 0) + ' 条。') : (rr.msg || '导入未成功。');
+          if (rr.errors && rr.errors.length) msg += ' 首条错误：' + rr.errors[0];
+          toast(msg); var br = $('billResult'); if (br) br.textContent = msg; loadPayOrders();
+        }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+      };
+      rd.onerror = function(){ toast('读取文件失败，请重试。'); };
+      rd.readAsDataURL(file);
+    };
+    // V2 §7：截图保留清理（180 天）手动触发；另有每日定时自动跑。
+    var swBtn = $('btnRetentionSweep');
+    if (swBtn) swBtn.onclick = function(){
+      if (!confirm('清理 180 天前已终态订单的付款截图？台账与订单号登记不动。')) return;
+      api('/admin/api/orders/retention-sweep', {}).then(function(rr){ toast(rr.ok ? ('已清理 ' + (rr.deleted || 0) + ' 张过期截图（扫描 ' + (rr.scanned || 0) + ' 单）。') : (rr.msg || '清理未成功。')); }).catch(function(){ toast('网络连接异常，请稍后再试。'); });
+    };
   }).catch(function(){ if (read === adminOrderRead) failed('订单加载失败，请重新加载。'); });
 }
 // A history row is evidence of a completed review, not merely a row in a response.

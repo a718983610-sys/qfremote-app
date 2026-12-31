@@ -267,13 +267,21 @@ function createOrdersCore(deps) {
     if (fs.existsSync(file + '.tmp')) { try { log({ ev: 'pay-orders-store-tmp-leftover', detail: '主台账完好但存在 .tmp 残留（某次落盘中断），下次 save 将覆盖之' }); } catch (e) {} }
     writeSentinel();
   })();
+  let committed = JSON.stringify(store);
   function save() {
     if (!healthy) throw new Error('orders store unavailable (load failed: ' + (loadError && loadError.reason) + '), writes refused');
     const tmp = file + '.tmp';
+    try {
     fs.writeFileSync(tmp, JSON.stringify(store, null, 1), { mode: 0o600 });
     // 尽力 fsync（文件＋目录），降低断电后 rename 未落盘的概率；失败不阻断落盘。
     try { const fd = fs.openSync(tmp, 'r'); try { fs.fsyncSync(fd); } catch (e) {} fs.closeSync(fd); } catch (e) {}
     fs.renameSync(tmp, file);
+    committed = JSON.stringify(store);
+    } catch (e) {
+      store = JSON.parse(committed);
+      try { fs.unlinkSync(tmp); } catch (_) {}
+      throw e;
+    }
     try { const dfd = fs.openSync(dir, 'r'); try { fs.fsyncSync(dfd); } catch (e) {} fs.closeSync(dfd); } catch (e) {}
     writeSentinel();
   }
@@ -405,6 +413,9 @@ function createOrdersCore(deps) {
     return { ok: true, order: view(o, now) };
   }
 
+  function reviewRevision(o) {
+    return crypto.createHash('sha256').update(JSON.stringify([o.status,o.stage,o.payState,o.paymentVerified,o.keyId,o.review1,o.review2])).digest('hex');
+  }
   function view(o, now) {
     settle(o, now);
     normalizePayFields(o);
@@ -460,6 +471,7 @@ function createOrdersCore(deps) {
       } catch (e) {}
     }
     return {
+      revision: reviewRevision(o),
       id: o.id, plan: o.plan, planName: o.planName, amount: o.amount, method: o.method,
       status: o.status, statusText: stText, stage: o.stage,
       payState: o.payState, payStateText: stText, amountCents: o.amountCents,
@@ -551,8 +563,8 @@ function createOrdersCore(deps) {
     if (buf.length > 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) ext = 'jpg';
     else if (buf.length > 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) ext = 'png';
     if (!ext) return { ok: false, code: 'SHOT_INVALID', msg: '截图须为 JPG 或 PNG 图片。' };
-    const fname = o.id + '.' + ext;
-    try { fs.writeFileSync(path.join(shotsDir, fname), buf, { mode: 0o600 }); } catch (e) { return { ok: false, code: 'IO', msg: '截图保存失败，请稍后再试。' }; }
+    const fname = o.id + '-' + crypto.randomBytes(8).toString('hex') + '.' + ext;
+    try { fs.writeFileSync(path.join(shotsDir, fname), buf, { mode: 0o600, flag: 'wx' }); } catch (e) { return { ok: false, code: 'IO', msg: '截图保存失败，请稍后再试。' }; }
     o.shotFile = fname; o.shotType = ext === 'jpg' ? 'image/jpeg' : 'image/png';
     o.orderNo = orderNo; o.submittedAt = now; o.submitSeq = ++store.seq; // 待审游标按提交序号（非建单序号）
     o.status = 'reviewing'; o.stage = 1;
@@ -560,7 +572,10 @@ function createOrdersCore(deps) {
     // 恒 false（入参已剥离，见本函数入口）。
     o.payState = 'PROOF_SUBMITTED'; o.paymentVerified = false; o.providerTxId = orderNo;
     store.orderNos[orderNo] = { orderId: o.id, username, at: now }; // 提交即登记，防并发同号双兑
-    save();
+    try { save(); } catch (e) {
+      try { fs.unlinkSync(path.join(shotsDir, fname)); } catch (_) {}
+      return {ok:false,code:'IO',msg:'订单保存失败，请稍后重试。'};
+    }
     log({ ev: 'pay-order-submitted', orderId: o.id, target: username, orderNoTail: orderNo.slice(-4) });
     if (deps.onProofSubmitted || verifyHooks.onProofSubmitted) { try { (deps.onProofSubmitted || verifyHooks.onProofSubmitted)(o, now); } catch (e) {} }
     return { ok: true, order: view(o, now) };
@@ -579,6 +594,7 @@ function createOrdersCore(deps) {
     if (hooks && hooks.expectStage != null && o.stage !== hooks.expectStage) {
       return { ok: false, code: 'STAGE_MISMATCH', msg: '订单阶段与裁定通道不符，已拒绝执行。' };
     }
+    if (hooks && hooks.expectRevision != null && reviewRevision(o) !== hooks.expectRevision) return {ok:false,code:'REVISION_MISMATCH',msg:'订单已更新，请刷新后重新核对。'};
     settle(o, now);
     if (o.status !== 'reviewing' || !o.stage) return { ok: false, code: 'BAD_STATE', msg: '该订单不在审核中。' };
     const stage = o.stage;
@@ -752,6 +768,7 @@ function createOrdersCore(deps) {
     const o = getRaw(id);
     if (!o) return { ok: false, code: 'NOT_FOUND', msg: '订单不存在。' };
     normalizePayFields(o);
+    if (o.paymentVerified || o.keyId || o.status !== 'reviewing') return {ok:false,code:'BAD_STATE',msg:'已确认的到账事实不可降级。'};
     o.paymentVerified = false; o.payState = 'PAYMENT_UNVERIFIED';
     o.payUnverifiedAt = now; o.payUnverifiedReason = reason || null;
     save();
@@ -866,6 +883,12 @@ function createOrdersCore(deps) {
       nextCursor: list.length ? list[list.length - 1].submitSeq : after,
     };
   }
+  function listPending(cursor, limit) {
+    const all = Object.values(store.orders).filter(o => o.status === 'reviewing' || o.status === 'pending_pay').sort((a,b) => a.seq-b.seq);
+    const page = all.filter(o => o.seq > (Number(cursor) || 0)).slice(0, Math.min(100, Math.max(1, Number(limit) || 50)));
+    const last = page.length ? page[page.length-1].seq : Number(cursor)||0;
+    return {orders:page.map(o => Object.assign(view(o,Date.now()),{username:o.username,review1:o.review1,review2:o.review2})),total:all.length,reviewing:all.filter(o=>o.status==='reviewing').length,nextCursor:all.some(o=>o.seq>last)?last:null};
+  }
   function listRecent(limit) {
     const lim = Math.min(200, Math.max(1, Number(limit) || 50));
     return Object.values(store.orders).sort((a, b) => b.seq - a.seq).slice(0, lim)
@@ -895,7 +918,7 @@ function createOrdersCore(deps) {
     save, // V2 接线：截图保留清理落盘入口（orders-core 自有 save 路径，健康闸在内）
     setPayVerifyHooks, listAllOrders, // V2 接线
     createOrder, listUser, getRaw, view, payViewData, switchMethod,
-    cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent,
+    cancelOrder, deleteOrder, submitShot, decide, pendingReview, listRecent, listPending,
     shotPath, reviewHints, settleAll, fakeStatus, reopenForOwner,
     // V2（方案 B）新增导出
     issueKeyIfVerified, markPaymentVerified, markPaymentUnverified,

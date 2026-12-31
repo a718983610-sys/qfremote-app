@@ -146,7 +146,12 @@ function payVerifyRouteHandlers(ctx) {
     }
     if (!csvText) return sendJson(res, 400, { ok: false, code: 'VALIDATION', msg: 'csvBase64 不正确。' });
     const nowMs = Date.now();
-    const out = ledger.importBillCsv(csvText, { importedBy: auth.user, fileName: b.fileName || null, now: nowMs });
+    const payees = {};
+    for (const method of ['wechat','alipay']) {
+      const hints = typeof orders.reviewHints === 'function' ? orders.reviewHints({method}) : null;
+      payees[method] = hints && hints.payeeHint || '';
+    }
+    const out = ledger.importBillCsv(csvText, { payees, importedBy: auth.user, fileName: b.fileName || null, now: nowMs });
     if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code || 'CSV_INVALID', msg: out.msg || '账单解析失败。', imported: 0, skipped: out.skipped || 0, errors: out.errors || [], fileSha256: out.fileSha256 });
     let retry = { ok: true, retried: 0, issued: 0 };
     try { retry = queue.retryUnverified(nowMs) || retry; } catch (e) {}

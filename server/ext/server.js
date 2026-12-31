@@ -133,6 +133,59 @@ try {
     lookupDevice: (account, deviceId, token) => lic.proveApiDevice(account, deviceId, token, Date.now()),
   });
 } catch (e) { apiKeyDesk = null; }
+// Optional bridge-side authority publisher, disabled unless parent provisions
+// the verified account/device/API-key/bridge-node/token binding registry and
+// a private shared runtime path. No ticket or caller may write that registry.
+function publishBridgeFastAuthority() {
+  const registry=process.env.QFR_FAST_BINDINGS_FILE;
+  const destination=process.env.QFR_FAST_AUTHORITY_FILE;
+  const secret=process.env.QFR_ENTITLEMENT_SECRET;
+  if (!destination || !path.isAbsolute(destination) || (registry && (!path.isAbsolute(registry) || registry===destination)) || destination===process.env.QFR_LEA_BRIDGE_BINDINGS_FILE) return;
+  try {
+    if (registry && fs.statSync(registry).size>1024*1024) return;
+    const doc=registry ? JSON.parse(fs.readFileSync(registry,'utf8')) : {rows:[]};
+    if (!Array.isArray(doc.rows) || doc.rows.length>1000) return;
+    const now=Date.now();
+    const gate=loadProductSession('fast-lane-gate.js',__filename);
+    // 2026-12-25 16:10 quota hot path: rows are grouped by account, so
+    // computing slot ownership and current Pro allowance once per account
+    // per tick is equivalent to the previous per-row scans (up to 1000 rows)
+    // without spending O(rows * activeKeys) on the ext event loop every
+    // 250 ms. The returned Sets already exclude account/device bans.
+    const slotSets=new Map();
+    const proAllows=new Map();
+    const fastSlots=(account)=>{
+      if (!slotSets.has(account)) {
+        slotSets.set(account, typeof lic.fastDeviceHashSet==='function'
+          ? lic.fastDeviceHashSet(account,now)
+          : ((account&&typeof account==='string')?new Set():new Set()));
+      }
+      return slotSets.get(account);
+    };
+    const proAllowed=(account)=>{
+      if (!proAllows.has(account)) {
+        proAllows.set(account,gate.decideFastLane(gate.claimFromProState(lic.proState(account,now),now),now).allow);
+      }
+      return proAllows.get(account);
+    };
+    const rows=doc.rows.filter(row=>{
+      if (!row || !apiKeyDesk || !apiKeyDesk.activeBinding(row.account,row.keyId,row.deviceId)) return false;
+      if (typeof lic.fastDeviceHashSet==='function') {
+        if (!fastSlots(row.account).has(row.deviceId)) return false;
+      } else if (!lic.ownsFastDeviceHash(row.account,row.deviceId,now)) return false;
+      return proAllowed(row.account);
+    });
+    // Only export active, verified LEA tuples. Their bridge credential
+    // stays in the private binding store, outside the signed snapshot.
+    for (const row of leaRoutes?.controls?.rows() || []) {
+      if (rows.length<1000 && fastSlots(row.account).has(row.deviceId) && proAllowed(row.account)) rows.push(row);
+    }
+    const data=gate.encodeFastAuthority(rows,secret,now);
+    const temp=destination+'.tmp-'+process.pid;
+    fs.writeFileSync(temp,data,{mode:0o600});
+    fs.renameSync(temp,destination);
+  } catch { /* prior record expires in one second; never retain an unbounded grant */ }
+}
 const reviewEvents = createEventsCore({ dataDir: DATA_DIR, log, tokenPlainFile: process.env.QFEXT_ASSISTANT_TOKEN_FILE || '/opt/qfremote-ext/assistant-api-token.txt', ownerTokenPlainFile: process.env.QFEXT_OWNER_TOKEN_FILE || '/opt/qfremote-ext/owner-api-token.txt',
   // EV-1 兜底（verify-ev1-20261026 备补丁，DS 门一 2026-10-29 裁定部署）：order
   // 事件销账前置断言——订单须已带一审裁定标记 review1（与 instant-review
@@ -200,10 +253,48 @@ try {
   const _leaChannelMod = require('./lea/lea-channel');
   const _leaRoutesMod = require('./lea/lea-routes');
   const _leaMfaMod = require('./lea/mfa-core');
-  leaCore = _leaCoreMod.createLeaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
+  const _permSettingsMod = require('./permission-settings');
+  leaCore = _leaCoreMod.createLeaCore({
+    keyPlanFor: require('./lea/key-plans').configuredPlans({orders:payOrders,lic,
+      file:process.env.QFR_LEA_KEY_PLANS_FILE, quotas:process.env.QFR_LEA_ORDER_QUOTAS}),
+    dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log, signingKeyFile: process.env.QFEXT_LEA_SIGNING_KEY_FILE || path.join(MC_DATA_DIR, 'lea-signing-key.b64') });
   leaChannel = _leaChannelMod.createLeaChannel({ log });
   const leaMfa = _leaMfaMod.createMfaCore({ dir: process.env.QFEXT_LEA_DIR || path.join(DATA_DIR, 'lea'), log });
+  let controlGrants;
+  const grantFile=process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
+  if (grantFile && !process.env.QFR_LEA_BRIDGE_BINDINGS_FILE) {
+    try {
+      if ([process.env.QFR_FAST_AUTHORITY_FILE,process.env.QFR_FAST_BINDINGS_FILE,process.env.QFR_PERMISSION_FILE]
+          .filter(Boolean).some(f=>path.resolve(f)===path.resolve(grantFile))) throw Error('duplicate output');
+      controlGrants=loadProductSession('lea-bridge-grant.cjs',__filename)
+        .createGrantFile(grantFile,process.env.QFR_LEA_BRIDGE_SECRET);
+      controlGrants.publish([]);
+    } catch { controlGrants=null; log({ev:'lea-bridge-grants-unavailable'}); }
+  }
+  const ownsPc=(account,hash)=>(typeof lic.ownsFastPcHash==='function'?lic.ownsFastPcHash(account,hash,Date.now()):lic.ownsFastDeviceHash(account,hash,Date.now()));
   leaRoutes = _leaRoutesMod.createLeaRoutes(leaCore, leaChannel, {
+    ownsPc,
+    proFor: account => lic.proState(account, Date.now()),
+    controlLink: require('./lea/bridge-link').localBridge({
+      socketPath: process.env.QFR_LEA_BRIDGE_SOCKET || '/opt/qfremote-bridge/bridge.sock',
+      bindingsFile: process.env.QFR_LEA_BRIDGE_BINDINGS_FILE,
+      grants:controlGrants,
+      resolveLicensedPc:(account,nodeId)=>{
+        const binding=leaCore.getBinding(nodeId);
+        if (binding?.state!=='ACTIVE' || binding.account_id!==account ||
+            !ownsPc(account,binding.license_pc_hash)) return null;
+        return binding.license_pc_hash;
+      },
+      ownsDevice: (account, hash) => lic.ownsFastDeviceHash(account,hash,Date.now()),
+    }),
+    publishControl: publishBridgeFastAuthority,
+    issueControlTicket: (key,binding) => {
+      if (!process.env.QFR_FAST_AUTHORITY_FILE) return null;
+      const {issueEntitlement}=loadProductSession('ai-guide.cjs',__filename);
+      const now=Date.now();
+      return issueEntitlement({account:key.account_id,deviceId:binding.deviceId,keyId:key.key_id,
+        pro:lic.proState(key.account_id,now),now,secret:process.env.QFR_ENTITLEMENT_SECRET});
+    },
     sendJson, readJsonBody, log,
     verifyPassword: (u, p) => verifyAccountPassword(u, p),
     // MFA（GPT 2026-11-18 裁决 §三）：恢复票据签发全员强制 MFA，由
@@ -212,6 +303,7 @@ try {
     // verifyMfa，改走 requireRecoveryMfa 全员强制门。
     verifyMfa: null,
     mfa: leaMfa,
+    permissionStore: _permSettingsMod.createStore(process.env.QFR_PERMISSION_FILE || path.join(DATA_DIR, 'permissions.json')),
     resolveConsoleAuth: (req) => validateConsoleCookie(req.headers.cookie || '', clientIpFromReq(req)),
     isSiteAdmin: (a) => isAdmin(a),
     // D2：显式注入设备可见性查询（GPT D1–D4 裁决 §三；必注）。路由层
@@ -223,6 +315,11 @@ try {
   });
   log({ ev: 'lea-mfa-ready', msg: 'MFA core loaded; recovery ticket issuance requires a qualified second factor' });
 } catch (e) { log({ ev: 'lea-unavailable', err: String(e && e.message || e) }); }
+if (!process.env.QFEXT_NO_LISTEN && (process.env.QFR_FAST_BINDINGS_FILE || process.env.QFR_LEA_BRIDGE_BINDINGS_FILE || process.env.QFR_LEA_BRIDGE_GRANTS_FILE) && process.env.QFR_FAST_AUTHORITY_FILE) {
+  publishBridgeFastAuthority();
+  const authorityTimer=setInterval(publishBridgeFastAuthority,250);
+  authorityTimer.unref();
+}
 // 订单一审秒审（主通道）：A1 隔离——require/实例化失败一律降级为 null，ext 照常运行，订单走人工链
 let instantReview = null;
 try {
@@ -3086,12 +3183,16 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
       if (p.startsWith('/license/api/self-api-key/')) {
         if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
+        const apiKeyStartedAt=process.hrtime.bigint();
         const auth = await resolveAuth(req).catch(() => null);
+        const apiKeyAuthAt=process.hrtime.bigint();
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
-          const out = apiKeyDesk.generate(me, body && body.deviceId, body && body.deviceToken);
+          const input = apiKeyDesk.parseDeviceRequest(body);
+          if (!input.ok) return sendJson(res, 400, { ok: false, code: input.code });
+          const out = apiKeyDesk.generate(me, input.deviceId, input.deviceToken);
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
@@ -3103,6 +3204,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             deviceId: out.deviceId,
             account: out.account,
             manual: out.manual,
+            commands: out.commands,
             guide: guide.guide,
             fast: guide.fast === true,
           });
@@ -3112,7 +3214,7 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           if (!out.ok) return sendJson(res, 404, { ok: false, code: out.code || 'NOT_FOUND' });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const rowGuide = buildAiGuide({ account: me, deviceId: out.deviceId || '', pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
-          return sendJson(res, 200, { ok: true, manual: out.manual, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
+          return sendJson(res, 200, { ok: true, manual: out.manual, commands: out.commands, guide: rowGuide.guide, fast: rowGuide.fast === true, bodyIncluded: false });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/revoke') {
           const body = await readJsonBody(req);
@@ -3121,14 +3223,25 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
           return sendJson(res, 200, { ok: true, revoked: true });
         }
         if (req.method === 'POST' && p === '/license/api/self-api-key/entitlement') {
+          const timingRead0=process.hrtime.bigint();
           const body = await readJsonBody(req);
+          const timingRead1=process.hrtime.bigint();
+          const timingVerify0=process.hrtime.bigint();
           const verified = apiKeyDesk.verify(me, body && body.id, body && body.secret);
+          const timingVerify1=process.hrtime.bigint();
           if (!verified.ok) return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });
           const { issueEntitlement, buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const now = Date.now();
+          const timingPro0=process.hrtime.bigint();
           const pro = lic.proState(me, now);
-          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const timingPro1=process.hrtime.bigint();
+          const timingIssue0=process.hrtime.bigint();
+          const issued = issueEntitlement({ pro, now, account: verified.account, deviceId: verified.deviceId, keyId: verified.id, secret: process.env.QFR_ENTITLEMENT_SECRET || '' });
+          const timingIssue1=process.hrtime.bigint();
+          const timingGuide0=process.hrtime.bigint();
           const guide = buildAiGuide({ account: verified.account, deviceId: verified.deviceId, pro, now, base: '/license/api' });
+          const timingGuide1=process.hrtime.bigint();
+          const timingMs=(a,b)=>Math.round(Number(b-a)/10000)/100;
           return sendJson(res, issued.ok === false && issued.code === 'ENTITLEMENT_UNAVAILABLE' ? 503 : 200, {
             ok: issued.code !== 'ENTITLEMENT_UNAVAILABLE',
             fast: issued.fast === true,
@@ -3136,6 +3249,15 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
             code: issued.code,
             ticket: issued.ticket || null,
             guide: guide.guide,
+            timingMs: {
+              authMs: timingMs(apiKeyStartedAt,apiKeyAuthAt),
+              bodyMs: timingMs(timingRead0,timingRead1),
+              verifyMs: timingMs(timingVerify0,timingVerify1),
+              proStateMs: timingMs(timingPro0,timingPro1),
+              issueMs: timingMs(timingIssue0,timingIssue1),
+              guideMs: timingMs(timingGuide0,timingGuide1),
+              totalMs: timingMs(apiKeyStartedAt,timingGuide1),
+            },
           });
         }
         return sendJson(res, 404, { ok: false, code: 'NOT_FOUND' });

@@ -94,7 +94,10 @@ function createPayLedger(opts) {
       return { ok: false, code: 'VALIDATION', msg: 'channel/amountCents/providerTxId/paidAt 不正确。' };
     }
     const existed = findByKey(channel, payee, providerTxId);
-    if (existed) return { ok: true, record: existed, duplicated: true };
+    if (existed) {
+      if (existed.amountCents !== amountCents || existed.paidAt !== paidAt) return {ok:false,code:'LEDGER_CONFLICT',msg:'该交易已有不同到账记录，请先人工核对原记录，未覆盖。'};
+      return { ok: true, record: existed, duplicated: true };
+    }
     const nowMs = Number.isFinite(inp.now) ? inp.now : Date.now();
     const rec = {
       id: recordIdFor(channel, payee, providerTxId),
@@ -142,7 +145,7 @@ function createPayLedger(opts) {
       if (query.channel && r.channel !== query.channel) return false;
       if (query.amountCents != null && r.amountCents !== query.amountCents) return false;
       if (query.providerTxId && r.providerTxId !== query.providerTxId) return false;
-      if (query.payee && r.payee && r.payee !== query.payee) return false;
+      if (query.payee && r.payee !== query.payee) return false;
       if (!(r.paidAt >= afterTs && r.paidAt <= beforeTs)) return false;
       return true;
     });
@@ -246,6 +249,7 @@ function createPayLedger(opts) {
     const cPayee = colIdx(headers, ['交易对方']);
     const cDir = colIdx(headers, ['收/支']);
     const cStatus = colIdx(headers, channel === 'wechat' ? ['当前状态'] : ['交易状态']);
+    if ([cTx,cAmt,cTime,cDir,cStatus].some(index => index < 0)) return {ok:false,code:'CSV_REQUIRED_COLUMNS',msg:'账单缺少交易、金额、时间、收支或状态列，未导入。',imported:0,skipped:0,errors:[{row:headerIdx+1,reason:'missing_required_columns'}]};
     let imported = 0, skipped = 0;
     const errors = [];
     const pushErr = (rowNo, reason) => { if (errors.length < 100) errors.push({ row: rowNo, reason }); };
@@ -256,7 +260,8 @@ function createPayLedger(opts) {
       const providerTxId = cell(row, cTx);
       const amountCents = parseAmountCents(cell(row, cAmt));
       const paidAt = parsePaidAt(cell(row, cTime));
-      const payee = cell(row, cPayee);
+      const counterparty = cell(row, cPayee);
+      const payee = String((o2.payees && o2.payees[channel]) || o2.payee || '');
       const dirVal = cell(row, cDir);
       const statusVal = cell(row, cStatus);
       if (!providerTxId || amountCents == null || paidAt == null) {
@@ -264,13 +269,14 @@ function createPayLedger(opts) {
         pushErr(rowNo, !providerTxId ? 'missing_tx_id' : (amountCents == null ? 'bad_amount' : 'bad_time'));
         continue;
       }
-      if (dirVal && dirVal.indexOf('支') >= 0 && dirVal.indexOf('收') < 0) { skipped++; continue; } // 支出行不入库
+      if (dirVal !== '收入') { skipped++; pushErr(rowNo, 'not_confirmed_income'); continue; } // 支出行不入库
       if (dirVal && dirVal.indexOf('收') < 0) { skipped++; pushErr(rowNo, 'bad_direction'); continue; }
-      if (statusVal && statusVal.indexOf('成功') < 0) { skipped++; continue; } // 非成功状态不入库
+      if (!['交易成功','支付成功','收款成功','已收款','交易完成'].includes(statusVal)) { skipped++; pushErr(rowNo, 'not_settled_success'); continue; } // 非成功状态不入库
       if (findByKey(channel, payee, providerTxId)) { skipped++; continue; } // 去重：已入库
       const rec = {
         id: recordIdFor(channel, payee, providerTxId),
         channel, payee, amountCents, providerTxId, paidAt,
+        counterparty,
         source: 'bill-import',
         sourceRef: fileSha256,
         confirmedBy: o2.importedBy != null ? String(o2.importedBy) : null,
