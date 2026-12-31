@@ -25,7 +25,7 @@ const deployment = 'gate1ci-isolated', origin = 'https://app.qfremote.top';
 const webAssetSha256 = 'ab'.repeat(32);
 w0600(path.join(root, 'native-prod.json'), JSON.stringify({ gateway, issuer, deployment, origin, webAssetSha256 }));
 w0600(path.join(root, 'native-authority.json'), JSON.stringify({
-  deployment, origin, issuer, mode: 'isolated', bootstrap: true,
+  deployment, origin, issuer, mode: 'production', bootstrap: true,
   pins: { kind: 'isolated', coordinator: 'native-head', mapping: 'native-login', login: 'native-login', binding: 'native-acl', revocation: 'native-acl', license: 'native-license' },
   storageRoot: path.join(root, 'storage'), stateDir: path.join(root, 'state'),
   keysDir: path.join(root, 'keys'), replayDir: path.join(root, 'replay'),
