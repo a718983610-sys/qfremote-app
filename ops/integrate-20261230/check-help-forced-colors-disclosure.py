@@ -74,11 +74,11 @@ def evaluate(dt,expression):
     result=dt.call("Runtime.evaluate",{"expression":expression,"awaitPromise":True,"returnByValue":True})
     assert "exceptionDetails" not in result,result
     return result["result"].get("value")
-def pixel_grid(dt,png):
+def pixel_grid(dt,png,x,y):
     # Decode the actual Chrome screenshot, in the local browser, using an inert PNG blob.
     src=json.dumps(png)
     return evaluate(dt,"""(async()=>{const a=Uint8Array.from(atob("""+src+"""),c=>c.charCodeAt(0)),image=await createImageBitmap(new Blob([a],{type:"image/png"})),c=document.createElement("canvas");
-    c.width=image.width;c.height=image.height;const ctx=c.getContext("2d");ctx.drawImage(image,0,0);
+    c.width=15;c.height=15;const ctx=c.getContext("2d");ctx.drawImage(image,"""+str(x)+""","+str(y)+""",15,15,0,0,15,15);
     return {w:c.width,h:c.height,pixels:Array.from(ctx.getImageData(0,0,c.width,c.height).data)};
     })()""")
 def mark_pixels(data):
@@ -127,13 +127,13 @@ with tempfile.TemporaryDirectory(prefix="passive-contrast-glyph-") as tmp:
                         for forced in ("none","active"):
                             dt.call("Emulation.setEmulatedMedia",{"media":"screen","features":[{"name":"prefers-color-scheme","value":theme},{"name":"forced-colors","value":forced}]})
                             for opened in (False,True):
-                                val=evaluate(dt,"""(async()=>{let d=document.querySelector('#faq-list details'),g=d.querySelector('summary>.plus');d.open="""+str(opened).lower()+""";g.scrollIntoView({block:'center'});await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+                                val=evaluate(dt,"""(async()=>{let d=document.querySelector('#faq-list details'),g=d.querySelector('summary>.plus');d.open="""+str(opened).lower()+""";g.scrollIntoView({block:'center'});await document.fonts.ready;await new Promise(r=>setTimeout(r,250));
                                     let b=g.getBoundingClientRect(),s=getComputedStyle(g,'::before'),a=getComputedStyle(g,'::after');
-                                    return {x:Math.floor(b.x+scrollX),y:Math.floor(b.y+scrollY),width:b.width,height:b.height,opened:d.open,forced:matchMedia('(forced-colors:active)').matches,dark:matchMedia('(prefers-color-scheme:dark)').matches,viewport:innerWidth,backgroundBefore:s.backgroundColor,backgroundAfter:a.backgroundColor};
+                                    return {x:Math.floor(b.x),y:Math.floor(b.y),width:b.width,height:b.height,opened:d.open,forced:matchMedia('(forced-colors:active)').matches,dark:matchMedia('(prefers-color-scheme:dark)').matches,viewport:innerWidth,backgroundBefore:s.backgroundColor,backgroundAfter:a.backgroundColor};
                                 })()""")
                                 assert val["width"]==val["height"]==15 and val["opened"]==opened and val["forced"]==(forced=="active") and val["dark"]==(theme=="dark") and val["viewport"]==w,val
-                                raw=dt.call("Page.captureScreenshot",{"format":"png","captureBeyondViewport":True,"clip":{"x":val["x"],"y":val["y"],"width":15,"height":15,"scale":1}})["data"]
-                                pixels=pixel_grid(dt,raw)
+                                raw=dt.call("Page.captureScreenshot",{"format":"png","captureBeyondViewport":False,"fromSurface":True})["data"]
+                                pixels=pixel_grid(dt,raw,val["x"],val["y"])
                                 m=mark_pixels(pixels)
                                 key=(side,w,theme,forced,opened)
                                 rows[key]=(m,pixels["pixels"])
