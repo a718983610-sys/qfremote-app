@@ -137,13 +137,10 @@ function createHostSender(options = {}) {
 
     async function execute(op, receivedAt) {
         if (closed) return { accepted:false, reason:'transport-down' };
-        if (op.expiresAtMs !== undefined && (!Number.isSafeInteger(op.expiresAtMs) || op.expiresAtMs <= now())) {
-            const receipt = buildReceipt(op, { executed: false, resultCode: 'ACTION_EXPIRED' });
-            remember(op.opId, receipt);
-            refused += 1;
-            await send('qfHostReceipt', receipt);
-            return { accepted: true, expired: true, executed: false, receipt };
-        }
+        // expiresAtMs belongs to receipt observation. A delayed receipt may
+        // remain unconfirmed; its deadline is not permission to discard an
+        // authorized key or pointer operation. User cancellation and genuine
+        // transport/session authorization are handled independently.
         const ack = {
             ...(op.version===2?{version:2,sequence:op.sequence,payloadDigest:op.payloadDigest}:{}),
             opId: op.opId,

@@ -143,15 +143,15 @@ test('duplicate operations are replayed from cache and never injected twice', as
     assert.equal(receipts[1].payload.hmac, receipts[0].payload.hmac);
 });
 
-test('expired operations are refused without injection; a throwing inject is a failed receipt', async () => {
+test('expired receipt observation stays unconfirmed while input executes; a throwing injector is a failed receipt', async () => {
     const h = build();
     const expired = h.channel.issue({ opId: 'op-exp', kind: 'click', expiresAtMs: 1050 });
     h.advance(100);
     await h.transport.dispatch('qfHostOp', expired.request);
     await pump(h.channel, h.transport);
-    assert.equal(h.ops.length, 0);
-    assert.equal((await expired.result).status, 'FAILED');
-    assert.equal(h.channel.get('op-exp').resultCode, 'ACTION_EXPIRED');
+    assert.equal(h.ops.length, 1);
+    assert.equal((await expired.result).status, 'UNCONFIRMED');
+    assert.equal(h.channel.get('op-exp').resultCode, null);
 
     const throwing = build({ inject: () => { throw new Error('host busy'); } });
     const issued = throwing.channel.issue({ opId: 'op-2', kind: 'click' });
