@@ -1,0 +1,473 @@
+{
+  "schema_version": 1,
+  "title": "QFRemote 3.0 部分同版锁定构成、来源与审批证据清单",
+  "record_kind": "identity_and_governance_only",
+  "observed_date": "2026-12-31",
+  "disposition": "PARTIAL_IDENTITY_LOCK_HOLD",
+  "release_tree_sha": null,
+  "release_commit": null,
+  "product_acceptance": {
+    "passed": 0,
+    "total": 8
+  },
+  "claims": {
+    "full_release_tree_locked": false,
+    "official_release_authorized": false,
+    "operational_replay_authorized": false,
+    "production_deployment_authorized": false,
+    "formal_signing_authorized": false,
+    "production_deletion_armed": false,
+    "mc_cutover_or_removal_authorized": false
+  },
+  "release_scope": {
+    "target_version": "3.0.0",
+    "targets": [
+      "Windows",
+      "Android",
+      "Web"
+    ],
+    "apple_deferred_version": "3.0.1",
+    "public_version_parent_reported": "2.4.4",
+    "public_3_0_parent_reported": false,
+    "source_version_is_not_release": true
+  },
+  "source_base": {
+    "repository": "a718983610-sys/qfremote-app",
+    "ref": "main",
+    "head": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+    "tree": "44835706fd113851a384307bf22be725592c6a3b",
+    "role": "verified identity; no candidate changes adopted"
+  },
+  "historical_source_refs": [
+    {
+      "head": "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+      "tree": "c1f94d47d114ed9740801ead6ab8d450e29ccf19",
+      "role": "common ancestor / historical recovered baseline"
+    },
+    {
+      "head": "d779f9161ad60eab1374f5324e039a1414f31832",
+      "tree": "eed01ec7110e15f0ae291d19839e9482a2e53e0d",
+      "role": "old unmerged integration candidate"
+    }
+  ],
+  "recovered_main_blobs": {
+    "server/ext/lea/lea-channel.js": "fd41c15d90f4acbc3efd951c5211a5bb1608d480",
+    "server/ext/lea/lea-core.js": "16d2cd0c09ab6b40d118e588efaec1b37ead9117",
+    "server/ext/lea/lea-routes.js": "40223066f25bb9807f5ea9c80a7ab2a70c9d5514",
+    "server/ext/orders-core.js": "bdaca0c6226026967ea962784567883b122250a4",
+    "server/ext/page.js": "b54b0f275a39194164ea0fcd4121d9fd6c1578fd",
+    "server/ext/pay-ledger.js": "954aa3c9e7afef77cae00f549bcf763dd1931f54",
+    "server/ext/pay-verify-queue.js": "1bb2045b5338c9f5ac4c8671ea9cc073e2e76fd6",
+    "server/ext/pay-verify-routes.js": "e3f72a0cc214f8ff46a29b8da0ec1b4842db8de1",
+    "server/ext/permission-settings.js": "c16f326f8fb45c4fa87762b8b36d3fe51dd404f2",
+    "server/ext/product-session-path.js": "707949966551977e2d83b1a512b0e95a99382ff4",
+    "server/ext/server.js": "3955075d72534de3bf881e4902aa022bcd69b631"
+  },
+  "frozen_license": {
+    "path": "server/ext/license-core.js",
+    "blob": "fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37",
+    "bytes": 159347,
+    "prior_evidence_expected_sha256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077",
+    "observed_equal_blob_refs": [
+      "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+      "d779f9161ad60eab1374f5324e039a1414f31832",
+      "886c7bd89224dfbdf2e7e8775350e16af2ccb439",
+      "3336ed737be7cdee01513570105480f1355bbcf1"
+    ],
+    "current_disposition": "PRESERVE_EXACT",
+    "web_new_freeze": {
+      "status": "HOLD",
+      "source_head": null,
+      "blob": null,
+      "sha256": null,
+      "approved_scope": null,
+      "reason": "父线报告Web两个树存在license范围争议；新冻结原件、确切身份与授权待独立核实，当前冻结字节不动"
+    }
+  },
+  "candidate_refs": [
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/integrate-20261230",
+      "head": "d779f9161ad60eab1374f5324e039a1414f31832",
+      "disposition": "NOT_ADOPTED",
+      "scope": "旧整合源树，非正式锁定树"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "android-native-candidate-20261228",
+      "head": "533156cb898c2c165b5570f898217a4cb2a621d8",
+      "disposition": "NOT_ADOPTED",
+      "scope": "Android原生候选，非正式签名包"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "ci-android-native-unsigned-20261229",
+      "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+      "disposition": "NOT_ADOPTED",
+      "scope": "旧未签名构建候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/android-touch-20261230",
+      "head": "1d4b7f3f960074b9d9f3b6f7c18f54bcb5dc5ff7",
+      "disposition": "NOT_ADOPTED",
+      "scope": "单独Android触控候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/android-ui-neutral-20261231",
+      "head": "d5e7dd9f1e51f76dd935014e178e3fa470b64c06",
+      "disposition": "NOT_ADOPTED",
+      "scope": "配色候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "ci/ui-flutter-isolated-20261231",
+      "head": "7439be26f810f980eb5d2c90b224f420b653d2b1",
+      "disposition": "NOT_ADOPTED",
+      "scope": "单模块Flutter隔离证据"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/android-package-disclosure-20261231",
+      "head": "6e3dd305bfa5f65644048fc7f1545a5ecaad80ab",
+      "disposition": "NOT_ADOPTED",
+      "scope": "安装件完整性/签名告知候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/windows-lea-lock-src-20261228",
+      "head": "88dc02bd2a6b3ec6f2a4bc4e9f7d727af35e706d",
+      "disposition": "NOT_ADOPTED",
+      "scope": "Windows不同头候选，未验正式安装器"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/windows-evidence-20261231",
+      "head": "80e254930d3098c10ffa82232e31344c6047533b",
+      "disposition": "NOT_ADOPTED",
+      "scope": "Windows证据记录候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/host-ack-input-20261228",
+      "head": "7108e0ecf1358bf8282c0e92991ae142e3f40054",
+      "disposition": "NOT_ADOPTED",
+      "scope": "宿主专项不同头候选，真实回执未验"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/host-receipt-disclosure-20261231",
+      "head": "9e3435706027bab5bad2e4ac7eefe54b5fdf95f6",
+      "disposition": "NOT_ADOPTED",
+      "scope": "回执告知候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/feedback-evidence-20261231",
+      "head": "646b15e1eb07a6ceb6cf49f91da7e30b27be4851",
+      "disposition": "NOT_ADOPTED",
+      "scope": "离线反馈证据候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/deletion-disclosure-20261231",
+      "head": "8b159d2acb4fa1fcba6d429a48e93bae90f51fa7",
+      "disposition": "NOT_ADOPTED",
+      "scope": "注销告知候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/manifest-evidence-20261231",
+      "head": "b98689a49a50c01c559d03014393ec07f68a9f3d",
+      "disposition": "NOT_ADOPTED",
+      "scope": "历史整合清单差异审计，红"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/mc-transition-disclosure-20261231",
+      "head": "15ad94f2b8e40091e2d91e01690b2f5c52925ce5",
+      "disposition": "NOT_ADOPTED",
+      "scope": "MC迁移告知候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/disclosure-rebase-f0a7fa3-20261231",
+      "head": "3336ed737be7cdee01513570105480f1355bbcf1",
+      "disposition": "NOT_ADOPTED",
+      "scope": "新main两处告知窄移候选"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "candidate/release-inventory-provenance-20261231",
+      "head": "8125c6223f4ec498410cac0731469ecf710a5cad",
+      "disposition": "NOT_ADOPTED",
+      "scope": "分发渠道来源证据审计，红"
+    },
+    {
+      "repository": "a718983610-sys/qfremote-app",
+      "ref": "ci/android-analyze-20261230",
+      "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+      "disposition": "NOT_ADOPTED",
+      "scope": "Android另一头分析/测试记录"
+    }
+  ],
+  "historic_ci": [
+    {
+      "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+      "run_id": 52339369918,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "unsigned APK candidate; no verified actual signed bytes",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+      "run_id": 52783028541,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "separate Android analyze/test/update chain",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "1d4b7f3f960074b9d9f3b6f7c18f54bcb5dc5ff7",
+      "run_id": 52784145307,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "separate touch candidate",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "7439be26f810f980eb5d2c90b224f420b653d2b1",
+      "run_id": 52842004307,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "isolated Flutter UI probe only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "6e3dd305bfa5f65644048fc7f1545a5ecaad80ab",
+      "run_id": 52886338881,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "package disclosure only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "646b15e1eb07a6ceb6cf49f91da7e30b27be4851",
+      "run_id": 52851824113,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "offline feedback evidence checker only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "b98689a49a50c01c559d03014393ec07f68a9f3d",
+      "run_id": 52854661779,
+      "conclusion": "failure",
+      "status": "completed",
+      "scope": "manifest identity 337 matching,12 mismatch,1 missing",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "8b159d2acb4fa1fcba6d429a48e93bae90f51fa7",
+      "run_id": 52863806241,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "deletion disclosure only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "9e3435706027bab5bad2e4ac7eefe54b5fdf95f6",
+      "run_id": 52869743154,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "host receipt disclosure only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "15ad94f2b8e40091e2d91e01690b2f5c52925ce5",
+      "run_id": 52878009330,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "MC transition disclosure only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "3336ed737be7cdee01513570105480f1355bbcf1",
+      "run_id": 52890157613,
+      "conclusion": "success",
+      "status": "completed",
+      "scope": "new-base narrow disclosure carry-forward only",
+      "counts_as_formal_acceptance": false
+    },
+    {
+      "head": "8125c6223f4ec498410cac0731469ecf710a5cad",
+      "run_id": 52893142664,
+      "conclusion": "failure",
+      "status": "completed",
+      "scope": "release inventory provenance HOLD",
+      "counts_as_formal_acceptance": false
+    }
+  ],
+  "seven_hard_items": [
+    {
+      "id": "H1",
+      "name": "Android 同版原生签名及触控链",
+      "status": "HOLD",
+      "candidate_refs": [
+        "android-native-candidate-20261228",
+        "ci-android-native-unsigned-20261229",
+        "candidate/android-touch-20261230",
+        "ci/android-analyze-20261230",
+        "candidate/android-ui-neutral-20261231",
+        "ci/ui-flutter-isolated-20261231",
+        "candidate/android-package-disclosure-20261231"
+      ],
+      "parent_reported_unverified": [
+        "A前置2/4为父线口径；冻结头/审批未齐"
+      ],
+      "missing_independent_evidence": [
+        "同一批准冻结头、签名身份及真实原件、独立触控链证据；不得用未签名或异头CI抵账"
+      ]
+    },
+    {
+      "id": "H2",
+      "name": "Windows 同版安装与回滚",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/windows-lea-lock-src-20261228",
+        "candidate/windows-evidence-20261231"
+      ],
+      "parent_reported_unverified": [
+        "父线回滚9/9仅自报；node.exe缺件仅父线报告"
+      ],
+      "missing_independent_evidence": [
+        "同版构建件身份及独立装升卸回滚原证，安装件完整与发布批准；不将历史候选当正式包"
+      ]
+    },
+    {
+      "id": "H3",
+      "name": "宿主独立回执和连接证据",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/host-ack-input-20261228",
+        "candidate/host-receipt-disclosure-20261231"
+      ],
+      "parent_reported_unverified": [
+        "连接审计拟38项仅提案"
+      ],
+      "missing_independent_evidence": [
+        "同一锁定版本的独立执行/拒绝/超时/未确认及用户同意与撤销证据；非发送或画面回显"
+      ]
+    },
+    {
+      "id": "H4",
+      "name": "反馈同号闭环",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/feedback-evidence-20261231"
+      ],
+      "parent_reported_unverified": [],
+      "missing_independent_evidence": [
+        "同一版本真实同编号送达及独立接收、失败/未抵达原证；离线证据检查不能抵账"
+      ]
+    },
+    {
+      "id": "H5",
+      "name": "注销治理",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/deletion-disclosure-20261231",
+        "candidate/disclosure-rebase-f0a7fa3-20261231"
+      ],
+      "parent_reported_unverified": [],
+      "missing_independent_evidence": [
+        "独立治理和生产接线证据、有效审批与数据范围留存依据；不武装生产开关"
+      ]
+    },
+    {
+      "id": "H6",
+      "name": "漂移来源及521逐号签认",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/manifest-evidence-20261231",
+        "candidate/integrate-20261230",
+        "candidate/disclosure-rebase-f0a7fa3-20261231"
+      ],
+      "parent_reported_unverified": [
+        "历史521台账不能自动续算；当前锁定清单不重新计数。"
+      ],
+      "missing_independent_evidence": [
+        "固定同版树与逐号签认、13历史文件差异原件；异头历史验收不可相加"
+      ]
+    },
+    {
+      "id": "H7",
+      "name": "MC正式分发面",
+      "status": "HOLD",
+      "candidate_refs": [
+        "candidate/mc-transition-disclosure-20261231"
+      ],
+      "parent_reported_unverified": [
+        "本轮父线8项未核实，和旧17条件清不同口径，不相减或抵账"
+      ],
+      "missing_independent_evidence": [
+        "正式实际包、完整组件清单、独立审核和另行切换许可；不得切流或删除本体"
+      ]
+    }
+  ],
+  "web_release": {
+    "status": "HOLD",
+    "repository_refs": [
+      {
+        "repository": "a718983610-sys/qfremote-website",
+        "ref": "main",
+        "head": "960a490c3c1e47582389258c5d6482aac71554d4",
+        "disposition": "REPOSITORY_SOURCE_ONLY"
+      },
+      {
+        "repository": "a718983610-sys/qfremote-website",
+        "ref": "candidate/site-structural-four-20261215",
+        "head": "905aafb94c84ae39d5d49547e3e37eb1a4bf506f",
+        "disposition": "HISTORICAL_NOT_ADOPTED"
+      },
+      {
+        "repository": "a718983610-sys/qfremote-website",
+        "ref": "candidate/site-version-from-product-json",
+        "head": "bd98f33e67cec4255f03e5c4f0e9197a515434a0",
+        "disposition": "HISTORICAL_NOT_ADOPTED"
+      }
+    ],
+    "product_json_blob": "8837fa12570f37a032ef9ff3e63662b2c1f13da5",
+    "declared_repository_version": "2.4.4",
+    "canonical_live_source_head": null,
+    "official_live_parent_reported": {
+      "location": "Tokyo /srv/qfremote-website",
+      "files": 87,
+      "verified_independently": false
+    },
+    "website_next_parent_reported": {
+      "location": "website-next/candidate",
+      "identity_match": "71/71",
+      "pushed": false,
+      "source_head": null,
+      "manifest_hash": null,
+      "verified_independently": false
+    },
+    "website_next_remote_search": "Both authorized repositories: branch-name search yielded no website-next entries; local directory identity not proven.",
+    "release_provenance_candidate": "candidate/release-inventory-provenance-20261231",
+    "gap": "父线报告正式下载仍2.4.4，3.0未公开；实际网站源及分发原件身份/清单待核，不把旧官网仓或本地71件对账声明当现网站点"
+  },
+  "governance_order": [
+    "先固定各来源、完整头、只读原件身份及计数口径；不清理或覆盖任何现有树。",
+    "独立核对产品及安全证据与同版身份，逐件登记HOLD，历史证据不抵新锁定树。",
+    "明确冻结范围与批准链；有争议或缺失原件的行维持HOLD，不采纳新冻结字节。",
+    "由独立方核对可发布范围、正式验收及回滚批准；未经授权不执行变更。"
+  ],
+  "exclusions": [
+    "本清单不是运行时配置、可执行合包计划或切换命令",
+    "不构建或安装软件，不执行远程控制、注销、签名、部署、合并、MC清理/切换",
+    "未验证的父线报告仅入账，不转化为冻结身份或验收分数"
+  ]
+}
