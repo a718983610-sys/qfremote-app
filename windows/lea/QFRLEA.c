@@ -16,7 +16,7 @@
  *     （票据 9 行，两端同一份）。v1 信封不再接受。
  *   - 幂等：本地持久化去重表 %ProgramData%\QFR\LEA\state\idempotency.jsonl。
  *   - 队列：同一设备串行 FIFO（worker 单线程），上限 100 条；危险命令单独 lane。
- *   - 脚本：只允许白名单脚本（初始仅 qf-agent-heal.ps1，hash 见 whitelist.h，
+ *   - 脚本：只允许白名单脚本（初始仅 退役自愈脚本，hash 见 whitelist.h，
  *     待站长确认完整清单 DESIGN §14 #5）；PowerShell 固定
  *     -NoProfile -NonInteractive -ExecutionPolicy Bypass -File，参数逐个
  *     引用转义，禁 shell 拼接；路径规范化＋最终路径验根防符号链接绕根
@@ -218,24 +218,7 @@ static HANDLE g_watchdog_thread = NULL;
 /* B1：队列最老等待项入队 tick（单调时钟；队列空时为 0）。看门狗 5 秒
  * 检查用：最老等待超 30 秒即判积压异常。 */
 static ULONGLONG g_queue_oldest_tick = 0;
-/* B1/G2：agent 级看门狗（同看门狗线程，1 秒扫描）——MeshCentral agent
- * （服务名 "Mesh Agent"，进程 MeshAgent.exe）直接拉起的 runcommands
- * 子进程根（排除 LEA 自身路径），墙钟 25 秒警告、30 秒强杀整棵树。
- * 阈值见 lea_agent_watchdog_*（G2 定夺：b 主选＋c 组合，见证据目录
- * ds-answer-g2.md；a 不采用）。 */
-#define LEA_G2_AGENT_EXE "MeshAgent.exe"
-#define LEA_G2_WARN_SEC 25
-#define LEA_G2_KILL_SEC 30
-#define LEA_G2_MAX_ROOTS 32
-typedef struct {
-    DWORD pid;
-    ULONGLONG first_seen_tick;
-    ULONGLONG create_time; /* GetProcessTimes 100ns 刻度，防 PID 复用 */
-    int warned;
-    int seen;              /* 本轮扫描是否仍存在 */
-} lea_g2_root_t;
-static lea_g2_root_t g_g2_roots[LEA_G2_MAX_ROOTS];
-static int g_g2_root_count = 0;
+/* 退役旧传输 agent 子进程看门狗已移除（2027-01-01 第二门残余攻坚）。 */
 
 /* 路径（UTF-8） */
 static char g_base_dir[MAX_PATH];      /* %ProgramData%\QFR\LEA */
@@ -837,7 +820,7 @@ static void binding_load(void) {
 
 /* ---------- 内部命令调用方鉴别（H01） ---------- */
 /* 只认安装目录下的 qf-lea-client.exe（全路径大小写不敏感比对）。任意
- * 其他进程（含 MeshCentral agent、任意 SYSTEM/管理员进程）即使连上
+ * 其他进程（含 旧传输 agent、任意 SYSTEM/管理员进程）即使连上
  * 管道也发不了内部命令。防的是“随手发一行 JSON 就废掉绑定”的低成本
  * DoS；能覆写安装目录下客户端二进制的攻击者本来就已完全控制本机，
  * 不在本项防御内。 */
@@ -2323,7 +2306,7 @@ static void revocation_startup_init(void) {
 }
 
 /* ---------- 脚本白名单 ---------- */
-/* 初始清单（DESIGN §5.2，待站长确认完整清单 §14 #5）：仅 qf-agent-heal.ps1。
+/* 初始清单（DESIGN §5.2，待站长确认完整清单 §14 #5）：仅 退役自愈脚本。
  * 判定三重门：① 路径规范化后位于安装目录内；② basename 吻合；
  * ③ SHA-256 与 whitelist.h 一致（gen_whitelist.py 从发版文件生成）。 */
 /* SHA-256 十六进制串大小写不敏感比较（白名单 hash 比对共用）。 */
@@ -2376,24 +2359,11 @@ static int script_is_allowed(const char *script_path, char *norm_out, size_t nor
         return 0;
     }
     snprintf(norm_out, norm_size, "%s", norm_final);
-    const char *base = strrchr(norm_out, '\\');
-    const char *base2 = strrchr(norm_out, '/');
-    if (base2 && (!base || base2 > base)) base = base2;
-    base = base ? base + 1 : norm_out;
-    if (strcmp(base, "qf-agent-heal.ps1") != 0) {
-        snprintf(detail, detail_size, "not-in-script-whitelist:%.64s", base);
-        return 0;
-    }
-    char hex[65] = { 0 };
-    if (!lea_sha256_file_hex(norm_out, hex)) {
-        snprintf(detail, detail_size, "%s", "script-not-found");
-        return 0;
-    }
-    if (!hash_hex_equal(hex, W_HEAL_PS1_SHA256)) {
-        snprintf(detail, detail_size, "%s", "hash-mismatch");
-        return 0;
-    }
-    return 1;
+    /* 退役脚本白名单已清空：script.run 一律拒绝（fail-closed）。
+     * 路径/最终路径校验保留，未来新增脚本须重新登记白名单与哈希。 */
+    (void)norm_out;
+    snprintf(detail, detail_size, "%s", "script-whitelist-empty");
+    return 0;
 }
 
 /* ---------- 脚本验后复制（#21②） ---------- */
@@ -2467,11 +2437,8 @@ static int script_prepare_verified_copy(const char *script_final_path,
     }
     CloseHandle(h);
     fclose(cf);
-    char hex[65] = { 0 };
-    if (ok) {
-        lea_sha256_final_hex(&ctx, hex);
-        if (!hash_hex_equal(hex, W_HEAL_PS1_SHA256)) ok = 0;
-    }
+    /* 白名单已清空，此路径不可达；纵深防御一律拒绝。 */
+    (void)ctx; ok = 0;
     if (!ok) {
         remove(copy_path);
         snprintf(detail, detail_size, "%s", "hash-mismatch");
@@ -3079,7 +3046,7 @@ static void lea_ctx_release(lea_item_ctx_t *ctx) {
 
 /* ================= B1：通道自愈（PLAN §2 B1） =================
  * 活动 job 登记（worker 执行期间）＋看门狗（1 秒扫描）＋执行器重置。
- * 全部共享态（g_active_job／g_queue_oldest_tick／g_g2_roots）由 g_lock
+ * 全部共享态（g_active_job／g_queue_oldest_tick／退役看门狗状态）由 g_lock
  * 保护；看门狗只终止进程树、不关闭句柄（句柄归属执行器，防双关竞态）。 */
 
 /* worker 在分发执行器前登记；deadline = 现在＋分级强杀时限。 */
@@ -3218,9 +3185,6 @@ static void lea_drain_queue_reset(void) {
         if (g_inflight < 0) g_inflight = 0;
     }
     g_queue_oldest_tick = 0;
-    /* G2 跟踪根一并清空（看门狗下轮重新发现；被杀的根不再跟踪）。 */
-    g_g2_root_count = 0;
-    memset(g_g2_roots, 0, sizeof(g_g2_roots));
     LeaveCriticalSection(&g_lock);
     /* 放锁后逐项完成（原管道线程收到 RESET 后释放自己的引用；此处
      * 释放 worker 侧引用——worker 永远不会再取到这些项）。 */
@@ -3298,7 +3262,7 @@ static int lea_drain_queue_revoked(const char *const *key_ids, int n_key_ids) {
 }
 
 /* 执行器重置（sys.reset 与看门狗积压共用）：杀活动 job 树＋清待执行队列。
- * 不杀 MeshCentral agent、不重启服务、不重启整机。 */
+ * 不杀 旧传输 agent、不重启服务、不重启整机。 */
 static int lea_reset_executor(const char *reason) {
     svc_log("B1 reset executor reason=%s", reason ? reason : "");
     int job = lea_watchdog_kill_active_job(1);
@@ -3354,226 +3318,6 @@ static void lea_watchdog_check_backlog(void) {
     }
 }
 
-/* ---------- G2：agent 级看门狗（MeshCentral agent 子进程树） ----------
- * 只跟踪“父进程是 MeshAgent.exe 的直接子进程”；LEA 自身（qf-lea-client、
- * QFRLEA、QFRemote）与 agent 本体永不进跟踪表。墙钟 25 秒警告、30 秒
- * 强杀整棵树（优先临时 Job Object，失败则后序 TerminateProcess）。 */
-typedef struct {
-    DWORD pid;
-    DWORD ppid;
-    ULONGLONG create_time; /* GetProcessTimes 100ns 刻度，防 PID 复用 */
-    char image[MAX_PATH];
-} lea_proc_entry_t;
-
-static int lea_proc_image_is_excluded(const char *image) {
-    /* 精确镜像名排除（禁按 powershell.exe 之类进程名整体放行）。 */
-    const char *base = image;
-    const char *slash = strrchr(image, '\\');
-    if (slash) base = slash + 1;
-    return _stricmp(base, "qf-lea-client.exe") == 0 ||
-           _stricmp(base, "QFRLEA.exe") == 0 ||
-           _stricmp(base, "QFRemote.exe") == 0 ||
-           _stricmp(base, "MeshAgent.exe") == 0 ||
-           _stricmp(base, "QFRLEA.exe") == 0;
-}
-
-/* 一次快照：返回进程数（≤max），-1=快照失败。 */
-static int lea_proc_snapshot(lea_proc_entry_t *out, int max) {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (snap == INVALID_HANDLE_VALUE) return -1;
-    PROCESSENTRY32W pe;
-    pe.dwSize = sizeof(pe);
-    int n = 0;
-    if (Process32FirstW(snap, &pe)) {
-        do {
-            if (n >= max) break;
-            HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID);
-            ULONGLONG ct = 0;
-            if (h) {
-                FILETIME cft, eft, kft, uft;
-                if (GetProcessTimes(h, &cft, &eft, &kft, &uft)) {
-                    ct = ((ULONGLONG)cft.dwHighDateTime << 32) | cft.dwLowDateTime;
-                }
-                CloseHandle(h);
-            }
-            out[n].pid = pe.th32ProcessID;
-            out[n].ppid = pe.th32ParentProcessID;
-            out[n].create_time = ct;
-            char utf8[MAX_PATH] = { 0 };
-            utf16_to_utf8(pe.szExeFile, utf8, sizeof(utf8));
-            snprintf(out[n].image, sizeof(out[n].image), "%s", utf8);
-            n++;
-        } while (Process32NextW(snap, &pe));
-    }
-    CloseHandle(snap);
-    return n;
-}
-
-/* 从快照里找 pid 的创建时间（防 PID 复用），找不到返回 0。 */
-static ULONGLONG lea_proc_create_time(lea_proc_entry_t *procs, int n, DWORD pid) {
-    for (int i = 0; i < n; i++)
-        if (procs[i].pid == pid) return procs[i].create_time;
-    return 0;
-}
-
-/* 收集 root_pid 的整棵树（root＋全部后代，按发现顺序；创建时间逐个校验）。
- * 返回个数（≤max），root 本人不在树内或创建时间对不上返回 0。 */
-static int lea_g2_collect_tree(DWORD root_pid, ULONGLONG root_ct,
-                               lea_proc_entry_t *procs, int n,
-                               DWORD *out_pids, ULONGLONG *out_cts, int max) {
-    if (lea_proc_create_time(procs, n, root_pid) != root_ct || root_ct == 0) return 0;
-    int count = 0;
-    /* BFS：先 root，再逐层后代。 */
-    out_pids[count] = root_pid;
-    out_cts[count] = root_ct;
-    count++;
-    for (int i = 0; i < count; i++) {
-        for (int j = 0; j < n && count < max; j++) {
-            if (procs[j].ppid == out_pids[i]) {
-                /* 去重（同一 pid 只进一次）。 */
-                int dup = 0;
-                for (int k = 0; k < count; k++) if (out_pids[k] == procs[j].pid) { dup = 1; break; }
-                if (!dup) {
-                    out_pids[count] = procs[j].pid;
-                    out_cts[count] = procs[j].create_time;
-                    count++;
-                }
-            }
-        }
-    }
-    return count;
-}
-
-/* 强杀一棵树：优先临时 Job Object（KILL_ON_JOB_CLOSE），逐个挂不进则
- * 后序 TerminateProcess。杀前逐个重查创建时间，防 PID 复用误杀。 */
-static int lea_g2_kill_tree(DWORD root_pid, ULONGLONG root_ct) {
-    lea_proc_entry_t procs[1024];
-    int n = lea_proc_snapshot(procs, 1024);
-    if (n < 0) return 0;
-    DWORD pids[256];
-    ULONGLONG cts[256];
-    int count = lea_g2_collect_tree(root_pid, root_ct, procs, n, pids, cts, 256);
-    if (count <= 0) return 0;
-    int killed = 0;
-    /* 先试 Job Object：全部挂进临时 job 再一次清树。 */
-    HANDLE hJob = CreateJobObjectW(NULL, NULL);
-    int job_ok = 0;
-    if (hJob) {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION jeli;
-        ZeroMemory(&jeli, sizeof(jeli));
-        jeli.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        if (SetInformationJobObject(hJob, JobObjectExtendedLimitInformation, &jeli, sizeof(jeli))) {
-            job_ok = 1;
-            for (int i = 0; i < count; i++) {
-                HANDLE h = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, FALSE, pids[i]);
-                if (!h) { job_ok = 0; break; }
-                if (!AssignProcessToJobObject(hJob, h)) { CloseHandle(h); job_ok = 0; break; }
-                CloseHandle(h);
-            }
-        }
-        if (job_ok) {
-            TerminateJobObject(hJob, 1);
-            killed = count;
-        }
-        CloseHandle(hJob);
-        if (job_ok) return killed;
-    }
-    /* 回退：后序（先子后父）逐个 TerminateProcess。PID 复用防护在
-     * lea_g2_collect_tree 的 root 创建时间校验＋本快照的新鲜度（毫秒级）。 */
-    for (int i = count - 1; i >= 0; i--) {
-        HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, pids[i]);
-        if (!h) continue;
-        if (TerminateProcess(h, 1)) killed++;
-        CloseHandle(h);
-    }
-    return killed;
-}
-
-/* G2 1 秒扫描：发现 MeshAgent 直接子进程并跟踪，25 秒警告、30 秒强杀。 */
-static void lea_g2_watchdog_scan(void) {
-    lea_proc_entry_t procs[1024];
-    int n = lea_proc_snapshot(procs, 1024);
-    if (n < 0) return;
-    /* 收集 agent PID（可能多实例）。 */
-    DWORD agent_pids[16];
-    int agent_n = 0;
-    for (int i = 0; i < n && agent_n < 16; i++) {
-        const char *base = procs[i].image;
-        const char *slash = strrchr(base, '\\');
-        if (slash) base = slash + 1;
-        if (_stricmp(base, LEA_G2_AGENT_EXE) == 0) agent_pids[agent_n++] = procs[i].pid;
-    }
-    if (agent_n == 0) return;
-    ULONGLONG now = GetTickCount64();
-    EnterCriticalSection(&g_lock);
-    /* 本轮 seen 清零。 */
-    for (int i = 0; i < g_g2_root_count; i++) g_g2_roots[i].seen = 0;
-    /* 发现新的直接子进程根。 */
-    for (int i = 0; i < n; i++) {
-        int is_child = 0;
-        for (int a = 0; a < agent_n; a++) if (procs[i].ppid == agent_pids[a]) { is_child = 1; break; }
-        if (!is_child) continue;
-        if (lea_proc_image_is_excluded(procs[i].image)) continue;
-        /* 已在跟踪表里？ */
-        int idx = -1;
-        for (int k = 0; k < g_g2_root_count; k++)
-            if (g_g2_roots[k].pid == procs[i].pid) { idx = k; break; }
-        if (idx >= 0) {
-            /* PID 复用：创建时间变了即当新根。 */
-            if (g_g2_roots[idx].create_time != procs[i].create_time) {
-                g_g2_roots[idx].create_time = procs[i].create_time;
-                g_g2_roots[idx].first_seen_tick = now;
-                g_g2_roots[idx].warned = 0;
-            }
-            g_g2_roots[idx].seen = 1;
-            continue;
-        }
-        if (g_g2_root_count >= LEA_G2_MAX_ROOTS) continue;
-        lea_g2_root_t *r = &g_g2_roots[g_g2_root_count++];
-        r->pid = procs[i].pid;
-        r->first_seen_tick = now;
-        r->create_time = procs[i].create_time;
-        r->warned = 0;
-        r->seen = 1;
-    }
-    /* 扫描跟踪表：警告／强杀／清理已退出。 */
-    for (int i = 0; i < g_g2_root_count;) {
-        lea_g2_root_t *r = &g_g2_roots[i];
-        if (!r->seen) {
-            /* 已退出：移出表。 */
-            g_g2_roots[i] = g_g2_roots[--g_g2_root_count];
-            continue;
-        }
-        ULONGLONG age_ms = now - r->first_seen_tick;
-        if (age_ms >= (ULONGLONG)LEA_G2_KILL_SEC * 1000) {
-            DWORD pid = r->pid;
-            ULONGLONG ct = r->create_time;
-            g_g2_roots[i] = g_g2_roots[--g_g2_root_count];
-            LeaveCriticalSection(&g_lock);
-            int killed = lea_g2_kill_tree(pid, ct);
-            EnterCriticalSection(&g_lock);
-            svc_log("B1 G2 watchdog kill agent child root pid=%lu killed=%d", (unsigned long)pid, killed);
-            lea_audit_event_t ev;
-            memset(&ev, 0, sizeof(ev));
-            ev.event = "watchdog";
-            ev.command = "agent-child-timeout";
-            ev.result = "killed";
-            ev.detail = "g2-root-30s-kill";
-            audit_event(&ev);
-            continue;
-        }
-        if (!r->warned && age_ms >= (ULONGLONG)LEA_G2_WARN_SEC * 1000) {
-            r->warned = 1;
-            DWORD pid = r->pid;
-            LeaveCriticalSection(&g_lock);
-            svc_log("B1 G2 watchdog warn agent child pid=%lu age=%llums", (unsigned long)pid, age_ms);
-            EnterCriticalSection(&g_lock);
-        }
-        i++;
-    }
-    LeaveCriticalSection(&g_lock);
-}
-
 /* 看门狗线程：1 秒扫描活动 job 与 G2 agent 子进程；每 5 秒查队列积压。
  * 退出条件：g_stop_event 受信或 g_running 清零。 */
 static DWORD WINAPI watchdog_loop(LPVOID unused) {
@@ -3588,7 +3332,6 @@ static DWORD WINAPI watchdog_loop(LPVOID unused) {
         if (InterlockedCompareExchange(&g_running, 1, 1) != 1) break;
         tick++;
         lea_watchdog_check_active_job();
-        lea_g2_watchdog_scan();
         if (tick % 5 == 0) lea_watchdog_check_backlog();
     }
     return 0;
@@ -4246,7 +3989,7 @@ static void handle_sys_ping(const lea_envelope_t *env, char *resp, size_t resp_s
     const char *bstate = lea_bind_state_name(g_binding.state);
     long long epoch = g_binding.epoch;
     active = g_active_job.active;
-    g2roots = g_g2_root_count;
+    g2roots = 0; /* 退役看门狗已移除，字段保留兼容恒 0 */
     if (g_queue_oldest_tick != 0) oldest_wait_ms = (int)(now_tick - g_queue_oldest_tick);
     LeaveCriticalSection(&g_lock);
     int ush = ush_probe();
@@ -4263,7 +4006,7 @@ static void handle_sys_ping(const lea_envelope_t *env, char *resp, size_t resp_s
 }
 
 /* ---------- sys.reset（内联，B1） ---------- */
-/* 执行器重置：杀活动 job 树＋清待执行队列（RESET）。不杀 MeshCentral
+/* 执行器重置：杀活动 job 树＋清待执行队列（RESET）。不杀 旧传输
  * agent、不重启服务、不重启整机。只认已准入的信封（与 sys.info 同款准入）。 */
 static void handle_sys_reset(const lea_envelope_t *env, char *resp, size_t resp_size) {
     int had_active = 0, qd = 0;
@@ -4512,8 +4255,8 @@ static void handle_lea_control_command(const lea_envelope_t *env, char *resp, si
  * 响应逐项分开报：stopped_session（本次调用是否停了当前会话）与
  * persisted（是否已可靠保存、重启后仍停）是两个字段——写盘失败时
  * persisted=false 且 stopped_session=false（没杀 job、不称停控）。
- * MeshCentral 交互式远控（桌面共享＋键鼠注入）本地无法只切不断 A：
- * 响应里如实报 meshcentral_interactive=not-blocked-residual-risk，
+ * 旧传输 交互式远控（桌面共享＋键鼠注入）本地无法只切不断 A：
+ * 响应里如实报 旧传输_interactive=not-blocked-residual-risk，
  * 不谎称已阻断（大肥鱼 Q2 会诊结论）。 */
 static void handle_emergency_stop(const char *text, char *resp, size_t resp_size) {
     char rid[64] = { 0 };
@@ -4536,7 +4279,7 @@ static void handle_emergency_stop(const char *text, char *resp, size_t resp_size
         snprintf(result, sizeof(result),
                  "{\"stopped_session\":false,\"persisted\":true,\"stop_event_id\":\"%s\","
                  "\"stop_seq\":%lld,\"queue_drained\":false,\"active_job\":\"none\","
-                 "\"meshcentral_interactive\":\"not-blocked-residual-risk\","
+                 "\"旧传输_interactive\":\"not-blocked-residual-risk\","
                  "\"sync_status\":\"%s\",\"acl_hardened\":true}",
                  old.stop_event_id, old.stop_seq, old.sync_status);
         LeaveCriticalSection(&g_lock);
@@ -4634,7 +4377,7 @@ static void handle_emergency_stop(const char *text, char *resp, size_t resp_size
     snprintf(result, sizeof(result),
              "{\"stopped_session\":true,\"persisted\":true,\"stop_event_id\":\"%s\","
              "\"stop_seq\":%lld,\"queue_drained\":true,\"active_job\":\"%s\","
-             "\"meshcentral_interactive\":\"not-blocked-residual-risk\","
+             "\"旧传输_interactive\":\"not-blocked-residual-risk\","
              "\"sync_status\":\"pending\",\"acl_hardened\":%s}",
              event_id, seq, job_str, acl_ok ? "true" : "false");
     LeaveCriticalSection(&g_lock);
@@ -6617,7 +6360,7 @@ static void WINAPI service_main(DWORD argc, LPWSTR *argv) {
     HANDLE worker = CreateThread(NULL, 0, worker_loop, NULL, 0, NULL);
     HANDLE listener = CreateThread(NULL, 0, pipe_loop, NULL, 0, NULL);
     /* B1：看门狗线程（1 秒循环，活动 job 超 deadline 强杀、积压清队、
-     * G2 MeshCentral agent 子进程树扫描）。 */
+     * G2 旧传输 agent 子进程树扫描）。 */
     g_watchdog_thread = CreateThread(NULL, 0, watchdog_loop, NULL, 0, NULL);
     if (!g_watchdog_thread) svc_log("WARN watchdog thread start failed");
     WaitForSingleObject(g_stop_event, INFINITE);

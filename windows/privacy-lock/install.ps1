@@ -1,6 +1,6 @@
 ﻿# QFRemote 本机锁组件 · 安装/升级脚本（管理员权限运行）
 #
-# 用法（在本机或经 MeshCentral RunCommand 以 PowerShell 执行）：
+# 用法（在本机或经 旧传输 RunCommand 以 PowerShell 执行）：
 #   powershell -ExecutionPolicy Bypass -File install.ps1 `
 #     -Owner "机主的QFRemote账号" [-NodeId "node//..."] `
 #     [-ServerHost "服务器地址"] [-ServerPort 8443] `

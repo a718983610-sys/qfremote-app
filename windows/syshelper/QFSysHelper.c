@@ -1,7 +1,7 @@
 /* QFSysHelper —— QFRemote SYSTEM helper 最小安全版（2.4.5）
  * =================================================================
  * 常驻 SYSTEM 服务，只做两件系统级活：
- *   ① heal-agent    —— 提权跑 agent-heal PS1（本机 agent 自愈）；
+ *   ① 退役命令    —— 提权跑 退役自愈脚本（本机 agent 自愈）；
  *   ② install-lock  —— 安装锁服务 QFLockSvc（调锁组件 install.ps1）。
  * 通道：命名管道 \\.\pipe\QFSysHelper，一问一答一行 JSON。
  *
@@ -202,35 +202,35 @@ static void handle_request(const char *req_text, char *resp, size_t resp_size) {
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"%s\"}\n", rq.error);
         return;
     }
-    const char *expected = (rq.cmd == 0) ? W_HEAL_PS1_SHA256 : W_LOCK_INSTALL_PS1_SHA256;
-    const char *base = (rq.cmd == 0) ? "qf-agent-heal.ps1" : "install.ps1";
+    const char *expected = W_LOCK_INSTALL_PS1_SHA256;
+    const char *base = "install.ps1";
     WCHAR wpath[MAX_PATH];
     MultiByteToWideChar(CP_UTF8, 0, rq.path, -1, wpath, MAX_PATH);
     char hex[65] = { 0 };
     if (!sha256_file_hex(wpath, hex)) {
-        log_line("REJECT cmd=%s path-missing base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
+        log_line("REJECT cmd=%s path-missing base=%s", "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"not-found\"}\n");
         return;
     }
     if (!hash_equals_nocase(hex, expected)) {
-        log_line("REJECT cmd=%s hash-mismatch base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
+        log_line("REJECT cmd=%s hash-mismatch base=%s", "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"hash-mismatch\"}\n");
         return;
     }
-    log_line("ACCEPT cmd=%s base=%s hash-ok", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
+    log_line("ACCEPT cmd=%s base=%s hash-ok", "install-lock", base);
     DWORD exit_code = 0;
-    int r = run_powershell_script(wpath, rq.cmd == 1 ? rq.owner : NULL, &exit_code);
+    int r = run_powershell_script(wpath, rq.owner, &exit_code);
     if (r == -1) {
-        log_line("TIMEOUT cmd=%s base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
+        log_line("TIMEOUT cmd=%s base=%s", "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"timeout\"}\n");
         return;
     }
     if (r == 0) {
-        log_line("EXEC-FAILED cmd=%s base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
+        log_line("EXEC-FAILED cmd=%s base=%s", "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"exec-failed\"}\n");
         return;
     }
-    log_line("DONE cmd=%s base=%s exit=%lu", rq.cmd == 0 ? "heal-agent" : "install-lock", base, (unsigned long)exit_code);
+    log_line("DONE cmd=%s base=%s exit=%lu", "install-lock", base, (unsigned long)exit_code);
     snprintf(resp, resp_size, "{\"ok\":true,\"code\":\"done\",\"detail\":\"exit=%lu\"}\n", (unsigned long)exit_code);
 }
 
@@ -265,7 +265,7 @@ static DWORD WINAPI pipe_loop(LPVOID unused) {
             continue;
         }
         /* 低项 1（2026-11-15）：旧实现同步 ReadFile 无超时——任一可连管道
-         * 的本地 AU 用户连上不发数据即可永久占住唯一实例，heal-agent／
+         * 的本地 AU 用户连上不发数据即可永久占住唯一实例，退役命令／
          * install-lock 被堵死直至服务重启（QFRLEA／USH 同类问题已按 #14
          * 修为 30s deadline，此处未修）。修法与 USH #14 同口径：实例以
          * FILE_FLAG_OVERLAPPED 创建，重叠读 30s deadline、重叠写 10s

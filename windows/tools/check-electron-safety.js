@@ -6,7 +6,7 @@
  * 退出码 0=通过；非零=违规，并逐条打印文件:行与原因。
  * 检查项（来源：draw.io CVE-2026-119333、VS Code electron-sandbox
  * 层边界）：
- *   A. 主进程调系统程序必须用绝对路径：main.js / agent-heal.js /
+ *   A. 主进程调系统程序必须用绝对路径：main.js /
  *      installer-launch.js 里 spawn/spawnSync/execFile 的第一个
  *      参数不得是裸程序名（sc / sc.exe / reg / reg.exe /
  *      powershell / powershell.exe / cmd / cmd.exe）；必须走
@@ -31,7 +31,7 @@ const fs = require('fs');
 const path = require('path');
 
 const BARE_PROGRAMS = ['sc', 'sc.exe', 'reg', 'reg.exe', 'powershell', 'powershell.exe', 'cmd', 'cmd.exe'];
-const MAIN_SPAWN_FILES = ['main.js', 'agent-heal.js', 'installer-launch.js'];
+const MAIN_SPAWN_FILES = ['main.js', 'installer-launch.js'];
 const FORBIDDEN_WEB_PREFS = [
   { re: /nodeIntegration\s*:\s*true/, msg: 'nodeIntegration:true（渲染进程不得开 Node 集成）' },
   { re: /contextIsolation\s*:\s*false/, msg: 'contextIsolation:false（必须开上下文隔离）' },
@@ -70,7 +70,7 @@ function checkFileBareSpawn(root, file, violations) {
       if (re.test(line)) {
         violations.push({ file, line: i + 1, msg: '裸程序名 spawn：' + prog + '（必须走 sys-programs.js 绝对路径）' });
       }
-      // 变量/函数返回的裸名字符串：spawnFn('sc', ...) 在 agent-heal 注入点
+      // 变量/函数返回的裸名字符串：spawnFn('sc', ...) 在 注入点
       // 以字符串字面量 'sc' 出现即违规（除非该行同时含 Path/绝对路径）。
       const re2 = new RegExp("(execFn|spawnFn|spawn)\\s*\\(\\s*['\"]" + prog.replace('.', '\\.') + "['\"]");
       if (re2.test(line)) {
@@ -106,7 +106,7 @@ function checkRendererFiles(root, violations) {
     try { st = fs.statSync(full); } catch (e) { continue; }
     if (!st.isFile()) continue;
     const isPreload = /-preload\.js$/.test(name);
-    const isMainSide = ['main.js', 'agent-heal.js', 'installer-launch.js', 'sys-helper.js',
+    const isMainSide = ['main.js', 'installer-launch.js', 'sys-helper.js',
       'watchdog.js', 'update.js', 'views.js', 'svc-urls.js', 'creds.js', 'autologin.js',
       'device-key.js', 'license.js', 'device-code.js', 'devices.js', 'client-version.js',
       'ext-retry.js', 'ipc-trust.js', 'lock.js', 'sys-programs.js', 'crash-handler.js',

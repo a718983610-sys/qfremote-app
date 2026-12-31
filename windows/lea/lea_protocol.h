@@ -301,7 +301,7 @@ int lea_ticket_canonical(const char *account_id, const char *device_id,
 /* 吊销快照规范串（A7-whitelist，GPT 问题 2：验证服务端授权来源）。
  * 4 行 \n 连接串，域名行由 version_tag 给出：
  *   qfr-lea-revoked-sync-v1（keys.sync-revoked，经 rebind 回包转发）
- *   qfr-lea-key-revoked-v1（lea.key_revoked，经 MeshCentral 通道下发）
+ *   qfr-lea-key-revoked-v1（lea.key_revoked，经 旧传输 通道下发）
  * 第 2 行 device_id 须合 id 规则（lea_validate_id_field：非空、≤127、
  * 无控制字符——含 \n 在内，故字段间不可能移位）；第 3 行 generation
  * 为 ≥0 的整数（%lld 输出，无前导零变体）；第 4 行是列表哈希：

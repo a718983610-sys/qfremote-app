@@ -207,16 +207,16 @@ int main(void) {
         CHECK_STR_EQ(hex, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256-abc");
         lea_sha256_hex((const unsigned char *)"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", 56, hex);
         CHECK_STR_EQ(hex, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "sha256-56byte");
-        /* 文件 hash：qf-agent-heal.ps1（与 whitelist.h 一致；用宏钉死，
+        /* 文件 hash：退役自愈脚本（与 whitelist.h 一致；用宏钉死，
          * 脚本改动后 hash 变也不用再改测试，与下面的 USH 测试同款）。 */
         char fhex[65] = { 0 };
-        const char *heal = "../../qf-agent-heal.ps1";
+        const char *heal = "../../退役自愈脚本";
         if (access(heal, R_OK) == 0) {
             CHECK(lea_sha256_file_hex(heal, fhex), "sha256-file-readable");
             CHECK_STR_EQ(fhex, W_HEAL_PS1_SHA256,
                          "sha256-heal-ps1-matches-whitelist");
         } else {
-            printf("SKIP sha256-file tests (qf-agent-heal.ps1 not found at %s)\n", heal);
+            printf("SKIP sha256-file tests (退役自愈脚本 not found at %s)\n", heal);
         }
         /* H16：app.open 白名单——发版 QFUserHelper.exe 的 hash 须与 whitelist.h
          * 的 W_USH_EXE_SHA256 一致（USH 重编后须重跑 gen_whitelist.py）。 */
@@ -1596,8 +1596,8 @@ int main(void) {
         CHECK(lea_params_string_array("{\"script\":\"x.ps1\"}", "args", args, 4) == -1,
               "params-args-missing");
         char script[128];
-        CHECK(lea_json_string("{\"script\":\"qf-agent-heal.ps1\"}", "script", script, sizeof(script)) &&
-              strcmp(script, "qf-agent-heal.ps1") == 0, "params-script-field");
+        CHECK(lea_json_string("{\"script\":\"退役自愈脚本\"}", "script", script, sizeof(script)) &&
+              strcmp(script, "退役自愈脚本") == 0, "params-script-field");
     }
 
     /* ---------- 规范串 v2（F-02；与 JS 单测同一向量） ---------- */

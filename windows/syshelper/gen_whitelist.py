@@ -23,7 +23,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 WIN = os.path.dirname(HERE)
 
 FILES = {
-    "qf-agent-heal.ps1": os.path.join(WIN, "qf-agent-heal.ps1"),
     "install.ps1": os.path.join(WIN, "privacy-lock", "install.ps1"),
     "install-system-services.ps1": os.path.join(WIN, "install-system-services.ps1"),
     "install-lea.ps1": os.path.join(WIN, "install-lea.ps1"),
@@ -107,7 +106,6 @@ def main():
             "/* 自动生成：syshelper/gen_whitelist.py。不要手改；脚本改动后重新生成＋重新编译服务。 */\n"
             "#ifndef QFSYSHELPER_WHITELIST_H\n"
             "#define QFSYSHELPER_WHITELIST_H\n\n"
-            f"#define W_HEAL_PS1_SHA256 \"{hashes['qf-agent-heal.ps1']}\"\n"
             f"#define W_LOCK_INSTALL_PS1_SHA256 \"{hashes['install.ps1']}\"\n\n"
             "#endif\n"
         )

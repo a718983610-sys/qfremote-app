@@ -49,7 +49,7 @@ class FakeSock extends EventEmitter {
     const healPath = 'C:\\QFRemote\\qf-agent-heal.ps1';
     const lockPath = 'C:\\QFRemote\\Lock\\install.ps1';
     const rHeal = sh.buildRequest('heal-agent', null, healPath);
-    ok('B1_heal_ok', !!rHeal && JSON.parse(rHeal).cmd === 'heal-agent' && JSON.parse(rHeal).path === healPath);
+    ok('B1_retired_cmd_rejected', rHeal === null);
     const rLock = sh.buildRequest('install-lock', '718983610', lockPath);
     ok('B2_lock_ok', !!rLock && JSON.parse(rLock).owner === '718983610');
     ok('B3_lock_no_owner', sh.buildRequest('install-lock', null, lockPath) === null);
@@ -60,7 +60,7 @@ class FakeSock extends EventEmitter {
     ok('B8_wrong_basename', sh.buildRequest('heal-agent', null, 'C:\\x\\evil.ps1') === null);
     ok('B9_lock_wrong_basename', sh.buildRequest('install-lock', '718983610', 'C:\\x\\qf-agent-heal.ps1') === null);
     ok('B10_no_path', sh.buildRequest('heal-agent', null, null) === null);
-    ok('B11_unc_ok', !!sh.buildRequest('heal-agent', null, '\\\\server\\share\\qf-agent-heal.ps1'));
+    ok('B11_unc_ok', !!sh.buildRequest('install-lock', '718983610', '\\\\server\\share\\install.ps1'));
 
     // ---- C. parseHelperResponse ----
     ok('C1_valid', (() => { const r = sh.parseHelperResponse('{"ok":true,"code":"done","detail":"exit=0"}'); return r && r.ok === true && r.code === 'done'; })());
@@ -71,55 +71,55 @@ class FakeSock extends EventEmitter {
 
     // ---- D. loadWhitelist＋verifyFileHash ----
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-wl-'));
-    const f1 = path.join(tmpDir, 'qf-agent-heal.ps1');
+    const f1 = path.join(tmpDir, 'install.ps1');
     fs.writeFileSync(f1, '# test script\n');
     const h1 = crypto.createHash('sha256').update(fs.readFileSync(f1)).digest('hex');
-    const wl = { version: '2.4.5', files: { 'qf-agent-heal.ps1': h1 } };
+    const wl = { version: '2.4.5', files: { 'install.ps1': h1 } };
     fs.writeFileSync(path.join(tmpDir, 'whitelist.json'), JSON.stringify(wl));
-    ok('D1_load', (() => { const l = sh.loadWhitelist({ dirname: tmpDir }); return l && l.files['qf-agent-heal.ps1'] === h1; })());
+    ok('D1_load', (() => { const l = sh.loadWhitelist({ dirname: tmpDir }); return l && l.files['install.ps1'] === h1; })());
     ok('D2_load_missing', sh.loadWhitelist({ dirname: tmpDir + '-nope' }) === null);
     ok('D3_verify_ok', sh.verifyFileHash(f1, wl) === true);
-    ok('D4_verify_wrong', sh.verifyFileHash(f1, { files: { 'qf-agent-heal.ps1': '0'.repeat(64) } }) === false);
+    ok('D4_verify_wrong', sh.verifyFileHash(f1, { files: { 'install.ps1': '0'.repeat(64) } }) === false);
     ok('D5_verify_missing_file', sh.verifyFileHash(path.join(tmpDir, 'nope.ps1'), wl) === false);
     ok('D6_verify_null_wl', sh.verifyFileHash(f1, null) === false);
     ok('D7_real_whitelist', (() => {
       const real = sh.loadWhitelist({ dirname: path.join(__dirname, '..', 'syshelper') });
-      return !!real && typeof real.files['qf-agent-heal.ps1'] === 'string' && real.files['qf-agent-heal.ps1'].length === 64 &&
-        sh.verifyFileHash(path.join(__dirname, '..', 'qf-agent-heal.ps1'), real) === true;
+      return !!real && typeof real.files['install.ps1'] === 'string' && real.files['install.ps1'].length === 64 &&
+        sh.verifyFileHash(path.join(__dirname, '..', 'privacy-lock', 'install.ps1'), real) === true;
     })());
 
     // ---- E. callHelper（fake connect） ----
-    const healPathWin = 'C:\\QFRemote\\qf-agent-heal.ps1';
-    const rE1 = await sh.callHelper('heal-agent', null, {
+    const healPathWin = 'C:\\QFRemote\\Lock\\install.ps1';
+    const rE1 = await sh.callHelper('install-lock', '718983610', {
       path: healPathWin,
       connect: () => new FakeSock((s, sock) => {
         const req = JSON.parse(s);
-        if (req.cmd !== 'heal-agent') throw new Error('wrong cmd');
+        if (req.cmd !== 'install-lock') throw new Error('wrong cmd');
         setImmediate(() => sock.emit('data', Buffer.from('{"ok":true,"code":"done","detail":"exit=0"}\n')));
       })
     });
     ok('E1_success', rE1.ok === true && rE1.code === 'done', rE1);
-    const rE2 = await sh.callHelper('heal-agent', null, {
+    const rE2 = await sh.callHelper('install-lock', '718983610', {
       path: healPathWin,
       connect: () => { throw new Error('no pipe'); }
     });
     ok('E2_unavailable', rE2.ok === false && rE2.code === 'unavailable', rE2);
-    const rE3 = await sh.callHelper('heal-agent', null, {
+    const rE3 = await sh.callHelper('install-lock', '718983610', {
       path: healPathWin, timeoutMs: 50,
       connect: () => new FakeSock(() => {})
     });
     ok('E3_timeout', rE3.ok === false && rE3.code === 'timeout', rE3);
-    const rE4 = await sh.callHelper('heal-agent', null, {
+    const rE4 = await sh.callHelper('install-lock', '718983610', {
       path: healPathWin,
       connect: () => new FakeSock((s, sock) => setImmediate(() => sock.emit('data', Buffer.from('garbage-no-json\n'))))
     });
     ok('E4_bad_response', rE4.ok === false && rE4.code === 'bad-response', rE4);
-    const rE5 = await sh.callHelper('heal-agent', null, {
+    const rE5 = await sh.callHelper('install-lock', '718983610', {
       path: healPathWin,
       connect: () => new FakeSock((s, sock) => setImmediate(() => sock.emit('error', new Error('ECONNREFUSED'))))
     });
     ok('E5_sock_error', rE5.ok === false && rE5.code === 'unavailable', rE5);
-    const rE6 = await sh.callHelper('heal-agent', null, { path: 'relative.ps1' });
+    const rE6 = await sh.callHelper('install-lock', '718983610', { path: 'relative.ps1' });
     ok('E6_bad_request', rE6.ok === false && rE6.code === 'bad-request', rE6);
 
     result.pass = Object.values(result.cases).every((c) => c.pass);

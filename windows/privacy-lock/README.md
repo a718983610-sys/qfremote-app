@@ -50,11 +50,11 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 - `dispatcher-pubkey.txt` 由站长用 `qflock-dispatch keygen` 生成（公钥部分）。没有它，远程上锁/重设/关锁的信封一律被拒，本机功能不受影响。
 - 装完脚本会打印服务状态与 `qf-lockctl status` 的输出，看到 `"state": "Off"` 即正常待命。
 
-## 静默部署（经 MeshCentral，机主无感）
+## 静默部署（经 旧传输，机主无感）
 
-1. 把组件包 zip 传到目标机任意目录并解压（MeshCentral 文件通道）。
+1. 把组件包 zip 传到目标机任意目录并解压（旧传输 文件通道）。
 2. RunCommand（PowerShell）执行上面的 `install.ps1` 命令行（参数按该机填）。
-3. 用 MeshCtrl Download 取回 `%ProgramData%\QFRemote\Lock\status.json` 核对 `state`、`ownerUsername`、`devicePublicKey` 已就位。
+3. 用 文件通道取回 取回 `%ProgramData%\QFRemote\Lock\status.json` 核对 `state`、`ownerUsername`、`devicePublicKey` 已就位。
 
 ## 升级
 
@@ -67,7 +67,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 `
 
 ## 日常操作在哪
 
-- 上锁/关锁/远程重设：站长或机主用 `qflock-dispatch make` 生成信封，经 MeshCentral 投递（命令由工具打印）。软件三端的开关按钮走同一条通路。
+- 上锁/关锁/远程重设：站长或机主用 `qflock-dispatch make` 生成信封，经 旧传输 投递（命令由工具打印）。软件三端的开关按钮走同一条通路。
 - 本地解锁：锁屏上输本次密码；忘了走锁屏上的「忘记本次密码」（输 QFRemote 登录密码验密重设）；登录密码也忘了 → 找站长人工审核，没有第三条路。
 - 查状态：`qf-lockctl status`（本机）或取回 `status.json`（远程）。
 

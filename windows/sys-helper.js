@@ -6,8 +6,7 @@
  * 以 SYSTEM 身份常驻，只收命名管道 \\.\pipe\QFSysHelper 的固定命令）。
  *
  * 安全边界（写死，不许放宽）：
- *   - 只收两个固定命令：heal-agent（提权跑 agent-heal PS1）、
- *     install-lock（安装锁服务 QFLockSvc）。不留执行任意脚本的口子：
+ *   - 只收一个固定命令：install-lock（安装锁服务 QFLockSvc）。不留执行任意脚本的口子：
  *     客户端发来的只有命令名＋（install-lock 时）一个 Owner 字符串，
  *     脚本路径与参数全部由服务端写死，执行前先算 SHA-256 对白名单；
  *   - Owner 只允许字母/数字/_/@/./- 与 CJK 字符，1–64 字符，拒绝一切
@@ -17,7 +16,7 @@
  *   - 全部动作记日志：服务端写 %ProgramData%\\QFRemote\\SysHelper\\helper.log，
  *     客户端失败记 bootLog（由 main.js 接）。
  *   - helper 不可用（未安装/未启动/超时/坏响应）时调用方回落 runas UAC，
- *     绝不因此阻塞自愈或锁安装。
+ *     绝不因此阻塞锁安装。
  *
  * 本模块不依赖 Electron（net 直连命名管道，Linux 上直接返回 unavailable，
  * 便于单测）；main.js 负责在 Windows 上调用。
@@ -30,7 +29,7 @@ const net = require('net');
 const PIPE_NAME = '\\\\.\\pipe\\QFSysHelper';
 const WHITELIST_NAME = 'whitelist.json';
 // 固定命令表：除此之外服务端一律拒绝。
-const COMMANDS = ['heal-agent', 'install-lock'];
+const COMMANDS = ['install-lock'];
 const OWNER_RE = /^[A-Za-z0-9_@.\-\u4e00-\u9fa5]{1,64}$/;
 
 // Owner 校验：1–64 字符，只许字母/数字/_/@/./- 与 CJK；拒绝引号、
@@ -50,7 +49,7 @@ function buildRequest(cmd, owner, filePath) {
   const abs = /^[A-Za-z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\');
   if (!abs) return null;
   const base = filePath.split(/[\\/]/).pop();
-  const want = cmd === 'heal-agent' ? 'qf-agent-heal.ps1' : 'install.ps1';
+  const want = 'install.ps1';
   if (base !== want) return null;
   const obj = { cmd, path: filePath };
   if (cmd === 'install-lock') obj.owner = owner;

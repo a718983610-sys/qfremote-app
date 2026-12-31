@@ -70,7 +70,6 @@
       "lock.js",
       "creds.js",
       "autologin.js",
-      "agent-heal.js",
       "ext-retry.js",
       "device-key.js",
       "license.js",
@@ -101,7 +100,6 @@
       "build/icon.png",
       "build/icon-pro.png",
       "package.json",
-      "qf-agent-heal.ps1",
       "sys-helper.js",
       "install-system-services.ps1",
       "syshelper/QFSysHelper.exe",
@@ -109,8 +107,7 @@
     ],
     "asarUnpack": [
       "syshelper/QFSysHelper.exe",
-      "install-system-services.ps1",
-      "qf-agent-heal.ps1"
+      "install-system-services.ps1"
     ],
     "nsis": {
       "allowToChangeInstallationDirectory": true,

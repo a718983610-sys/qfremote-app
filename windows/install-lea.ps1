@@ -421,9 +421,9 @@ function Register-AllUshTasks {
 # windows/lea/gen_whitelist.py --update-installer 现算刷新，勿手改哈希值。
 # BEGIN LEA-EXPECTED-HASHES (gen_whitelist.py --update-installer)
 $expectedHashes = @{
-  'QFRLEA.exe' = 'c84032f787dd7c91e3cd0d573bb4b099f3b2ff7b0ccb8df99b0cb0610cd659bd'
+  'QFRLEA.exe' = '6b4b64fdf3c5a97611139113f853bea95985f620759193b9bb852436eae0f3c0'
   'QFUserHelper.exe' = '334abe542eda70a23f1c5ab05ca5a5f6c03250fec469a6e2d9347899f24f5d41'
-  'qf-lea-client.exe' = '9d164c1a2d6150c1ea962744e05772734fd61e3ef7f48887ad81238c7aa03de6'
+  'qf-lea-client.exe' = '63cb7663fd8d6f6485805e63ab9b77266474aba0f30298db642fd379c2230f79'
 }
 # END LEA-EXPECTED-HASHES
 

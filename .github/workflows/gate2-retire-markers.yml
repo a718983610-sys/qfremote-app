@@ -1,0 +1,196 @@
+name: Gate2 retire markers rebuild + installer + Wine (CI only)
+
+# 候选分支（基线 e3e4d310）：LEA/隐私锁/syshelper 退役标记清零重编，
+# 预构建门须 PREBUILD_OK、打包后扫描须 PASS；不合 main、不签名、不发布。正式 0/8。
+
+on:
+  push:
+    branches: ['candidate/gate2-retire-markers-20270101']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate2-windows:
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NODE_WIN_VERSION: '24.24.0'
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@2028fbc5c25fe9cf00d9f06a71cc4710d4507903
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+
+      - name: Rebuild companions from source (LEA + syshelper + privacy-lock)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gate2-evidence"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          (cd windows/lea && ./build.sh) 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/lea-build.log"
+          (cd windows/syshelper && ./build.sh) 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/syshelper-build.log"
+      - name: Install Go (toolchain auto-upgrades per go.mod)
+        run: sudo apt-get install -y -qq golang-go && go version
+      - name: Rebuild privacy-lock from source + go test
+        working-directory: windows/privacy-lock/src
+        env:
+          CGO_ENABLED: '0'
+          GOTOOLCHAIN: auto
+        run: |
+          set -euo pipefail
+          go test ./... 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/lock-go-test.log"
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/QFLockService.exe ./cmd/qflocksvc
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/qf-lockctl.exe ./cmd/qf-lockctl
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/QFLockUI.exe ./cmd/qflockui
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/qf-lockupdater.exe ./cmd/qflockupdater
+          sha256sum ../app/*.exe | tee "$RUNNER_TEMP/gate2-evidence/lock-sha256.txt"
+      - name: Prebuild retired-marker gate (must pass)
+        run: |
+          set -euo pipefail
+          python3 tools/win-package-check/check_qfcore_source_inputs.py \
+            | tee "$RUNNER_TEMP/gate2-evidence/prebuild-companion-check.json"
+          python3 tools/win-package-check/scan_pe_retired_markers.py windows \
+            --out "$RUNNER_TEMP/gate2-evidence/prebuild-scan.json" --root .
+          grep -q '"status": "PREBUILD_OK"' "$RUNNER_TEMP/gate2-evidence/prebuild-companion-check.json"
+          sha256sum windows/lea/QFRLEA.exe windows/lea/qf-lea-client.exe windows/syshelper/QFSysHelper.exe windows/privacy-lock/app/*.exe \
+            | tee "$RUNNER_TEMP/gate2-evidence/companion-sha256.txt"
+
+      - name: Install makensis / 7z / wine64 / xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis p7zip-full wine64 xvfb file python3-pefile
+          makensis -VERSION
+          7z | head -n 2
+          wine --version
+
+      - name: Build win-unpacked (x64)
+        working-directory: windows
+        run: |
+          npm ci --no-audit --no-fund
+          node tools/gen_build_info.js
+          npx electron-builder --win --dir --x64
+          file dist/win-unpacked/QFRemote.exe
+          ls dist/win-unpacked | head -n 30
+
+      - name: Stage pinned official node.exe into payload host/ (node.exe gap fix)
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o "node-v${NODE_WIN_VERSION}-win-x64.zip" "https://nodejs.org/dist/v${NODE_WIN_VERSION}/node-v${NODE_WIN_VERSION}-win-x64.zip"
+          curl -fsSL -o SHASUMS256.txt "https://nodejs.org/dist/v${NODE_WIN_VERSION}/SHASUMS256.txt"
+          grep "node-v${NODE_WIN_VERSION}-win-x64.zip" SHASUMS256.txt | sha256sum -c -
+          7z x -y "node-v${NODE_WIN_VERSION}-win-x64.zip" >/dev/null
+          mkdir -p "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host"
+          cp "node-v${NODE_WIN_VERSION}-win-x64/node.exe" "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/node.exe"
+          cp "node-v${NODE_WIN_VERSION}-win-x64/LICENSE" "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/NODE-LICENSE.txt" || true
+          file "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/node.exe"
+          {
+            echo "node_version=v${NODE_WIN_VERSION}"
+            echo "node_exe_bytes=$(wc -c < "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/node.exe")"
+            sha256sum "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/node.exe"
+          } | tee "$RUNNER_TEMP/gate2-evidence/node-exe.txt"
+
+      - name: Fetch pinned nsis7z x64-unicode plugin (543232 B)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/plugins /tmp/nsis-res
+          curl -fsSL -o /tmp/nsis-resources-3.4.1.7z \
+            https://github.com/electron-userland/electron-builder-binaries/releases/download/nsis-resources-3.4.1/nsis-resources-3.4.1.7z
+          7z x -y -o/tmp/nsis-res /tmp/nsis-resources-3.4.1.7z >/dev/null
+          cp /tmp/nsis-res/plugins/x64-unicode/nsis7z.dll /tmp/plugins/nsis7z.dll
+          test "$(wc -c < /tmp/plugins/nsis7z.dll)" -eq 543232
+          echo "3136e5bf77a6094c43639ad6667740bb35dbaffda88cb263ae982829713fa19c  /tmp/plugins/nsis7z.dll" | sha256sum -c -
+          file /tmp/plugins/nsis7z.dll
+
+      - name: Pack app.7z (non-solid, BCJ, LZMA2 dict 2^20) with manifest incl. host/node.exe
+        run: |
+          set -euo pipefail
+          python3 windows/tools/gen_file_manifest.py --payload windows/dist/win-unpacked
+          grep -c . windows/dist/win-unpacked/file-manifest.txt
+          grep "host/node.exe" windows/dist/win-unpacked/file-manifest.txt
+          (cd windows/dist/win-unpacked && 7z a -t7z -ms=off -mf=BCJ -m0=LZMA2:d=1m /tmp/app.7z . >/tmp/7z-pack.log)
+          tail -5 /tmp/7z-pack.log
+          7z l -slt /tmp/app.7z | head -n 25 | tee "$RUNNER_TEMP/gate2-evidence/app7z-listing.txt"
+          7z t /tmp/app.7z | tail -n 3
+          sha256sum /tmp/app.7z | tee -a "$RUNNER_TEMP/gate2-evidence/node-exe.txt"
+          ls -lh /tmp/app.7z
+
+      - name: Build installers 3.0.0 (locked) + 3.0.1 (upgrade witness, same payload)
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/staging /tmp/out300 /tmp/out301
+          sh windows/tools/build-installer.sh --version 3.0.0 \
+            --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+            --staging-dir /tmp/staging --out-dir /tmp/out300 --keep-staging \
+            2>&1 | tee "$RUNNER_TEMP/gate2-evidence/makensis-300.log"
+          sh windows/tools/build-installer.sh --version 3.0.1 \
+            --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+            --staging-dir /tmp/staging --out-dir /tmp/out301 --keep-staging \
+            2>&1 | tee "$RUNNER_TEMP/gate2-evidence/makensis-301.log"
+          ls -lh /tmp/out300 /tmp/out301
+          file /tmp/out300/*.exe /tmp/out301/*.exe
+          (cd /tmp/out300 && sha256sum *.exe) | tee "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-3.0.0.txt"
+          (cd /tmp/out301 && sha256sum *.exe) | tee "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-3.0.1.txt"
+
+      - name: Release gate (package profile) + win package check for 3.0.0
+        run: |
+          set -o pipefail
+          node windows/tools/release-gate.js --version 3.0.0 \
+            --exe /tmp/out300/QFRemote-Setup-v3.0.0.exe \
+            --inner /tmp/out300/QFRSetupAdmin.exe \
+            --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+            --payload-dir windows/dist/win-unpacked \
+            2>&1 | tee "$RUNNER_TEMP/gate2-evidence/release-gate.log"
+          python3 tools/win-package-check/check_win_package.py /tmp/out300/QFRemote-Setup-v3.0.0.exe \
+            --json --out "$RUNNER_TEMP/gate2-evidence/winpkg-check.json"
+          cat "$RUNNER_TEMP/gate2-evidence/winpkg-check.json"
+
+      - name: Postbuild retired-marker scan (payload + installers, must pass)
+        run: |
+          set -euo pipefail
+          python3 tools/win-package-check/scan_pe_retired_markers.py \
+            windows/dist/win-unpacked /tmp/out300 /tmp/out301 \
+            --out "$RUNNER_TEMP/gate2-evidence/postbuild-scan.json" --root .
+      - name: Wine four scenarios install/upgrade/rollback/uninstall
+        env:
+          WINEPREFIX: ${{ runner.temp }}/gate2-wineprefix
+          WINEARCH: win64
+          WINEDEBUG: '-all'
+        run: |
+          set -o pipefail
+          chmod +x windows/tools/gate2-wine-chain.sh
+          xvfb-run -a bash windows/tools/gate2-wine-chain.sh \
+            /tmp/out300/QFRemote-Setup-v3.0.0.exe \
+            /tmp/out301/QFRemote-Setup-v3.0.1.exe \
+            "$RUNNER_TEMP/gate2-evidence" 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/wine-chain-console.log"
+
+      - name: Evidence summary
+        if: always()
+        run: |
+          {
+            echo "## Gate2 Windows installer evidence"
+            echo "- commit: $GITHUB_SHA"
+            echo "- locked base: e3e4d310 (retire-marker cleanup candidate)"
+            echo "- formal acceptance: 0/8 (retired markers cleared in candidate, not merged/released)"
+            cat "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-3.0.0.txt" 2>/dev/null || true
+            cat "$RUNNER_TEMP/gate2-evidence/node-exe.txt" 2>/dev/null || true
+            grep -E 'PASS:|FAIL:|scenario|DisplayVersion|node.exe --version' \
+              "$RUNNER_TEMP/gate2-evidence/wine-chain.log" 2>/dev/null || true
+          } | tee "$RUNNER_TEMP/gate2-evidence/summary.txt" >> "$GITHUB_STEP_SUMMARY"
+          cp /tmp/out300/QFRemote-Setup-v3.0.0.exe "$RUNNER_TEMP/gate2-evidence/" 2>/dev/null || true
+          cp /tmp/out300/QFRSetupAdmin.exe "$RUNNER_TEMP/gate2-evidence/" 2>/dev/null || true
+          ls -lh "$RUNNER_TEMP/gate2-evidence"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: gate2-windows-installer-${{ github.sha }}
+          path: ${{ runner.temp }}/gate2-evidence/
+          if-no-files-found: warn
+          retention-days: 7

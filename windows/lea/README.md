@@ -89,7 +89,7 @@ Muse → 服务端 API → runcommands → qf-lea-client.exe → 命名管道 \\
    终态进幂等表；job 查询接口为 Stage 2）。
 7. **脚本／文件执行**：白名单三重门——① 路径规范化后位于安装目录内；
    ② basename 吻合；③ SHA-256 与 `whitelist.h` 一致。初始清单**仅
-   `qf-agent-heal.ps1` 一个**（hash `96b4efbe…1257`，与 QFSysHelper 的
+   `退役自愈脚本` 一个**（hash `96b4efbe…1257`，与 QFSysHelper 的
    `whitelist.h` 一致，已用 `gen_whitelist.py --check` 核对；**完整清单待
    站长确认，DESIGN §14 #5**）。PowerShell 固定
    `-NoProfile -NonInteractive -ExecutionPolicy Bypass -File`，参数逐个
@@ -168,7 +168,7 @@ sh test/run_tests.sh
 | 核心单测（严格构建） | **321 通过，0 失败** | 同上（无 `LEA_TEST_UNSIGNED` 时 `TEST-UNSIGNED` 被拒，fail-closed 得证） |
 | mingw 交叉编译 | **通过，零警告** | `QFRLEA.exe`（PE32+ x64，503003 B）、`qf-lea-client.exe`（266641 B） |
 | 生产构建核查 | **通过** | `strings QFRLEA.exe` 不含 `test-only-unsigned-accepted`（0 处），含 `ed25519-pubkey-not-configured`（2 处） |
-| 白名单核查 | **通过** | `gen_whitelist.py --check`：`qf-agent-heal.ps1` sha256 与 `whitelist.h` 一致 |
+| 白名单核查 | **通过** | `gen_whitelist.py --check`：`退役自愈脚本` sha256 与 `whitelist.h` 一致 |
 
 单测中修掉的两个真问题（已记入代码注释）：
 - 幂等缓存结果含末尾换行会破坏 JSONL 行格式 → 存入时剥离换行（`lea_idem_set_status`）。
@@ -183,7 +183,7 @@ sh test/run_tests.sh
 2. `QFRLEA.exe debug` 前台模式：管道可连接、一问一答。
 3. 冒烟构建（`LEA_TEST_UNSIGNED=1`）端到端：`session.login_changed` →
    `binding.confirm`（TEST-UNSIGNED）→ `sys.info` → `script.run`
-  （qf-agent-heal.ps1，白名单 hash 通过）→ `file.read/write` →
+  （退役自愈脚本，白名单 hash 通过）→ `file.read/write` →
    `ui.*`（USH 未装时应明确报 `QFR_LEA_USH_UNAVAILABLE`）。
 4. 生产构建端到端应拒绝执行（`QFR_LEA_SIG_NOT_CONFIGURED`），直至真实公钥接入。
 5. `qf-lea-client.exe` 经 `runcommands`（SYSTEM）调用：信封投递、stdout 回传、退出码。
@@ -195,12 +195,12 @@ sh test/run_tests.sh
 7. 队列满、超时、USH 崩溃、换绑竞态等故障注入（DESIGN §13.2）。
 8. 命名管道 ACL 实测：普通用户（AU）经已安装客户端可连；SYSTEM／管理员可连；
    非安装目录客户端冒充发内部命令应被拒（`QFR_LEA_CALLER_NOT_ALLOWED`）。
-9. 安装目录位置确认：`qf-agent-heal.ps1` 在包内的实际路径（当前假设为
+9. 安装目录位置确认：`退役自愈脚本` 在包内的实际路径（当前假设为
    安装根目录；若实际在子目录，需调整白名单根目录判定）。
 
 ## 七、待站长／他线确认的事项（本线未擅自定）
 
-- 脚本白名单完整清单（DESIGN §14 #5）：当前仅 `qf-agent-heal.ps1`。
+- 脚本白名单完整清单（DESIGN §14 #5）：当前仅 `退役自愈脚本`。
 - 危险命令完整清单（DESIGN §14 #4）：当前定义见 §三-11。
 - `app.close` 允许清单：当前仅 `QFRemote.exe`。
 - 服务账户：当前 `LocalSystem`（DESIGN §14 #7 待定；专用低权账户需另评估）。
@@ -216,7 +216,7 @@ sh test/run_tests.sh
   与 QFSysHelper 同形。
 - `installer.nsi` 的 `SEC_LEA` 段与 `main.js` 登录成功分支调用
   `install-lea.ps1`（唯一入口，H18；旧 `install-lea-service.ps1` 已删）。
-- `qf-agent-heal.ps1` 在包内的实际路径（打包线）。
+- `退役自愈脚本` 在包内的实际路径（打包线）。
 
 ## 八、错误码表（DESIGN §4.5 ＋ MVP 补充码，补充码标 *）
 

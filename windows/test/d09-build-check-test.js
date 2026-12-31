@@ -10,14 +10,12 @@
  *     通用直通桥，任一出现即失败）。
  *  C. 渲染进程沙箱化静态断言：全部窗口创建点都带 sandbox:true；
  *     全树无 nodeIntegration 字面量开启。
- *  D. agent-heal 提权命令走绝对路径（buildElevatedCommand）。
  * 结果写 JSON 到 QFTEST_OUT，退出码 0=通过。
  */
 const fs = require('fs');
 const path = require('path');
 const sysPrograms = require('../sys-programs');
 const checker = require('../tools/check-electron-safety');
-const heal = require('../agent-heal');
 
 const OUT = process.env.QFTEST_OUT || '/tmp/qfr-d09/d09-result.json';
 const result = { cases: {}, pass: false };
@@ -69,13 +67,6 @@ const ROOT = path.join(__dirname, '..');
   ok('C6_preloads_only_electron', preloadClean, { preloadCount: preloads.length });
 }
 
-// ---------- D agent-heal 绝对路径 ----------
-{
-  const cmd = heal.buildElevatedCommand('C:\\Temp\\qf-agent-heal.ps1');
-  ok('D1_command_absolute', sysPrograms.isAbsoluteProgramPath(cmd.command), { command: cmd.command });
-  ok('D2_inner_absolute', cmd.args[4].includes(sysPrograms.powershellPath()));
-  ok('D3_no_bare_inner', !cmd.args[4].includes("'powershell.exe'"));
-}
 
 const failed = Object.keys(result.cases).filter((k) => !result.cases[k].pass);
 result.pass = failed.length === 0;

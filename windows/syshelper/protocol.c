@@ -26,7 +26,7 @@ int qf_validate_owner(const char *owner) {
 }
 
 const char *qf_expected_basename(int cmd) {
-    return cmd == 0 ? "qf-agent-heal.ps1" : "install.ps1";
+    (void)cmd; return "install.ps1";
 }
 
 /* 取 JSON 字符串字段值（只支持 "..." 平铺字段），并做 JSON 反转义：
@@ -77,8 +77,7 @@ int qf_parse_request(const char *text, qf_request_t *out) {
         strcpy(out->error, "bad-request");
         return 0;
     }
-    if (strcmp(cmd, QF_CMD_HEAL) == 0) out->cmd = 0;
-    else if (strcmp(cmd, QF_CMD_INSTALL_LOCK) == 0) out->cmd = 1;
+    if (strcmp(cmd, QF_CMD_INSTALL_LOCK) == 0) out->cmd = 1;
     else { strcpy(out->error, "unknown-command"); return 0; }
 
     if (out->cmd == 1) {

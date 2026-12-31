@@ -1,6 +1,6 @@
 /* qf-lea-client —— QFRLEA 命名管道客户端（随包下发的小程序）。
  *
- * 用途：接 MeshCentral runcommands 的命令（SYSTEM 身份执行），把一行 JSON
+ * 用途：接 旧传输 runcommands 的命令（SYSTEM 身份执行），把一行 JSON
  * 信封转命名管道发给 QFRLEA 服务，收一行 JSON 响应并打印到 stdout
  * （runcommands 回传给服务端）。
  *
