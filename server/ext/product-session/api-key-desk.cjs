@@ -235,6 +235,40 @@ function createApiKeyDesk({ now = () => Date.now(), random = () => randomBytes(1
   }
   rows = readDisk();
   return {
+    // Gate3 stranger walk (2027-01-01): ext/server.js generate handler
+    // calls parseDeviceRequest, but this ext copy of the desk (the one
+    // loadProductSession resolves first) lacked it while
+    // server/product-session/api-key-desk.cjs had it -> HTTP 500.
+    // Same alias/ambiguity semantics as that copy: device_id/deviceId
+    // and device_token/deviceToken, conflicting or non-string aliases
+    // refused, non-object bodies refused.
+    parseDeviceRequest(body) {
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return { ok: false, code: 'BAD_DEVICE' };
+      function pick(...names) {
+        const seen = names.filter((name) => Object.prototype.hasOwnProperty.call(body, name));
+        if (!seen.length) return { ok: true, value: undefined };
+        if (seen.some((name) => typeof body[name] !== 'string' || body[name] !== body[seen[0]])) {
+          return { ok: false, code: 'BAD_DEVICE' };
+        }
+        return { ok: true, value: body[seen[0]] };
+      }
+      const id = pick('deviceId', 'device_id');
+      const token = pick('deviceToken', 'device_token');
+      if (!id.ok || !token.ok) return { ok: false, code: 'BAD_DEVICE' };
+      return { ok: true, deviceId: id.value, deviceToken: token.value };
+    },
+    // Same drift class: ext/server.js publishBridgeFastAuthority calls
+    // activeBinding (present in server/product-session copy, absent
+    // here); a missing method would throw inside its try and silently
+    // stop fast-authority publication. Strict deviceId equality, as
+    // in that copy; leaDeviceId is not accepted as a substitute.
+    activeBinding(user, id, deviceId) {
+      const snap = snapshot();
+      if (!snap) return false;
+      const account = typeof user === 'string' ? user.trim().toLowerCase() : '';
+      const row = snap.get(account + '\n' + id);
+      return !!(row && !row.revoked && row.deviceId === deviceId);
+    },
     generate(user, deviceId, token, opts) {
       if (typeof user !== 'string' || !user.trim()) return { ok: false, code: 'VALIDATION' };
       if (typeof deviceId !== 'string' || !DEVICE_RE.test(deviceId)) return { ok: false, code: 'BAD_DEVICE' };
