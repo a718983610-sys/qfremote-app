@@ -41,7 +41,7 @@ echo $! > "$S/shim.pid"
 QFREG_CONFIG="$S/reg/config.json" QFLIC_SECRET_FILE="$S/lic/internal.secret" \
 setsid node server/register/server.js > "$EV/register.log" 2>&1 < /dev/null &
 echo $! > "$S/register.pid"
-sleep 6
+for i in $(seq 1 30); do curl -sk --resolve app.qfremote.top:443:127.0.0.1 -o /dev/null https://app.qfremote.top/health && break || sleep 2; done
 curl -s -o /dev/null -w 'ext %{http_code}\n' http://127.0.0.1:8448/health
 curl -sk --resolve app.qfremote.top:443:127.0.0.1 -o /dev/null -w 'native-tls443 %{http_code}\n' https://app.qfremote.top/health
 curl -sk --resolve app.qfremote.top:443:127.0.0.1 https://app.qfremote.top/license/api/qfcore/native-marker/v1 | tee "$EV/marker.json"; echo
