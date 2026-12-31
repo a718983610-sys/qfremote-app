@@ -758,7 +758,9 @@ leaUninstDone:
   ReadEnvStr $R0 "ProgramData"
   IfErrors programDataDone
   RMDir /r "$R0\QFR\LEA"
+  RMDir "$R0\QFR"
   RMDir /r "$R0\QFRemote\Lock"
+  RMDir "$R0\QFRemote"
 programDataDone:
   ClearErrors
   RMDir /r "$APPDATA\QFRemote"
@@ -783,6 +785,8 @@ programDataDone:
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "QFRemote"
   DeleteRegKey HKLM "SOFTWARE\QFRemote\LEA"
   DeleteRegKey HKLM "SOFTWARE\QFR\LEA"
+  DeleteRegKey /ifempty HKLM "SOFTWARE\QFR"
+  DeleteRegKey /ifempty HKCU "Software\QFRemote"
   ; 7) 删快捷方式。
   Delete "$DESKTOP\QFRemote.lnk"
   RMDir /r "$SMPROGRAMS\QFRemote"

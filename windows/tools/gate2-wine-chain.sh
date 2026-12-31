@@ -22,8 +22,14 @@ fail() { say "FAIL: $*"; FAIL=1; }
 check_file() { if [ -f "$1" ]; then pass "file exists: $1"; else fail "file missing: $1"; fi; }
 check_no_path() { if [ ! -e "$1" ]; then pass "path absent: $1"; else fail "path still present: $1"; fi; }
 reg_version() {
-  timeout 60 wine reg query 'HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote' /v DisplayVersion 2>/dev/null \
-    | tr -d '\r' | awk '/DisplayVersion/{print $NF}' | tail -1
+  local v
+  v="$(timeout 60 wine reg query 'HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote' /v DisplayVersion 2>/dev/null \
+    | tr -d '\r' | awk '/DisplayVersion/{print $NF}' | tail -1)"
+  if [ -z "$v" ]; then
+    v="$(timeout 60 wine reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote' /v DisplayVersion 2>/dev/null \
+      | tr -d '\r' | awk '/DisplayVersion/{print $NF}' | tail -1)"
+  fi
+  echo "$v"
 }
 expect_version() {
   local want="$1" label="$2" got
@@ -74,7 +80,7 @@ residue_scan() {
     for k in 'HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote' \
              'HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote' \
              'HKLM\SOFTWARE\QFR' 'HKCU\Software\QFRemote'; do
-      if timeout 60 wine reg query "$k" >>"$out.reg" 2>/dev/null; then
+      if timeout 60 wine reg query "$k" /s >>"$out.reg" 2>/dev/null; then
         echo "REG-RESIDUE $k"; cat "$out.reg"; found=1
       fi
       rm -f "$out.reg"
