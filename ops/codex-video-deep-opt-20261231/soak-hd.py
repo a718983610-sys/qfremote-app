@@ -30,9 +30,11 @@ if not a.worker:
 
 files = sorted((work / 'server/assistbridge/src').glob('*.js'))
 files += [work / 'integrations/qfremote-ai/sdk.js',
-          work / 'integrations/qfremote-ai/bench/hd-transport.cjs']
+          work / 'integrations/qfremote-ai/bench/hd-transport.cjs',
+          work / 'server/product-session/fast-lane-gate.js',
+          work / 'server/ext/lea/lea-channel.js']
 env = os.environ.copy()
-env.update(QFR_HD_MS=str(a.duration_ms), QFR_MOVE_MS='5000', QFR_TILE_REFS='1')
+env.update(QFR_HD_MS=str(a.duration_ms), QFR_MOVE_MS='5000', QFR_TILE_REFS='1', QFR_HD_HOST_RESTART='1')
 # Do not accelerate session rollover or inject signed-authority expiry gates.
 for name in ('QFR_REOPEN_MS', 'QFR_PUBLISHER_STALL', 'QFR_SCENE', 'QFR_MCU_PAD'):
     env.pop(name, None)
@@ -42,6 +44,7 @@ provenance = {
     'files': {str(f.relative_to(work)): hashlib.sha256(f.read_bytes()).hexdigest() for f in files},
     'actualHost': False, 'nativeClient': False, 'sourceEncoder': 'offline FFmpeg JPEG fixture',
     'durationMs': a.duration_ms, 'inputIntervalMs': 5000, 'sessionLifetimeMs': 1800000,
+    'simulatedHostRestartAtMs': 1920000 if a.duration_ms>=2160000 else None,
 }
 (root / 'provenance.json').write_text(json.dumps(provenance, indent=2))
 start = time.monotonic()

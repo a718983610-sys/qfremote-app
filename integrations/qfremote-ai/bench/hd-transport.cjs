@@ -17,6 +17,7 @@ const interval=Number(process.env.QFR_MOVE_MS) || 200;
 const fps=60;
 const maxSessionMs=Number(process.env.QFR_REOPEN_MS) || 1800000;
 const inject=process.env.QFR_PUBLISHER_STALL==='1';
+const restartHost=process.env.QFR_HD_HOST_RESTART==='1';
 const encodedHeight=process.env.QFR_MCU_PAD==='1'?1088:1080;
 const keyInterval=process.env.QFR_SCENE==='whole'?1:120;
 
@@ -81,7 +82,7 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,keyInterval,encodedHeight,requestedReferences:refs,
     fullFrameBytes:full[0].length,regionBytes:region[0].length,streamBytes:0,streams:0,opens:0,leases:0,
     frames:0,bootstrapFrames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,duringRollover:0,reconnects:0,
-    stalls:0,maxSessionMs,nonSuccess:{},endReasons:{},submitted:0};
+    stalls:0,simulatedHostRestarts:0,maxSessionMs,nonSuccess:{},endReasons:{},submitted:0};
   const timing=[];
   const client=createClient({baseUrl,apiKey:key,deviceId:device,accountId:'alice',tileReferences:refs,
     onState:ev=>{if(ev.state==='reconnecting')metrics.reconnects++;},
@@ -151,6 +152,10 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   // Delay signed status publication after the short-lived ticket expires.
   // A legitimate suspension must recover without waiting for the 30m rollover.
   const faults=[];
+  if(restartHost&&duration>=2160000)faults.push(setTimeout(()=>{
+    metrics.simulatedHostRestarts++;
+    void b._closeSession('simulated-host-process-restart');
+  },1920000));
   if (inject) for (const at of [127000,904000,1690000]) {
     if (at+5000>=duration) continue;
     faults.push(setTimeout(()=>{lag=1550;metrics.stalls++;},at));

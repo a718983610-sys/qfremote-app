@@ -17,7 +17,7 @@ cases=[
  ('static-idle','fix(video): retain complete static desktops across idle intervals',['server/assistbridge/tests/static-idle-recovery.test.cjs']),
  ('frame-order','fix(stream): resubscribe instead of painting regressing frame sequences',['integrations/qfremote-ai/tests/frame-order.test.mjs']),
  ('structural','fix(snapshot): describe pixel coverage independently of quiet time',['server/assistbridge/tests/snapshot-structural-complete.test.cjs']),
- ('snapshot-compose','fix(snapshot): compose received tile coverage without forcing a host refresh',['server/assistbridge/tests/snapshot-composite-route.test.cjs']),
+ ('snapshot-compose','fix(snapshot): compose received tile coverage without forcing a host refresh',['server/assistbridge/tests/snapshot-composite-route.test.cjs','server/assistbridge/tests/snapshot-event-loop.test.cjs']),
  ('cursor','fix(cursor): forward host shape telemetry outside picture delivery',['server/assistbridge/tests/cursor-plane.test.cjs']),
  ('receipt-deadline','fix(input): keep receipt observation deadlines off the host execution path',['server/assistbridge/tests/receipt-deadline-observation.test.cjs']),
  ('snapshot-age','fix(snapshot): expose observation age without refusing complete pixels',['server/assistbridge/tests/snapshot-age-observation.test.cjs']),
@@ -27,6 +27,10 @@ cases=[
  ('backpressure-pacing','fix(video): pace persistent write pressure and restore the requested rate',['server/assistbridge/tests/backpressure-rate.test.cjs']),
  ('credential-state','fix(state): retain corrupt or externally changed credential files',['server/assistbridge/tests/token-state-corruption.test.cjs']),
  ('credential-commit','fix(state): report failed credential commits and roll back memory',['server/assistbridge/tests/token-persist-failure.test.cjs']),
+ ('observe-age','fix(snapshot): retain quiet desktops in the legacy observation stream',['server/assistbridge/tests/observe-age-observation.test.cjs']),
+ ('legacy-health','fix(connect): keep legacy health telemetry out of dispatch and lifecycle',['server/assistbridge/tests/health-display-only.test.cjs']),
+ ('authority-age','fix(video): keep signed authority age diagnostic without bypassing permissions',['server/assistbridge/tests/authority-age-observation.test.cjs']),
+ ('websocket-observation','fix(transport): observe missing pongs without closing writable sockets',['server/assistbridge/tests/ws-observation-only.test.cjs','server/ext/lea/test/channel-continuity.test.cjs']),
 ]
 if a.only:cases=[case for case in cases if case[0] in a.only.split(',')]
 subprocess.run(['git','worktree','add','--detach',str(work),base],cwd=repo,check=True,stdout=subprocess.DEVNULL)
