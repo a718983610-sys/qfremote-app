@@ -323,6 +323,7 @@ function scheduleCookieFlush() {
 // A POST can replace the cookie before the SPA renders the new user. Retire
 // the old callbacks at request start, including a new login by the same user.
 function beginConsoleLogin() {
+  if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
   accountGeneration++;
   lastLoginPostAt = Date.now();
   activeConsoleUser = null;
@@ -340,6 +341,7 @@ function observeConsoleAccount(user) {
   if (!accountLogout && activeConsoleUser !== null && (!id || activeConsoleUser === id) &&
       lastAccountPost === lastLoginPostAt) return;
   if (activeConsoleUser && id && activeConsoleUser !== id) {
+    void notifyLeaLogout().catch(() => {});
     gateCredsMemory = null;
     gateUsername = '';
     gateDecision = null;
@@ -3258,8 +3260,9 @@ function leaServiceInstalled() {
 // 内部命令经已安装的 qf-lea-client.exe --internal 发给 QFRLEA 服务
 // （服务只认安装目录下的客户端二进制，见 QFRLEA.c internal_caller_allowed）。
 // 全程 best-effort：LEA 未装／服务未起／服务端拒绝都不阻塞登录登出，
-// 只记 bootLog；换号后绑定留在 PENDING，等站长授权或下次登录重取票据。
+// 本机确认前一直处于待绑定状态，暂时断网时沿用原账号和设备继续确认。
 let leaLastNotifiedAccount = '';
+let leaBindingSession = null;
 function leaClientExePath() {
   try {
     const pf = process.env.ProgramFiles || '';
@@ -3271,105 +3274,60 @@ function leaClientExePath() {
   } catch (e) { /* ignore */ }
   return null;
 }
-function leaNotifyInternal(obj) {
+function leaNotifyInternalAsync(obj, timeout = 10000) {
   const exe = leaClientExePath();
-  if (!exe) return { ok: false, reason: 'lea-client-missing' };
-  try {
-    const cp = require('child_process');
-    const r = cp.spawnSync(exe, ['--internal', JSON.stringify(obj)], { windowsHide: true, timeout: 10000, encoding: 'utf8' });
-    if (r.error) return { ok: false, reason: 'spawn-failed' };
-    const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
-    if (!lines.length) return { ok: false, reason: 'empty-stdout' };
-    try { return JSON.parse(lines[lines.length - 1]); } catch (e) { return { ok: false, reason: 'bad-json' }; }
-  } catch (e) { return { ok: false, reason: 'throw' }; }
+  if (!exe) return Promise.resolve({ok:false,reason:'lea-client-missing'});
+  return new Promise(resolve => {
+    require('node:child_process').execFile(exe, ['--internal', JSON.stringify(obj)],
+      {windowsHide:true,timeout,maxBuffer:1024*1024,encoding:'utf8'}, (error,stdout) => {
+        if (error?.killed) return resolve({ok:false,reason:'timeout'});
+        const line = String(stdout || '').trim().split(/\r?\n/).pop();
+        try { resolve(JSON.parse(line)); }
+        catch (_) { resolve({ok:false,reason:error ? 'spawn-failed' : 'bad-json'}); }
+      });
+  });
 }
+function desktopBindingSession() {
+  if (leaBindingSession) return leaBindingSession;
+  const {createBindingSession} = require('./lea-binding');
+  leaBindingSession = createBindingSession({
+    currentAccount: () => settings.auth.manualLogout ? '' : currentGateUsername(),
+    currentGeneration: () => accountGeneration,
+    resolveDevice: () => resolveOwnNodeId(),
+    send: (message,timeout) => leaNotifyInternalAsync(message,timeout),
+    bareId: id => devicesMod.bareNodeId(id),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    beginLogin: async (ctx,dispatch,isCurrent) => {
+      const r = await dispatch({cmd:'session.login_changed',account_id:ctx.account,device_id:ctx.device});
+      return {accepted:r?.ok === true, result:r?.result, reason:r?.reason || 'login-rejected',
+        retryable:r?.reason === 'lea-client-missing'};
+    },
+    rebind: (ctx,signal) => {
+      const body = { account_id:ctx.account, binding_epoch:ctx.epoch };
+      return extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(ctx.device) +
+        '/rebind', body, {signal,retries:0});
+    },
+    onState: (phase,reason) => bootLog('lea.binding-' + phase,reason),
+    onStop: ctx => {
+      leaLastNotifiedAccount = '';
+    },
+    onActive: (ctx,isCurrent) => {
+      leaLastNotifiedAccount = ctx.account;
+      bootLog('lea.login-notify-ok');
+    },
+  });
+  return leaBindingSession;
+}
+
 async function notifyLeaLogin(account) {
-  try {
-    if (!account || account === leaLastNotifiedAccount) return { ok: false, reason: 'skip' };
-    let deviceId = null;
-    try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
-    const r = leaNotifyInternal({ cmd: 'session.login_changed', account_id: String(account), device_id: deviceId || '' });
-    if (!r || r.ok !== true) { bootLog('lea.login-notify-failed', (r && (r.code || r.reason)) || 'unknown'); return { ok: false, reason: 'notify-failed' }; }
-    leaLastNotifiedAccount = String(account);
-    // r8 副项（2026-11-11）：成功路径 boot log 只记失败项，登录成功在 boot log
-    // 里无行可查（r7 实证：17:25 之后零新行，尽管其间 6 次 LEA 事件）。此处
-    // 成功即记一行——去重保证同一账号一次登录只记一次（登出后重置），无账号、
-    // 令牌、cookie 内容；4a 通过时 boot log 即有可观测的成功行。
-    bootLog('lea.login-notify-ok');
-    // DS 第二轮 #1：result.binding_epoch 正常是 JSON number（C 端 %lld 裸整数），
-    // 但 stdout 万一被重序列化成字符串也不静默跳过——归一化后再验 isSafeInteger。
-    // 缺失／非数字时 Number 得 NaN，仍走下面的 lea.login-no-epoch 分支。
-    const rawEpoch = r.result && r.result.binding_epoch;
-    const epoch = (typeof rawEpoch === 'number' || typeof rawEpoch === 'string') ? Number(rawEpoch) : NaN;
-    if (deviceId && Number.isSafeInteger(epoch)) {
-      // 取服务端票据并确认绑定（H07 全流程）：rebind 带回客户端 epoch，
-      // 只许向前；票据原样送 binding.confirm（字段在顶层）。
-      const rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
-      if (rb && rb.status === 200 && rb.json && rb.json.ticket) {
-        // #17：rebind 后把服务端吊销全集快照写入本机吊销表（C 侧第二写入方，
-        // keys.sync-revoked 经 lea_revoked_merge 并集合并写入——陈旧快照／
-        // 空集至多无操作、永不缩表；服务端 H21 下发前推送仍是主路径）。
-        // （lea-routes handleRebind 带的 H21 快照，recordBinding 刚把本次
-        // 吊销并入 revocations.json 全集后取的）；只发本次增量
-        // rb.json.revoked_key_ids 会缩表（全量替换语义下增量≠全集），故
-        // 不用它。快照缺失／非数组／元素非字符串时不发（H21 下次下发会
-        // 重推），不拿增量凑合。空全集照发——并集合并下空集即无操作。
-        const snap = rb.json.revocations;
-        const fullIds = (snap && Array.isArray(snap.revoked_key_ids)) ? snap.revoked_key_ids : null;
-        if (fullIds && fullIds.every((x) => typeof x === 'string' && x)) {
-          // #1 版本化：只认 generation 字段（新版服务端字段；顶层
-          // revocation_generation 与 revocations.generation 同值）。
-          // 旧版回包无此字段即按缺失处理——不拿 revocation_epoch 凑合、
-          // 不静默当最新；缺失时不发 generation，C 侧做无版本并集合并
-          // （不推进本机 generation）。存在但非法（非安全整数／负数）
-          // → 不发 sync（记 bootLog，等下次下发重推），绝不降级成无版
-          // 本合并——非法是服务端／传输出错的信号，与“旧版缺失”语义
-          // 不同，须与 C 侧 lea_json_top_level_long 的三态保持一致。
-          const hasSnapGen = snap && snap.generation !== undefined;
-          const genRaw = hasSnapGen ? snap.generation : rb.json.revocation_generation;
-          let gen = null;
-          let genBad = false;
-          if (genRaw !== undefined) {
-            if (typeof genRaw === 'number' && Number.isSafeInteger(genRaw) && genRaw >= 0) gen = genRaw;
-            else genBad = true;
-          }
-          if (genBad) {
-            bootLog('lea.sync-revoked-bad-generation', JSON.stringify(genRaw));
-          } else {
-            const syncObj = { cmd: 'keys.sync-revoked', key_ids: fullIds };
-            if (gen !== null) syncObj.generation = gen;
-            const sr = leaNotifyInternal(syncObj);
-            if (!sr || sr.ok !== true) bootLog('lea.sync-revoked-failed', (sr && (sr.code || sr.reason)) || 'unknown');
-          }
-        } else {
-          bootLog('lea.sync-revoked-no-snapshot', snap === undefined ? 'missing' : 'invalid');
-        }
-        const cf = leaNotifyInternal(Object.assign({ cmd: 'binding.confirm' }, rb.json.ticket));
-        if (!cf || cf.ok !== true) bootLog('lea.binding-confirm-failed', (cf && (cf.code || cf.reason)) || 'unknown');
-      } else {
-        // rebind 失败（如他人已绑设备上非站长换号 → 403）：只记日志，
-        // 绑定留 PENDING（fail-closed），等站长授权或下次登录。
-        bootLog('lea.rebind-failed', rb ? String(rb.status) : 'no-response');
-      }
-    } else if (deviceId) {
-      // 有 deviceId 但 LEA 响应里没有 binding_epoch：rebind/confirm 全
-      // 跳过，绑定留 PENDING。正常不应发生（C 端 login_changed 的
-      // result 格式由 lea_binding_login_result 锁死并单测覆盖），只记
-      // 日志不静默。
-      bootLog('lea.login-no-epoch', JSON.stringify(r && r.result));
-    }
-    // H25：锁组件 device.json 跟随新账号（见 syncLockOwner）。
-    try { await syncLockOwner(String(account)); } catch (e) { /* ignore */ }
-    return { ok: true };
-  } catch (e) { bootLog('lea.login-notify-throw', (e && e.message) || String(e)); return { ok: false, reason: 'throw' }; }
+  return desktopBindingSession().login(account);
 }
 async function notifyLeaLogout() {
-  try {
-    leaLastNotifiedAccount = '';
-    const r = leaNotifyInternal({ cmd: 'session.logout' });
-    if (!r || r.ok !== true) bootLog('lea.logout-notify-failed', (r && (r.code || r.reason)) || 'unknown');
-    return { ok: !!(r && r.ok) };
-  } catch (e) { bootLog('lea.logout-notify-throw', (e && e.message) || String(e)); return { ok: false }; }
+  const account = leaLastNotifiedAccount || gateUsername;
+  leaLastNotifiedAccount = '';
+  const result = await desktopBindingSession().stop(account);
+  if (!result?.ok) bootLog('lea.logout-notify-failed');
+  return result;
 }
 
 // 4e 路径登录不通知 LEA（2026-11-11，r6 实证）：页内导航登录成功时
@@ -3428,12 +3386,7 @@ function scheduleLoginNotifyCheck() {
 }
 // ---- end scheduleLoginNotifyCheck ----
 
-// H25／pkg4 DS-1：锁组件 device.json 的 ownerUsername 跟随当前登录账号。
-// 两处 device.json：%ProgramFiles%\QFRemote\Lock\device.json 与组件源目录
-// device.json。已是新账号则无事；否则先试直接写（保留其他字段），写不动
-// （ProgramFiles 需提权）则走一次 UAC 的 PowerShell 改写并重启锁服务
-// （QFLockSvc）。直接写成功的路径不主动碰服务——新机主在锁服务下次启
-// 动时生效，避免停服务后起不来的窗口。
+// A login can check the existing lock registration, never transfer it.
 function lockDeviceJsonPaths() {
   const out = [];
   try {
@@ -3444,62 +3397,21 @@ function lockDeviceJsonPaths() {
   return out;
 }
 async function syncLockOwner(account) {
-  if (!account) return { ok: false, reason: 'no-account' };
-  let changed = false;
-  const needUac = [];
-  for (const p of lockDeviceJsonPaths()) {
+  if (!account) return {ok:false, reason:'no-account'};
+  let found = false;
+  for (const location of new Set(lockDeviceJsonPaths())) {
     try {
-      if (!fs.existsSync(p)) continue;
-      let obj;
-      try { obj = JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { continue; }
-      if (!obj || typeof obj !== 'object' || obj.ownerUsername === account) continue;
-      obj.ownerUsername = account;
-      try {
-        fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf8');
-        changed = true;
-      } catch (e) {
-        // 直接写不动：记下来，最后一次 UAC 统一改写（H25 第二轮：两处
-        // 路径只弹一次提权，且只重启一次锁服务）。
-        needUac.push(p);
+      if (!fs.existsSync(location)) continue;
+      const record = JSON.parse(fs.readFileSync(location,'utf8').replace(/^\uFEFF/, ''));
+      if (!record || typeof record.ownerUsername !== 'string' || !record.ownerUsername) {
+        return {ok:false, reason:'owner-unconfirmed'};
       }
-    } catch (e) { /* ignore */ }
+      if (record.ownerUsername !== account) return {ok:false, reason:'owner-mismatch'};
+      found = true;
+    } catch (_) { return {ok:false, reason:'owner-unconfirmed'}; }
   }
-  if (needUac.length) {
-    try {
-      const cp = require('child_process');
-      const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-      // 一条 PowerShell 改全部路径，最后重启一次锁服务。
-      // DS 第二轮 #2：锁安装器写 device.json 用无 BOM 的 [IO.File]::WriteAllText
-      //（windows/privacy-lock/install.ps1:69）；Set-Content -Encoding UTF8 在
-      // PS5.1 下带 BOM，锁组件读到 BOM 可能拒解析，故 UAC 路径沿用同一写法。
-      const perFile = needUac.map((p) =>
-        "$j = Get-Content " + q(p) + " -Raw | ConvertFrom-Json; $j.ownerUsername = " + q(account) + "; [IO.File]::WriteAllText(" + q(p) + ", ($j | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)));").join(' ');
-      const inner = perFile + " Restart-Service -Name 'QFLockSvc' -ErrorAction SilentlyContinue";
-      cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-        "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command'," + q(inner) + " -Verb RunAs -WindowStyle Hidden"], { windowsHide: true });
-      bootLog('lea.lock-owner-uac', needUac.join(';'));
-      // UAC 是异步的（用户要点允许），这里不阻塞登录；8 秒后重读校验，
-      // 写上了记 uac-done，没写上记 uac-unconfirmed——下次登录再试一次。
-      setTimeout(() => {
-        try {
-          let done = true;
-          for (const p of needUac) {
-            try {
-              const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
-              if (!obj || obj.ownerUsername !== account) done = false;
-            } catch (e) { done = false; }
-          }
-          bootLog(done ? 'lea.lock-owner-uac-done' : 'lea.lock-owner-uac-unconfirmed', account);
-        } catch (e) { /* ignore */ }
-      }, 8000);
-      // DS 第二轮 #3：UAC 只是已发起，不算“已更新”——changed 只记直接写成功；
-      // 提权结果见 8 秒后校验日志（uac-done／uac-unconfirmed），下次登录再试。
-    } catch (e2) { bootLog('lea.lock-owner-uac-failed', (e2 && e2.message) || String(e2)); }
-  }
-  if (changed) bootLog('lea.lock-owner-updated', account);
-  return { ok: true, changed, uacDispatched: needUac.length > 0 };
+  return found ? {ok:true,changed:false,uacDispatched:false} : {ok:false,reason:'owner-unconfirmed'};
 }
-
 // DS-6（M-C 中组，DS-REVIEW §3.4）：安装拉起须等结果、读 exit 码。
 // UAC 人工确认＋三件安装的上限 180 秒；超时杀掉子进程报 install-timeout。
 const INSTALL_WAIT_MS = 180000;
@@ -3558,8 +3470,9 @@ async function maybeInstallSystemServices(force) {
   }
   let leaBackfill = false; // B-LEA：本轮是否为 LEA 升级补装（供结果日志打标）。
   if (lockServiceInstalled()) {
-    // H25：锁组件已装也不盲返——ownerUsername 须跟随当前登录账号。
+    // 保留已登记的机主，禁止由普通登录覆盖。
     const sync = await syncLockOwner(owner);
+    if (!sync.ok) return {ok:false,reason:sync.reason};
     // B-LEA（3.0.0 升级补装）：锁已装≠LEA 已装。老版本升级上来的用户锁在、
     // LEA 不在；此处若直接返 already-installed，install-system-services.ps1
     // 永不拉起，LEA 永不补装（违反站长 13:44 定）。LEA 缺失／降级时不返回，
@@ -3983,7 +3896,10 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('before-quit', () => flushConsoleCookies());
+app.on('before-quit', () => {
+  if (leaBindingSession) void leaBindingSession.stop(null,false);
+  flushConsoleCookies();
+});
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

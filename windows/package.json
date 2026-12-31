@@ -30,6 +30,7 @@
       "lock.js",
       "creds.js",
       "autologin.js",
+      "lea-binding.js",
       "agent-heal.js",
       "ext-retry.js",
       "device-key.js",
