@@ -304,7 +304,7 @@ class _AboutDialogState extends State<_AboutDialog> {
                 const SizedBox(height: 6),
                 Text(
                     _file != null
-                        ? '下载完成，完整性核对通过'
+                        ? '下载完成，完整性核对通过。完整性通过不代表签名已验证，也不代表正式发布。仅安装官方发布且签名已核验的安装包；无法核验时，请勿安装。'
                         : (_total != null && _total! > 0
                             ? '正在下载… $_percent%'
                             : '正在下载… ${(_received / 1048576).toStringAsFixed(1)} MB'),
