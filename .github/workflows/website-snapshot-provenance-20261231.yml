@@ -1,0 +1,71 @@
+name: Website snapshot metadata pin
+on:
+  push:
+    branches: ["candidate/website-snapshot-provenance-20261231"]
+permissions:
+  contents: read
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate repository metadata only
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          import re
+          import subprocess
+          from pathlib import Path
+          def git(*args):
+              return subprocess.check_output(['git', *args])
+          path = 'ops/integrate-20261230/website-snapshot-provenance-20261231.json'
+          workflow = '.github/workflows/website-snapshot-provenance-20261231.yml'
+          record = json.loads(Path(path).read_text(encoding='utf-8'))
+          base = record['review_base']
+          c = record['candidate_identity']
+          snap = c['commit']
+          print('HEAD=' + git('rev-parse','HEAD').decode().strip())
+          changed = set(git('diff','--name-only','-z',base,'HEAD').decode().split('\0'))
+          assert changed == {path, workflow, ''}
+          assert git('diff','--exit-code',base,'HEAD','--','.',':(exclude)'+path,':(exclude)'+workflow) == b''
+          print('METADATA_ONLY_PATHS 2/2')
+          print('ORIGINAL_TREE_UNCHANGED PASS')
+          assert git('cat-file','-t',snap).strip() == b'commit'
+          assert git('merge-base',base,snap).decode().strip() == base
+          behind,ahead = map(int,git('rev-list','--left-right','--count',base+'...'+snap).split())
+          assert (behind,ahead) == (c['behind'],c['ahead'])
+          print('PINNED_SNAPSHOT_BASE PASS '+snap)
+          print(f'SNAPSHOT_DIVERGENCE ahead={ahead} behind={behind}')
+          aggregate = lambda *args: len([x for x in git(*args).split(b'\0') if x])
+          added = aggregate('diff','--no-renames','--diff-filter=A','--name-only','-z',base,snap)
+          total = aggregate('diff','--no-renames','--name-only','-z',base,snap)
+          assert total == added == c['added_diff_entries']
+          print(f'SNAPSHOT_DIFF_ADDED {added}/{total} (names not printed)')
+          blob = c['manifest_blob']
+          assert git('cat-file','-t',blob).strip() == b'blob'
+          # Membership only: never display any file names or scan file contents.
+          tree = git('ls-tree','-r','-z',snap).split(b'\0')
+          assert sum(row.split(b'\t',1)[0].split()[-1:] == [blob.encode()] for row in tree if row) == 1
+          print('PINNED_MANIFEST_MEMBERSHIP PASS '+blob)
+          raw = git('cat-file','blob',blob)
+          rows = [line for line in raw.splitlines() if line.strip()]
+          matches = [re.fullmatch(rb'([0-9A-Fa-f]{64})[ \t]+[* ]?(.*)',line) for line in rows]
+          assert all(matches)
+          labels = len(set(m.group(2) for m in matches))
+          hashes = len(set(m.group(1).lower() for m in matches))
+          assert (len(rows),labels,hashes) == (c['manifest_record_count'],c['unique_record_labels'],c['unique_record_digests'])
+          print('MANIFEST_OBJECT_SHA256 '+hashlib.sha256(raw).hexdigest())
+          print(f'MANIFEST_METADATA records={len(rows)} unique_labels={labels} unique_digests={hashes}')
+          review = record['independent_review']
+          gaps = ['live_manifest_sha256','live_candidate_identity_receipt','publication_scope_receipt','unreconciled_items_identity_receipt']
+          assert all(review[k] is None for k in gaps)
+          assert not review['production_authorization'] and review['formal_acceptance']=='0/8'
+          print('INDEPENDENT_LIVE_AND_SCOPE_RECEIPTS 0/4 HOLD')
+          print('FORMAL_ACCEPTANCE 0/8')
+          print('No source or residual item enumeration, build, download, cleanup, or deployment.')
+          PY
