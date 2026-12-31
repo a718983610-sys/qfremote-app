@@ -193,10 +193,17 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
                 encodedWidth: w, encodedHeight: h, seq: state.complete && state.complete.seq,
             });
         }
-        state.seq += 1;
+        const contentChanged = !(alreadyCovered && same && state.complete.rects.length === kept.length &&
+            state.complete.rects.every((r, i) => r === kept[i].view));
         // Appending can leave an ordered recipe unchanged only when its last
         // rectangle is replaced by the same bytes at the same coordinates.
-        state.staticFrames = alreadyCovered && same ? state.staticFrames + 1 : 0;
+        state.staticFrames = contentChanged ? 0 : state.staticFrames + 1;
+        if (!contentChanged) {
+            // Keep source/arrival observation clocks, but do not advance a
+            // chargeable picture sequence or evict useful history on silence.
+            return {ok:true,changed:false,frame:publicFrame(state.complete,{awaitingKeyframe:false,current:true})};
+        }
+        state.seq += 1;
         let black = false;
         if (keyframe && tile.jpeg.length < 4000) {
             const seen = new Set();
@@ -219,7 +226,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.reason = null;
         state.history.push(picture);
         if (state.history.length > 8) state.history.shift();
-        return { ok: true, frame: publicFrame(picture, { awaitingKeyframe: false, current: true }) };
+        return { ok: true, changed: contentChanged, frame: publicFrame(picture, { awaitingKeyframe: false, current: true }) };
     }
     function latest() {
         watchdog();

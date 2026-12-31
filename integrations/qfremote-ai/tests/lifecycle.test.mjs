@@ -405,7 +405,10 @@ test('opt-in snapshots follow Pro downgrade and renewal, suppress unchanged fram
   assert.equal((await call('/me',key)).record.quota_remaining,1);
   state.pro={proUntil:1};
   assert.equal((await client.keepalive()).json.channel,'snapshot');
-  b.session.kvm._feedBinary(tile());
+  const {solidJpeg}=await import('../../../server/assistbridge/tests/helpers.cjs');
+  const changedJpeg=solidJpeg(100,100,[90,100,110]),changed=Buffer.alloc(8+changedJpeg.length);
+  changed.writeUInt16BE(3);changed.writeUInt16BE(changed.length,2);changedJpeg.copy(changed,8);
+  b.session.kvm._feedBinary(changed);
   assert.equal((await stream.next()).value.complete,true);
   assert.equal((await stream.next()).done,true);
   assert.equal((await call('/me',key)).record.quota_remaining,0);

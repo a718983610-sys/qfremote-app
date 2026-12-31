@@ -8,12 +8,14 @@ const {Bridge}=require('../src/bridge');
 const {TokenStore}=require('../src/tokens');
 const {KvmSession}=require('../src/kvm');
 const {claimFromProState,mintTicket}=require('../src/fast-lane-gate');
+const {solidJpeg}=require('./helpers.cjs');
 const NODE='node//TESTNODE12345678', SECRET='fixture-secret-not-production';
 
+const imageCache=new Map();let paint=0;
 function jpeg(w,h) {
-    const sof=Buffer.alloc(19);sof.writeUInt16BE(0xffc0,0);sof.writeUInt16BE(17,2);
-    sof[4]=8;sof.writeUInt16BE(h,5);sof.writeUInt16BE(w,7);sof[9]=3;
-    return Buffer.concat([Buffer.from([255,216]),sof,Buffer.from([255,217])]);
+    const phase=paint++%2,key=w+':'+h+':'+phase;
+    if(!imageCache.has(key))imageCache.set(key,solidJpeg(w,h,phase?[180,70,40]:[30,80,120]));
+    return imageCache.get(key);
 }
 function feed(k,w,h,x=0,y=0) {
     const b=jpeg(w,h),m=Buffer.alloc(8+b.length);

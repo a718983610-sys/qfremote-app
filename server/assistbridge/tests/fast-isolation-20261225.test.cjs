@@ -276,9 +276,12 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         const first = mockStream();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/stream', a.auth), first);
         assert.equal(first.status, 200);
-        feed(a.kvm); await sleep(6); feed(a.kvm); await sleep(6);
+        const {solidJpeg}=require('./helpers.cjs');let paint=0;
+        const pictures=[solidJpeg(100,100,[20,60,100]),solidJpeg(100,100,[200,80,40])];
+        const change=()=>a.kvm._feedBinary(cmd3(pictures[paint++%2],0,0));
+        change(); await sleep(6); change(); await sleep(6);
         // Make one input cause an observable frame echo before its receipt returns.
-        bridge.hostReceiptFor = (op) => { feed(a.kvm); return { status: 'executed', host: true, accepted: true, opId: op.opId }; };
+        bridge.hostReceiptFor = (op) => { change(); return { status: 'executed', host: true, accepted: true, opId: op.opId }; };
         const input = mockRes();
         await bridge._handle(mockReq('POST', '/session/' + id + '/fast/input', a.auth, { opId: 'echo-1', kind: 'key-down', code: 'KeyB' }), input);
         assert.equal(input.status, 200);
@@ -354,8 +357,8 @@ test('local stream metrics: open, first frame, intervals/jitter, input echo, rec
         console.log('FAST_BATCH_METRICS ' + JSON.stringify(batchMetrics.body.batch));
 
         second.dropWrites = true;
-        feed(a.kvm);
-        feed(a.kvm);
+        change();
+        change();
         const backpressureMetrics = mockRes();
         await bridge._handle(mockReq('GET', '/session/' + id + '/fast/metrics', a.auth), backpressureMetrics);
         assert.equal(backpressureMetrics.status, 200);

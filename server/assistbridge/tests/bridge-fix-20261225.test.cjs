@@ -456,6 +456,10 @@ test('2026-12-25 default-open authority is advisory for stale/unreadable/reissue
 });
 
 test('missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever', async () => {
+    // Encode fixtures before the signed authority clock starts. Encoding is
+    // not part of the publisher-outage scenario measured below.
+    const {solidJpeg}=require('./helpers.cjs');
+    const pictures=[solidJpeg(100,100,[20,60,100]),solidJpeg(100,100,[200,80,40])];
     const dir = tmpDir();
     const bridge = makeBridge(dir, { fastAuthorityGraceMs: 300 });
     const a = issue(bridge);
@@ -491,10 +495,10 @@ test('missing authority keeps a recently verified Pro lane through bounded grace
     stream.destroy = () => { stream.destroyed = true; };
     await bridge._handle(mockReq('GET', '/session/sess_fix_live/fast/stream', headers), stream);
     assert.equal(stream.status, 200, 'a freshly verified Pro lane is not blocked by sidecar loss');
-    for (let i = 0; i < 174; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    for (let i = 0; i < 174; i++) kvm._feedBinary(cmd3(pictures[i%2], 0, 0));
     assert.equal(stream.records.filter((x) => x.type === 'frame').length, 174, '174-frame good lane is preserved');
     fs.unlinkSync(authorityFile);
-    for (let i = 0; i < 4; i++) kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0));
+    for (let i = 0; i < 4; i++) kvm._feedBinary(cmd3(pictures[i%2], 0, 0));
     assert.ok(stream.records.filter((x) => x.type === 'frame').length > 174, 'short publisher outage stays within bounded grace');
     await sleep(900);
     assert.equal(stream.ended, true, 'after grace an unverified source fails closed and ends the stream');
@@ -547,7 +551,8 @@ test('backpressure drops old frames, resets a stalled stream and a returning/new
     assert.equal(first.records.filter((x) => x.type === 'frame').length, 1);
 
     first.dropWrites = true;
-    kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // write returns false → backpressured
+    const {solidJpeg}=require('./helpers.cjs');
+    kvm._feedBinary(cmd3(solidJpeg(100,100,[200,80,40]), 0, 0)); // a new picture fills the socket
     assert.equal(bridge.session.fastStreamBlocked, true);
     kvm._feedBinary(cmd3(jpeg(100, 100), 0, 0)); // skipped while blocked; plane keeps latest only
     await sleep(120);

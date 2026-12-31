@@ -66,7 +66,7 @@ function ensurePlane(sess, bridge) {
                     if (cur.w !== kvm.screenW || cur.h !== kvm.screenH) plane.setScreen(kvm.screenW, kvm.screenH);
                 }
                 const result = plane.ingest({ ...tile, sourceSeq: tile.seq });
-                if (result.ok && sess.fastSession) {
+                if (result.ok && result.changed !== false && sess.fastSession) {
                     // Keep a monotonic ingress stamp for the server-side
                     // delivery phase; it is stripped before the NDJSON write.
                     result.frame._ingressMono=nowMono();
