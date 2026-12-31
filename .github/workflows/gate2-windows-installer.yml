@@ -63,10 +63,10 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          curl -fsSL -o node-win.zip "https://nodejs.org/dist/v${NODE_WIN_VERSION}/node-v${NODE_WIN_VERSION}-win-x64.zip"
+          curl -fsSL -o "node-v${NODE_WIN_VERSION}-win-x64.zip" "https://nodejs.org/dist/v${NODE_WIN_VERSION}/node-v${NODE_WIN_VERSION}-win-x64.zip"
           curl -fsSL -o SHASUMS256.txt "https://nodejs.org/dist/v${NODE_WIN_VERSION}/SHASUMS256.txt"
           grep "node-v${NODE_WIN_VERSION}-win-x64.zip" SHASUMS256.txt | sha256sum -c -
-          7z x -y node-win.zip >/dev/null
+          7z x -y "node-v${NODE_WIN_VERSION}-win-x64.zip" >/dev/null
           mkdir -p "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host"
           cp "node-v${NODE_WIN_VERSION}-win-x64/node.exe" "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/node.exe"
           cp "node-v${NODE_WIN_VERSION}-win-x64/LICENSE" "$GITHUB_WORKSPACE/windows/dist/win-unpacked/host/NODE-LICENSE.txt" || true
