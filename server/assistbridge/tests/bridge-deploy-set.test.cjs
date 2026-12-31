@@ -54,6 +54,7 @@ test('bridge.js closure is complete and the deploy doc names each one', () => {
         'snapshot-worker.js',
         'stream-bridge.js',
         'tokens.js',
+        'video-pacer.js',
         'ws-client.js',
     ];
     assert.deepEqual(names, expected);

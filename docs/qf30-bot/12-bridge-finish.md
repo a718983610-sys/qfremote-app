@@ -210,6 +210,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/session-queue.js | `$BRIDGE_SRC/session-queue.js` | 新增（2026-12-25 bridge-fix）：单会话等待提示/公平释放纯函数 |
 | server/assistbridge/src/snapshot-composite.js | `$BRIDGE_SRC/snapshot-composite.js` | 新增（视频深优化候选）：快照按完整瓦片覆盖合成；需同时准备 `server/assistbridge/deps/` 锁定的 jpeg-js 依赖。部署前须按本次候选报告与现网三方比对，不得直接覆盖 |
 | server/assistbridge/src/snapshot-worker.js | `$BRIDGE_SRC/snapshot-worker.js` | 新增（视频深优化候选）：Node worker_threads 中合成 JPEG，避免主事件循环阻塞键鼠；须与 snapshot-composite.js 和锁定依赖一同交付 |
+| server/assistbridge/src/video-pacer.js | `$BRIDGE_SRC/video-pacer.js` | 新增（视频深优化候选）：仅依据持续本地写背压请求采帧节奏调整和恢复；不改质量、权限或键鼠准入，不声称宿主已应用速率 |
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 

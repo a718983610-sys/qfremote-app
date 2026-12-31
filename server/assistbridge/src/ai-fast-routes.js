@@ -6,6 +6,7 @@ const { verifyTicket, inspectFastAuthority, decideFastLane } = require('./fast-l
 const fs=require('node:fs');
 const { createFramePlane } = require('./frame-plane');
 const { createFastSession } = require('./fast-session');
+const { createVideoPacer } = require('./video-pacer');
 // Production ships the two channel modules inside the bridge bundle. The
 // source tree keeps them in server/product-session. Never mask load errors
 // from an installed module by substituting a different policy.
@@ -229,6 +230,7 @@ function fastMetricsView(sess) {
     const unexpectedEnds = (ends.CLIENT_CLOSE || 0) + (ends.WRITE_FAILED || 0) + (ends.BACKPRESSURE_RESET || 0) + (ends.ENTITLEMENT_UNAVAILABLE || 0) + (ends.FAST_LANE_REVOKED || 0);
     return {
         ok: true,
+        transportPacing:sess.fastPacing?.view?.()||m.lastPacing||null,
         gate: { requests: m.gateCount, ms: statOf(m.gateMs), lastMs: m.lastGateMs },
         open: {
             count: m.openCount, lastMs: m.openMs, failures: m.openFailures,
@@ -797,9 +799,14 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // descriptors from its last accepted write, including after drain.
         let previous=null;
         let lastCursorSeq=0,unsubscribeCursor=null;
+        const pacer=createVideoPacer({now:nowMono,requestRate:fps=>{
+            if(!ended&&bridge.session===sess&&sess.fastStreamEnd===end)setRate(sess,fps);
+        }});
+        sess.fastPacing=pacer;
         const onDrain=()=>{
             if (ended || sess.fastStreamEnd !== end || !blocked) return;
             blocked=false;
+            pacer.drained();
             sess.fastStreamBlocked=false;
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
             emitCursor(sess.kvm?.cursor);
@@ -811,6 +818,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
+            pacer.stop();m.lastPacing=pacer.view();if(sess.fastPacing===pacer)sess.fastPacing=null;
             if (unsubscribeCursor) unsubscribeCursor();
             res.removeListener?.('drain', onDrain);
             res.removeListener?.('close', onClose);
@@ -849,6 +857,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             lastWriteMono=nowMono();
             if (ended || sess.fastStreamEnd !== end) return false;
             blocked = !accepted;
+            if(blocked)pacer.blocked();
             sess.fastStreamBlocked = blocked;
             if (blocked && !bpTimer) {
                 const bpMs = Number.isFinite(bridge.cfg.fastBackpressureResetMs) && bridge.cfg.fastBackpressureResetMs >= 50
@@ -963,6 +972,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         if (ended) return;
         timer=setInterval(()=>{
             if (!valid()) return;
+            pacer.tick();
             // A quiet desktop is valid. Keep idle proxies alive and let the
             // client distinguish silence from a half-open TCP connection.
             if (!blocked && nowMono()-lastWriteMono>=heartbeatMs) {
