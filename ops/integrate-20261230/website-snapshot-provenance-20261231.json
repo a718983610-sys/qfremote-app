@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "classification": "Website candidate metadata only. Not an authoritative production source, cleanup record, or release permit.",
+  "review_base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "candidate_identity": {
+    "repository": "qfremote-app",
+    "public_visibility": true,
+    "ref": "candidate/website-snapshot-20261231",
+    "commit": "f15a6a12609ec56ff08c16b213d84e32b7a033d1",
+    "ahead": 2,
+    "behind": 0,
+    "added_diff_entries": 80,
+    "tip_diff_entries_reported_by_connector": 74,
+    "manifest_blob": "641d8bd3ef14f32bbac2f0249ed223d0c58ce908",
+    "manifest_record_count": 73,
+    "unique_record_labels": 73,
+    "unique_record_digests": 73
+  },
+  "reported_aggregate": {
+    "live_count": 87,
+    "candidate_comparison_count": 71,
+    "candidate_comparison_matches": 71,
+    "unreconciled_count": 16,
+    "basis": "reported counts, not independent file identity"
+  },
+  "independent_review": {
+    "candidate_commit_pinned": true,
+    "manifest_object_pinned": true,
+    "live_manifest_sha256": null,
+    "live_candidate_identity_receipt": null,
+    "publication_scope_receipt": null,
+    "unreconciled_items_identity_receipt": null,
+    "production_authorization": false,
+    "formal_acceptance": "0/8"
+  },
+  "decision": "Retain the prior production HOLD. Candidate identity is now pinned, but aggregate claims and manifest object metadata cannot prove current live identity or scope agreement. No reading or listing residual item identities in this record. No component removal, publication, site merge or deployment. Independently review authorised originals and intended public scope before any future decision."
+}
