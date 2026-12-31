@@ -38,7 +38,12 @@ const MAX_AGE = 2592000; // 30 天（秒）
 const MARKER = 'qfrem=1; Path=/; Max-Age=' + MAX_AGE + '; Secure; SameSite=Lax';
 const MARKER_CLEAR = 'qfrem=; Path=/; Max-Age=0; Secure; SameSite=Lax';
 
-const DATA_DIR = '/opt/qfremote-loginshim/data';
+// 隔离测试覆盖（2026-12-31 gate1 锁定树移植自 3c490352）：环境变量可改
+// 监听/数据目录/上游，缺省值与生产完全一致，生产不设即行为不变。
+const SHIM_PORT = Number(process.env.QF_SHIM_PORT || 8450);
+const MC_HOST = process.env.QF_SHIM_MC_HOST || '127.0.0.1';
+const MC_PORT = Number(process.env.QF_SHIM_MC_PORT || 8443);
+const DATA_DIR = process.env.QF_SHIM_DATA_DIR || '/opt/qfremote-loginshim/data';
 const FREEZE_FILE = path.join(DATA_DIR, 'freeze.json');
 const APPEALS_FILE = path.join(DATA_DIR, 'appeals.json');
 const ATTEMPTS_FILE = path.join(DATA_DIR, 'attempts.jsonl');
@@ -493,6 +498,7 @@ async function maybeBanAndRespond(req, res, key, usernameRaw, passwordRaw, ip, t
   h['x-qf-login-result'] = 'banned';
   h['x-qf-ban-view'] = banView;
   delete h.etag;
+  delete h['transfer-encoding']; // 改写 body 后与新 content-length 冲突（上游 chunked 时）
   if (Array.isArray(h['set-cookie'])) {
     h['set-cookie'] = h['set-cookie'].filter((v) => !/^\s*xid(\.sig)?=/i.test(v));
     if (!h['set-cookie'].length) delete h['set-cookie'];
@@ -545,10 +551,10 @@ function handleLogin(req, res) {
         return serveFrozenVerify(req, res, body, usernameRaw, passwordRaw, key, ip);
       }
     }
-    const headers = Object.assign({}, req.headers, { host: '127.0.0.1:8443', 'content-length': body.length });
+    const headers = Object.assign({}, req.headers, { host: MC_HOST + ':' + MC_PORT, 'content-length': body.length });
     delete headers.connection;
     delete headers['accept-encoding']; // 强制明文回程，便于判定成败与注入弹窗
-    const up = https.request({ hostname: '127.0.0.1', port: 8443, path: '/', method: 'POST', headers, rejectUnauthorized: false }, (ur) => {
+    const up = https.request({ hostname: MC_HOST, port: MC_PORT, path: '/', method: 'POST', headers, rejectUnauthorized: false }, (ur) => {
       const uchunks = [];
       ur.on('data', (c) => uchunks.push(c));
       ur.on('end', async () => {
@@ -592,6 +598,7 @@ function handleLogin(req, res) {
               ubody = Buffer.from(injectPopup(text, usernameRaw), 'utf8');
               h['content-length'] = ubody.length;
               delete h.etag;
+              delete h['transfer-encoding']; // 同上：改写 body 后删 chunked 头
             }
           } else if (verdict === 'ok') {
             if (st.fails !== 0) { st.fails = 0; saveFreeze(); }
@@ -628,10 +635,10 @@ function handleLogin(req, res) {
 // 2026-10-28 热修：本函数同样先做封禁判定，封禁优先于冻结。
 function serveFrozenVerify(req, res, body, usernameRaw, passwordRaw, key, ip) {
   // 前端传入的 passwordRaw 已在调用方解析，可用于封禁二次验密
-  const headers = Object.assign({}, req.headers, { host: '127.0.0.1:8443', 'content-length': body.length });
+  const headers = Object.assign({}, req.headers, { host: MC_HOST + ':' + MC_PORT, 'content-length': body.length });
   delete headers.connection;
   delete headers['accept-encoding']; // 强制明文回程，便于判定成败
-  const up = https.request({ hostname: '127.0.0.1', port: 8443, path: '/', method: 'POST', headers, rejectUnauthorized: false }, (ur) => {
+  const up = https.request({ hostname: MC_HOST, port: MC_PORT, path: '/', method: 'POST', headers, rejectUnauthorized: false }, (ur) => {
     const uchunks = [];
     ur.on('data', (c) => uchunks.push(c));
     ur.on('end', async () => {
@@ -675,8 +682,8 @@ function serveFrozenVerify(req, res, body, usernameRaw, passwordRaw, key, ip) {
 
 // 冻结提示：回登录页 + 冻结弹窗（只在「密码正确但账号冻结」时经此返回）
 function serveFrozenPage(req, res, usernameRaw) {
-  const headers = { host: '127.0.0.1:8443', 'user-agent': req.headers['user-agent'] || 'qfremote-loginshim' };
-  const up = https.request({ hostname: '127.0.0.1', port: 8443, path: '/', method: 'GET', headers, rejectUnauthorized: false }, (ur) => {
+  const headers = { host: MC_HOST + ':' + MC_PORT, 'user-agent': req.headers['user-agent'] || 'qfremote-loginshim' };
+  const up = https.request({ hostname: MC_HOST, port: MC_PORT, path: '/', method: 'GET', headers, rejectUnauthorized: false }, (ur) => {
     const chunks = [];
     ur.on('data', (c) => chunks.push(c));
     ur.on('end', () => {
@@ -684,6 +691,7 @@ function serveFrozenPage(req, res, usernameRaw) {
       const body = Buffer.from(injectPopup(text, usernameRaw), 'utf8');
       const h = Object.assign({}, ur.headers, { 'content-length': body.length });
       delete h.etag;
+      delete h['transfer-encoding']; // 同上：改写 body 后删 chunked 头
       // 2026-10-26 热修（冻结误报）：给新控制台一个结构化信号——控制台
       // doLogin 读到 X-QF-Login-Result: frozen 即在登录页呈现冻结提示＋
       // 申诉入口，不再把冻结误报成「账号或密码不正确」。
@@ -705,8 +713,8 @@ function serveFrozenPage(req, res, usernameRaw) {
 // —— 通用转发：记住用户的控制台流量（含普通请求，流式透传） ——
 function handleGeneric(req, res, isLogout) {
   const marked = hasMarker(req);
-  const headers = Object.assign({}, req.headers, { host: '127.0.0.1:8443' });
-  const up = https.request({ hostname: '127.0.0.1', port: 8443, path: req.url, method: req.method, headers, rejectUnauthorized: false }, (ur) => {
+  const headers = Object.assign({}, req.headers, { host: MC_HOST + ':' + MC_PORT });
+  const up = https.request({ hostname: MC_HOST, port: MC_PORT, path: req.url, method: req.method, headers, rejectUnauthorized: false }, (ur) => {
     const h = Object.assign({}, ur.headers);
     if (isLogout) {
       appendCookie(h, MARKER_CLEAR);
@@ -722,15 +730,15 @@ function handleGeneric(req, res, isLogout) {
 
 // —— WebSocket 透传：记住用户的控制台长连接（原始字节管道，不解析） ——
 server.on('upgrade', (req, socket, head) => {
-  const upstream = tls.connect({ host: '127.0.0.1', port: 8443, rejectUnauthorized: false }, () => {
+  const upstream = tls.connect({ host: MC_HOST, port: MC_PORT, rejectUnauthorized: false }, () => {
     const lines = [req.method + ' ' + req.url + ' HTTP/' + req.httpVersion];
     let hostWritten = false;
     for (let i = 0; i < req.rawHeaders.length; i += 2) {
       const k = req.rawHeaders[i], v = req.rawHeaders[i + 1];
-      if (k.toLowerCase() === 'host') { lines.push('Host: 127.0.0.1:8443'); hostWritten = true; }
+      if (k.toLowerCase() === 'host') { lines.push('Host: ' + MC_HOST + ':' + MC_PORT); hostWritten = true; }
       else lines.push(k + ': ' + v);
     }
-    if (!hostWritten) lines.push('Host: 127.0.0.1:8443');
+    if (!hostWritten) lines.push('Host: ' + MC_HOST + ':' + MC_PORT);
     upstream.write(lines.join('\r\n') + '\r\n\r\n');
     if (head && head.length) upstream.write(head);
     upstream.pipe(socket);
@@ -1084,6 +1092,6 @@ async function handleResetPost(req, res, p) {
     pageShell('修改密码', '<div class="err">' + esc(message) + '</div>'));
 }
 
-server.listen(8450, '127.0.0.1', () => {
-  console.log('qfremote-loginshim listening on 127.0.0.1:8450');
+server.listen(SHIM_PORT, '127.0.0.1', () => {
+  console.log('qfremote-loginshim listening on 127.0.0.1:' + SHIM_PORT);
 });
