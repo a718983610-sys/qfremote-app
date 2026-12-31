@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "title": "站长11项议题：#1/#2/#3/#8/#9/#10 非执行治理决议矩阵",
+  "observed_date": "2026-12-31",
+  "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "prior_partial_lock": "4af16cc6ce3072c4838e4c31d481a5ce81243bf2",
+  "record_kind": "NON_OPERATIONAL_GOVERNANCE_EVIDENCE",
+  "scope": {
+    "handled_rows": [
+      1,
+      2,
+      3,
+      8,
+      9,
+      10
+    ],
+    "other_rows": "另线独立核验，不在此重复；#7 官网来源由专线接手",
+    "formal_acceptance": {
+      "passed": 0,
+      "total": 8
+    },
+    "target": "3.0.0 Windows/Android/Web；Apple 3.0.1 后置"
+  },
+  "execution_authority": {
+    "production_deploy": false,
+    "merge_main": false,
+    "actual_build_or_install": false,
+    "remote_capability_change": false,
+    "permission_or_f20_relaxation": false,
+    "license_freeze_replacement": false,
+    "production_delete_armed": false,
+    "mc_change": false,
+    "signing": false,
+    "send_feedback": false
+  },
+  "historical_ci": [
+    {
+      "run_id": 52783028541,
+      "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+      "status": "completed",
+      "conclusion": "success",
+      "formal": false
+    },
+    {
+      "run_id": 52339369918,
+      "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+      "status": "completed",
+      "conclusion": "success",
+      "formal": false
+    },
+    {
+      "run_id": 52851824113,
+      "head": "646b15e1eb07a6ceb6cf49f91da7e30b27be4851",
+      "status": "completed",
+      "conclusion": "success",
+      "formal": false
+    },
+    {
+      "run_id": 52863806241,
+      "head": "8b159d2acb4fa1fcba6d429a48e93bae90f51fa7",
+      "status": "completed",
+      "conclusion": "success",
+      "formal": false
+    },
+    {
+      "run_id": 52898290623,
+      "head": "4af16cc6ce3072c4838e4c31d481a5ce81243bf2",
+      "status": "completed",
+      "conclusion": "success",
+      "formal": false
+    }
+  ],
+  "source_attachments": {
+    "first": {
+      "filename": "qfremote-feedback-deletion-20261228.zip",
+      "bytes": 17425,
+      "archive_sha256": "918be414163a937ad082dc265d7c1990c7b188fb676a4bab65ed0790b6cf5020",
+      "report_sha256": "552f459a09225b5ac4bc59d3191a904778e42a0be079c8fd6661cd92dde21594",
+      "observed_from": "用户原附件，云端只读报告与身份核验；未执行任何包内代码"
+    },
+    "second": {
+      "filename": "qfremote-feedback-deletion2-20261228.zip",
+      "bytes": 21759,
+      "archive_sha256": "e4df4a950a09f0219c20a1c87192d90ba803e28602614d9e4eaf902a13e718fb",
+      "report_sha256": "d60877a7ce7b19e659f3e497e2836626a7f32c206d4661269a2fd7890bd8a679",
+      "manifest_identity": {
+        "matched": 7,
+        "total": 7
+      },
+      "observed_from": "用户原附件，云端只读报告且逐件哈希；未执行、未读取包内程序内容"
+    },
+    "ci_scope": "附件原件不入公开仓。CI核验记录结构与边界；附件身份结果来自本轮独立云端读证，不称CI复开。"
+  },
+  "rows": [
+    {
+      "number": 1,
+      "title": "Android Stage A 版本与审批边界",
+      "status": "HOLD",
+      "observed_android_manifest": [
+        {
+          "head": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+          "blob": "4ce9df1b8308d438b9204f7a3f6140617bd6eb8d",
+          "version": "version: 3.0.0+30000"
+        },
+        {
+          "head": "533156cb898c2c165b5570f898217a4cb2a621d8",
+          "blob": "cbdf34d5aa01cef594e104aeaf7f898b9f50afb5",
+          "version": "version: 3.0.0+30000"
+        },
+        {
+          "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+          "blob": "cbdf34d5aa01cef594e104aeaf7f898b9f50afb5",
+          "version": "version: 3.0.0+30000"
+        },
+        {
+          "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+          "blob": "83c565c98596d4bb8fff7111cf39dc009e498c71",
+          "version": "version: 3.0.0+30001"
+        }
+      ],
+      "owner_current_direction": "当前请求限定 versionCode 30001 与 Stage A 审批范围；不扩展成 Stage B/正式签名发布许可。",
+      "requested_version_code": 30001,
+      "prior_head_with_requested_version": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+      "historic_analysis_ci": 52783028541,
+      "historic_unsigned_ci": 52339369918,
+      "stage_a_separate_approved_frozen_head_original": null,
+      "stage_a_current_same_head_acceptance_evidence": null,
+      "stage_b_authorized": false,
+      "decision": "只确认不同历史头的版本字段及请求边界，不倒填审批、不把异头分析或旧未签名包算完成。",
+      "missing": [
+        "Stage A 具体冻结头与对应审批原件、同头原始验收材料",
+        "Stage B 无批准，停止在阶段边界"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "Web license 字节识别与新冻结争议",
+      "status": "HOLD",
+      "identities": [
+        {
+          "head": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+          "blob": "fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37",
+          "bytes": 159347,
+          "sha256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077",
+          "role": "CURRENT_FROZEN_PRESERVE"
+        },
+        {
+          "head": "cfec8cf3bb07cb1b5fd7523b2203df738d37084c",
+          "blob": "cc8c816e40a0a9375159cfe8f68682a5ccc1584a",
+          "bytes": 160722,
+          "sha256": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+          "role": "WEB_CANDIDATE_NOT_ADOPTED"
+        },
+        {
+          "head": "9be09d5d73aa8a1980dd7861ff8883ba1e3da047",
+          "blob": "580808b5d1badb876ce92e31fa1dfaa87f9b53bf",
+          "bytes": 155659,
+          "sha256": "fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322",
+          "role": "OTHER_WEB_HISTORICAL_NOT_ADOPTED"
+        }
+      ],
+      "reported_short_identifier": "d4dbd22f",
+      "identifier_resolved_as": "SHA256 prefix (not a commit ID)",
+      "candidate_full_sha256": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+      "new_freeze_approved": false,
+      "web_scope_approval_original": null,
+      "decision": "新候选字节身份已由原始Git blob哈希确认；另一树是不同历史身份。当前唯一维持现冻原件。不同哈希不等同于行为结论，新冻结范围和独立行为审查须另行决定，不回填或覆盖。",
+      "missing": [
+        "新冻结范围、审批原件、同版独立行为及授权边界审查依据"
+      ]
+    },
+    {
+      "number": 3,
+      "title": "F20 与连接审计决策边界",
+      "status": "HOLD",
+      "approved_f20_decision_original": null,
+      "proposed_connection_audit_parent_reported": 38,
+      "independently_accepted_count": null,
+      "existing_guards_preserved": true,
+      "legacy_route_allow_authorized": false,
+      "decision": "不改现有安全判据、不降44项防护，保留经明确同意、撤销和受控的失败闭合；本轮不授权旧通道或替代控制。38为父线提案，不是独立验收数。",
+      "lookup": "默认仓代码搜索与分支名搜索 F20 未命中可识别审批原件；附件标题搜索无原件命中。",
+      "missing": [
+        "签认的F20决策原件及固定版本、独立安全证据。无原件不改变既有口径。"
+      ]
+    },
+    {
+      "number": 8,
+      "title": "反馈合成证据与真实同号送达分账",
+      "status": "HOLD",
+      "historical_candidate_head": "646b15e1eb07a6ceb6cf49f91da7e30b27be4851",
+      "historic_offline_ci": 52851824113,
+      "attachment_report_claims": "原附件二记录隔离4项及历史人工同号对账陈述；属于历史证据，不等同本轮真实端到端。",
+      "new_real_feedback_submitted": false,
+      "new_real_arrival_independently_verified": false,
+      "new_real_failure_paths_independently_verified": false,
+      "decision": "合成/离线、服务端接收与实际送达分别记账。真实生产同号原证与独立接收缺失，不报闭环，不发送新反馈。",
+      "missing": [
+        "同版独立真实送达/未送达原证、同编号关联及批准的验收记录；不得以合成回执抵账"
+      ]
+    },
+    {
+      "number": 9,
+      "title": "注销治理 G1-G9 与12范围分账",
+      "status": "HOLD",
+      "numbered_g_decision_originals": [
+        {
+          "id": "G1",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G2",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G3",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G4",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G5",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G6",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G7",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G8",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        },
+        {
+          "id": "G9",
+          "status": "HOLD_ORIGINAL_MISSING",
+          "exact_text": null,
+          "approval_source": null,
+          "reason": "原编号对应的治理决议及批准原件未找到；历史12条编号不能替代G号"
+        }
+      ],
+      "history_scope_report": {
+        "listed": 8,
+        "missing_or_pending": 4,
+        "total": 12,
+        "source": "2026-12-28第二份用户原附件REPORT.md；只代表历史清单状态"
+      },
+      "formal_scope_acceptance": {
+        "passed": 0,
+        "total": 12
+      },
+      "production_armed": false,
+      "decision": "只登记同一账号本人明确行为、必要的合规记录及审计留存、防止误删和现有安全限制不因注销自动失效；范围争议不代为扩大删除，G号不臆配。",
+      "lookup": "原附件两份REPORT.md逐读仅见12范围数表，未有G1-G9原编号决议；当前授权仓默认分支搜索及附件标题检索亦未找到该组原件。",
+      "missing": [
+        "G1至G9逐号原决议、有效审批链与对象/留存边界",
+        "同版本12范围独立验证原件；当前0/12；生产执行未武装"
+      ]
+    },
+    {
+      "number": 10,
+      "title": "Windows 变更与回滚治理顺序",
+      "status": "HOLD",
+      "candidate_head": "88dc02bd2a6b3ec6f2a4bc4e9f7d727af35e706d",
+      "earlier_evidence_head": "80e254930d3098c10ffa82232e31344c6047533b",
+      "father_reported_rollback": "9/9 parent report only",
+      "father_reported_missing_material": "node.exe parent report only",
+      "independent_install_lifecycle": {
+        "passed": 0,
+        "total": 5
+      },
+      "decision": "固定候选、明确同版构建件与责任边界，再独立核验生命周期和回滚证据；确认审批链及正式范围后另行决定。该顺序仅治理条件，不是施工/安装/部署步骤。",
+      "missing": [
+        "确切同版安装件完整身份、授权证据、独立生命周期与回滚原证；父线9/9原件待核，不以自报抵独立"
+      ]
+    }
+  ],
+  "safety_summary": {
+    "preserve_current_frozen_bytes": true,
+    "unchanged_access_controls": true,
+    "no_new_formal_pass": true,
+    "unverified_parent_reports_are_not_accepted": true
+  }
+}
