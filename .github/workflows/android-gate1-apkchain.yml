@@ -13,6 +13,7 @@ on:
       - '.github/workflows/android-gate1-apkchain.yml'
       - '.github/scripts/gate1ci-*.sh'
       - '.github/scripts/gate1ci-*.cjs'
+      - 'android-app/lib/ui/product_native_page.dart'
 
 permissions:
   contents: read

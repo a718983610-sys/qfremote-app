@@ -132,11 +132,18 @@ final class _ProductSurfaceState extends State<_ProductSurface>
   QfrNativeProductPort get _port => _binding.port;
   bool get _live => mounted && !_disposed;
 
+  static bool _isFront(AppLifecycleState? state) =>
+      state == AppLifecycleState.resumed ||
+      state == AppLifecycleState.inactive;
+
   @override
   void initState() {
     super.initState();
     final binding = WidgetsBinding.instance;
-    _front = binding.lifecycleState == AppLifecycleState.resumed;
+    // inactive = visible but unfocused (e.g. the native credential
+    // dialog). It must stay "front": treating it as background cancels
+    // the very sign-in the dialog is collecting credentials for.
+    _front = _isFront(binding.lifecycleState);
     binding.addObserver(this);
     unawaited(_probe());
   }
@@ -791,7 +798,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       _logout();
       return;
     }
-    final front = state == AppLifecycleState.resumed;
+    final front = _isFront(state);
     if (front == _front) return;
     _front = front;
     if (!front) {
