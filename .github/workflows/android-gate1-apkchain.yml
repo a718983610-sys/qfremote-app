@@ -139,7 +139,7 @@ jobs:
           cores: 4
           ram-size: 4096
           disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -writable-system
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -writable-system -dns-server 10.0.2.2
           script: bash .github/scripts/gate1ci-ui.sh
       - name: 上传证据
         if: always()
