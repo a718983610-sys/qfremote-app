@@ -13,27 +13,41 @@ uidump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   log "ui $1 texts: $(tr '\n' ' ' < "$EV/ui-$1-texts.txt" 2>/dev/null | head -c 400)"; }
 tap_text(){ # regex tag
   uidump "$2-pre"
-  XY=$(python3 - "$EV/ui-$2-pre.xml" "$1" <<'PY'
+  XY=$(python3 - "$EV/ui-$2-pre.xml" "$1" <<'PYEOF'
 import re,sys
 try: x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
 except Exception: x=''
-for m in re.finditer(r'(?:text|content-desc)="([^"]*)"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x):
-    if re.search(sys.argv[2],m.group(1)):
-        a,b,c,d=map(int,m.groups()[1:]); print((a+c)//2,(b+d)//2); break
-PY
+cands=[]
+for node in re.findall(r'<node [^>]*>',x):
+    def attr(k):
+        m=re.search(k+r'="([^"]*)"',node); return m.group(1) if m else ''
+    label=attr('text') or attr('content-desc')
+    b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',node)
+    if label and b and re.search(sys.argv[2],label):
+        a,bb,c,d=map(int,b.groups())
+        if c>a and d>bb:
+            cands.append((attr('clickable')=='true',(c-a)*(d-bb),(a+c)//2,(bb+d)//2))
+if cands:
+    cands.sort(key=lambda z:(not z[0],z[1]))
+    print(cands[0][2],cands[0][3])
+PYEOF
 )
   if [ -z "$XY" ]; then log "tap_text $2 NOT FOUND /$1/"; return 1; fi
   log "tap_text $2 xy=$XY"; adb shell input tap $XY; sleep 3; return 0; }
 field_xy(){ # nth EditText in dump file
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$1" "$2" <<'PYEOF'
 import re,sys
 try: x=open(sys.argv[1],encoding='utf-8',errors='ignore').read()
 except Exception: x=''
-eds=re.findall(r'class="android\.widget\.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+eds=[]
+for node in re.findall(r'<node [^>]*>',x):
+    if 'class="android.widget.EditText"' in node:
+        b=re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',node)
+        if b: eds.append(tuple(map(int,b.groups())))
 i=int(sys.argv[2])
 if i<len(eds):
-    a,b,c,d=map(int,eds[i]); print((a+c)//2,(b+d)//2)
-PY
+    a,b,c,d=eds[i]; print((a+c)//2,(b+d)//2)
+PYEOF
 }
 login_ui(){ # user pass tag expect_ok
   tap_text '重新登录' "$3-relogin" || true
@@ -142,7 +156,7 @@ if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-02-a-after-t
 # --- logout A, login B (switch account) ---
 tap_text '退出登录' 03-logout-a || tap_text '退出并返回登录' 03-logout-a2 || true
 sleep 5; shot 03-after-logout-a; uidump 03-after-logout-a
-grep -q '重新登录' "$EV/ui-03-after-logout-a-texts.txt" && verdict logout-a 1 "" || verdict logout-a 0 ""
+if grep -q '重新登录以查看设备' "$EV/ui-03-after-logout-a-texts.txt" && grep -qE '暂无可查看设备|退出登录' "$EV/ui-02-a-after-texts.txt"; then verdict logout-a 1 ""; else verdict logout-a 0 ""; fi
 login_ui "$B_USER" "$B_PASS" 04-b
 if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-04-b-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-04-b-after-texts.txt"; then
   verdict login-b-switch 1 ""; else verdict login-b-switch 0 "see ui-04-b-after-texts"; fi
