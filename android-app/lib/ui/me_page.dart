@@ -19,7 +19,7 @@ class MePage extends StatefulWidget {
   final String? fallbackUser;
   final Future<PointsInfo?> Function() fetchPoints;
 
-  /// B7 返修：积分拉取遇 401/403（登录已过期）时为真——「我的」页显示
+  /// B7 返修：积分拉取遇 401（登录已过期）时为真——「我的」页显示
   /// 「登录已过期，请重新登录」＋重新登录入口，不再只显示空白占位。
   final bool authDead;
 

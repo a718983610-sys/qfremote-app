@@ -1,7 +1,4 @@
-import 'dart:convert';
-import 'dart:io';
-
-import '../core/client_header.dart';
+import 'account_http.dart';
 import '../core/license.dart';
 import '../core/svc_urls.dart';
 import 'points.dart' show ConsoleCookieProvider;
@@ -20,9 +17,6 @@ class LicenseClient {
   /// 客户端版本头取值（B24）：主页注入 PackageInfo 读到的包版本。
   final String? clientVersion;
 
-  /// 最近一次 401/403 的时间（B7：许可拉取同样区分登录已死与网络不通）。
-  DateTime? lastAuthFailureAt;
-
   LicenseClient({required this.cookieProvider, SvcUrls? urls, this.clientVersion})
       : urls = urls ?? SvcUrls.instance;
 
@@ -33,42 +27,10 @@ class LicenseClient {
     String url, {
     Map<String, dynamic>? jsonBody,
     bool withCookie = true,
-  }) async {
-    String? cookie;
-    if (withCookie) {
-      cookie = await cookieProvider();
-      if (cookie == null || cookie.isEmpty) return null;
-    }
-    HttpClient? client;
-    try {
-      client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 8);
-      final uri = Uri.parse(url);
-      final req = method == 'POST'
-          ? await client.postUrl(uri).timeout(const Duration(seconds: 8))
-          : await client.getUrl(uri).timeout(const Duration(seconds: 8));
-      applyClientVersionHeader(req, version: clientVersion);
-      if (cookie != null) req.headers.set(HttpHeaders.cookieHeader, cookie);
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      if (jsonBody != null) {
-        req.headers.contentType = ContentType.json;
-        req.write(jsonEncode(jsonBody));
-      }
-      final res = await req.close().timeout(const Duration(seconds: 8));
-      final body = await res
-          .transform(utf8.decoder)
-          .join()
-          .timeout(const Duration(seconds: 8));
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        lastAuthFailureAt = DateTime.now();
-      }
-      return (res.statusCode, body);
-    } catch (_) {
-      return null;
-    } finally {
-      client?.close(force: true);
-    }
-  }
+  }) => accountRequest(
+    method, url, cookieProvider: withCookie ? cookieProvider : null,
+    clientVersion: clientVersion, jsonBody: jsonBody,
+  );
 
   /// 会话建立后立即上报设备码（契约 §3 写死时机，先于任何设备连接动作）。
   Future<DeviceReportResult?> deviceReport(String deviceCode) async {
@@ -79,7 +41,7 @@ class LicenseClient {
   }
 
   /// 本人许可概览（付费与激活区 + 门裁决 + forceLogout 信号）。
-  /// 401/403 与网络不通都回 null——要区分两者用 [fetchLicenseMeResult]
+  /// 401 与网络不通都回 null——要区分两者用 [fetchLicenseMeResult]
   ///（B7 返修：带 authDead 标记）。
   Future<LicenseMe?> fetchLicenseMe() async {
     final r = await fetchLicenseMeResult();
@@ -87,14 +49,14 @@ class LicenseClient {
   }
 
   /// 本人许可概览（带鉴权标记版，B7）：
-  /// authDead=true＝服务端明确回了 401/403（登录已过期），调用方据此
+  /// authDead=true＝服务端明确回了 401（登录已过期），调用方据此
   /// 显示「登录已过期，请重新登录」＋重新登录入口，而非空白占位；
   /// me==null 且 authDead==false＝网络不通/其他失败，按旧口径处理。
   /// [fetchLicenseMe] 保持旧签名供未认标记的调用方继续用（向后兼容）。
   Future<({LicenseMe? me, bool authDead})> fetchLicenseMeResult() async {
     final r = await _send('GET', '${urls.licenseApiBase}/api/me');
     if (r == null) return (me: null, authDead: false);
-    if (r.$1 == 401 || r.$1 == 403) {
+    if (r.$1 == 401) {
       return (me: null, authDead: true);
     }
     if (r.$1 != 200) return (me: null, authDead: false);

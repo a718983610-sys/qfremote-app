@@ -130,3 +130,22 @@ test('D07 a stalled handshake or node list has one 8 s budget and releases every
   for(let i=0;i<40 && upstream.clients.size;i++)await new Promise(r=>setTimeout(r,10));
   assert.equal(upstream.clients.size,0);
 });
+
+test('A07 upstream loss cannot impersonate an expired mobile login or run a heartbeat',async()=>{
+  for (const route of ['/license/api/me','/points/api/me','/points/api/heartbeat']) {
+    const request = id => fetch(origin+route, {
+      method:route.endsWith('/heartbeat')?'POST':'GET',
+      headers:{cookie:'xid='+id+'; xid.sig=fixture'},
+    });
+    const interrupted = await request('offline');
+    assert.equal(interrupted.status,503,route);
+    const body = await interrupted.json();
+    assert.equal(body.code,'SESSION_CHECK_UNAVAILABLE');
+    assert.equal(body.forceLogout,undefined);
+    assert.equal(body.user,undefined);
+    assert.equal((await request('reject')).status,401,route);
+    const accepted = await request('cold');
+    assert.equal(accepted.status,200,route);
+    assert.equal((await accepted.json()).ok,true);
+  }
+});

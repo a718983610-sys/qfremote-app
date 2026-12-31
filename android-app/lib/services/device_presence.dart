@@ -1,13 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
-import '../core/client_header.dart';
 import '../core/constants.dart';
 import '../core/session_stage.dart';
 import '../core/svc_urls.dart';
 import 'points.dart' show ConsoleCookieProvider;
-import 'probe.dart' show trustedHttpClient;
+import 'account_http.dart';
 
 /// 设备预检与会话快照校验（2.4.5，A5/A7/A9）——原生 HTTP 层。
 ///
@@ -16,13 +13,17 @@ import 'probe.dart' show trustedHttpClient;
 /// 出参 {ok, code, nodeid, name, online, fresh, lastAgentPong,
 /// lastAgentPongAgeMs, serverTime}，code 为 ONLINE/STALE/OFFLINE/
 /// NOT_FOUND/TIMEOUT/UNKNOWN。
-/// QF-07（3.0.0 中组）：服务端明确说登录已过期（401/403），与网络不通
+/// QF-07（3.0.0 中组）：服务端明确说登录已过期（401），与网络不通
 /// 不是一回事——调用方须弹「登录已过期」而不是「设备离线」。
 class AuthExpiredException implements Exception {
   final int statusCode;
   const AuthExpiredException(this.statusCode);
   @override
   String toString() => 'AuthExpiredException(HTTP $statusCode)';
+}
+
+class PresenceAccessDenied implements Exception {
+  const PresenceAccessDenied();
 }
 
 class DevicePresenceClient {
@@ -37,65 +38,50 @@ class DevicePresenceClient {
   /// 打开会话前预检：失败（offline/timeout）时调用方不挂 iframe，
   /// 直接弹原生卡（见 session_stage.classifyPreflight）。
   /// 返回 null＝接口本身没在 8 秒内给可信结论（按 PREFLIGHT_TIMEOUT 计）。
-  /// QF-07：401/403 不再吞成 null，改抛 [AuthExpiredException]，调用方
-  /// 按「登录已过期」出卡；其他非 200 与异常仍返回 null（网络不通）。
+  /// 401 要求重新登录。403 表示本次访问被拒，保留当前登录。
   Future<DevicePresence?> fetchPresence(String nodeid) async {
-    final cookie = await cookieProvider();
-    final client = trustedHttpClient(connectionTimeout: timeout);
+    final result = await accountRequest(
+      'GET',
+      '$kServerOrigin/api/device/presence?nodeid=${Uri.encodeQueryComponent(bareNodeId(nodeid))}',
+      cookieProvider: cookieProvider,
+      timeout: timeout,
+    );
+    if (result == null) return null;
+    if (result.$1 == 401) throw const AuthExpiredException(401);
+    if (result.$1 == 403) throw const PresenceAccessDenied();
+    if (result.$1 != 200) return null;
     try {
-      final uri = Uri.parse(
-          '$kServerOrigin/api/device/presence?nodeid=${Uri.encodeQueryComponent(bareNodeId(nodeid))}');
-      final req = await client.getUrl(uri).timeout(timeout);
-      applyClientVersionHeader(req);
-      if (cookie != null && cookie.isNotEmpty) {
-        req.headers.set(HttpHeaders.cookieHeader, cookie);
-      }
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      final res = await req.close().timeout(timeout);
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        throw AuthExpiredException(res.statusCode);
-      }
-      if (res.statusCode != 200) return null;
-      final body = await res.transform(utf8.decoder).join().timeout(timeout);
-      return DevicePresence.parse(body);
-    } catch (e) {
-      if (e is AuthExpiredException) rethrow;
+      return DevicePresence.parse(result.$2);
+    } catch (_) {
       return null;
-    } finally {
-      client.close(force: true);
     }
   }
 }
 
-/// 会话快照校验结果（A7）：恢复链先验快照，死了就跳过 6 秒等待。
-enum SnapshotCheck { alive, authDead, unreachable }
+enum SnapshotCheck { alive, authDead, accessDenied, unreachable }
 
-/// 验快照：带快照 cookie 调一次轻量接口（许可 /api/me，8 秒超时）。
-/// 401/403＝快照已死（服务端已撤销/过期），直接走凭据登录；
-/// 200＝快照还活着，才塞 cookie + reload；其他/异常＝unreachable，
-/// 按旧口径走一次快照恢复（不断网时不误判）。
+/// Only an explicit 401 can invalidate stored credentials. A permission
+/// denial stops this attempt without resubmitting a password or cookie.
 Future<SnapshotCheck> verifySnapshotAlive(
   String cookieHeader, {
   Duration timeout = const Duration(seconds: 8),
 }) async {
-  final client = trustedHttpClient(connectionTimeout: timeout);
-  try {
-    final req = await client
-        .getUrl(Uri.parse('${SvcUrls.instance.licenseApiBase}/api/me'))
-        .timeout(timeout);
-    applyClientVersionHeader(req);
-    req.headers.set(HttpHeaders.cookieHeader, cookieHeader);
-    req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-    final res = await req.close().timeout(timeout);
-    await res.drain<void>().timeout(timeout);
-    if (res.statusCode == 200) return SnapshotCheck.alive;
-    if (res.statusCode == 401 || res.statusCode == 403) {
-      return SnapshotCheck.authDead;
+  final result = await accountRequest(
+    'GET',
+    '${SvcUrls.instance.licenseApiBase}/api/me',
+    cookieProvider: () async => cookieHeader,
+    timeout: timeout,
+  );
+  if (result == null) return SnapshotCheck.unreachable;
+  if (result.$1 == 401) return SnapshotCheck.authDead;
+  if (result.$1 == 403) return SnapshotCheck.accessDenied;
+  if (result.$1 == 200) {
+    try {
+      final data = jsonDecode(result.$2);
+      if (data is Map && data['ok'] == true) return SnapshotCheck.alive;
+    } catch (_) {
+      return SnapshotCheck.unreachable;
     }
-    return SnapshotCheck.unreachable;
-  } catch (_) {
-    return SnapshotCheck.unreachable;
-  } finally {
-    client.close(force: true);
   }
+  return SnapshotCheck.unreachable;
 }

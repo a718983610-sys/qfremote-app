@@ -261,7 +261,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _offlineRetryStopped = false;
   int _licenseRetryCount = 0; // B21：许可门失败重试次数（上限 3）
   Timer? _licenseRetryTimer;
-  /// B7 返修：最近一次许可/积分拉取是否明确遇到 401/403（登录已过期）。
+  /// B7 返修：最近一次许可/积分拉取是否明确遇到 401（登录已过期）。
   /// 为真时「我的」页与许可区显示「登录已过期，请重新登录」＋重新登录
   /// 入口，不再显示空白占位；成功拉取后清掉。
   bool _meAuthDead = false;
@@ -408,26 +408,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 常驻构建，其许可区与积分会在未登录时也急切拉取、成对空打 401。
   /// 未检出登录（chrome 未出现）前一律不发请求、按无数据处理；登录检出
   /// 后 MePage 随 chrome 翻转重建（build 里 key 绑定），届时再真拉。
-  /// B7 返修：用带 authDead 标记的 fetchMeResult——401/403 时记
+  /// B7 返修：用带 authDead 标记的 fetchMeResult——401 时记
   /// _meAuthDead（「我的」页据此显示「登录已过期，请重新登录」），
   /// 网络不通时不置标记（仍按旧口径显示「—」）。
   Future<PointsInfo?> _fetchPointsWhenLoggedIn() async {
     if (!_chromeVisible) return null;
     final r = await _extService.fetchMeResult();
-    // 只有本次取不到数据时才按 401/403 置过期标记；取到了就清标记。
-    final dead = r.info == null &&
-        (r.authDead || _isRecentAuthFailure(_extService.lastAuthFailureAt));
+    // 只有本次取不到数据时才按 401 置过期标记；取到了就清标记。
+    final dead = r.info == null && r.authDead;
     if (mounted && dead != _meAuthDead) {
       setState(() => _meAuthDead = dead);
     }
     return r.info;
   }
-
-  /// 最近 5 分钟内有过 401/403 记录（lastAuthFailureAt 的调用方读取，
-  /// B7：新标记之外的第二路判定，供未走 Result 的旧调用方兜底）。
-  bool _isRecentAuthFailure(DateTime? at) =>
-      at != null &&
-      DateTime.now().difference(at) < const Duration(minutes: 5);
 
   /// 登录已过期后的重新登录入口（B7）：只清会话快照（不碰已存凭据），
   /// 重开恢复轮走凭据静默登录；恢复链试完仍不行就露登录页（桥会回填
@@ -643,7 +636,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (cookie == null) return;
     _heartbeatTicks++;
     final signal = await _extService.heartbeatSignal();
-    // B7：连续 2 次 authDead（401/403）＝登录已死，立即触发探针复核
+    // B7：连续 2 次 authDead（401）＝登录已死，立即触发探针复核
     // （不等 60 秒定时器），并清掉本地会话快照（防过期快照下一轮又被
     // 拿去撞，见 A7）；网络不通（null）只安静跳过，绝不误清快照。
     if (signal != null && signal.status == AuthStatus.authDead) {
@@ -770,14 +763,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
       }
-      // B7 返修：用带 authDead 标记的 fetchLicenseMeResult——401/403
+      // B7 返修：用带 authDead 标记的 fetchLicenseMeResult——401
       // 时记 _licenseAuthDead（许可区据此显示「登录已过期，请重新登录」
       // ＋重新登录入口），不再只回 null 让调用方显示空白占位。
       final meResult = await _licenseService.fetchLicenseMeResult();
       final me = meResult.me;
       if (!mounted) return;
-      if (meResult.authDead ||
-          _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+      if (meResult.authDead) {
         _licenseAuthDead = true;
         if (!_licenseErrorSnacked) {
           _licenseErrorSnacked = true;
@@ -895,9 +887,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final result = await _licenseService.fetchLicenseMeResult();
     final me = result.me;
     if (!mounted) return;
-    // B7 返修：401/403 时明确报「登录已过期」，不再与网络失败混为一谈。
-    if (result.authDead ||
-        _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+    // B7 返修：401 时明确报「登录已过期」，不再与网络失败混为一谈。
+    if (result.authDead) {
       setState(() => _licenseAuthDead = true);
       _snack('登录已过期，请重新登录。');
       return;
@@ -1980,7 +1971,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       });
     }
     if (step == RecoveryStep.restoreSession) {
-      // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401/403
+      // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401
       // 即判快照已死（服务端已撤销/过期），跳过 reload()+6 秒等待，
       // 直接走凭据登录，不拖 6 秒。
       _recoveryStepText = '正在验证会话…';
@@ -1990,6 +1981,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .map((e) => '${e.key}=${e.value}')
           .join('; ');
       final check = await verifySnapshotAlive(cookieHeader);
+      if (!mounted || !_episodeRunning || _savedSession != snap) return;
+      if (check == SnapshotCheck.accessDenied) {
+        _cancelRecovery();
+        _snack('当前账号访问受限，请检查账号状态。');
+        return;
+      }
       if (check == SnapshotCheck.authDead) {
         unawaited(_sessionLog.log('snapshot-dead'));
         try {
@@ -2345,13 +2342,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final startedAt = DateTime.now();
     DevicePresence? presence;
     var timedOut = false;
-    // QF-07：401/403 是登录过期，不是网络超时——单独记，卡片按
+    // QF-07：401 是登录过期，不是网络超时——单独记，卡片按
     // authExpired 出「登录已过期」，不误导成设备离线。
     var authExpired = false;
+    var accessDenied = false;
     try {
       presence = await DevicePresenceClient(
         cookieProvider: _consoleCookieHeader,
       ).fetchPresence(nodeid).timeout(const Duration(seconds: 8));
+    } on PresenceAccessDenied {
+      accessDenied = true;
     } on AuthExpiredException {
       authExpired = true;
     } on TimeoutException {
@@ -2369,9 +2369,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 过期，立即清掉快照，不静默沿用本地钟。
       unawaited(_recheckSnapshotFreshness());
     }
-    final outcome = authExpired
-        ? PreflightOutcome.authExpired
-        : classifyPreflight(presence, timedOut: timedOut);
+    final outcome = accessDenied
+        ? PreflightOutcome.accessDenied
+        : authExpired
+            ? PreflightOutcome.authExpired
+            : classifyPreflight(presence, timedOut: timedOut);
     final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
     unawaited(_sessionLog.log(
       'session_preflight',
@@ -3737,7 +3739,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           },
                           // B2：主框 HTTP 错误可见——≥500 进离线卡；404 明确
                           // 提示「页面不存在（HTTP 404）」＋重试按钮，不静默
-                          // 展示服务端 404 页；401/403 走登录恢复链（不进
+                          // 展示服务端 404 页；401 走登录恢复链（不进
                           // 离线卡，见 B7）。
                           onReceivedHttpError: (controller, request, response) {
                             _bootLoadWatchdog?.cancel();
@@ -3752,7 +3754,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             } else if (code != null && code >= 500) {
                               _mainFrameFailed = true;
                               _enterOffline();
-                            } else if (code == 401 || code == 403) {
+                            } else if (code == 401) {
                               unawaited(_probeLogin().then((p) async {
                                 if (p != null && p.isLogin && mounted) {
                                   await _onLoginPageDetected(fromConsole: true);
@@ -3894,7 +3896,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               : '未记住此设备，下次打开需要重新登录',
                           fallbackUser: _savedCreds?.username,
                           fetchPoints: _fetchPointsWhenLoggedIn,
-                          // B7 返修：积分拉取遇 401/403 时「我的」页显示
+                          // B7 返修：积分拉取遇 401 时「我的」页显示
                           // 「登录已过期，请重新登录」＋重新登录入口。
                           authDead: _meAuthDead,
                           onRelogin: _reloginAfterAuthDead,
@@ -3916,7 +3918,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               _openShellWeb('API 密钥', '$_startUrl#apikeys'),
                           licenseSection: LicenseSection(
                             palette: _palette,
-                            // B7 返修：许可区拉取遇 401/403 时显示「登录已过期，
+                            // B7 返修：许可区拉取遇 401 时显示「登录已过期，
                             // 请重新登录」＋重新登录入口（见 LicenseSection
                             // 的 authDead/onRelogin）；成功后入口消失。
                             authDead: _licenseAuthDead,
@@ -3926,9 +3928,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               if (!_chromeVisible) return null;
                               final result = await _licenseService
                                   .fetchLicenseMeResult();
-                              final dead = result.authDead ||
-                                  _isRecentAuthFailure(_licenseService
-                                      .lastAuthFailureAt);
+                              final dead = result.authDead;
                               if (mounted && dead != _licenseAuthDead) {
                                 setState(
                                     () => _licenseAuthDead = dead);
