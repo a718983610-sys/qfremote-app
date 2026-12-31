@@ -353,7 +353,9 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
         row['audience'] != QfrNativeWire.audience ||
         row['channel'] != 'software' ||
         row['request_nonce'] != nonce ||
-        row['view_available'] != true ||
+        // view_available=false is honest when no readonly worker is
+        // provisioned; login/directory must still work, view refuses.
+        row['view_available'] is! bool ||
         login['account_id'] != session.account ||
         login['login_id'] != session.loginId ||
         login['login_generation'] != session.login.generation ||
