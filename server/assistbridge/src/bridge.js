@@ -1755,12 +1755,10 @@ class Bridge {
                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
                 else return { refreshFailed: true, cause: rr.cause };
             } else if (snap.stale === true) {
-                // UG-F03（合同 §七 7.2）：stale 完整帧触发真实共享刷新。
-                const rr = await this._requestSharedRefresh(sess, 'snapshot-stale');
-                if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-                if (rr.ok) { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); refreshed = true; }
-                else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
-                else return { refreshFailed: true, cause: rr.cause };
+                // Observation age is not a snapshot admission gate. Request
+                // refresh as a best-effort diagnostic without hiding known
+                // complete pixels or claiming a new host observation.
+                Promise.resolve(this._requestSharedRefresh(sess, 'snapshot-age-observation')).catch(() => {});
             }
             const post = ordinarySnapshotDecision(snap, kvm);
             if (post.action === 'refuse') return { stripRefused: post };
@@ -1771,14 +1769,11 @@ class Bridge {
                 this.audit.append('snapshot-generation-mismatch', { sessionId: id, snapshotGeneration: snap.sessionGeneration ?? null });
                 return { generationMismatch: true };
             }
-            // P3：截图新鲜度判定（共享合同 §四；字段由 P2 提供）。
-            // stale → 拒绝返回该帧（503 desktop-degraded，由路由后段处理），
-            // 不续命、不计数；fresh → _touch(sess, 'fresh-snapshot') 续命；
-            // 未知（P2 未并入）→ 不续命（严格口径）。
+            // Age is diagnostic. Never turn a static complete desktop into
+            // a denied snapshot; keep the original observation timestamps.
             const freshness = this._snapshotFreshness(snap);
             if (freshness.stale === true) {
                 this.audit.append('snapshot-stale', { sessionId: id, frameComplete: snap.frameComplete, refreshed });
-                return { stale: true, freshness, refreshBackoffMs };
             }
             if (freshness.fresh === true) this._touch(sess, 'fresh-snapshot');
             sess.counters.snapshot++;

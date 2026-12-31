@@ -197,18 +197,13 @@ function jpegParameters(snap) {
 // Build a snapshot record from a KVM session's snapshot() output.
 // Returns the HTTP response shape: { status, headers, jpeg }.
 // If no frame exists yet: status 'no-frame', jpeg null.
-// Statuses: 'complete' (structurally complete AND fresh),
-// 'stale' (a frame exists but is past the freshness window — the jpeg is
-// still included for P3's explicit history-diagnosis path, but the status
-// and X-Bridge-Frame-Complete='false' MUST NOT be read as a current
-// complete frame), 'partial' (frame exists, fresh, not yet quiet-complete).
+// Status 'stale' describes observation age; coverage remains a separate
+// field. A quiet desktop can retain a complete scene for hours. Missing
+// pixels still remain partial; age never fabricates new observations.
 // P2: all shared-contract §四 freshness fields are exposed as headers.
 function snapshotResponse(snap, { maxw, q } = {}) {
-    // Conservative compatibility (ruling §11.1): a stale picture is never
-    // advertised as a current complete frame to callers that only know the
-    // old frameComplete field — even when the cached frame is
-    // structurally complete.
-    const effectiveComplete = !!(snap.frameComplete && snap.frameFresh);
+    // Pixel coverage and observation age must not be conflated.
+    const effectiveComplete = snap.frameComplete === true;
     const parameters = jpegParameters(snap);
     const headers = {
         'X-Bridge-Frame-Complete': String(effectiveComplete),
