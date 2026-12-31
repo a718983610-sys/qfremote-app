@@ -49,15 +49,17 @@ if i<len(eds):
     a,b,c,d=eds[i]; print((a+c)//2,(b+d)//2)
 PYEOF
 }
-login_ui(){ # user pass tag expect_ok
+login_ui(){ # user pass tag
   tap_text '重新登录' "$3-relogin" || true
-  sleep 5; shot "$3-login-form"; uidump "$3-form"
+  sleep 4; shot "$3-login-form"; uidump "$3-form"
   XY=$(field_xy "$EV/ui-$3-form.xml" 0); [ -n "$XY" ] && adb shell input tap $XY && sleep 1
   adb shell input text "$1"; sleep 1
-  XY=$(field_xy "$EV/ui-$3-form.xml" 1); [ -n "$XY" ] && adb shell input tap $XY && sleep 1
+  # TAB to password field: tapping stale coords after keyboard shifts the
+  # dialog lands outside it and cancels the login prompt.
+  adb shell input keyevent 61; sleep 1
   adb shell input text "$2"; sleep 1
   shot "$3-filled"; uidump "$3-filled"
-  tap_text '^登录$' "$3-submit" || tap_text '登录' "$3-submit2" || true
+  tap_text '^登录$' "$3-submit" || true
   sleep 12; shot "$3-after-login"; uidump "$3-after"
 }
 A_USER=$(python3 -c "import json;print(json.load(open('$S/accounts.json'))['A']['user'])")
