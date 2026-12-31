@@ -27,9 +27,12 @@ assert.equal(itemOf('clipboard.read'), 'clipboard');
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-permission-'));
 const file = path.join(dir, 'permissions.json');
+// GAP-FIX: ledger provisioning is explicit; a missing file fails closed.
+assert.equal(createStore(file).check('alice', 'ui.click').ok, false, 'missing ledger -> fail closed');
+fs.writeFileSync(file, '{}');
 let store = createStore(file);
 assert.equal(store.get('alice').generation, 0);
-assert.equal(store.check('alice', 'ui.click').ok, true, 'no file yet -> default on');
+assert.equal(store.check('alice', 'ui.click').ok, true, 'provisioned empty ledger -> default on');
 let changed = store.set('alice', { items: { input: false } });
 assert.equal(changed.settings.items.input, false);
 assert.equal(changed.turnedOff, true);

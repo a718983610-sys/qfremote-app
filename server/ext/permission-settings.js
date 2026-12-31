@@ -85,7 +85,11 @@ function createStore(file = null) {
       }
       return Object.assign(Object.create(null), parsed);
     } catch (error) {
-      if (error && error.code === 'ENOENT') return Object.create(null);
+      // GAP-FIX 2026-12-31: a provisioned ledger that disappears must fail
+      // closed, never reopen denied accounts as default-all-open. Provisioning
+      // is explicit (create the file, e.g. {}); get/set throw, check denies,
+      // and the file is not recreated implicitly.
+      if (error && error.code === 'ENOENT') throw Error('permission-store-missing');
       throw error;
     }
   }

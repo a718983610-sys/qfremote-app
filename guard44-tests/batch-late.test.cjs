@@ -30,11 +30,11 @@ for(const reply of [{ok:true,result:{late:true}},{ok:false,timeout:true},{ok:fal
   assert.equal(res.status,200);assert.equal(res.obj.ok,true);assert.equal(res.obj.status,'CANCELLED');
   assert.equal(res.obj.steps_done,1);assert.equal(res.obj.results.length,1);
   assert.doesNotMatch(JSON.stringify(res.obj),/late/);
-  const step=real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-2-'+crypto.createHash('sha256').update(JSON.stringify({command:'ui.snapshot'})).digest('hex').slice(0,12),real.IDEM_NS.STEP);
+  const step=real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-2-'+crypto.createHash('sha256').update(JSON.stringify({device_id:'fixture-device',step:{command:'ui.snapshot'}})).digest('hex').slice(0,12),real.IDEM_NS.STEP);
   assert.equal(step.status,'FAILED');assert.equal(step.result.code,'QFR_JOB_CANCELLED'); /* ADAPT shape: no effect field live */
-  const earlier=real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-1-'+crypto.createHash('sha256').update(JSON.stringify({command:'ui.snapshot'})).digest('hex').slice(0,12),real.IDEM_NS.STEP);
+  const earlier=real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-1-'+crypto.createHash('sha256').update(JSON.stringify({device_id:'fixture-device',step:{command:'ui.snapshot'}})).digest('hex').slice(0,12),real.IDEM_NS.STEP);
   assert.equal(earlier.status,'SUCCEEDED');
-  assert.equal(real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-3-'+crypto.createHash('sha256').update(JSON.stringify({command:'ui.snapshot'})).digest('hex').slice(0,12),real.IDEM_NS.STEP),null);
+  assert.equal(real.idemLookup(key.account_id,key.key_id,'fixture-batch-001-3-'+crypto.createHash('sha256').update(JSON.stringify({device_id:'fixture-device',step:{command:'ui.snapshot'}})).digest('hex').slice(0,12),real.IDEM_NS.STEP),null);
   store.set('fixture',{master:true});
   const dup={};await route.handle(req,dup);
   assert.equal(count,2);assert.equal(dup.obj.ok,false);assert.equal(dup.obj.duplicate,true);assert.equal(dup.obj.status,'FAILED');assert.doesNotMatch(JSON.stringify(dup.obj),/late/); /* ADAPT shape */

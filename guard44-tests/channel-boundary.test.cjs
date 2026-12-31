@@ -32,11 +32,10 @@ for(const mode of ['close','throw','allowed']){
   if(mode!=='allowed')live=false;
   f.ready();
   const res=await p;
-  // GAP: live lea-core dispatchEnvelope has no beforeTransport hook, so authority
-  // loss after readiness (close/throw) does not stop the send: 1 send, ok:true.
-  // Integrate lineage: 0 sends, ok:false.
-  assert.equal(f.count(),1);
-  assert.equal(res.ok,true);
+  // GAP-FIX: beforeTransport honored at transport write; authority loss
+  // after readiness (close/throw) stops the send: 0 sends, ok:false.
+  assert.equal(f.count(),mode==='allowed'?1:0);
+  assert.equal(res.ok,mode==='allowed');
   assert.equal(f.channel._test.svc.pending.size,0);
  });
 }

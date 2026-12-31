@@ -37,13 +37,11 @@ for(const batch of [false,true]) {
   const route=createLeaRoutes(core,{nodeOnline:async()=>true},{permissionStore:store,sendJson:(res,status,obj)=>Object.assign(res,{status,obj}),readJsonBody:async req=>req.body});
   const req={method:'POST',url:'/api/lea/v1/'+(batch?'batches':'execute'),headers:{'idempotency-key':'fixture-cache-002'},body:{device_id:'fixture-device',...(batch?{steps:[{command:'ui.snapshot'}]}:{command:'ui.snapshot'})}};
   const first={};await route.handle(req,first);assert.equal(first.obj.ok,true);
-  // GAP: live idempotency binding ignores device_id change: same key + different
-  // device returns the cached receipt (200 duplicate, historical payload).
-  // Integrate lineage rejects both changes 409. Command change is rejected live,
-  // with code QFR_LEA_IDEMPOTENT_MISMATCH (name differs from integrate).
+  // GAP-FIX: idempotency fingerprint binds device_id; same key + different
+  // device is rejected 409, historical payload not replayed.
   const devDiff={};await route.handle({...req,body:{...req.body,device_id:'different-fixture'}},devDiff);
-  assert.equal(devDiff.status,200);assert.equal(devDiff.obj.duplicate,true);
-  assert.match(JSON.stringify(devDiff.obj),/historical-screen/);
+  assert.equal(devDiff.status,409);assert.equal(devDiff.obj.code,'QFR_LEA_IDEMPOTENT_MISMATCH');
+  assert.doesNotMatch(JSON.stringify(devDiff.obj),/historical-screen/);
   const blocked={};await route.handle({...req,body:{...req.body,...(batch?{steps:[{command:'sys.info'}]}:{command:'sys.info'})}},blocked);
   assert.equal(blocked.status,409);assert.equal(blocked.obj.code,'QFR_LEA_IDEMPOTENT_MISMATCH');
   assert.doesNotMatch(JSON.stringify(blocked.obj),/historical-screen/);

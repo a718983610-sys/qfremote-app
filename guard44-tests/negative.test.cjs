@@ -27,7 +27,6 @@ test('cancelled task cannot become successful due to late result',t=>{
  assert.equal(core.cancelRunningJobs('fixture','QFR_PERMISSION_OFF').cancelled,1) /* ADAPT shape */;
  assert.equal(core.getJob(j.job_id).status,'CANCELLED');
  core.updateJob(j.job_id,{status:'SUCCEEDED',result:{fixture:true}});
- // GAP: live updateJob resurrects a CANCELLED job to SUCCEEDED (no terminal
- // guard). Integrate lineage keeps CANCELLED.
- assert.equal(core.getJob(j.job_id).status,'SUCCEEDED');
+ // GAP-FIX: terminal guard keeps CANCELLED; late result cannot resurrect.
+ assert.equal(core.getJob(j.job_id).status,'CANCELLED');
 });

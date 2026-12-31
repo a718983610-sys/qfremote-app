@@ -407,7 +407,16 @@ function createLeaRoutes(core, channel, deps) {
         denied = {status:409, code:'QFR_JOB_CANCELLED', msg:'任务已停止。'};
         return false;
       }
-      const auth = core.admit({key, deviceId:job.device_id, command:env.command,
+      // GAP-FIX 2026-12-31: re-verify latest key authority (missing /
+      // revoked / binding changed) at every boundary, not the stale key
+      // captured at admission.
+      const latest = typeof core.findKeyById === 'function' ? core.findKeyById(key.key_id) : key;
+      if (!latest || latest.account_id !== key.account_id || latest.revoked_at != null ||
+          latest.binding_epoch !== key.binding_epoch) {
+        denied = {status:409, code:ERR.UNKNOWN, effect:'UNKNOWN', msg:'密钥权威已变更，结果未知，迟到回执不发布。'};
+        return false;
+      }
+      const auth = core.admit({key:latest, deviceId:job.device_id, command:env.command,
         params:env.params, quotaReserved:reserved});
       const permission = auth.ok ? permissionFor(key.account_id, env.command, env.params, confirmed) : auth;
       if (!permission.ok) denied = permission;
@@ -427,7 +436,13 @@ function createLeaRoutes(core, channel, deps) {
       });
     } catch (error) { outcome = {ok:false,error}; }
     // A command sent before revocation cannot be recalled. Suppress late data.
+    // GAP-FIX: authority lost at the return boundary (permission closed /
+    // ledger lost / key authority changed) suppresses the late receipt as
+    // 409 UNKNOWN; it is never published.
     if (!check() || outcome.permissionDenied || outcome.revokedDuringDispatch) {
+      if (outcome.ok && denied && denied.code !== 'QFR_JOB_CANCELLED') {
+        denied = {status:409, code:ERR.UNKNOWN, effect:'UNKNOWN', msg:'授权已变更，结果未知，迟到回执不发布。'};
+      }
       denied ||= {status:403, code:'QFR_PERMISSION_OFF', msg:'本次操作授权已变更。'};
       return {ok:false, denied, clientResult:{code:denied.code}};
     }
@@ -486,7 +501,7 @@ function createLeaRoutes(core, channel, deps) {
     }
     // FIX1：幂等键绑定不可变请求指纹——键＋指纹共同决定复用。
     // 请求指纹 = sha256({ command, params, timeout_ms })：任一变即另一请求。
-    const reqFp = crypto.createHash('sha256').update(JSON.stringify({ command, params, timeout_ms: timeoutMs })).digest('hex');
+    const reqFp = crypto.createHash('sha256').update(JSON.stringify({ device_id: deviceId, command, params, timeout_ms: timeoutMs })).digest('hex'); // GAP-FIX: device bound
     // 幂等：已完成返回缓存结果不重复执行；执行中返回 DUPLICATE_IN_PROGRESS。
     const prev = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.EXEC);
     if (prev && prev.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的命令正在执行中。');
@@ -706,11 +721,11 @@ function createLeaRoutes(core, channel, deps) {
     // H13（DS 复查）：steps 指纹——UNKNOWN 重试时若 steps 内容变了，步级
     // 缓存按位置复用会误用旧结果。指纹随批量级幂等记录；重试时指纹不一致
     // 即不复用步级缓存，全部步重跑。
-    const stepsFp = crypto.createHash('sha256').update(JSON.stringify(steps)).digest('hex');
+    const stepsFp = crypto.createHash('sha256').update(JSON.stringify({ device_id: deviceId, steps })).digest('hex'); // GAP-FIX: device bound
     // FIX1：步指纹与派生步级键——步级幂等键 = 基础键 + '-' + 步号 + '-' + 步指纹前 12 位。
     // 同一基础键＋不同 steps 必然得到不同步级键：服务端不再对不同 steps 复用
     // 同一（步级）键；LEA 端另以全指纹核对兜底（见 QFRLEA.c §5）。
-    const stepFp = (st) => crypto.createHash('sha256').update(JSON.stringify(st)).digest('hex');
+    const stepFp = (st) => crypto.createHash('sha256').update(JSON.stringify({ device_id: deviceId, step: st })).digest('hex');
     const stepKey = (i) => idemKey + '-' + (i + 1) + '-' + stepFp(steps[i]).slice(0, 12);
     // H13：批量级幂等——重复提交去重（此前批量级键只要求不记录，步级键
     // 也不写入 idemSeen，重复提交重跑全部步骤）。UNKNOWN 不拦重放
@@ -752,6 +767,7 @@ function createLeaRoutes(core, channel, deps) {
     const job = core.createJob({
       account_id: key.account_id, device_id: deviceId, api_key_id: key.key_id,
       batch_id: batchId, request_id: requestId, idempotency_key: idemKey,
+      commands: steps.map(st => String(st?.command || '')), // trusted manifest for job-read authority
       status: 'RUNNING', steps_total: steps.length, steps_done: 0, results: [],
     });
     // H13：批量级幂等键写入 idemSeen（RUNNING）；任一步危险则按 30 天保留。
@@ -767,6 +783,7 @@ function createLeaRoutes(core, channel, deps) {
       if (cur && cur.status === 'CANCELLED') return;
       core.updateJob(jobId, patch);
     }
+    let authorityLost = false;
     const run = (async () => {
       const results = [];
       let failed = false;
@@ -838,6 +855,16 @@ function createLeaRoutes(core, channel, deps) {
           return;
         }
         if (!disp.ok) {
+          // GAP-FIX: authority lost mid-batch (ledger gone / permission /
+          // key) => batch UNKNOWN, late payload suppressed, 409 response.
+          if (disp.denied && disp.denied.code !== 'QFR_JOB_CANCELLED') {
+            authorityLost = true;
+            results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN });
+            setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
+            core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
+            core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
+            return;
+          }
           // r9：客户端已回包的终态失败透传其真实 code（与单条 handleExecute 同口径）。
           const bcode = (disp.clientResult && typeof disp.clientResult.code === 'string' && /^QFR_[A-Z0-9_]+$/.test(disp.clientResult.code))
             ? disp.clientResult.code : 'QFR_LEA_DISPATCH_FAILED';
@@ -889,6 +916,9 @@ function createLeaRoutes(core, channel, deps) {
       } finally { clearTimeout(timer); }
     }
     const cur = core.getJob(job.job_id);
+    if (done && cur && authorityLost) {
+      return sendJson(res, 409, { ok: false, code: ERR.UNKNOWN, effect: 'UNKNOWN', request_id: requestId, job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results: cur.results || [], steps_done: cur.steps_done || 0 });
+    }
     if (done && cur) {
       return sendJson(res, 200, { ok: true, request_id: requestId, job_id: job.job_id, batch_id: batchId, status: cur.status, results: cur.results || [], steps_done: cur.steps_done || 0 });
     }
@@ -922,6 +952,17 @@ function createLeaRoutes(core, channel, deps) {
     if (!auth.ok) return fail(res, auth.status, auth.code, auth.msg);
     const job = core.getJob(jobId);
     if (!job || !jobOwnedBy(job, auth.key)) return fail(res, 404, 'NOT_FOUND', '任务不存在。');
+    // GAP-FIX 2026-12-31: payload follows current permission + authority.
+    // Legacy batch without a trusted command manifest never exposes payload.
+    const commands = job.command ? [job.command]
+      : (Array.isArray(job.commands) && job.commands.length ? job.commands : null);
+    if (!commands) return fail(res, 403, 'QFR_PERMISSION_OFF', '旧批量任务无可信命令清单，载荷不暴露。');
+    for (const command of commands) {
+      const permission = permissionFor(auth.key.account_id, command, {}, true);
+      if (!permission.ok) return fail(res, permission.status, permission.code, permission.msg);
+      const adm = core.admit({key:auth.key, deviceId:job.device_id, command, params:{}, quotaReserved:true});
+      if (!adm.ok) return fail(res, adm.status || 403, adm.code || 'QFR_SCOPE_DENIED', adm.msg || '当前权威不允许读取该任务载荷。');
+    }
     return sendJson(res, 200, { ok: true, job });
   }
   async function handleCancelJob(req, res, jobId) {

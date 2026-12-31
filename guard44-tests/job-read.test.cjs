@@ -25,13 +25,12 @@ for(const batch of [false,true]){
   assert.equal(first.obj.ok,true);
   const url='/api/lea/v1/jobs/'+first.obj.job_id;
   const read=await f.call('GET',url);assert.equal(read.status,200);assert.match(JSON.stringify(read.obj),/historical-screen/);
-  // GAP: live handleGetJob checks ownership only, not current permission/admit:
-  // closed screen and denied authority still read the historical payload (200).
-  // Integrate lineage: 403 both, payload suppressed.
+  // GAP-FIX: job read verifies current permission + admit; closed screen
+  // and denied authority both 403, payload suppressed.
   f.store.set('fixture',{items:{screen:false}});
-  const closed=await f.call('GET',url);assert.equal(closed.status,200);assert.match(JSON.stringify(closed.obj),/historical-screen/);
+  const closed=await f.call('GET',url);assert.equal(closed.status,403);assert.doesNotMatch(JSON.stringify(closed.obj),/historical-screen/);
   f.store.set('fixture',{items:{screen:true}});f.deny();
-  const denied=await f.call('GET',url);assert.equal(denied.status,200);assert.match(JSON.stringify(denied.obj),/historical-screen/);
+  const denied=await f.call('GET',url);assert.equal(denied.status,403);assert.doesNotMatch(JSON.stringify(denied.obj),/historical-screen/);
   assert.equal(f.count(),1);
  });
 }
@@ -46,8 +45,8 @@ test('same-account other key cannot read or cancel an unrelated job',async t=>{
 test('legacy batch without trusted command manifest cannot expose payload',async t=>{
  const f=fixture(t),j=f.real.createJob({account_id:'fixture',api_key_id:'key-1',device_id:'device-1',batch_id:'old-fixture',status:'SUCCEEDED',results:[{result:{fixture:'historical-screen'}}]});
  const q=await f.call('GET','/api/lea/v1/jobs/'+j.job_id);
- // GAP: live job read exposes legacy batch payload without trusted manifest (200).
- assert.equal(q.status,200);assert.match(JSON.stringify(q.obj),/historical-screen/);
+ // GAP-FIX: legacy batch without trusted manifest: 403, payload suppressed.
+ assert.equal(q.status,403);assert.doesNotMatch(JSON.stringify(q.obj),/historical-screen/);
 });
 test('original key can cancel while permission is closed, without returning payload',async t=>{
  const f=fixture(t),j=f.real.createJob({account_id:'fixture',api_key_id:'key-1',device_id:'device-1',command:'ui.snapshot',status:'RUNNING',result:{fixture:'historical-screen'}});

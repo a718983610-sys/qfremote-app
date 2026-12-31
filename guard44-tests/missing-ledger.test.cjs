@@ -8,13 +8,12 @@ test('missing ledger cannot reopen a previously denied account after restart',t=
  const f=temp(t);fs.writeFileSync(f,'{}');
  createStore(f).set('fixture',{master:false});fs.unlinkSync(f);
  const store=createStore(f);
- // GAP: live permission store treats a missing ledger as default-all-open:
- // previously denied account reopens after restart, get/set succeed and the
- // file is recreated. Integrate lineage fails closed (check false, throws).
- assert.equal(store.check('fixture','ui.snapshot').ok,true);
- assert.equal(store.get('fixture').settings.master,true);
- store.set('fixture',{master:true});
- assert.equal(fs.existsSync(f),true);
+ // GAP-FIX: missing ledger fails closed; denied account stays denied,
+ // get/set throw, file is not recreated implicitly.
+ assert.equal(store.check('fixture','ui.snapshot').ok,false);
+ assert.throws(()=>store.get('fixture'),/permission-store-missing/);
+ assert.throws(()=>store.set('fixture',{master:true}),/permission-store-missing/);
+ assert.equal(fs.existsSync(f),false);
 });
 test('provisioned empty ledger permits new account; other accounts keep their own setting',t=>{
  const f=temp(t);fs.writeFileSync(f,'{}');

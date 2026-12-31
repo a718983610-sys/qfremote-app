@@ -24,6 +24,7 @@ function fixture(t, options={}) {
   const coreOptions={dir,signingKeyFile,enableSweeps:false,now:()=>state.now,keyPlanFor:options.plan};
   const core=createLeaCore(coreOptions);
   core.recordBinding(device,'alice','test');
+  fs.writeFileSync(path.join(dir,'permissions.json'),'{}'); // GAP-FIX: explicit ledger provisioning
   const permissionStore=createStore(path.join(dir,'permissions.json'));
   const channel={
     nodeOnline:async()=>true,

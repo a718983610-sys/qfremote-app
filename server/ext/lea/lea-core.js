@@ -3249,10 +3249,14 @@ function createLeaCore(opts) {
     const row = st.jobs[String(jobId)] || null;
     return options?.metadataOnly ? row : payloads.unpack(row);
   }
+  const TERMINAL_JOB_STATUSES = new Set(['SUCCEEDED','FAILED','CANCELLED','TIMED_OUT']);
   function updateJob(jobId, patch) {
     const st = loadJobs();
     const j = st.jobs[String(jobId)];
     if (!j) return null;
+    // GAP-FIX 2026-12-31: terminal jobs cannot be resurrected by a late
+    // result (CANCELLED stays CANCELLED). Same-status metadata patches pass.
+    if (patch && patch.status && patch.status !== j.status && TERMINAL_JOB_STATUSES.has(j.status)) return j;
     Object.assign(j, patch, { updated_at: now() });
     st.jobs[String(jobId)] = payloads.pack(j,patch);
     saveJobs(st);
@@ -3405,9 +3409,15 @@ function createLeaCore(opts) {
 
   // 必须同步复核：检查和 runCommand 之间不得再 await，以免放行已撤销的旧请求。
   function canSend(optsD, env) {
-    if (!optsD || optsD.beforeSend == null) return true;
-    try { return optsD.beforeSend(env) === true; }
-    catch (e) { return false; }
+    // GAP-FIX 2026-12-31: beforeTransport is honored at the actual transport
+    // write (channel beforeWrite), same as beforeSend. Authority lost after
+    // readiness (false or throw) stops the send: 0 writes, ok:false.
+    if (!optsD || (optsD.beforeSend == null && optsD.beforeTransport == null)) return true;
+    try {
+      if (optsD.beforeSend != null && optsD.beforeSend(env) !== true) return false;
+      if (optsD.beforeTransport != null && optsD.beforeTransport(env) !== true) return false;
+      return true;
+    } catch (e) { return false; }
   }
   function permissionDenied() {
     return { ok: false, permissionDenied: true, attempts: 0 };
@@ -3555,6 +3565,7 @@ function createLeaCore(opts) {
         // 破坏幂等。故解析失败不自动重试，由调用方持新幂等键显式重试。
       } catch (e) {
         lastErr = e;
+        if (e && e.message === 'dispatch-cancelled') return permissionDenied();
         if (e && (e.uncertain || /timeout/i.test(String(e.message || '')))) {
           // 下发超时：不再重试，交由 job 异步（结果 UNKNOWN）。
           return { ok: false, timeout: true, error: e, attempts };
