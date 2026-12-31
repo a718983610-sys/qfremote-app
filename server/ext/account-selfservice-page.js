@@ -31,7 +31,7 @@ function accountSecurityPageHtml({ deletionV3 = false } = {}) {
     + '<button class="ghost" id="cancel-btn">撤销注销申请</button></div>'
     + '<div class="msg" id="del-msg" role="status"></div>'
     + (deletionV3
-      ? '<p class="note">确认后进入 15 天冷静期。期间重新登录并通过核验，会自动取消注销。到期未重新登录才开始处理；处理完成后不可恢复。设备、机器指纹绑定、注册台账、密钥、会话、账号关联和个人资料按清单处理，必要订单与审计依法留存。</p></div>'
+      ? '<p class="note">确认后进入 15 天冷静期。期间同一账号本人主动成功登录并通过核验，会自动取消注销申请；登录失败、后台刷新或静默续期均不会取消。到期不代表已注销；删除执行须经批准并开启后才可处理，以实际状态确认为准。处理完成后不可恢复。设备、机器指纹绑定、注册台账、密钥、会话、账号关联和个人资料按清单处理，必要订单与审计依法留存。</p></div>'
       : '<p class="note">注销申请受理后有 15 天冷静期，期内可撤销。到期不代表已注销，账号、设备绑定、密钥权益与个人资料按清单处理后不可恢复。订单与审计记录依法留存。删除执行默认关闭，父线未打开开关前不会删账号。</p></div>')
     + '</main><script>'
     + 'function show(id,j){var e=document.getElementById(id);e.textContent=j.msg||(j.ok?"完成":"失败");e.className="msg "+(j.ok?"ok":"err")}'
