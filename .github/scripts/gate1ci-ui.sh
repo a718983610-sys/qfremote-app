@@ -56,7 +56,9 @@ adb shell getprop ro.product.model >> "$EV/device.txt"; cat "$EV/device.txt"
 # --- trust: root, hosts, system CA (Android 14 APEX conscrypt) ---
 adb root > "$EV/adb-root.txt" 2>&1 || true; sleep 3; adb wait-for-device
 adb remount > "$EV/adb-remount.txt" 2>&1 || true
-adb shell 'echo "10.0.2.2 app.qfremote.top" >> /system/etc/hosts; cat /system/etc/hosts' > "$EV/hosts.txt" 2>&1 || true
+printf '127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 app.qfremote.top\n' > /tmp/gate1ci-hosts
+adb push /tmp/gate1ci-hosts /data/local/tmp/hosts > "$EV/hosts-push.txt" 2>&1
+adb shell 'mount --bind /data/local/tmp/hosts /system/etc/hosts; cat /system/etc/hosts' > "$EV/hosts.txt" 2>&1 || true
 cat "$EV/hosts.txt"
 HASH=$(openssl x509 -inform PEM -subject_hash_old -in "$S/ca.pem" | head -1)
 cp "$S/ca.pem" "/tmp/$HASH.0"
