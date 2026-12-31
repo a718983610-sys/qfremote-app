@@ -29,4 +29,5 @@ srv.on('message', (msg, rinfo) => {
     setTimeout(() => { try { fwd.close(); } catch {} }, 4000);
   } catch (e) { console.error('dns', e.message); }
 });
-srv.bind(53, '0.0.0.0', () => console.log('gate1ci dns listening 53'));
+srv.on('error', e => { console.error('dns bind error', e.message); process.exit(1); });
+srv.bind(5353, '0.0.0.0', () => console.log('gate1ci dns listening 5353'));
