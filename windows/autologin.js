@@ -1,36 +1,10 @@
 'use strict';
 /*
- * QFRemote 自动重新登录 + 登录页介入（v2.3.0 新增）
- * ================================================================
- * 语义（站长 2026-10-25 亲定）：
- *   用户勾过「记住此设备」后，除本人亲手点「退出账号」外，一切掉登录
- *   （关软件重开、崩溃、服务器重启、会话过期、断线恢复、服务端失效）
- *   都自动恢复已登录，不再输密码；勾过「记住账号密码」时，会话恢复不
- *   成立就用保险箱里的凭据（creds.js，系统加密落盘）静默登录。
- *
- * 分工与落点：
- *   1) 会话恢复（第一顺位）：控制台跑在 persist:qfremote 持久分区里，
- *      会话 cookie 由服务端下发 30 天有效期（服务端 sessionTime 口径），
- *      分区天然跨重启恢复；壳侧再补两件事——cookie 变更后及时刷盘
- *      （flushStore，防崩溃丢 cookie）、启动先探活会话是否还成立。
- *   2) 静默登录（第二顺位）：主进程直接向控制台提交登录表单（与登录页
- *      原生提交同字段：action/username/password），回程的会话 cookie 写
- *      回同一持久分区，然后再加载控制台——全程不经过登录页，不闪。
- *      只在有已存凭据、非手动退出、未连续失败时执行；失败立刻停手，
- *      绝不反复试密码（防把账号试到冻结/限流）。
- *   3) 登录页介入：控制台视图是远程页面，壳不给它挂 preload（不把桥
- *      暴露给远程内容），一律由主进程 executeJavaScript 注入，与既有
- *      看护（watchdog）同一手法。注入做四件事：补「记住账号密码」勾选
- *      （与服务端已有的「记住此设备」并列、互相独立）、按保险箱回填、
- *      在提交瞬间把本次输入暂存到页面 sessionStorage（主进程在登录
- *      成功后收走决定存不存保险箱，失败立刻丢弃）、盯手动退出与
- *      「用户亲手清空输入框」两个清除信号。
- *   4) 手动退出是唯一人工终止：主进程三路检测（会话请求拦截、页面
- *      导航、注入的点击标记），命中即清会话 cookie、清保险箱、清记住
- *      标记，回到登录页后不再自动登录，直到用户下一次亲手登录成功。
- *
- * 本模块纯逻辑与页面脚本分离：策略、收割决策、cookie 处理、静默登录
- * 请求都可在 Node 里单测；页面函数只做 DOM 操作，字符串化后注入。
+ * Windows 控制台登录与会话恢复。
+ * 现行网页接管 /qf-login、记住账号和设备时长。主进程启动时只查
+ * /license/api/me，通用 HTML、离线页和重定向均不能证明登录成功。
+ * 旧模板的密码处理只在明确识别旧表单后启用，不能介入注册或二次验证。
+ * 手动退出本机立即生效，账号代数变化后废弃旧请求的回包。
  */
 const http = require('http');
 const https = require('https');
@@ -145,10 +119,11 @@ function parseSetCookie(raw, requestUrl) {
   return out;
 }
 
-async function applySetCookies(ses, rawList, requestUrl) {
+async function applySetCookies(ses, rawList, requestUrl, current = () => true) {
   if (!ses || !ses.cookies || !Array.isArray(rawList)) return 0;
   let n = 0;
   for (const raw of rawList) {
+    if (!current()) break;
     const detail = parseSetCookie(raw, requestUrl);
     if (!detail) continue;
     try { await ses.cookies.set(detail); n++; } catch (e) { /* 单条失败不影响其余 */ }
@@ -194,6 +169,7 @@ function httpSilentLogin(args) {
 
     const body = new URLSearchParams({
       action: 'login',
+      ...(a.rememberDevice === true ? {qfrememberdevice:'on'} : {}),
       username: String(a.username || ''),
       password: String(a.password || ''),
       urlargs: ''
@@ -224,6 +200,7 @@ function httpSilentLogin(args) {
     const finish = (r) => { if (!done) { done = true; resolve(r); } };
 
     try {
+      opts.signal = AbortSignal.timeout(timeoutMs);
       const req = lib.request(opts, (res) => {
         const rawSetCookies = res.headers['set-cookie'];
         const setCookies = Array.isArray(rawSetCookies)
@@ -246,7 +223,9 @@ function httpSilentLogin(args) {
             const m = /^\s*xid=([^;]*)/.exec(String(sc));
             return !!(m && m[1]);
           });
-          const ok = hasXid && status >= 200 && status < 400;
+          const loginResult = String(res.headers['x-qf-login-result'] || '').toLowerCase();
+          const blocked = ['banned','locked','frozen','denied','mfa'].includes(loginResult);
+          const ok = !blocked && hasXid && status >= 200 && status < 400;
           finish({
             ok,
             status,
@@ -269,83 +248,115 @@ function httpSilentLogin(args) {
     }
   });
 }
-function httpProbeSession(args) {
-  const a = args || {};
-  const timeoutMs = a.timeoutMs || 6000;
-  const loginMarker = a.loginMarker || 'loginpanelform';
-  const consoleMarkers = Array.isArray(a.consoleMarkers) ? a.consoleMarkers.filter(Boolean) : [];
-  const minBodyBytes = typeof a.minBodyBytes === 'number' ? a.minBodyBytes : 256;
-
+// The SPA shell, including the anonymous login page, is always HTTP 200.
+// Only the account endpoint can confirm a live session. Do not follow a
+// redirect with cookies or turn a transport error into another password POST.
+function httpProbeSession(args = {}) {
+  const timeoutMs = args.timeoutMs || 6000;
   return new Promise((resolve) => {
-    let u;
-    try { u = new URL(a.baseUrl); } catch (e) { resolve({ alive: false, status: 0, error: '地址不对' }); return; }
-
-    const lib = u.protocol === 'https:' ? https : http;
-    let opts;
-    try {
-      opts = {
-        method: 'GET',
-        hostname: u.hostname,
-        port: u.port || (u.protocol === 'https:' ? 443 : 80),
-        path: (u.pathname || '/') + (u.search || ''),
-        headers: clientVersion.clientVersionHeaders(a.clientVersion),
-        timeout: timeoutMs
-      };
-      if (a.cookieHeader) {
-        opts.headers = Object.assign({}, opts.headers, { Cookie: a.cookieHeader });
-      }
-    } catch (e) {
-      resolve({ alive: false, status: 0, error: (e && e.message) || '请求构造失败' });
-      return;
+    let settled = false;
+    function finish(state = 'unknown', status = 0) {
+      if (settled) return;
+      settled = true;
+      resolve({ alive: state === 'active', state, status });
     }
-    applyConsoleTls(opts, u, a);
-
-    let done = false;
-    const finish = (r) => { if (!done) { done = true; resolve(r); } };
-
     try {
-      const req = lib.request(opts, (res) => {
+      const u = new URL('/license/api/me', args.baseUrl);
+      const lib = u.protocol === 'https:' ? https : http;
+      const headers = clientVersion.clientVersionHeaders(args.clientVersion);
+      headers.Accept = 'application/json';
+      if (args.cookieHeader) headers.Cookie = args.cookieHeader;
+      const opts = { method: 'GET', headers, signal: AbortSignal.timeout(timeoutMs) };
+      applyConsoleTls(opts, u, args);
+      const req = lib.request(u, opts, (res) => {
         const status = res.statusCode || 0;
-        const location = res.headers.location || null;
+        res.on('error', () => finish('unknown', status));
+        if (status !== 200 || res.headers.location) {
+          finish(status === 401 ? 'expired' : status === 403 ? 'denied' : 'unknown', status);
+          res.destroy();
+          return;
+        }
         const chunks = [];
         let size = 0;
-
-        res.on('data', (c) => {
-          size += c.length;
-          if (size < 2 * 1024 * 1024) chunks.push(c);
+        res.on('data', (chunk) => {
+          size += chunk.length;
+          if (size > 256 * 1024) { finish('unknown', status); res.destroy(); return; }
+          chunks.push(chunk);
         });
-
         res.on('end', () => {
-          const text = Buffer.concat(chunks).toString('utf8');
-          const bodyBytes = Buffer.byteLength(text, 'utf8');
-          const is2xx = status >= 200 && status < 300;
-          const isLoginPage = text.includes(loginMarker);
-
-          // 硬条件：2xx、无 Location、非登录页、响应体不是空壳。
-          let alive = is2xx && !location && !isLoginPage && bodyBytes >= minBodyBytes;
-
-          // 若调用方给了控制台正向标记，必须命中；没有正向标记时本探活只是弱信号，
-          // 绝不能作为最终成功裁定（最终由 processAuthPage 的 DETECT_JS 裁定）。
-          if (alive && consoleMarkers.length) {
-            alive = consoleMarkers.some((m) => text.includes(m));
-          }
-
-          finish({ alive, status, location, isLoginPage, bodyBytes });
+          try {
+            const me = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (me?.forceLogout || me?.activeBan) return finish('denied', status);
+            const name = me?.username || me?.user;
+            if (me?.ok === true && typeof name === 'string' && name.trim()) return finish('active', status);
+          } catch (_) { /* Startup, offline and gateway HTML are never account evidence. */ }
+          finish('unknown', status);
         });
-
-        res.on('error', () => finish({ alive: false, status: status || 0, error: '读取响应失败' }));
       });
-
-      req.on('timeout', () => req.destroy(new Error('连接超时')));
-      req.on('error', () => finish({ alive: false, status: 0 }));
+      req.on('error', () => finish());
       req.end();
-    } catch (e) {
-      finish({ alive: false, status: 0, error: e.message });
-    }
+    } catch (_) { finish(); }
   });
 }
 // 登录页注入：补勾选、回填、暂存提交、清框与退出信号。opts={username,password,rememberPassword,rememberDevice}
-function pageInject(opts) {
+// Shared by the detector and the injector. The current web app handles the
+// actual submission, its username-only preference and its own MFA screens.
+function currentConsolePage() {
+  function byId(id) { return document.getElementById(id); }
+  function shown(el) {
+    if (!el || el.hidden) return false;
+    var style = window.getComputedStyle(el);
+    return style.display !== 'none' && style.visibility !== 'hidden';
+  }
+  var root = byId('authRoot'), shell = byId('shellRoot');
+  if (!root && !shell) return null;
+  var state = { template: 'spa', state: 'other', pending: null };
+  try {
+    var prefs = JSON.parse(localStorage.getItem('qf-console-login-prefs'));
+    if (prefs && typeof prefs.rem === 'boolean') state.rememberDevice = prefs.rem;
+  } catch (_) {}
+  if (shown(byId('tokenpanel')) || shown(byId('waitpushpanel'))) {
+    state.state = 'token';
+    return state;
+  }
+  if (shown(root)) {
+    var form = byId('loginForm');
+    if (!shown(form) || !root.contains(form)) return state;
+    var user = byId('li-user'), pass = byId('li-pass');
+    if (!shown(user) || !shown(pass) || !form.contains(user) || !form.contains(pass)) return state;
+    state.state = 'login';
+    state.rememberDevice = !!(byId('li-rem') && byId('li-rem').checked);
+    state.rememberAccount = !!(byId('li-save') && byId('li-save').checked);
+    var error = byId('li-err');
+    if (shown(error) && (error.textContent || '').trim()) {
+      state.failedBanner = true;
+      state.failureText = error.textContent.trim().slice(0,120);
+    }
+    return state;
+  }
+  if (shown(shell)) {
+    try {
+      if (typeof S !== 'undefined' && S) {
+        if (S.auth && S.auth !== 'in') return state;
+        if (typeof S.user === 'string') state.username = S.user.trim();
+      }
+    } catch (_) {}
+    if (!state.username) {
+      var small = document.querySelector('.sideidtx small');
+      if (small && small.textContent) state.username = small.textContent.trim();
+    }
+    // A leftover username input can belong to a different account.
+    if (state.username) state.state = 'console';
+  }
+  return state;
+}
+
+function pageInject(opts, inspect = currentConsolePage) {
+  var spa = inspect();
+  if (spa) {
+    try { sessionStorage.removeItem('qfShellPendingLogin'); } catch (_) {}
+    return Object.assign({ ok: spa.state === 'login' }, spa);
+  }
   var PENDING = 'qfShellPendingLogin';
   var CLEARED = 'qfShellFieldsCleared';
   function vis(el) {
@@ -390,7 +401,7 @@ function pageInject(opts) {
   // 2) 回填（只在有已存凭据时；派发事件让页面自带的校验跟上）
   // 回填基线挂 window 上：同页重复注入时以最新一次为准，清框检测读它
   var filledU = '', filledP = '';
-  if (opts.username && opts.password) {
+  if (opts.username && opts.password && !u.value && !p.value) {
     window.__qfShellFilling = true;
     u.value = opts.username;
     p.value = opts.password;
@@ -524,7 +535,7 @@ function pageGuard() {
 }
 
 // 页面状态检测：主进程每次加载完都跑一遍，据此走收割/恢复/注入
-function pageDetect() {
+function pageDetect(inspect = currentConsolePage) {
   function vis(el) {
     if (!el) return false;
     var s = window.getComputedStyle(el);
@@ -542,8 +553,14 @@ function pageDetect() {
     var raw = sessionStorage.getItem('qfShellPendingLogin');
     if (raw) out.pending = JSON.parse(raw);
   } catch (e) { /* ignore */ }
+  var spa = inspect();
+  if (spa) {
+    try { sessionStorage.removeItem('qfShellPendingLogin'); } catch (_) {}
+    return Object.assign(out, spa);
+  }
   var form = document.getElementById('loginpanelform');
   if (form) {
+    out.template = 'legacy';
     var tokenPanel = document.getElementById('tokenpanel');
     var waitPanel = document.getElementById('waitpushpanel');
     if ((tokenPanel && vis(tokenPanel)) || (waitPanel && vis(waitPanel))) { out.state = 'token'; return out; }
@@ -561,42 +578,6 @@ function pageDetect() {
     out.state = 'console';
     return out;
   }
-  // QFR 自家控制台（webapp，CONSOLE_URL）：原生 MC 标记一律没有——
-  // 登录页是 #loginForm（#li-user/#li-pass，位于 #authRoot 内），控制台是
-  // #shellRoot（非 hidden）。（3.0.0 首启触发器根因：本函数只认原生 MC 标记，
-  // webapp 上登录成功后恒回 'other'，processAuthPage 的 console 分支永不跑，
-  // maybeInstallSystemServices 永不触发。）
-  var qfAuth = document.getElementById('authRoot');
-  var qfShell = document.getElementById('shellRoot');
-  if (document.getElementById('loginForm') && qfAuth && !qfAuth.hidden) {
-    out.state = 'login';
-    var qfErr = document.getElementById('li-err');
-    if (qfErr && !qfErr.hidden) {
-      var qfText = (qfErr.textContent || '').trim();
-      if (qfText) { out.failedBanner = true; out.failureText = qfText.slice(0, 120); }
-    }
-    return out;
-  }
-  if (qfShell && !qfShell.hidden) {
-    out.state = 'console';
-    // 用户名：webapp 会话变量 S.user 为准（doLogin 成功时即写），DOM 兜底。
-    try {
-      if (typeof S !== 'undefined' && S && S.user) out.username = String(S.user);
-    } catch (e) { /* ignore */ }
-    if (!out.username) {
-      try {
-        var qfSmall = document.querySelector('.sideidtx small');
-        if (qfSmall && qfSmall.textContent) out.username = qfSmall.textContent.trim();
-      } catch (e) { /* ignore */ }
-    }
-    if (!out.username) {
-      try {
-        var qfLi = document.getElementById('li-user');
-        if (qfLi && qfLi.value) out.username = String(qfLi.value).trim();
-      } catch (e) { /* ignore */ }
-    }
-    return out;
-  }
   return out;
 }
 
@@ -607,10 +588,10 @@ function buildInjectScript(opts) {
     rememberPassword: !!(opts && opts.rememberPassword),
     rememberDevice: !!(opts && opts.rememberDevice)
   };
-  return '(' + pageInject.toString() + ')(' + JSON.stringify(o) + ')';
+  return '(' + pageInject.toString() + ')(' + JSON.stringify(o) + ',' + currentConsolePage.toString() + ')';
 }
 
-const DETECT_JS = '(' + pageDetect.toString() + ')()';
+const DETECT_JS = '(' + pageDetect.toString() + ')(' + currentConsolePage.toString() + ')';
 const GUARD_JS = '(' + pageGuard.toString() + ')()';
 const CLEAR_PAGE_STATE_JS = '(function(){try{sessionStorage.removeItem(' +
   JSON.stringify(PENDING_KEY) + ');sessionStorage.removeItem(' + JSON.stringify(LOGOUT_KEY) +

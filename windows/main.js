@@ -612,48 +612,24 @@ function reloadSocialViewsToStart() {
   }
 }
 async function silentLoginWithCreds(creds) {
+  const generation = accountGeneration;
+  const current = () => generation === accountGeneration && !settings.auth.manualLogout;
   try {
-    const r = await autologinMod.httpSilentLogin({
-      baseUrl: CONSOLE_URL,
-      username: creds.username,
-      password: creds.password,
-      timeoutMs: 8000,
-      clientVersion: clientVersion.getClientVersion()
+    if (!current()) return false;
+    // Only reachable after a positive legacy form detection. The SPA posts
+    // its own /qf-login with the user's current device preference.
+    const result = await autologinMod.httpSilentLogin({
+      baseUrl: new URL('/qf-login', CONSOLE_URL).href,
+      username: creds.username, password: creds.password,
+      rememberDevice: !!settings.auth.rememberDevice,
+      timeoutMs: 8000, clientVersion: clientVersion.getClientVersion()
     });
-
-    // 只有非空 xid 才继续；302/200 的页面形状不再作为成功依据。
-    if (!r.ok) return false;
-
-    if (r.setCookies && r.setCookies.length) {
-      const applied = await autologinMod.applySetCookies(authSession(), r.setCookies, CONSOLE_URL);
-      // 服务端下发了 cookie 却一条都没写进去 = 会话根本没落地，必须判失败，
-      // 不能静默当成功（门三存疑 1/S4）。个别条目失败但有成功写入则照常往下走，
-      // 最终由页面状态裁定。
-      if (!applied) return false;
-    }
+    if (!current() || !result.ok || !result.setCookies?.length) return false;
+    const applied = await autologinMod.applySetCookies(authSession(), result.setCookies, CONSOLE_URL, current);
+    if (!applied || !current()) return false;
     flushConsoleCookies();
-
-    // 探活仅作诊断/快速路径，不参与成败裁定；最终由页面 DETECT_JS 确认。
-    // 不 await，避免探活超时拖慢 reload。
-    (async () => {
-      try {
-        const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
-        const header = cookies.map((c) => c.name + '=' + c.value).join('; ');
-        if (header) {
-          await autologinMod.httpProbeSession({
-            baseUrl: CONSOLE_URL,
-            cookieHeader: header,
-            timeoutMs: 5000,
-            clientVersion: clientVersion.getClientVersion()
-          });
-        }
-      } catch (e) { /* ignore */ }
-    })();
-
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch (_) { return false; }
 }
 function showAuthNotice(wc, text) {
   if (!wc || wc.isDestroyed()) return;
@@ -681,6 +657,13 @@ async function processAuthPage() {
     let det = null;
     try { det = await wc.executeJavaScript(autologinMod.DETECT_JS, true); } catch (e) { return; }
     if (!det || wc.isDestroyed() || detectedAt !== accountGeneration) return;
+    if (det.template === 'spa' && (det.state === 'login' || det.state === 'console')) {
+      // Legacy vault data must never be replayed into the username-only SPA.
+      if (credStore.has()) {
+        try { credStore.clear(); } catch (_) { bootLog('creds.clear-failed'); }
+      }
+      gateCredsMemory = null;
+    }
     if (det.state === 'login' || (det.state === 'console' && (det.pending || det.freshLogin ||
         (det.username && det.username !== gateUsername)))) {
       clearAccountPresentation();
@@ -710,7 +693,7 @@ async function processAuthPage() {
     }
 
     // 振荡监控：非人工信号下又落登录页就计数；超阈值熔断停手并提示（第 10 项）。
-    if (det.state === 'login' && !det.manualLogout && !settings.auth.manualLogout && !det.fieldsCleared) {
+    if (det.template !== 'spa' && det.state === 'login' && !det.manualLogout && !settings.auth.manualLogout && !det.fieldsCleared) {
       if (noteLoginLanding() && !oscNoticeShown) {
         oscNoticeShown = true;
         authPolicy.noteFailure();
@@ -720,7 +703,14 @@ async function processAuthPage() {
 
     if (det.state === 'console') {
       if (settings.auth.manualLogout && !det.pending && !det.freshLogin) return;
+      if (settings.auth.manualLogout && det.template === 'spa' && !lastLoginPostAt) return;
       observeConsoleAccount(det.username || det.pending?.u);
+      pendingManualClear = false;
+      if (det.template === 'spa' && typeof det.rememberDevice === 'boolean' &&
+          settings.auth.rememberDevice !== det.rememberDevice) {
+        settings.auth.rememberDevice = det.rememberDevice;
+        saveSettings();
+      }
       const generation = accountGeneration;
       // QFR webapp 登录：detection 带回的用户名即当前账号——先落 gateUsername，
       // 使 currentGateUsername() 在 maybeInstallSystemServices 同步取 owner 时
@@ -816,12 +806,16 @@ async function processAuthPage() {
       // （pendingManualClear 也不消费，留给窗口过期后的下一发；跳过时记
       // bootLog 供真机复核）：① DETECT 已见 doLogin 写下的 freshLogin 标记；
       // ② 距最近一次 /qf-login POST 不足 15 秒（覆盖 /me 600ms 重试＋慢网 stats）。
+      const loginGeneration = accountGeneration;
+      const loginPost = lastLoginPostAt;
+      const sameLogin = () => loginGeneration === accountGeneration && loginPost === lastLoginPostAt;
       if (settings.auth.manualLogout || pendingManualClear) {
         const freshPost = Date.now() - lastLoginPostAt < LOGIN_POST_QUIET_MS;
         if (!det.freshLogin && !freshPost) {
           pendingManualClear = false;
           gateCredsMemory = null;
-          try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+          try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL, {current: sameLogin}); } catch (e) { /* ignore */ }
+          if (!sameLogin()) return;
           flushConsoleCookies();
           try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
         } else {
@@ -829,6 +823,11 @@ async function processAuthPage() {
         }
       }
 
+      if (!sameLogin()) return;
+      if (det.template === 'spa') {
+        try { await wc.executeJavaScript(autologinMod.buildInjectScript({}), true); } catch (_) {}
+        return;
+      }
       if (det.fieldsCleared) {
         // 补-低（L-C）：同上，clear 失败须记 bootLog，不得静默当作已清。
         try { credStore.clear(); } catch (e) { bootLog('creds.clear-failed', e && e.message || String(e)); }
@@ -842,6 +841,7 @@ async function processAuthPage() {
         try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
       }
 
+      if (!sameLogin() || det.template !== 'legacy') return;
       const creds = (!settings.auth.manualLogout && credStore.has()) ? credStore.load() : null;
       const decision = authPolicy.decide({
         pageState: 'login',
@@ -861,6 +861,7 @@ async function processAuthPage() {
           silentLoginInFlight = false;
         }
 
+        if (!sameLogin()) return;
         if (okLogin) {
           setPendingVerify('page');
           safeLoad(wc, CONSOLE_URL);
@@ -887,69 +888,22 @@ async function processAuthPage() {
   }
 }
 async function startupAuthFlow() {
+  // Never race SPA startup with a speculative credential submission. This
+  // read-only probe only schedules another observation of the rendered page.
+  const generation = accountGeneration;
+  const current = () => generation === accountGeneration && !settings.auth.manualLogout;
   try {
-    // D-06 安全模式：不做静默登录，用户在登录页手动登。
-    if (safeMode) return;
-    if (settings.auth.manualLogout) return;
-
-    let header = '';
-    try {
-      const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
-      header = cookies.map((c) => c.name + '=' + c.value).join('; ');
-    } catch (e) { /* ignore */ }
-
-    if (header) {
-      const probe = await autologinMod.httpProbeSession({
-        baseUrl: CONSOLE_URL,
-        cookieHeader: header,
-        timeoutMs: 5000,
-        clientVersion: clientVersion.getClientVersion()
-      });
-      // 只作快速路径；即使假阳性，页面落登录页后 processAuthPage 仍会兜底。
-      // 这里绝不 noteSuccess。
-      if (probe.alive) return;
-    }
-
-    if (!credStore.has()) return;
-    const creds = credStore.load();
-    if (!creds) return;
-    if (silentLoginInFlight) return;
-
-    const decision = authPolicy.decide({
-      pageState: 'login',
-      hasCreds: true,
-      manualLogout: false,
-      failedBanner: false
+    if (safeMode || !current()) return;
+    const cookies = await authSession().cookies.get({ url: new URL('/license/api/me', CONSOLE_URL).href });
+    if (!current() || !cookies.length) return;
+    const cookieHeader = svcUrlsMod.cookiesHeaderForUrl(cookies, new URL('/license/api/me', CONSOLE_URL).href);
+    if (!cookieHeader) return;
+    const probe = await autologinMod.httpProbeSession({
+      baseUrl: CONSOLE_URL, cookieHeader,
+      timeoutMs: 5000, clientVersion: clientVersion.getClientVersion()
     });
-    if (decision.action !== 'silent-login') return;
-
-    silentLoginInFlight = true;
-    authPolicy.noteAttempt();
-    let okLogin = false;
-    try {
-      okLogin = await silentLoginWithCreds(creds);
-    } finally {
-      silentLoginInFlight = false;
-    }
-
-    if (okLogin) {
-      setPendingVerify('startup');
-      // 若页面已经加载在目标地址上，主动重载一次让 pendingVerify 得到裁定；
-      // 若尚未加载，后续首次 loadURL 会触发 processAuthPage。
-      try {
-        if (view && !view.webContents.isDestroyed()) {
-          const cur = view.webContents.getURL();
-          if (cur && isTargetUrl(cur)) safeLoad(view.webContents, CONSOLE_URL);
-        }
-      } catch (e) { /* ignore */ }
-    } else {
-      authPolicy.noteFailure();
-      authNoticePending = true;
-      try {
-        if (view && !view.webContents.isDestroyed()) showAuthNotice(view.webContents);
-      } catch (e) { /* ignore */ }
-    }
-  } catch (e) { /* ignore */ }
+    if (current() && probe.alive) await processAuthPage();
+  } catch (_) { /* The console owns offline and authentication prompts. */ }
 }
 function saveSettings() {
   // D-10：保存前先给两层文件各拍一份快照（settings-snapshots/，最近 12 份），
@@ -1907,9 +1861,7 @@ function createWindow() {
     if (PREVIEW) setTimeout(() => { if (win === windowOwner) showMain(); }, INITIAL_CONSOLE_WAIT_MS);
     setTimeout(() => { if (PREVIEW === 'offline') { captureWindowPreview(); } }, 25000);
     if (!PREVIEW) {
-      // D-08：界面先出、数据后到——控制台立即首载，启动恢复（探活持久
-      // 会话/静默直提）在后台并行跑，不再串行堵住首载；启动画面盖住窗口，
-      // 静默登录完成前登录页不会闪给用户（processAuthPage 仍会兜底裁定）。
+      // 控制台与只读登录探活并发启动，网络错误不影响首屏。
       if (view && !view.webContents.isDestroyed()) {
         armInitialConsoleTimeout(windowOwner, view.webContents);
         view.webContents.loadURL(CONSOLE_URL);
