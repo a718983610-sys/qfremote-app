@@ -20,6 +20,9 @@ function localClosure(file, seen = new Set()) {
         if (!name.endsWith('.js')) name += '.js';
         names.push(name);
     }
+    // Worker entry points are runtime dependencies too; require() closure
+    // alone would silently omit the compositor's separate execution file.
+    for (const match of text.matchAll(/new Worker\(join\(__dirname,\s*['"]([^'"]+)['"]\)/g)) names.push(match[1]);
     const out = [base];
     for (const name of names) out.push(...localClosure(path.join(path.dirname(file), name), seen));
     return out;
@@ -47,6 +50,8 @@ test('bridge.js closure is complete and the deploy doc names each one', () => {
         'replay.js',
         'session-channels.js',
         'session-queue.js',
+        'snapshot-composite.js',
+        'snapshot-worker.js',
         'stream-bridge.js',
         'tokens.js',
         'ws-client.js',

@@ -1,0 +1,6 @@
+{
+  "name": "qfremote-bridge-snapshot-dependencies",
+  "private": true,
+  "description": "Optional JPEG composition dependency for ordinary snapshot deltas; no service or release entry",
+  "dependencies": { "jpeg-js": "0.4.4" }
+}

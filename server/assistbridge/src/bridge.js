@@ -60,7 +60,8 @@ const { SessionReplay } = require('./replay');
 const { KvmSession, COMBO_DWELL_MS, PRIMARY_HOLD_MS, InputSendError } = require('./kvm');
 const { zoneOf, snapshotResponse, ordinarySnapshotDecision, mapPointer } = require('./frame-assembler');
 const { normalizeWheel } = require('./input-wheel');
-const { handleAiSession, reviewFastAuthority } = require('./ai-fast-routes');
+const { handleAiSession, reviewFastAuthority, ensurePlane } = require('./ai-fast-routes');
+const { snapshotFromPlane } = require('./snapshot-composite');
 const mcSession = require('./mc-session');
 const { ClipboardChannel, buildDragPlan, negotiateAudio, publicClipboardView } = require('./session-channels'); // 补改线3：剪贴板/拖拽/音频协议层
 const { decideOpenGrant } = require('./bridge-grant');
@@ -1219,6 +1220,9 @@ class Bridge {
             this.session.kvm = kvm;
             this.session.replay = replay;
             this.session.headerHash = headerHash;
+            // Ordinary snapshots need the same ordered tile coverage as Pro
+            // streams, including tiles received before the first HTTP read.
+            ensurePlane(sess, this);
             // GAP-A (U-1, ruling §6.1 + contract §1.5): bind the KVM to
             // this session's generation NOW — after kvmFactory, BEFORE
             // connect() (contract §1.5: "kvmFactory 创建 kvm 后、connect
@@ -1729,7 +1733,7 @@ class Bridge {
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
             const kvm = sess.kvm;
             if (!kvm) throw new Error('no-kvm');
-            let snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 });
+            let snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
             const early = ordinarySnapshotDecision(snap, kvm);
             if (early.action === 'refuse') return { stripRefused: early };
             const now = Date.now();
@@ -1739,7 +1743,7 @@ class Bridge {
             this.lastSnapshotAt = Date.now();
             // P3：代次守卫——等待期间会话被替代／关闭时丢弃本次截图。
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-            snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 });
+            snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
             const again = ordinarySnapshotDecision(snap, kvm);
             if (again.action === 'refuse') return { stripRefused: again };
             let refreshed = false;
@@ -1747,7 +1751,7 @@ class Bridge {
             if (forceRefresh || !snap.jpeg || !snap.frameComplete) {
                 const rr = await this._requestSharedRefresh(sess, 'snapshot-missing-or-forced');
                 if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-                if (rr.ok) { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); refreshed = true; }
+                if (rr.ok) { snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 })); refreshed = true; }
                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
                 else return { refreshFailed: true, cause: rr.cause };
             } else if (snap.stale === true) {
@@ -1788,7 +1792,8 @@ class Bridge {
         const counted = run.finally(() => { this._snapshotPending = Math.max(0, this._snapshotPending - 1); });
         this.snapshotChain = counted.catch(() => {});
         let resp;
-        try { resp = await counted; } catch (e) { return this._err(res, 502, 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
+        try { resp = await counted; } catch (e) { const unavailable=['SNAPSHOT_CODEC_UNAVAILABLE','SNAPSHOT_WORKER_UNAVAILABLE','SNAPSHOT_COMPOSER_BUSY'].includes(e.code);
+            return this._err(res, unavailable ? 503 : 502, unavailable ? e.code : 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
         // P3：等待期间会话被替代／关闭（见上代次守卫）。
         if (resp.stripRefused) {
             const early = resp.stripRefused;
@@ -3490,6 +3495,8 @@ class Bridge {
         // 旧队列残留：同一时刻只允许一个会话存在（_routeOpen 遇已
         // 有会话即 409），新会话建全新 inputQueue/inputQueueState。
         sess.inputCancelled = true;
+        sess.snapshotComposer?.dispose();
+        sess.snapshotComposer = null;
         this.settleHostReceipts('interrupted');
         if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
         const manual = ['assistant-close','owner-close','user-disconnect','local-kill','owner-remote-kill'].includes(reason);

@@ -208,6 +208,8 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/input-wheel.js | `$BRIDGE_SRC/input-wheel.js` | 新增（2026-12-26 field fix）：滚轮归一化与 12 字节编码，`kvm.js`/`bridge.js`/`ai-fast-routes.js` 同轮必需 |
 | server/assistbridge/src/open-failure.js | `$BRIDGE_SRC/open-failure.js` | 新增（2026-12-25 bridge-fix）：opening 失败原因分类纯函数 |
 | server/assistbridge/src/session-queue.js | `$BRIDGE_SRC/session-queue.js` | 新增（2026-12-25 bridge-fix）：单会话等待提示/公平释放纯函数 |
+| server/assistbridge/src/snapshot-composite.js | `$BRIDGE_SRC/snapshot-composite.js` | 新增（视频深优化候选）：快照按完整瓦片覆盖合成；需同时准备 `server/assistbridge/deps/` 锁定的 jpeg-js 依赖。部署前须按本次候选报告与现网三方比对，不得直接覆盖 |
+| server/assistbridge/src/snapshot-worker.js | `$BRIDGE_SRC/snapshot-worker.js` | 新增（视频深优化候选）：Node worker_threads 中合成 JPEG，避免主事件循环阻塞键鼠；须与 snapshot-composite.js 和锁定依赖一同交付 |
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 
