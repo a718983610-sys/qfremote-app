@@ -41,7 +41,7 @@ if adb shell pm list packages | grep -q "package:$PKG"; then verdict pre-absent 
 # 1 清装 30001
 OUT=$(adb install apks/locked-30001.apk 2>&1); echo "$OUT" | tee "$EV/01-clean-install-30001.txt"
 VC=$(vcode); pkginfo | tee "$EV/01-pkginfo.txt"
-[ "$OUT" = "Success" ] && [ "$VC" = "30001" ] && verdict clean-install-30001 1 "versionCode=$VC" || verdict clean-install-30001 0 "out=$OUT vc=$VC"
+echo "$OUT" | grep -qx Success && [ "$VC" = "30001" ] && verdict clean-install-30001 1 "versionCode=$VC" || verdict clean-install-30001 0 "out=$OUT vc=$VC"
 launch 01-clean; shot 01-clean-30001-launch
 [ -s "$EV/pid-01-clean.txt" ] && verdict clean-launch 1 "" || verdict clean-launch 0 "no pid"
 coldstart 01-clean; shot 02-clean-30001-coldstart
@@ -53,7 +53,7 @@ OUT=$(adb install apks/prod-2.4.4.apk 2>&1); echo "$OUT" | tee "$EV/04-install-2
 VC244=$(vcode); pkginfo | tee "$EV/04-pkginfo-2.4.4.txt"
 FIRST244=$(adb shell dumpsys package "$PKG" | sed -n 's/.*firstInstallTime=//p' | head -1)
 log "2.4.4 versionCode=$VC244 firstInstallTime=$FIRST244"
-[ "$OUT" = "Success" ] && [ -n "$VC244" ] && [ "$VC244" -lt 30001 ] && verdict install-2.4.4 1 "versionCode=$VC244" || verdict install-2.4.4 0 "out=$OUT vc=$VC244"
+echo "$OUT" | grep -qx Success && [ -n "$VC244" ] && [ "$VC244" -lt 30001 ] && verdict install-2.4.4 1 "versionCode=$VC244" || verdict install-2.4.4 0 "out=$OUT vc=$VC244"
 launch 04-244; shot 03-prod-2.4.4-launch
 [ -s "$EV/pid-04-244.txt" ] && verdict launch-2.4.4 1 "" || verdict launch-2.4.4 0 "no pid"
 adb shell am force-stop "$PKG"
@@ -63,7 +63,7 @@ OUT=$(adb install -r apks/locked-30001.apk 2>&1); echo "$OUT" | tee "$EV/05-over
 VC=$(vcode); pkginfo | tee "$EV/05-pkginfo-overlay.txt"
 FIRST_AFTER=$(adb shell dumpsys package "$PKG" | sed -n 's/.*firstInstallTime=//p' | head -1)
 log "overlay versionCode=$VC firstInstallTime before=$FIRST244 after=$FIRST_AFTER"
-[ "$OUT" = "Success" ] && [ "$VC" = "30001" ] && verdict overlay-2.4.4-to-30001 1 "" || verdict overlay-2.4.4-to-30001 0 "out=$OUT vc=$VC"
+echo "$OUT" | grep -qx Success && [ "$VC" = "30001" ] && verdict overlay-2.4.4-to-30001 1 "" || verdict overlay-2.4.4-to-30001 0 "out=$OUT vc=$VC"
 [ "$FIRST244" = "$FIRST_AFTER" ] && verdict overlay-data-retained 1 "firstInstallTime unchanged" || verdict overlay-data-retained 0 "firstInstallTime changed"
 launch 05-overlay; shot 04-overlay-30001-launch
 [ -s "$EV/pid-05-overlay.txt" ] && verdict overlay-launch 1 "" || verdict overlay-launch 0 "no pid"
