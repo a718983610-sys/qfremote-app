@@ -684,7 +684,7 @@ class KvmSession {
     // capture-value rule). It is NOT a gate by itself; the beforeFlush
     // gate is installed by the bridge after connect (option (b)).
     constructor({ nodeid, creds, throttleMs = 50, unicodeLE = false, onTile = null, onEvent = null, onFullFrame = null,
-        onAgentText = null,
+        onAgentText = null, onCursor = null,
         rttIntervalMs = 10000, rttResponseTimeoutMs = 8000,
         rttMissToDegraded = 1, rttMissToSuspect = 2, rttMissToClose = 3,
         rttDeathEnabled = false, getInputEpoch = null, base = null } = {}) {
@@ -699,6 +699,10 @@ class KvmSession {
         this.onTile = onTile;   // (tile) => void; tile = {x, y, jpeg, hash, seq, t}
         this.onEvent = onEvent; // (event) => void; event = {t, ev, ...}
         this.onAgentText = onAgentText; // (text) => void; cmd 17 or a console frame, never a transport accept
+        this.onCursor = onCursor;
+        this.cursor = null;
+        this._cursorListeners = new Set();
+        this._cursorSeq = 0;
         // GAP-A: epoch provider for delayed-move capture (see above).
         this._getInputEpoch = typeof getInputEpoch === 'function' ? getInputEpoch : null;
         this.rttIntervalMs = rttIntervalMs;
@@ -1505,8 +1509,29 @@ class KvmSession {
             } else { this._log('input-lock-reply', { len: cmdsize }); }
             return;
         }
-        if (cmd === 11 || cmd === 12 || cmd === 14 || cmd === 18 || cmd === 82 || cmd === 88) return; // known, ignore
+        if (cmd === 88) {
+            // MeshAgent's MNG_KVM_MOUSE_CURSOR is exactly one shape byte.
+            // It does not contain host coordinates; never manufacture those
+            // from the controller's last submitted pointer movement.
+            const shapes=['default','progress','crosshair','pointer','help','text','no-drop','move','nesw-resize',
+                'ns-resize','nwse-resize','w-resize','alias','wait','none','not-allowed','col-resize','row-resize','copy','zoom-in','zoom-out'];
+            if (cmdsize !== 5 || view[4] >= shapes.length) return;
+            const shape=shapes[view[4]];
+            if (this.cursor?.shape === shape) return;
+            this.cursor=Object.freeze({seq:++this._cursorSeq,generation:this.sessionGeneration,shape,
+                visible:shape!=='none',position:null,hostPositionKnown:false,source:'host-mesh88'});
+            for (const fn of [this.onCursor,...this._cursorListeners]) {
+                if (typeof fn==='function') { try {fn(this.cursor);} catch {} }
+            }
+            return;
+        }
+        if (cmd === 11 || cmd === 12 || cmd === 14 || cmd === 18 || cmd === 82) return; // known, ignore
         this._log('other-cmd', { cmd, size: cmdsize });
+    }
+
+    subscribeCursor(listener) {
+        this._cursorListeners.add(listener);
+        return () => this._cursorListeners.delete(listener);
     }
 
     _notifyChange(x, y, t) {
@@ -1909,6 +1934,8 @@ class KvmSession {
     }
 
     async close() {
+        this._cursorListeners.clear();
+        this.cursor = null;
         clearTimeout(this._inputPermissionTimer);
         this._inputPermissionTimer=null;
         // MISC-1-R1（关闭扫尾，第三处）：先中断在途 combo（置位后 keyCombo

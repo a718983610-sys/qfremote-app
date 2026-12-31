@@ -10,7 +10,7 @@ function error(code, message=code) {
   return Object.assign(new Error(message),{code});
 }
 function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
-    requestTimeoutMs=10000,streamTimeoutMs=16000,resumeWaitMs=1500,tileReferences=true,onState=()=>{}}={}) {
+    requestTimeoutMs=10000,streamTimeoutMs=16000,resumeWaitMs=1500,tileReferences=true,onState=()=>{},onCursor=()=>{}}={}) {
   if (!baseUrl || !apiKey) throw Error('baseUrl/apiKey 必填');
   if (!Number.isSafeInteger(resumeWaitMs) || resumeWaitMs<0 || resumeWaitMs>2147483647) {
     throw error('QFR_BAD_RESUME_WAIT');
@@ -46,6 +46,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (signal.aborted || signal!==lifetime.signal) throw error('QFR_CLIENT_CLOSED','连接已关闭');
   }
   function stop(state='closed',code) {
+    try{onCursor({reset:true,visible:false,hostPositionKnown:false,position:null});}catch{}
     if (state==='key-required') resumeOnReplacement ||= wanted;
     else if (state!=='replacing' && state!=='identity-mismatch') resumeOnReplacement=false;
     wanted=false;
@@ -466,6 +467,8 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
           throw error('QFR_NETWORK');
         }
         const decodeFrame=frameDecoder(requestRefs && response.headers?.get?.('x-qfr-frame-format')==='rect-refs-v1');
+        let lastCursorSeq=0;
+        try{onCursor({reset:true,visible:false,hostPositionKnown:false,position:null});}catch{}
         const decoder=new TextDecoder();
         let text='';
         streamData: for await (const chunk of chunks(response,streamController)) {
@@ -481,6 +484,16 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
             text=text.slice(index+1);
             if (!line) continue;
             const item=JSON.parse(line);
+            if (item.type==='cursor') {
+              const c=item.cursor;
+              if (Number.isSafeInteger(c?.seq)&&c.seq>lastCursorSeq&&typeof c.shape==='string'&&
+                  ['default','progress','crosshair','pointer','help','text','no-drop','move','nesw-resize','ns-resize',
+                   'nwse-resize','w-resize','alias','wait','none','not-allowed','col-resize','row-resize','copy','zoom-in','zoom-out'].includes(c.shape)) {
+                lastCursorSeq=c.seq;
+                try{onCursor({...c,visible:c.shape!=='none',hostPositionKnown:false,position:null});}catch{}
+              }
+              continue;
+            }
             if (item.type==='end') {
               if (manual.has(item.code)) {
                 stop('stopped',item.code);

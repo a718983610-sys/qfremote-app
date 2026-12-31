@@ -797,11 +797,13 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // Each subscription starts with its own complete image. Track only
         // descriptors from its last accepted write, including after drain.
         let previous=null;
+        let lastCursorSeq=0,unsubscribeCursor=null;
         const onDrain=()=>{
             if (ended || sess.fastStreamEnd !== end || !blocked) return;
             blocked=false;
             sess.fastStreamBlocked=false;
             if (bpTimer) { clearTimeout(bpTimer); bpTimer=null; }
+            emitCursor(sess.kvm?.cursor);
             const latest=plane.latest();
             if (latest.ok) emit(latest.frame);
         };
@@ -810,6 +812,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         const end=(code)=>{
             if (ended) return;
             ended=true; clearInterval(timer); if (unsubscribe) unsubscribe();
+            if (unsubscribeCursor) unsubscribeCursor();
             res.removeListener?.('drain', onDrain);
             res.removeListener?.('close', onClose);
             req.removeListener?.('aborted', onClose);
@@ -884,6 +887,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             }
             return true;
         };
+        const emitCursor=(cursor)=>{
+            if (ended||blocked||!cursor||cursor.generation!==sess.generation||cursor.seq<=lastCursorSeq||!valid()) return;
+            try {
+                if(writeLine(JSON.stringify({type:'cursor',cursor})+'\n'))lastCursorSeq=cursor.seq;
+            } catch {end('WRITE_FAILED');}
+        };
         const emit=(frame)=>{
             // While the client is backpressured, keep only the latest frame
             // in the plane and skip JSON.stringify/base64 work per tile.
@@ -940,10 +949,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         unsubscribe=subscription.unsubscribe;
         if (!subscription.ok) { dropFast(sess); return; }
         setRate(sess,60);
+        if(typeof sess.kvm?.subscribeCursor==='function')unsubscribeCursor=sess.kvm.subscribeCursor(emitCursor);
         res.on('drain',onDrain);
         res.on('close',onClose);
         req.on('aborted',onClose);
         req.on('close',onRequestClose);
+        emitCursor(sess.kvm?.cursor);
         const current=plane.latest();
         if (current.ok) emit(current.frame);
         else if (typeof bridge._requestSharedRefresh==='function') {
