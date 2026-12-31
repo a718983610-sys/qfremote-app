@@ -1,0 +1,18 @@
+name: Partial release lock record (identity only)
+on:
+  push:
+    branches: ["candidate/partial-lock-manifest-20261231"]
+    paths:
+      - ".github/workflows/partial-release-lock-20261231.yml"
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify partial identity lock and historical metadata only
+        run: python3 ops/integrate-20261230/check-partial-release-lock-20261231.py
