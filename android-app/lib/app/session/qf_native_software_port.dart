@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
@@ -193,10 +192,10 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       return login;
     } catch (error) {
       // Static failure stage only; never ticket/credential material.
-      developer.log('native login confirmation failed: '
+      // ignore: avoid_print
+      print('qfremote.native login confirmation failed: '
           '${error.runtimeType} '
-          '${error is FormatException ? error.message : ''}',
-          name: 'qfremote.native');
+          '${error is FormatException ? error.message : ''}');
       if (armed == null) {
         _bootstrap.retire(identity);
       } else if (identical(_current, armed)) {
