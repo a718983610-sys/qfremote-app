@@ -1,0 +1,31 @@
+name: Inert channel preference visual proof
+on:
+  push:
+    branches: ["candidate/channel-preference-browser-proof-20261231"]
+permissions:
+  contents: read
+jobs:
+  local-visual-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify candidate and frozen source identity
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 - <<'PY'
+          import subprocess
+          parent='fbd4b74e4cab24661e62bdeea06222a215a2bbf6'
+          allowed={'docs/CHANNEL-PREFERENCE-DEMO-20261231.html','docs/check-channel-preference-browser-20261231.py','.github/workflows/channel-preference-browser-proof-20261231.yml'}
+          actual=set(subprocess.check_output(['git','diff','--name-only','-z',parent,'HEAD']).decode().split('\0'))-{''}
+          assert actual <= allowed, actual
+          assert subprocess.check_output(['git','rev-parse','HEAD:server/ext/license-core.js']).decode().strip()=='fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37'
+          subprocess.check_call(['git','diff','--exit-code',parent,'HEAD','--','.']+[':(exclude)'+p for p in sorted(allowed)])
+          print('DEMO_AND_EVIDENCE_ONLY',len(actual))
+          print('FROZEN_LICENSE_UNCHANGED PASS')
+          print('PRODUCT_TREE_UNCHANGED PASS')
+          PY
+      - name: Read local inert illustration in preinstalled Chrome
+        run: PYTHONDONTWRITEBYTECODE=1 python3 docs/check-channel-preference-browser-20261231.py
