@@ -712,6 +712,8 @@ class KvmSession {
         // 的关闭原因；控制通道已关闭标志；最近一次 RTT 应答是否匹配本会话。
         this.rttQualification = 'UNVERIFIED'; // UNVERIFIED | VERIFIED（U-7 关闭前不得置 VERIFIED）
         this.ctrlClosed = false;               // 控制通道已关闭（对端关闭事件）
+        this.ctrlWaiters = [];                 // ctrl 请求等待者（connect 时重置）
+        this._clipboardQueue = Promise.resolve(); // 剪贴板请求串行化（回复不回显 sessionid）
         this._closeReason = null;              // 首次对端错误胜出的关闭原因（§九枚举内）
         this._peerError = false;               // 是否发生过对端错误（relay/ctrl 关闭或 RTT 死亡）
         this._resourceStateAfterPeerError = null; // null | 'pending-cleanup' | 'cleaned'
@@ -1044,6 +1046,19 @@ class KvmSession {
         // pairing. A late answer, transport change or close stops retries.
         try { Promise.resolve(relay.sendBinary(this.enc.inputLockQuery())).catch(()=>{}); } catch {}
         if (this.inputLocked !== null || this.closed) return;
+        // Gate3 isolated evidence (2027-01-01): the Linux agent never
+        // replies to cmd 87 (no input-lock implementation), while frames
+        // flow and direct mouse/key input works. Refusing input forever
+        // on "unknown" makes every Linux host uncontrollable. After the
+        // full retry ladder with live tiles, treat no-reply as unlocked;
+        // hosts that do implement cmd 87 (Windows) reply within the
+        // ladder, so a real lock is still enforced. A late cmd 87 reply
+        // still overrides this via _handleCommand.
+        if (attempt >= 4 && this.tileSeq > 0) {
+            this.inputLocked = false;
+            this._log('input-lock-assumed-unlocked-no-reply', { attempt, tileSeq: this.tileSeq });
+            return;
+        }
         this._inputPermissionTimer=setTimeout(()=>this._pollInputPermission(relay,attempt+1),
             [200,500,1200,3000][attempt] || 10000);
         this._inputPermissionTimer.unref?.();
@@ -1536,6 +1551,59 @@ class KvmSession {
             const timer = setTimeout(wake, ms);
             this._openingWaiters.add(wake);
             if (signal) signal.addEventListener('abort', wake, { once: true });
+        });
+    }
+    // Gate3 (2027-01-01): host clipboard via the MC control channel.
+    // Agent protocol (meshcore getclip/setclip): request
+    // {action:'msg',type:'setclip',nodeid,data,sessionid} replies
+    // {type:'setclip',success:true,nodeid} (sessionid is not echoed);
+    // getclip replies {type:'getclip',data,nodeid}.
+    // Verified against the isolated Linux agent + Xvfb session: setclip
+    // lands in the X selection, getclip returns it. Before this, the
+    // bridge clipboard route always reported agentApply=NOT_RUN.
+    _ctrlRequest(msg, pred, timeoutMs = 5000) {
+        if (!this.ctrl || this.ctrl.closed || this.ctrlClosed) return Promise.reject(new Error('clipboard: control channel closed'));
+        return new Promise((resolve, reject) => {
+            const w = { channel: 'ctrl', pred, settled: false };
+            const finish = (fn, v) => {
+                if (w.settled) return; w.settled = true; clearTimeout(w.timer);
+                const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1);
+                fn(v);
+            };
+            w.res = v => finish(resolve, v);
+            w.rej = e => finish(reject, e);
+            w.timer = setTimeout(() => w.rej(new Error('clipboard: agent reply timeout')), timeoutMs);
+            if (w.timer.unref) w.timer.unref();
+            this.ctrlWaiters.push(w);
+            Promise.resolve(this.ctrl.sendText(JSON.stringify(msg))).then(r => {
+                if (r && r.status && r.status !== 'SENT_ACCEPTED') w.rej(new Error('clipboard: control write ' + r.status));
+            }).catch(e => w.rej(e));
+        });
+    }
+    _queueClipboard(fn) {
+        // Replies carry type+nodeid only (no sessionid echo), so clipboard
+        // requests must not overlap or a reply could resolve the wrong call.
+        const run = this._clipboardQueue.then(fn, fn);
+        this._clipboardQueue = run.then(() => {}, () => {});
+        return run;
+    }
+    setClipboard(text) {
+        return this._queueClipboard(async () => {
+            const sessionid = 'qfclip-' + Math.random().toString(36).substring(2);
+            const reply = await this._ctrlRequest(
+                { action: 'msg', type: 'setclip', nodeid: this.nodeid, data: String(text), sessionid },
+                m => m.action === 'msg' && m.type === 'setclip' && m.nodeid === this.nodeid);
+            if (reply.success !== true) throw new Error('clipboard: agent did not confirm setclip');
+            return true;
+        });
+    }
+    getClipboard() {
+        return this._queueClipboard(async () => {
+            const sessionid = 'qfclip-' + Math.random().toString(36).substring(2);
+            const reply = await this._ctrlRequest(
+                { action: 'msg', type: 'getclip', nodeid: this.nodeid, sessionid },
+                m => m.action === 'msg' && m.type === 'getclip' && m.nodeid === this.nodeid);
+            return typeof reply.data === 'string' ? reply.data : null;
         });
     }
     async settle(quietMs, maxMs, signal = null) {

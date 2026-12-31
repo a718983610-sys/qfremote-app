@@ -43,7 +43,20 @@ async function fixture(t,{nodeId=NODE,open=true}={}) {
         const k = new KvmSession(opts);
         k.connect = async () => {
             k.paired = true;
-            k.ctrl = socket();
+            let clipboard = '';
+            k.ctrl = { ...socket(), sendText(raw) {
+                let msg; try { msg = JSON.parse(raw); } catch { return accepted(); }
+                if (msg.action === 'msg' && (msg.type === 'setclip' || msg.type === 'getclip')) {
+                    if (msg.type === 'setclip') clipboard = String(msg.data || '');
+                    const reply = msg.type === 'setclip'
+                        ? { action: 'msg', type: 'setclip', success: true, nodeid: k.nodeid }
+                        : { action: 'msg', type: 'getclip', data: clipboard, nodeid: k.nodeid };
+                    setImmediate(() => {
+                        for (const w of [...k.ctrlWaiters]) if (w.pred(reply)) w.res(reply);
+                    });
+                }
+                return accepted();
+            } };
             k.relay = { ...socket(), sendBinary(buf) {
                 writes.push(buf);
                 if (buf.readUInt16BE(0) === 6) setImmediate(() => k._feedBinary(tile()));

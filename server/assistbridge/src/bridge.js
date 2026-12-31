@@ -924,12 +924,12 @@ class Bridge {
             comboPolicyVersion: COMBO_POLICY_VERSION,
             comboApprovedCount: APPROVED_COMBOS.size,
             // 补改线3：会话通道能力如实报告。drag 走现有键鼠通道已实现；
-            // clipboard 协议+桥端状态机已实现，被控端 agent 应用/回读
-            // 通道无在仓证据，真机 NOT_RUN；audio 仅协议/协商/回归层，
-            // 采集播放 NOT_RUN。不得把 NOT_RUN 报成可用。
+            // clipboard 经 MC control setclip/getclip 应用/回读，隔离
+            // Linux agent+Xvfb 已实证（Gate3 2027-01-01），Windows 真机
+            // 仍待验；audio 仅协议/协商/回归层，采集播放 NOT_RUN。
             sessionChannels: {
                 drag: { implemented: true, endpoint: 'POST /session/:id/drag', via: 'mouse-down/move/up input queue' },
-                clipboard: { protocol: true, endpoint: 'GET|POST /session/:id/clipboard', agentApply: 'NOT_RUN', maxBytes: 262144 },
+                clipboard: { protocol: true, endpoint: 'GET|POST /session/:id/clipboard', agentApply: 'mc-control', agentRead: 'mc-control', verified: 'isolated-linux-agent', maxBytes: 262144 },
                 audio: { protocol: true, endpoint: 'POST /session/:id/audio/negotiate', capturePlayback: 'NOT_RUN', codecs: ['pcm16', 'opus'] },
             },
         };
