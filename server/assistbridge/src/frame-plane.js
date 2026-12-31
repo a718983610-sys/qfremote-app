@@ -92,8 +92,10 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.reason = reason;
     }
     function watchdog() {
-        if (now() - (state.lastArrival ?? state.startedAt) >= maxAgeMs) invalidate('FRAME_STALLED');
-        return state.reason;
+        // A quiet desktop legitimately sends no dirty rectangles. Time alone
+        // cannot erase known pixels or force the next small delta to wait for
+        // a new keyframe. Sequence gaps/resize/corruption still invalidate.
+        return now() - (state.lastArrival ?? state.startedAt) >= maxAgeMs ? 'FRAME_STALLED' : state.reason;
     }
     function setScreen(w, h) {
         if (w === state.screenW && h === state.screenH) return { changed: false };
@@ -111,12 +113,12 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
     }
     function screen() { return { w: state.screenW, h: state.screenH }; }
     // A fast subscriber may arrive after the initial KVM full frame. Reuse
-    // only a fresh, exact-geometry JPEG on a pristine plane. This is separate
+    // only an exact-geometry JPEG on a pristine plane. This is separate
     // from ingest so incoming tiles cannot supply their own freshness clocks.
     function seedFullFrame({ jpeg, sourceSeq, ageMs, arrivedAt } = {}) {
         if (state.lastSourceSeq !== null || state.awaitingKeyframe) return fail('BASELINE_STARTED');
         if (!Number.isSafeInteger(sourceSeq) || sourceSeq < 0 ||
-            !Number.isFinite(ageMs) || ageMs < 0 || ageMs >= maxAgeMs ||
+            !Number.isFinite(ageMs) || ageMs < 0 ||
             !Number.isFinite(arrivedAt) || arrivedAt < 0 ||
             tileRole(jpeg, state.screenW, state.screenH).role !== 'keyframe') {
             return fail('SEED_UNAVAILABLE');
@@ -229,7 +231,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         return { ok: true, changed: contentChanged, frame: publicFrame(picture, { awaitingKeyframe: false, current: true }) };
     }
     function latest() {
-        watchdog();
+        const diagnostic = watchdog();
         if (state.awaitingKeyframe) return fail(state.reason || "KEYFRAME_REQUIRED", {awaitingKeyframe:true});
         if (!state.complete) {
             const last = state.rects[state.rects.length - 1];
@@ -239,7 +241,9 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         }
         return {
             ok: true,
-            frame: publicFrame(state.complete, { awaitingKeyframe: state.awaitingKeyframe, current: !state.awaitingKeyframe }),
+            frame: publicFrame(state.complete, { awaitingKeyframe: state.awaitingKeyframe, current: !state.awaitingKeyframe,
+                frameAgeMs: Math.max(0, now() - state.lastArrival), frameFresh: diagnostic !== 'FRAME_STALLED',
+                ...(diagnostic === 'FRAME_STALLED' ? {diagnostic} : {}) }),
         };
     }
     // An explicitly requested historical snapshot may still be useful

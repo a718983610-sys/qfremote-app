@@ -84,7 +84,7 @@ test('first subscription reuses the precise KVM baseline once, without an extra 
     assert.equal(ensurePlane(sess).latest().frame.seq,2);
 });
 
-test('dirty, stale, degraded or cross-generation KVM snapshots cannot seed a plane', (t) => {
+test('structural gaps and cross-generation snapshots cannot seed; age and health are diagnostics', (t) => {
     for (const reason of ['dirty','stale','degraded','wrong-generation']) {
         const { kvm, sess }=fixture(t);
         feed(kvm);
@@ -92,7 +92,7 @@ test('dirty, stale, degraded or cross-generation KVM snapshots cannot seed a pla
         if (reason==='stale') kvm._lastFullFrameMono -= 6000;
         if (reason==='degraded') kvm.consecutiveRefreshFailures=1;
         if (reason==='wrong-generation') sess.generation=2;
-        assert.equal(ensurePlane(sess).latest().ok,false,reason);
+        assert.equal(ensurePlane(sess).latest().ok,reason==='stale'||reason==='degraded',reason);
     }
 });
 

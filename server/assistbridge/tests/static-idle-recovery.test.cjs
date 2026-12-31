@@ -1,0 +1,21 @@
+'use strict';
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const {createFramePlane}=require('../src/frame-plane');
+const {solidJpeg}=require('./helpers.cjs');
+test('idle time is telemetry: retain complete pixels and apply the next small delta',()=>{
+  let clock=0;
+  const p=createFramePlane({screenW:32,screenH:32,now:()=>clock,maxAgeMs:5000});
+  p.ingest({jpeg:solidJpeg(32,32,[30,70,110]),sourceSeq:0});
+  clock=3600000;
+  const idle=p.latest();
+  assert.equal(idle.ok,true,'one hour without dirt must not discard a structurally complete desktop');
+  assert.equal(idle.frame.frameFresh,false);
+  assert.equal(idle.frame.frameAgeMs,clock);
+  const next=p.ingest({jpeg:solidJpeg(8,8,[200,100,50]),x:8,y:8,sourceSeq:1});
+  assert.equal(next.ok,true,'small movement after idle must not wait for another full-screen JPEG');
+  assert.equal(next.frame.rects.length,2);
+  assert.equal(p.latest().frame.frameFresh,true);
+  assert.equal(p.ingest({jpeg:solidJpeg(8,8,[100,200,50]),sourceSeq:3}).code,'FRAME_GAP');
+  assert.equal(p.latest().ok,false,'actual missing pixel data still needs structural recovery');
+});

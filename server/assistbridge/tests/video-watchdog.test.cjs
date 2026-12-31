@@ -14,14 +14,15 @@ function jpeg(w,h) {
 }
 function tile(w,h,sourceSeq,x=0,y=0) { return {jpeg:jpeg(w,h),sourceSeq,x,y}; }
 
-test('watchdog invalidates a formerly complete image after stalled source and refuses deltas until recovery', () => {
+test('watchdog reports age while retaining complete pixels and accepting the next ordered delta', () => {
     let clock=100;
     const p = createFramePlane({screenW:100,screenH:100,now:()=>clock,maxAgeMs:1000});
     assert.equal(p.ingest(tile(100,100,1)).ok,true);
     clock += 1001;
-    assert.equal(p.latest().ok,false);
-    assert.equal(p.latest().code,'FRAME_STALLED');
-    assert.equal(p.ingest(tile(100,32,2)).ok,false);
+    assert.equal(p.latest().ok,true);
+    assert.equal(p.latest().frame.diagnostic,'FRAME_STALLED');
+    assert.equal(p.latest().frame.frameFresh,false);
+    assert.equal(p.ingest(tile(100,32,2)).ok,true);
     assert.equal(p.ingest(tile(100,100,3)).ok,true);
     assert.equal(p.latest().ok,true);
 });

@@ -26,8 +26,9 @@ test('recovery from fresh strips requires complete union, not area or a pre-gap 
     assert.equal(plane.bySeq(1).frame.current, false);
 
     now += 201;
-    assert.equal(plane.latest().code, 'FRAME_STALLED');
-    assert.equal(plane.ingest({ jpeg: top, sourceSeq: 6 }).ok, false);
+    assert.equal(plane.latest().frame.diagnostic, 'FRAME_STALLED');
+    assert.equal(plane.latest().frame.complete, true);
+    assert.equal(plane.ingest({ jpeg: top, sourceSeq: 6 }).ok, true);
     assert.ok(plane.ingest({ jpeg: bottom, sourceSeq: 7, y: 16 }).ok);
     plane.setScreen(32, 48);
     assert.equal(plane.ingest({ jpeg: top, sourceSeq: 8, y: 32 }).ok, false);
@@ -75,7 +76,7 @@ test('a late subscriber seeds once from a matching KVM keyframe without resettin
     const jpeg = solidJpeg(32, 32, [15, 16, 17]);
     const patch = solidJpeg(16, 32, [10, 11, 12]);
     const seed = { jpeg, sourceSeq: 4, ageMs: 40, arrivedAt: 1194 };
-    for (const rejected of [{ jpeg: patch }, { ageMs: 50 }, { ageMs: -1 }, { arrivedAt: NaN }, { sourceSeq: -1 }]) {
+    for (const rejected of [{ jpeg: patch }, { ageMs: -1 }, { arrivedAt: NaN }, { sourceSeq: -1 }]) {
         assert.equal(plane.seedFullFrame({ ...seed, ...rejected }).ok, false);
     }
     assert.equal(plane.latest().ok, false);
@@ -83,7 +84,7 @@ test('a late subscriber seeds once from a matching KVM keyframe without resettin
     assert.equal(plane.ingest({ jpeg, sourceSeq: 4 }).code, 'STALE_SEQ');
     assert.equal(plane.seedFullFrame({ ...seed, sourceSeq: 5 }).ok, false);
     now += 10;
-    assert.equal(plane.latest().code, 'FRAME_STALLED');
+    assert.equal(plane.latest().frame.diagnostic, 'FRAME_STALLED');
     assert.equal(plane.seedFullFrame({ ...seed, sourceSeq: 6 }).ok, false);
     assert.equal(plane.ingest({ ...seed, sourceSeq: 7 }, seed).frame.at, 1234);
     now += 10;

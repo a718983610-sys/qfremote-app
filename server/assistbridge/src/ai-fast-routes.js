@@ -89,7 +89,6 @@ function ensurePlane(sess, bridge) {
             try {
                 const snap=kvm.snapshot({ quietMs:0 });
                 if (snap && snap.sessionGeneration === sess.generation && snap.frameComplete === true &&
-                    snap.frameFresh === true && snap.stale === false && snap.desktopHealth === 'HEALTHY' &&
                     snap.width === kvm.screenW && snap.height === kvm.screenH && !kvm._snapshotDeltaDirty &&
                     snap.lastTileAt === kvm._lastFullFrameWall) {
                     plane.seedFullFrame({ jpeg:snap.jpeg, sourceSeq:kvm._lastFullFrameSeq,
