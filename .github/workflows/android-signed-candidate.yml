@@ -10,7 +10,7 @@ name: Android native signed candidate (stage A isolated)
 on:
   workflow_dispatch:
   push:
-    branches: [ci/android-signed-candidate-20261231]
+    branches: [candidate/gate1-locked-20261231]
     paths:
       - '.github/workflows/android-signed-candidate.yml'
       - 'android-app/android/app/build.gradle.kts'
