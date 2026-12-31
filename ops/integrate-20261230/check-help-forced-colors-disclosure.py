@@ -75,12 +75,11 @@ def evaluate(dt,expression):
     assert "exceptionDetails" not in result,result
     return result["result"].get("value")
 def pixel_grid(dt,png,x,y):
-    # Decode the actual Chrome screenshot, in the local browser, using an inert PNG blob.
-    src=json.dumps(png)
-    return evaluate(dt,"""(async()=>{const a=Uint8Array.from(atob("""+src+"""),c=>c.charCodeAt(0)),image=await createImageBitmap(new Blob([a],{type:"image/png"})),c=document.createElement("canvas");
-    c.width=15;c.height=15;const ctx=c.getContext("2d");ctx.drawImage(image,"""+str(x)+""","+str(y)+""",15,15,0,0,15,15);
+    expr="""(async()=>{const a=Uint8Array.from(atob(%s),c=>c.charCodeAt(0)),image=await createImageBitmap(new Blob([a],{type:"image/png"})),c=document.createElement("canvas");
+    c.width=15;c.height=15;const ctx=c.getContext("2d");ctx.drawImage(image,%d,%d,15,15,0,0,15,15);
     return {w:c.width,h:c.height,pixels:Array.from(ctx.getImageData(0,0,c.width,c.height).data)};
-    })()""")
+    })()""" % (json.dumps(png),x,y)
+    return evaluate(dt,expr)
 def mark_pixels(data):
     assert (data["w"],data["h"])==(15,15)
     px=data["pixels"]
