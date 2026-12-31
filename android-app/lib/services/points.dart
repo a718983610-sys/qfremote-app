@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import '../core/client_header.dart';
 import '../core/svc_urls.dart';
+import 'account_http.dart';
 
 /// 积分信息（扩展服务 /points 的 /api/me 返回）。
 class PointsInfo {
@@ -150,7 +151,7 @@ class LeaKeyInfo {
 /// 取控制台会话 cookie 的函数（由主页注入：从 WebView 的 CookieManager 取值）。
 typedef ConsoleCookieProvider = Future<String?> Function();
 
-/// 心跳鉴权状态（2.4.5 B7）：401/403（登录已死）与网络不通必须分开——
+/// 心跳鉴权状态（2.4.5 B7）：401（登录已死）与网络不通必须分开——
 /// 前者触发探针复核＋清过期快照，后者只安静跳过，绝不误清快照。
 enum AuthStatus { ok, authDead, unreachable }
 
@@ -167,9 +168,6 @@ class ExtService {
   /// 未注入时回落 kAppVersion。
   final String? clientVersion;
 
-  /// 最近一次 401/403 的时间（B7）：调用方据此判定登录已死。
-  DateTime? lastAuthFailureAt;
-
   ExtService({required this.cookieProvider, SvcUrls? urls, this.clientVersion})
       : urls = urls ?? SvcUrls.instance;
 
@@ -181,37 +179,10 @@ class ExtService {
     String method,
     String url, {
     Map<String, dynamic>? jsonBody,
-  }) async {
-    final cookie = await cookieProvider();
-    if (cookie == null || cookie.isEmpty) return null;
-    HttpClient? client;
-    try {
-      client = HttpClient();
-      client.connectionTimeout = const Duration(seconds: 8);
-      final uri = Uri.parse(url);
-      final req = method == 'POST'
-          ? await client.postUrl(uri).timeout(const Duration(seconds: 8))
-          : await client.getUrl(uri).timeout(const Duration(seconds: 8));
-      _applyVersion(req);
-      req.headers.set(HttpHeaders.cookieHeader, cookie);
-      req.headers.set(HttpHeaders.acceptHeader, 'application/json');
-      if (jsonBody != null) {
-        req.headers.contentType = ContentType.json;
-        req.write(jsonEncode(jsonBody));
-      }
-      final res = await req.close().timeout(const Duration(seconds: 8));
-      final body =
-          await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
-      if (res.statusCode == 401 || res.statusCode == 403) {
-        lastAuthFailureAt = DateTime.now();
-      }
-      return (res.statusCode, body);
-    } catch (_) {
-      return null;
-    } finally {
-      client?.close(force: true);
-    }
-  }
+  }) => accountRequest(
+    method, url, cookieProvider: cookieProvider,
+    clientVersion: clientVersion, jsonBody: jsonBody,
+  );
 
   /// 积分心跳：App 在前台且控制台已登录时由主页每 60 秒调一次。
   Future<bool> heartbeat() async {
@@ -223,14 +194,14 @@ class ExtService {
   /// 心跳＋强制下线信号（2.3.1 契约 §7.5.7）：心跳响应顶层带
   /// forceLogout:true＋gateCode 时，壳须立即登出本机会话并落拦截态。
   /// 返回 null＝本拍没打通（unreachable，安静跳过，不当作任何许可结论）；
-  /// status==authDead＝服务端明确拒了这组会话（401/403），调用方须立即
+  /// status==authDead＝服务端明确拒了这组会话（401），调用方须立即
   /// 触发探针复核（见 main.dart _heartbeatTick，B7）。
   Future<({AuthStatus status, bool forceLogout, String? gateCode})?>
       heartbeatSignal() async {
     final r = await _send('POST', '${urls.pointsApiBase}/api/heartbeat',
         jsonBody: {'client': 'android'});
     if (r == null) return null;
-    if (r.$1 == 401 || r.$1 == 403) {
+    if (r.$1 == 401) {
       return (status: AuthStatus.authDead, forceLogout: false, gateCode: null);
     }
     if (r.$1 != 200) return null;
@@ -251,7 +222,7 @@ class ExtService {
   }
 
   /// 我的积分/使用时长：取不到返回 null（关于页显示「—」）。
-  /// 401/403（登录已死）与网络不通都回 null——要区分两者用
+  /// 401（登录已死）与网络不通都回 null——要区分两者用
   /// [fetchMeResult]（B7 返修：带 authDead 标记）。
   Future<PointsInfo?> fetchMe() async {
     final r = await fetchMeResult();
@@ -259,14 +230,14 @@ class ExtService {
   }
 
   /// 我的积分/使用时长（带鉴权标记版，B7）：
-  /// authDead=true＝服务端明确回了 401/403（登录已过期），调用方据此
+  /// authDead=true＝服务端明确回了 401（登录已过期），调用方据此
   /// 显示「登录已过期，请重新登录」而非空白占位；info==null 且
   /// authDead==false＝网络不通/其他失败，按旧口径处理。
   /// [fetchMe] 保持旧签名供未认标记的调用方继续用（向后兼容）。
   Future<({PointsInfo? info, bool authDead})> fetchMeResult() async {
     final r = await _send('GET', '${urls.pointsApiBase}/api/me');
     if (r == null) return (info: null, authDead: false);
-    if (r.$1 == 401 || r.$1 == 403) {
+    if (r.$1 == 401) {
       return (info: null, authDead: true);
     }
     if (r.$1 != 200) return (info: null, authDead: false);
@@ -352,13 +323,17 @@ class ExtService {
     }
   }
 
-  /// 站长判定：先 /api/me 拿到身份，再探 /admin/api/users——
-  /// 只有站长能拿到 200，其余（未登录/普通用户/服务未上线）一律不是。
+  /// 只读取角色接口，普通账号被拒绝不影响其他接口的登录状态。
   Future<bool> checkIsAdmin() async {
-    final me = await _send('GET', '${urls.pointsApiBase}/api/me');
-    if (me == null || me.$1 != 200) return false;
-    final users = await _send('GET', '${urls.adminApiBase}/api/users');
-    return users != null && users.$1 == 200;
+    final r = await _send('GET', '${urls.adminApiBase}/api/me');
+    if (r == null || r.$1 != 200) return false;
+    try {
+      final body = jsonDecode(r.$2);
+      return body is Map && body['ok'] == true && body['user'] is String &&
+          (body['user'] as String).trim().isNotEmpty;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// 管理令牌换发：用控制台会话换一次性令牌，失败返回 null。

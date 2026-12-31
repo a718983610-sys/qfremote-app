@@ -1282,6 +1282,23 @@ async function resolveAuth(req, probe) {
   return null;
 }
 
+// These responses feed the mobile credential recovery flow. A transient
+// upstream failure must not be reported as a revoked login (HTTP 401).
+async function mobileSession(req, receivedAt) {
+  const probe = {until:receivedAt + 8000};
+  try {
+    const auth = await withinDeadline(resolveAuth(req, probe), probe.until);
+    return { auth, unavailable: !auth && (probe.transient || !remainingMs(probe.until)) };
+  } finally {
+    probe.closed = true;
+    closeConsoleSocket(probe.session);
+  }
+}
+function unavailableSession(res) {
+  const msg = '当前无法验证登录，请稍后重试。';
+  return sendJson(res,503,{ok:false,code:'SESSION_CHECK_UNAVAILABLE',error:msg,msg});
+}
+
 function isAdmin(auth) {
   return !!auth && auth.user === ADMIN_EMAIL && auth.siteadmin === SITEADMIN_FULL;
 }
@@ -3567,7 +3584,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         return sendJson(res, 200, { ok: true, appealId: appeal.id, msg: '换绑申诉已提交，申诉编号：' + appeal.id + '，请保存编号。申诉已进入人工审核队列，处理结果将在申诉进度页更新。' });
       }
       // 其余 /license/api/* 须控制台会话
-      const auth = await resolveAuth(req);
+      const {auth,unavailable} = await mobileSession(req, receivedAt);
+      if (unavailable) return unavailableSession(res);
       if (!req._cvLogged) recordClientVersion(req, p, auth ? auth.user : null);
       if (!auth) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
       // ===== K2 生产路径（授权/会话/回复；身份只认控制台会话） =====
@@ -4052,7 +4070,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
     }
     // ===== 积分 =====
     if (req.method === 'POST' && p === '/points/api/heartbeat') {
-      const auth = await resolveAuth(req);
+      const {auth,unavailable} = await mobileSession(req, receivedAt);
+      if (unavailable) return unavailableSession(res);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
       const body = await readJsonBody(req);
@@ -4073,7 +4092,8 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       return sendJson(res, 200, Object.assign({ ok: true }, pointsCore.computeMe(auth.user, rec, now), { earn: pointsCore.earnView(rec, devKey, now, pointsData.deviceDays), earnedNow: earnOut.grantedNow }, pointsPersisted ? {} : { persisted: false }, fls ? { forceLogout: true, gateCode: 'G1' } : {}));
     }
     if (req.method === 'GET' && p === '/points/api/me') {
-      const auth = await resolveAuth(req);
+      const {auth,unavailable} = await mobileSession(req, receivedAt);
+      if (unavailable) return unavailableSession(res);
       if (!auth) return sendJson(res, 401, { error: '请先登录后再使用。' });
       if (denyIfBanned(res, auth.user)) return;
       const now = Date.now(), snapshot = pointsSnapshot(auth.user, now);
