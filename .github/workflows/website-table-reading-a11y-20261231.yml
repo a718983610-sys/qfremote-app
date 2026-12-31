@@ -1,0 +1,16 @@
+name: Inert website comparison table reading proof
+on:
+  push:
+    branches: ["candidate/website-table-reading-a11y-20261231"]
+permissions:
+  contents: read
+jobs:
+  passive-table:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Review local passive HTML only
+        run: PYTHONDONTWRITEBYTECODE=1 python3 ops/integrate-20261230/check-channel-table-reading-20261231.py
