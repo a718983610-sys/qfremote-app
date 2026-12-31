@@ -9,7 +9,7 @@ verdict(){ if [ "$2" = 1 ]; then log "PASS $1 $3"; else log "FAIL $1 $3"; FAIL=1
 shot(){ adb exec-out screencap -p > "$EV/$1.png" 2>/dev/null; log "screenshot $1.png $(stat -c%s "$EV/$1.png" 2>/dev/null) bytes"; }
 uidump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml "$EV/ui-$1.xml" >/dev/null 2>&1 || true
-  grep -oE 'text="[^"]+"' "$EV/ui-$1.xml" 2>/dev/null | sort -u > "$EV/ui-$1-texts.txt" || true
+  grep -oE '(text|content-desc)="[^"]+"' "$EV/ui-$1.xml" 2>/dev/null | sort -u > "$EV/ui-$1-texts.txt" || true
   log "ui $1 texts: $(tr '\n' ' ' < "$EV/ui-$1-texts.txt" 2>/dev/null | head -c 400)"; }
 tap_text(){ # regex tag
   uidump "$2-pre"
