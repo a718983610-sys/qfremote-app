@@ -208,6 +208,16 @@ try {
   const _schedMod = require('./review-schedule-core');
   reviewSchedule = _schedMod.createReviewSchedule({ dataDir: DATA_DIR, log });
 } catch (e) { log({ ev: 'review-schedule-load-error', err: String(e && e.message || e) }); }
+// ===== 挂载候选（邀请/反馈/注销/API queue，开关默认关，见 mount-candidates.cjs；批2重放补入）=====
+let mounts = { handle: async () => false, runDeletionSweep: async () => ({ mode: 'off', run: false }), apiQueue: null, leaExecutor: null, state: {} };
+try {
+  mounts = require('./mount-candidates.cjs').createMounts({
+    dataDir: DATA_DIR, lic, growthLedger, accountSelfService, apiKeyDesk,
+    accountEmail, accountExists, accountSelfServiceDeps, accountDeletionSteps,
+    validateNewPassword: _acctSelfMod && _acctSelfMod.validateNewPassword,
+    resolveAuth, denyIfBanned, sendJson, readJsonBody, log,
+  });
+} catch (e) { log({ ev: 'mount-candidates-load-error', err: String(e && e.message || e) }); }
 // 有效邀请可信体验事件钩子：首次设备绑定/上报成功即确认（防刷信号
 // 待审关系不在此自动通过，confirmEffective 内已拦截 pending_review）。
 function growthConfirmExperience(username, evidence) {
@@ -851,7 +861,14 @@ async function executeClaimForceLogout(fromUser) {
 }
 
 // ⑥自助改密删号：全会话失效（口径同 executeClaimForceLogout，独立日志事件）
-async function invalidateAllSessions(username) {
+async function invalidateAllSessions(username, { deletion = false } = {}) {
+  if (deletion) {
+    const ids = require('./session-revoke-eval.cjs').revokeLocal({
+      username, sessions, sessionsFile: SESSIONS_FILE, revokedXids, revokedFile: REVOKED_XID_FILE,
+      validateCache, ssoTokens, now: Date.now(), ttl: SESSION_TTL_MS,
+    });
+    return _acctSelfMod.buildInvalidationReceipt({ ...ids, webPush: await mcForceCloseUserSessions(username) });
+  }
   const summary = { target: username, at: Date.now() };
   const xidIds = [];
   for (const [hash, hit] of validateCache.entries()) {
@@ -908,27 +925,40 @@ function accountSelfServiceDeps() {
     invalidateSessions: invalidateAllSessions,
   };
 }
-// 删号到期处置步骤（仅 QFEXT_ACCOUNT_DELETE_EXECUTE=1 时由扫掠调用；
-// delete-social 无现成接口故缺席记 NOT_RUN，绝不假报全删）
+// 删号到期处置步骤（批 2 整合：候选语义正本 + 夜班真实落点。
+// 仅经 deletion-wiring 三态门扫掠调用：默认 off 零处置、dry 只列
+// 清单、=1 须字节批准门 + dry 清单门 + 可信时钟 + 前置全过。
+// delete-account 无非封禁删除通道前明确拒绝，绝不 ban 冒充；
+// unbind/void 不以 reclaim 冒充关闭。函数体自包含（vm 抽取前提）：
+// 只引用入参、沙箱注入名与函数体内 require，mounts 等模块级变量
+// 经 typeof 守卫懒引用。）
 function accountDeletionSteps() {
-  const reclaim = async (u) => {
-    const out = lic.reclaimAccountKeys(u, Date.now(), { actor: 'self-delete' });
-    return { ok: !!(out.ok || out.code === 'NO_LIVE_KEYS' || out.code === 'ACCOUNT_NOT_FOUND'), code: out.code || 'OK' };
-  };
+  const unavailable = (id, code) => Object.assign(
+    async () => ({ ok: false, code, noEffect: true }),
+    { available: () => false, semantics: id, idempotent: true });
+  const revokeSessions = Object.assign(async (u) => {
+    try {
+      const receipt = await invalidateAllSessions(u, { deletion: true });
+      return require('./session-revoke-eval.cjs').evaluateSessionRevocation(receipt);
+    } catch { return { ok: false, code: 'SESSION_REVOKE' }; }
+  }, { available: () => typeof invalidateAllSessions === 'function',
+    semantics: 'revoke-with-receipt', idempotent: true });
   return {
-    'revoke-sessions': async (u) => { await invalidateAllSessions(u); return { ok: true }; },
-    'unbind-devices': reclaim,
-    'void-entitlements': async (u) => {
-      const r = await reclaim(u);
-      if (pointsData.users[u]) { delete pointsData.users[u]; try { savePoints(); } catch (e) { return { ok: false, code: 'POINTS_IO' }; } }
-      return r;
-    },
-    'delete-profile': async (u) => {
-      if (!profileCore || typeof profileCore.adminReset !== 'function') return { ok: false, code: 'NOT_RUN' };
-      profileCore.adminReset(u, { resetNickname: true, resetAvatar: true }, Date.now());
-      return { ok: true, code: 'PROFILE_RESET' };
-    },
-    'delete-account': async (u) => enqueueOp(() => runMcdbOp('ban', u)),
+    'revoke-sessions': revokeSessions,
+    'unbind-devices': unavailable('unbind-devices', 'DEVICE_CLOSE_UNAVAILABLE'),
+    'void-entitlements': unavailable('void-entitlements', 'ENTITLEMENT_CLOSE_UNAVAILABLE'),
+    ...require('./account-delete-steps.cjs').createDeleteSteps(() => ({
+      apiKeyDesk: typeof apiKeyDesk !== 'undefined' ? apiKeyDesk : null,
+      profileCore: typeof profileCore !== 'undefined' ? profileCore : null,
+      fileStage: typeof fileStage !== 'undefined' ? fileStage : null,
+      leaCore: typeof leaCore !== 'undefined' ? leaCore : null,
+      dataDir: typeof DATA_DIR !== 'undefined' ? DATA_DIR : null,
+      feedbackStore: typeof mounts !== 'undefined' && mounts &&
+        typeof mounts.accountFeedbackStore === 'function' ? mounts.accountFeedbackStore() : null,
+      feedbackRelay: typeof mounts !== 'undefined' && mounts &&
+        typeof mounts.feedbackRelay === 'function' ? mounts.feedbackRelay() : null,
+    })),
+    'delete-account': unavailable('delete-account', 'BAN_REFUSED'),
   };
 }
 
@@ -4962,12 +4992,24 @@ if (!process.env.QFEXT_NO_LISTEN) { setInterval(sealPurgeSweep, 6 * 3600000); se
 // ⑥删号到期执行扫掠：默认关（生产数据处置须另行批准后置
 // QFEXT_ACCOUNT_DELETE_EXECUTE=1）；关时只记日志不处置。
 async function accountDeletionSweep() {
-  if (!accountSelfService) return;
-  if (process.env.QFEXT_ACCOUNT_DELETE_EXECUTE !== '1') return;
+  if (!accountSelfService) return { ok: false, code: 'DELETE_UNAVAILABLE' };
+  const mode = process.env.QFEXT_ACCOUNT_DELETE_EXECUTE;
+  if (mode !== '1' && mode !== 'dry') return { ok: false, code: 'DELETE_DISABLED' };
   try {
-    const out = await accountSelfService.executeDue({ steps: accountDeletionSteps() });
-    if (out.length) log({ ev: 'account-delete-sweep', results: out.map((r) => r.username + ':' + (r.ok ? 'executed' : 'incomplete')) });
-  } catch (e) { log({ ev: 'account-delete-sweep-error', err: String(e && e.message) }); }
+    if (mode === '1') {
+      const gate = require('./account-delete-approval.cjs').checkApproval(process.env);
+      if (!gate.ok) {
+        log({ ev: 'account-delete-sweep-disabled', code: gate.code });
+        return gate;
+      }
+    }
+    const out = await mounts.runDeletionSweep();
+    if (out && (out.run || out.mode === 'dry')) log({ ev: 'account-delete-sweep', mode: out.mode, code: out.code });
+    return out;
+  } catch (e) {
+    log({ ev: 'account-delete-sweep-error', err: String(e && e.message) });
+    return { ok: false, code: 'SWEEP_ERROR' };
+  }
 }
 if (!process.env.QFEXT_NO_LISTEN) { const _delSweepT = setInterval(accountDeletionSweep, 3600000); if (_delSweepT && _delSweepT.unref) _delSweepT.unref(); setTimeout(accountDeletionSweep, 90000); }
 // 资料申诉快照字节到期清理（结案 30 天，行保留，2.3.2 §5.4）
