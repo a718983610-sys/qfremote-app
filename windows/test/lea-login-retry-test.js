@@ -336,13 +336,13 @@ try {
   ok('F6-qwinsta-session-query', mainSrc.includes('parseQwinstaSessionState') && mainSrc.includes('qwinsta.exe') &&
     mainSrc.includes('GetCurrentProcess().SessionId'));
   ok('F7-proof-refetch-per-attempt', mainSrc.includes('fetchLeaLoginProofFor') &&
-    mainSrc.includes('fetchLoginProof: () => fetchLeaLoginProofFor(deviceId)') &&
+    mainSrc.includes('fetchLoginProof: () => fetchLeaLoginProofFor(deviceId, account, signal)') &&
     !mainSrc.includes('loginProofCache') && // 证明不进任何模块外缓存
     mainSrc.includes('sendLoginAttempt'));
   ok('F8-confirm-hook', mainSrc.includes('confirmLeaLoginOutcomeFor') &&
     mainSrc.includes("last_command !== 'session.login_changed'") &&
     mainSrc.includes("last_result !== 'ok'"));
-  ok('F9-single-flight-guard', mainSrc.includes("reason: 'already-in-flight'"));
+  ok('F9-single-flight-guard', fs.readFileSync(path.join(SRC,'lea-binding.js'),'utf8').includes("reason:'already-in-flight'"));
   ok('F10-no-powershell-pipe-send', !/powershell.*session\.login_changed/i.test(mainSrc) &&
     !/session\.login_changed.*powershell/i.test(mainSrc));
 

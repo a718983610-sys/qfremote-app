@@ -15,9 +15,9 @@ function harness() {
   const calls = [], log = [];
   const obj = {
     account:'alice', currentGateUsername:()=>obj.account, settings:{auth:{}},
-    require,deviceCodeStore:{ensure:()=> 'local-only-pc-fixture'},
+    require:key=>key==='./lea-binding'?require('../lea-binding'):require(key),deviceCodeStore:{ensure:()=> 'local-only-pc-fixture'},
     IS_TEST:false, leaLoginRetry, devicesMod, leaStatus,
-    leaLastNotifiedAccount:'', leaLoginPreparing:null, leaLoginGeneration:0,
+    leaLastNotifiedAccount:'', leaBindingSession:null, accountGeneration:1, leaLoginGeneration:0,
     leaLoginDeviceIdCache:'', leaLoginRetryInstance:null, leaLoginSessionCache:1, leaLoginSidCache:'S-1-5-21',
     setTimeout:fn=>queueMicrotask(fn),
     resolveOwnNodeId:async()=>device,
@@ -95,7 +95,9 @@ for (const reject of ['keys.sync-revoked','binding.confirm']) {
     assert.equal(calls.at(-1),reject);
     assert.equal(log.includes('lea.login-notify-ok'),false);
     assert.equal(obj.leaLoginRetryInstance.getState(),leaLoginRetry.STATES.CANCELLED);
-    assert.equal((await obj.notifyLeaLogin('alice')).reason,'skip');
+    assert.equal((await obj.notifyLeaLogin('alice')).reason,'binding-unconfirmed');
+    assert.equal(obj.leaLastNotifiedAccount,'');
+    assert.equal(obj.leaBindingSession.phase(),'rejected');
     assert.equal(calls.filter(x=>x==='session.login_changed').length,1);
   });
 }
@@ -109,4 +111,43 @@ test('manual logout during rebind cancels downstream work', async()=>{
   };
   assert.equal((await obj.notifyLeaLogin('alice')).reason,'identity-changed');
   assert.equal(calls.at(-1),'rebind');
+});
+
+test('a sustained registration outage can resume at the accepted epoch without a second login',async()=>{
+  const {obj,calls}=harness();
+  let offline=true;
+  const original=obj.extRequest;
+  obj.extRequest=async (...args)=>args[1].endsWith('/rebind') && offline ? {status:503} : original(...args);
+  const first=await obj.notifyLeaLogin('alice');
+  assert.equal(first.ok,false);
+  assert.equal(obj.leaLastNotifiedAccount,'');
+  offline=false;
+  const recovered=await obj.notifyLeaLogin('alice');
+  assert.equal(recovered.bound,true);
+  assert.equal(calls.filter(x=>x==='session.login_changed').length,1);
+  assert.equal(calls.filter(x=>x==='binding.confirm').length,1);
+});
+
+test('a late confirmation does not write the lock owner from a login',async()=>{
+  const {obj}=harness();
+  let changed=0;
+  obj.syncLockOwner=async()=>{changed++};
+  const result=await obj.notifyLeaLogin('alice');
+  assert.equal(result.bound,true);
+  assert.equal(changed,0);
+});
+
+test('the signed login proof must match both the device and the account before a local notice', async()=>{
+  for (const mismatch of [{account_id:'different'}, {device_id:'other-host'}]) {
+    const {obj,calls}=harness();
+    const send=obj.extRequest;
+    obj.extRequest=async(...args)=>{
+      const r=await send(...args);
+      if (args[1].endsWith('/login-attestation')) Object.assign(r.json,mismatch);
+      return r;
+    };
+    assert.equal((await obj.notifyLeaLogin('alice')).ok,false);
+    assert.deepEqual(calls,['proof']);
+    assert.equal(obj.leaBindingSession.phase(),'rejected');
+  }
 });
