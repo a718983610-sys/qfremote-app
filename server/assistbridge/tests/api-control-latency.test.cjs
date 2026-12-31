@@ -215,14 +215,14 @@ test('Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and 
     assert.equal(b._hostReceipts.size,0);
 });
 
-test('missing asynchronous ACK releases only the outstanding press and keeps the session usable',async t=>{
+test('missing asynchronous ACK leaves the outstanding press under user control and keeps the session usable',async t=>{
     const {b,s,send,receipt,ack}=await proFixture(t);
     b._hostReceiptDeadlineMs=60;
     assert.equal((await send('down','key-down')).code,202);
     assert.equal(s.fastSession.held.size(),1);
     await new Promise(resolve=>setTimeout(resolve,90));
     assert.equal((await receipt('down')).body.code,'TIMEOUT');
-    assert.equal(s.fastSession.held.size(),0);
+    assert.equal(s.fastSession.held.size(),1);
     assert.equal(ack(0).ok,false);
     assert.equal((await send('again')).code,202);
     assert.equal(ack(1).ok,true);

@@ -180,7 +180,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             }
             const judged = judgeReceipt(receipt, hostOpId);
             entry.value = { ...judged, opId, fast:true, pending:false, hostReceipt:judged.ok, replayed:false };
-            if (!judged.ok) {
+            if (!judged.ok && judged.hostAck === true) {
                 // Only release a down that is still outstanding. A delayed
                 // timeout must never lift the next press of the same key.
                 if (op.kind === 'key-down' && downSequence.get(String(op.code)) === hostOpId && held.has(op.code)) {
@@ -235,7 +235,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             if (timings) timings.sendMs = performance.now() - started;
             // The send path can fail after the waiter was installed. Never
             // consume an early success or wait for a missing receipt then.
-            unconfirmed = ((acceptTransportOnly && tier === 'snapshot') || (tier === 'fast' && deferReceipt && !!receiptPromise)) && sent?.ok === true && sent.status === 'SENT_UNCONFIRMED';
+            unconfirmed = ((acceptTransportOnly && tier === 'snapshot') || tier === 'fast') && sent?.ok === true && sent.status === 'SENT_UNCONFIRMED';
             if (sent === false || sent?.ok === false) {
                 // A write can reach the host even if its callback is lost.
                 // Only send a release, never another press. A local gate
@@ -252,7 +252,8 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const defer = tier === 'fast' && deferReceipt && receiptPromise && unconfirmed;
         const receipt = receiptPromise && !defer ? await receiptPromise : null;
         const judged = judgeReceipt(receipt, hostOpId);
-        if (!judged.ok && !(unconfirmed && receipt == null)) {
+        const observationMissing = unconfirmed && judged.hostAck !== true;
+        if (!judged.ok && !observationMissing) {
             if (op.kind === 'key-down') lift([op.code]);
             if (op.kind === 'down') liftPointer(sentOp);
             return closed(judged.code, {
@@ -272,11 +273,15 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         if (op.kind === 'up') { heldPointer=null; pointerSequence=null; }
         if (op.kind === 'move' && heldPointer) heldPointer={x:sentOp.x,y:sentOp.y};
         if (defer) return followReceipt(op, hostOpId, receiptPromise, epoch);
-        if (unconfirmed && receipt == null) {
+        if (observationMissing) {
             // Legacy KVM has no numbered ACK. Track held keys for disconnect
             // even when we only have transport acceptance.
-            return {ok:true, opId, transport:'SENT_UNCONFIRMED', code:'SENT_UNCONFIRMED',
-                hostReceipt:false, hostAck:false, effectVerified:false, replayed:false, fast:false};
+            const value={ok:true, opId, transport:'SENT_UNCONFIRMED', code:'SENT_UNCONFIRMED',
+                hostReceipt:false, hostAck:false, receiptStatus:receipt?.status||'unconfirmed',
+                effectVerified:false, replayed:false, fast:tier==='fast'};
+            if(recent.size>=1024)recent.delete(recent.keys().next().value);
+            recent.set(opId,{at:now(),value});
+            return value;
         }
         if (typeof onExecuted === 'function') onExecuted();
         const after = plane ? plane.latest() : null;
