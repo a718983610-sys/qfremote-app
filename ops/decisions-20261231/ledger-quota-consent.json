@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "record": "decision-only",
+  "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "formal": {
+    "passed": 0,
+    "total": 8
+  },
+  "ledger": {
+    "source": "Muse, 2026-12-31 12:03 CST; seven counts in supplied order, category labels not supplied",
+    "counts": [
+      24,
+      83,
+      257,
+      50,
+      31,
+      40,
+      36
+    ],
+    "item_total": 521,
+    "nine_draft_decisions": [
+      {
+        "ordinal": 1,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 2,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 3,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 4,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 5,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 6,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 7,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 8,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      },
+      {
+        "ordinal": 9,
+        "original": null,
+        "decision": "HOLD_MISSING_ORIGINAL",
+        "applied": false
+      }
+    ],
+    "authority": "Aggregate accepted for reporting only, not a signed per-item reclassification",
+    "copy_applied": false,
+    "board_changed": false
+  },
+  "planQuota": {
+    "decision_scope": "Candidate product semantics only; not applied to any order, entitlement or real account",
+    "denomination": "one successfully fulfilled new grant only if SKU explicitly counts grants",
+    "subtraction": "after successful grant; retries, duplicate claim, viewing, failure or recovery: no extra debit",
+    "purchase": "confirmed order creates claim eligibility, not a bearer credential or an automatic charge against quota",
+    "claim": "authenticated owner claims explicitly in account; same order/claim returns same outcome",
+    "tier_values": null,
+    "unit_mapping_verified": false,
+    "reason": "No verified planQuota SKU catalogue, previous contractual grants, unit mapping, or cost/capacity baseline. Do not substitute device counts or points-redemption allowances."
+  },
+  "purpose_b": {
+    "source_text": null,
+    "approval": "HOLD_MISSING_PURPOSE_TEXT",
+    "policy": "candidate_privacy_minimum",
+    "silent_own_device_exemption": false,
+    "prompt_on": "user-initiated first use of exactly disclosed purpose; re-prompt on material scope/recipient change, withdrawn/expired consent or independently required sensitive action",
+    "prompt_not_on": "background, routine refresh, mere navigation, or pressure after refusal",
+    "existing_session_rule": "No duplicate prompt for an unchanged notice in the same visible, expressly consented interaction; never extends authorization, session lifetime or consent beyond its scope",
+    "decline": "do not initiate purpose; no repeated unsolicited prompt; user can return through settings",
+    "revocation": "clear and reversible independent of device ownership"
+  },
+  "deployment": {
+    "count": 0,
+    "release": false,
+    "product_or_authority_changes": false
+  },
+  "minimum_receipts": {
+    "ledger": "nine original sentences in order with numbered affected rows, old/new class and proof pointers; exact current 521 snapshot/digest and seven labels",
+    "quota": "SKU-to-tier table, currently disclosed balances/units and relevant upper bounds; approval/owner for compatibility of any new tier cap",
+    "purpose_b": "exact purpose (b) wording and screen/trigger, scope, recipient, session boundary, refusal/cancellation behavior; confirm no own-device exemption from required consent"
+  }
+}
