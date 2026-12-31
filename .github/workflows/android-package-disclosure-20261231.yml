@@ -1,0 +1,22 @@
+name: Android package disclosure (static only)
+on:
+  push:
+    branches: ["candidate/android-package-disclosure-20261231"]
+    paths:
+      - ".github/workflows/android-package-disclosure-20261231.yml"
+      - "ops/integrate-20261230/check-android-package-disclosure.py"
+      - "android-app/lib/ui/about.dart"
+permissions:
+  contents: read
+jobs:
+  disclosure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify static text only
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 ops/integrate-20261230/check-android-package-disclosure.py
