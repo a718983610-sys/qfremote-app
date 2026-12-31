@@ -1,0 +1,63 @@
+'use strict';
+// Gate1 APK-chain CI provision: isolated stack configs + defines.
+// Origin stays https://app.qfremote.top (APK hardcode); only native
+// trust defines are isolated (prod issuer private key must not enter CI),
+// so the APK is rebuilt same-head with these defines and a new SHA.
+const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const root = process.env.GATE1CI_STACK;
+const wt = process.env.GITHUB_WORKSPACE;
+const { provisionNativeAuthorityKeys } = require(path.join(wt, 'server/product-session/native-authority-assembly.cjs'));
+function w0600(f, d) { fs.writeFileSync(f, d, { mode: 0o600 }); fs.chmodSync(f, 0o600); }
+for (const d of ['extdata', 'lic', 'lea', 'reg', 'shimdata', 'keys', 'storage', 'state', 'replay', 'mcdata'])
+  fs.mkdirSync(path.join(root, d), { recursive: true, mode: 0o700 });
+w0600(path.join(root, 'lic/state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
+w0600(path.join(root, 'extdata/permissions.json'), '{}');
+const pair = crypto.generateKeyPairSync('ed25519');
+const pkcs8 = pair.privateKey.export({ format: 'der', type: 'pkcs8' });
+const spki = pair.publicKey.export({ format: 'der', type: 'spki' });
+w0600(path.join(root, 'lea-signing-key.b64'),
+  Buffer.concat([pkcs8.subarray(pkcs8.length - 32), spki.subarray(spki.length - 32)]).toString('base64') + '\n');
+const signPair = crypto.generateKeyPairSync('ed25519');
+w0600(path.join(root, 'native-signing.pem'), signPair.privateKey.export({ type: 'pkcs8', format: 'pem' }));
+provisionNativeAuthorityKeys(path.join(root, 'keys'));
+const gateway = 'qfr-native-gateway-gate1ci', issuer = 'qfr-native-issuer-gate1ci';
+const deployment = 'gate1ci-isolated', origin = 'https://app.qfremote.top';
+const webAssetSha256 = 'ab'.repeat(32);
+w0600(path.join(root, 'native-prod.json'), JSON.stringify({ gateway, issuer, deployment, origin, webAssetSha256 }));
+w0600(path.join(root, 'native-authority.json'), JSON.stringify({
+  deployment, origin, issuer, mode: 'isolated', bootstrap: true,
+  pins: { kind: 'isolated', coordinator: 'native-head', mapping: 'native-login', login: 'native-login', binding: 'native-acl', revocation: 'native-acl', license: 'native-license' },
+  storageRoot: path.join(root, 'storage'), stateDir: path.join(root, 'state'),
+  keysDir: path.join(root, 'keys'), replayDir: path.join(root, 'replay'),
+}));
+const canon = (x) => '{' + Object.keys(x).sort().map(k => JSON.stringify(k) + ':' + JSON.stringify(x[k])).join(',') + '}';
+const marker = canon({ schema: 'qfr.product-session.v1', capability: 'qfr.readonly.rgba.v1', gateway, authority: issuer, assetSha256: webAssetSha256 });
+const markerSha = crypto.createHash('sha256').update(marker).digest('hex');
+const issuerSpki = signPair.publicKey.export({ format: 'der', type: 'spki' }).toString('base64url');
+const svcPass = 'Gate1CiSvc!' + crypto.randomBytes(6).toString('hex');
+w0600(path.join(root, 'reg/config.json'), JSON.stringify({
+  port: 18445, bind: '127.0.0.1', tlsKey: path.join(root, 'reg/key.pem'),
+  tlsCert: path.join(root, 'reg/cert.pem'), svcUser: 'gate1svc', svcPass,
+  mcUrl: 'wss://127.0.0.1:18443/control.ashx',
+  stateFile: path.join(root, 'reg/state.json'), logFile: path.join(root, 'reg/register.log'),
+  accountsFile: path.join(root, 'reg/accounts.jsonl'),
+}));
+w0600(path.join(root, 'mcdata/config.json'), JSON.stringify({
+  settings: { cert: '127.0.0.1', port: 18443, redirPort: 0, agentPort: 18444, mpsPort: 0, exactPorts: true, webRTC: false, allowLoginToken: true, sessionTime: 60, agentIdleTimeout: 150 },
+  domains: { '': { title: 'QFRemote Gate1CI Isolated', newAccounts: false, userNameIsEmail: false, allowedOrigin: true } },
+}, null, 1));
+const suffix = Date.now().toString(36).slice(-5);
+const accounts = {
+  A: { user: 'gate1cia' + suffix, pass: 'Gate1CiA!' + suffix, ip: '45.10.20.31', did: crypto.randomBytes(16).toString('hex') },
+  B: { user: 'gate1cib' + suffix, pass: 'Gate1CiB!' + suffix, ip: '91.40.50.61', did: crypto.randomBytes(16).toString('hex') },
+  C: { user: 'gate1cic' + suffix, pass: 'Gate1CiC!' + suffix, ip: '77.30.40.51', did: crypto.randomBytes(16).toString('hex') },
+};
+w0600(path.join(root, 'accounts.json'), JSON.stringify(accounts));
+const env = [
+  'QFR_NATIVE_GATEWAY=' + gateway, 'QFR_NATIVE_AUTHORITY=' + issuer,
+  'QFR_NATIVE_DEPLOYMENT=' + deployment, 'QFR_NATIVE_WEB_ASSET_SHA256=' + webAssetSha256,
+  'QFR_NATIVE_MARKER_SHA256=' + markerSha, 'QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI=' + issuerSpki,
+  'GATE1CI_SVC_PASS=' + svcPass,
+].join('\n') + '\n';
+fs.appendFileSync(process.env.GITHUB_ENV, env);
+console.log('provisioned marker=' + markerSha);
