@@ -49,28 +49,24 @@ const { decideOwnedGrant, canonicalDeviceId } = require('./direct-use.cjs');
 const TOKEN_HASH_RE = /^[0-9a-f]{64}$/;
 const isTokenHashForm = (id) => TOKEN_HASH_RE.test(String(id || ''));
 const { COMMAND_ITEM, defaults: defaultSettings, normalize: normalizeSettings, ITEMS } = require('../permission-settings');
-const { buildManual } = require('../../webapp/entry-contract.js');
+const { buildManual } = require('./api-manual.cjs');
 
-function commandList() {
-  return Object.keys(COMMAND_ITEM).sort();
-}
-
-// The manual NEVER carries the secret plaintext (round11 line1 iron
-// rule, merged round12 onto the deviceid desk): secret is delivered
-// once, separately, in the generate/replace response `secret` field.
-// manualFor takes no secret argument, so no caller can reintroduce it.
+// The manual NEVER carries the secret plaintext. manualFor takes no
+// secret argument; a second argument, if a caller still passes one, is ignored.
 function manualFor(row) {
+  const quota = describeQuotaSource(row && row.quotaTotal);
   const built = buildManual({
-    account: row.account,
-    deviceId: row.leaDeviceId || row.deviceId,
-    id: row.id,
-    commands: commandList(),
+    account: row && row.account,
+    deviceId: row && (row.leaDeviceId || row.deviceId),
+    id: row && row.id,
+    permissions: row && row.settings,
+    pro: !!(row && row.pro && row.pro.active === true),
+    expired: !!(row && row.stopped === 'expired'),
+    expiresAt: row && row.expiresAt,
+    quotaSource: quota.quotaSource,
+    quotaTotal: quota.quotaTotal,
   });
-  return built.manual + '\n' + [
-    'POST /license/api/self-api-key/settings：master 与 items 设置；openAll 全开。默认全部开启。',
-    'POST /license/api/self-api-key/replace：换钥响应只显示一次新密钥；设备和用户设置保留。',
-    'GET /license/api/self-api-key/status：查看设置与已存额度；无权威额度表时不编造额度。',
-  ].join('\n');
+  return built && built.ok ? built.manual : '';
 }
 
 // Bot quota honesty: a stored number is reported as STORED, absence is

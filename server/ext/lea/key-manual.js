@@ -1,5 +1,9 @@
 'use strict';
 
+// 垫片：说明书正文只由 api-manual.cjs 生成。后面的传输附录是接入示例，
+// 不是第二份规格。不写「不限」，也不再用旧警告句。
+const { buildManual } = require('../product-session/api-manual.cjs');
+
 // 只读取公开字段。禁止把 generateKey 的明文、台账哈希或主机票据拼进下载文件。
 const HELP = {
   'app.open': '打开主机支持的程序，params.path 为可执行文件路径',
@@ -33,23 +37,66 @@ function apiBase(base) {
   return 'https://app.qfremote.top/api/lea/v1';
 }
 
-function buildKeyManual({ record, permissions, pro, commands, base }) {
+function canonicalInput({ record, permissions, pro, secret } = {}) {
+  record = record || {};
+  const isPro = (pro === undefined ? record.pro : pro) === true;
+  const quotaLimit = typeof record.quota_limit === 'number' && isFinite(record.quota_limit) ? record.quota_limit : null;
+  const quotaRemaining = typeof record.quota_remaining === 'number' && isFinite(record.quota_remaining) ? record.quota_remaining : null;
+  const stored = quotaLimit != null || quotaRemaining != null;
+  return {
+    account: record.account_id,
+    deviceId: record.device_scope,
+    id: record.key_id,
+    permissions,
+    pro: isPro,
+    expired: record.status === 'expired',
+    expiresAt: typeof record.expires_at === 'number' && isFinite(record.expires_at) ? record.expires_at : null,
+    quotaSource: stored ? 'STORED' : 'NO_TABLE',
+    quotaTotal: quotaLimit != null ? quotaLimit : quotaRemaining,
+    secret,
+  };
+}
+
+function describeManual(input) {
+  const built = buildManual(canonicalInput(input || {}));
+  if (!built.ok) return { ok: false, code: built.code || 'VALIDATION', reconstructed: true };
+  return {
+    ok: true,
+    reconstructed: true,
+    manualFile: built.fileName,
+    fingerprint: built.fingerprint,
+    version: built.version,
+    warning: built.warning,
+  };
+}
+
+function storedQuotaLine(record) {
+  const parts = [];
+  if (typeof record.quota_limit === 'number' && isFinite(record.quota_limit)) parts.push('quota_limit ' + record.quota_limit);
+  if (typeof record.quota_used === 'number' && isFinite(record.quota_used)) parts.push('quota_used ' + record.quota_used);
+  if (typeof record.quota_remaining === 'number' && isFinite(record.quota_remaining)) parts.push('quota_remaining ' + record.quota_remaining);
+  return parts.join('    ');
+}
+
+function buildKeyManual({ record, permissions, pro, commands, base, secret } = {}) {
+  const built = buildManual(canonicalInput({ record, permissions, pro, secret }));
+  if (!built.ok) return '';
   const root = apiBase(base);
   const settings = (permissions && permissions.settings) || permissions || {};
   const items = Object.fromEntries(Object.entries(settings.items || {}).filter(([, v]) => typeof v === 'boolean'));
   const identity = { key_id: record.key_id, account_id: record.account_id, device_id: record.device_scope };
   const isPro = (pro === undefined ? record.pro : pro) === true;
+  const quotaLine = storedQuotaLine(record);
   const fields = [
+    '传输附录：下面是接入传输示例，不是第二份规格。',
     'QFRemote 3.0 个人 API 接入说明书',
-    '密钥必须同说明书一起交付。请将密钥存入受信 AI 的密钥管理器，说明书单独导入同一个 AI。',
     '说明书不含密钥明文。不要把密钥写入网址、源码、日志或公开聊天。无需交付账号密码或登录 Cookie。',
     '',
     '一、核对本次绑定',
     JSON.stringify(identity),
     '状态 ' + record.status + '    Pro ' + (isPro ? '有效' : '未生效'),
     'expires_at ' + (record.expires_at == null ? '未设置' : new Date(record.expires_at).toISOString()),
-    'quota_limit ' + (record.quota_limit ?? '不限') + '    quota_used ' + (record.quota_used ?? 0)
-      + '    quota_remaining ' + (record.quota_remaining ?? '不限'),
+    quotaLine,
     'scopes ' + JSON.stringify(record.scopes || []),
     '权限快照 ' + JSON.stringify({ master: settings.master, items, dangerousConfirmation: items.dangerousConfirmation === true }),
     '账号设置随换钥保留。总开关 master 关闭即停用，单项 false 表示关闭。Pro、权限与额度以 GET /me 当前返回为准。',
@@ -156,7 +203,7 @@ function buildKeyManual({ record, permissions, pro, commands, base }) {
     'GET /keys/{key_id}/manual 重新获取说明书。GET /permissions 读取当前权限，POST /permissions 保存设置。',
     'POST /keys/{key_id}/revoke 立即撤销本钥。POST /keys/revoke-all 会撤销本账号所有密钥。',
   ];
-  return fields.join('\n') + '\n';
+  return built.manual + fields.join('\n') + '\n';
 }
 
-module.exports = { buildKeyManual };
+module.exports = { buildKeyManual, describeManual };
