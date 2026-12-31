@@ -293,6 +293,9 @@ class Bridge {
         this.audit = new AuditLog(cfg.auditDir);
         this.outbox = new Outbox(cfg.outboxPath, cfg.acksPath);
         this.fastAuthority = deps.fastAuthority;
+        // Supplied only by approved server composition/key enrollment. Missing
+        // verification keeps receipts unconfirmed; it never blocks dispatch.
+        this.verifyHostReceipt = deps.verifyHostReceipt;
         this.kvmFactory = deps.kvmFactory || ((opts) => new KvmSession(opts));
         this.session = null;          // null | {id, nodeId, tokenId, state, kvm, replay, openedAt, lastActivityAt, counters, observeTokenId}
         this.coolingUntil = 0;
@@ -3348,19 +3351,31 @@ class Bridge {
         // The production path registers a waiter BEFORE sending. Late
         // packets, echoes and stale replies cannot seed a future request.
         if (!waiter || !waiter.sent) return { ok: false, code: 'NOT_SENT' };
-        this._finishHostReceipt(parsed.opId, parsed);
+        let proof=null;
+        try { proof=typeof this.verifyHostReceipt==='function' ? this.verifyHostReceipt(raw,waiter.binding) : null; } catch {}
+        const binding=waiter.binding;
+        if(!binding||proof?.verified!==true||proof.opId!==parsed.opId||proof.sessionId!==binding.sessionId||
+            proof.generation!==binding.generation||proof.nodeId!==binding.nodeId||proof.sequence!==binding.sequence||
+            proof.status!==parsed.status||proof.accepted!==parsed.accepted||!Number.isSafeInteger(proof.executedAtMs)||proof.executedAtMs<0||
+            typeof proof.resultCode!=='string'||proof.resultCode.length>64)return {ok:false,code:'RECEIPT_UNVERIFIED'};
+        this._finishHostReceipt(parsed.opId, {...parsed,verified:true,sessionId:proof.sessionId,generation:proof.generation,
+            sequence:proof.sequence,executedAtMs:proof.executedAtMs,resultCode:proof.resultCode});
         return { ok: true };
     }
 
-    _markHostOpSent(opId) {
+    _markHostOpSent(opId, execution) {
         if (!opId) return;
         this._hostSent.add(opId);
         const waiter = this._hostReceipts.get(opId);
-        if (waiter) waiter.sent = true;
+        const sess=this.session;
+        const binding=execution||(sess&&{sessionId:sess.id,generation:sess.generation,nodeId:sess.nodeId,
+            sequence:sess.hostOpSequence=(sess.hostOpSequence||0)+1});
+        if (waiter) {waiter.sent = true;waiter.binding=binding;}
         while (this._hostSent.size > 64) {
             const first = this._hostSent.keys().next().value;
             this._hostSent.delete(first);
         }
+        return binding;
     }
 
     _finishHostReceipt(opId, receipt) {
@@ -3400,10 +3415,10 @@ class Bridge {
                 this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
                 return {ok:false,status:'rejected',reason:'host-transport-unavailable',transport:null};
             }
-            this._markHostOpSent(opId);
+            const execution=this._markHostOpSent(opId);
             const delivery = { uncertain: true };
             try {
-                if (await kvm.requestHostOp(op, delivery) !== true) throw new Error('numbered-send-failed');
+                if (await kvm.requestHostOp({...op,...execution}, delivery) !== true) throw new Error('numbered-send-failed');
             } catch {
                 this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
                 return {ok:false,status:'rejected',reason:'send-failed',transport:null,uncertain:delivery.uncertain};

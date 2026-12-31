@@ -45,7 +45,7 @@ test('host sender does not treat transport accept as executed', () => {
     assert.equal(onHostFrame(JSON.stringify({ ok: true, host: true }), () => ({ executed: true }), mesh), null);
 });
 
-test('real injector cmd 17 is the only success, and the request echo is not', async () => {
+test('simulated injector emits cmd 17, but unsigned cmd 17 and console claims stay unconfirmed at the bridge', async () => {
     const calls = [];
     const mesh = { sendBinary(buf) { calls.push(buf); } };
     const installed = tryInstall(mesh, () => ({ executed: true }));
@@ -75,7 +75,7 @@ test('real injector cmd 17 is the only success, and the request echo is not', as
     bridge._markHostOpSent('did');
     const pending = bridge.hostReceiptFor({ opId: 'did', tier: 'fast' });
     kvm._feedBinary(calls[0]);
-    assert.equal((await pending).status, 'executed');
+    assert.equal((await pending).status, 'timeout');
 
     const echo = bridge.hostReceiptFor({ opId: 'echo-1', tier: 'fast' });
     bridge._markHostOpSent('echo-1');
@@ -92,6 +92,6 @@ test('real injector cmd 17 is the only success, and the request echo is not', as
     bridge._markHostOpSent('con-1');
     const consoleOut = handleHostOp({ type: 'qfHostOp', opId: 'con-1' }, () => ({ executed: true }));
     kvm._onRelay(consoleOut.consoleText, false);
-    assert.equal((await viaConsole).status, 'executed');
+    assert.equal((await viaConsole).status, 'timeout');
     assert.equal((await echo).status, 'timeout');
 });

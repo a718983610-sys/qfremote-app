@@ -190,7 +190,8 @@ async function proFixture(t) {
     k.relay.sendText=async raw=>{ sent.push(JSON.parse(raw)); return accepted(); };
     const send=(opId,kind='key')=>request('fast/input',{opId,kind,code:65},{...headers,prefer:'respond-async'});
     const receipt=opId=>request('fast/receipt?opId='+opId,undefined,headers);
-    const ack=(n,status='executed')=>b.noteHostReceipt({opId:sent[n].opId,status,qfHostReceipt:true,host:true,accepted:status==='executed'});
+    const sign=require('./simulated-receipt-verifier.cjs').installSimulatedReceiptVerifier(b);
+    const ack=(n,status='executed')=>b.noteHostReceipt(sign({opId:sent[n].opId,status,qfHostReceipt:true,host:true,accepted:status==='executed'}));
     return {request,b,s,k,headers,sent,send,receipt,ack};
 }
 

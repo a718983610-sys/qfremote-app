@@ -65,7 +65,10 @@ test('a new numbered action can resume after publisher recovery and is sent exac
   assert.equal((await call('/control/input',key,id,body)).status,409);
   assert.equal(sent.length,1);
   assert.notEqual(sent[0].opId,body.opId);
-  assert.equal(b.noteHostReceipt({opId:sent[0].opId,qfHostReceipt:true,host:true,status:'executed',accepted:true}).ok,true);
+  const unsigned={opId:sent[0].opId,qfHostReceipt:true,host:true,status:'executed',accepted:true};
+  assert.equal(b.noteHostReceipt(unsigned).ok,false);
+  const sign=require('../../../assistbridge/tests/simulated-receipt-verifier.cjs').installSimulatedReceiptVerifier(b);
+  assert.equal(b.noteHostReceipt(sign(unsigned)).ok,true);
   const receipt=await call('/control/receipt?opId='+body.opId,key,id);
   assert.equal(receipt.status,200);
   assert.equal(receipt.hostReceipt,true);

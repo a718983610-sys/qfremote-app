@@ -202,7 +202,10 @@ test('the last numbered operation stays queryable after its quota closes video a
   assert.equal((await call('/control/stream',key,id)).status,402);
   assert.equal((await call('/control/receipt?opId=last',key,id)).status,202);
   assert.equal(hostOps.length,1);
-  assert.equal(b.noteHostReceipt({opId:hostOps[0].opId,qfHostReceipt:true,host:true,status:'executed',accepted:true}).ok,true);
+  const unsigned={opId:hostOps[0].opId,qfHostReceipt:true,host:true,status:'executed',accepted:true};
+  assert.equal(b.noteHostReceipt(unsigned).ok,false);
+  const sign=require('../../../assistbridge/tests/simulated-receipt-verifier.cjs').installSimulatedReceiptVerifier(b);
+  assert.equal(b.noteHostReceipt(sign(unsigned)).ok,true);
   for(let i=0;i<100 && b.session;i++) await delay(20);
   assert.equal(b.session,null);
   assert.equal(routes.controls.rows().length,0);

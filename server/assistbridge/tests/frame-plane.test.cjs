@@ -548,21 +548,22 @@ test('production host receipt is not a transport accept', async () => {
         new Promise((resolve) => setTimeout(() => resolve('waiting'), 15)),
     ]);
     assert.equal(still, 'waiting');
-    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'sent-1', status: 'executed', host: true, accepted: true }).ok, true);
+    assert.equal(bridge.noteHostReceipt({ qfHostReceipt: true, opId: 'sent-1', status: 'executed', host: true, accepted: true }).code, 'RECEIPT_UNVERIFIED');
     const executed = await pending;
-    assert.equal(executed.status, 'executed');
-    assert.equal(executed.host, true);
-    assert.equal(executed.accepted, true);
+    assert.equal(executed.status, 'timeout');
+    assert.equal(executed.host, false);
+    assert.equal(executed.accepted, false);
     kvm.onAgentText = (text) => bridge.noteHostReceipt(text);
     bridge._markHostOpSent('cmd-1');
     const fromHost = bridge.hostReceiptFor({ opId: 'cmd-1', tier: 'fast' });
     kvm._feedBinary(cmd17(JSON.stringify({ qfHostReceipt: true, opId: 'cmd-1', status: 'executed', host: true, accepted: true })));
-    assert.equal((await fromHost).status, 'executed');
+    assert.equal((await fromHost).status, 'timeout');
     bridge._markHostOpSent('cmd-bad');
     const bad = bridge.hostReceiptFor({ opId: 'cmd-bad', tier: 'fast' });
     kvm._feedBinary(cmd17(JSON.stringify({ ok: true, host: true })));
     assert.equal((await bad).status, 'timeout');
     const script = ['executed', 'rejected', 'timeout', 'takeover', 'interrupted'];
+    const sign=require('./simulated-receipt-verifier.cjs').installSimulatedReceiptVerifier(bridge);
     let cursor = 0;
     const session = createFastSession({
         claim: claimFromProState({ permanent: true }, Date.now()),
@@ -572,7 +573,7 @@ test('production host receipt is not a transport accept', async () => {
             bridge._markHostOpSent(item.opId);
             const status = script[cursor++];
             if (status === 'timeout') return;
-            bridge.noteHostReceipt({ qfHostReceipt: true, opId: item.opId, status, host: true, accepted: status === 'executed' });
+            bridge.noteHostReceipt(sign({ qfHostReceipt: true, opId: item.opId, status, host: true, accepted: status === 'executed' }));
         },
     });
     session.open();

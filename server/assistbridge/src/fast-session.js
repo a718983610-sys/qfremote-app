@@ -28,7 +28,9 @@ function judgeReceipt(receipt, opId) {
     if (receipt.host !== true || receipt.local === true || receipt.accepted !== true || receipt.opId !== opId) {
         return { ok: false, code: 'RECEIPT_NOT_HOST', receiptStatus: 'invalid', hostAck: false, effectVerified: false };
     }
-    return { ok: true, code: 'executed', receiptStatus: 'executed', hostAck: true, effectVerified: true };
+    return { ok: true, code: 'executed', receiptStatus: 'executed', hostAck: true, effectVerified: true,
+        ...(receipt.verified===true?{execution:{sessionId:receipt.sessionId,generation:receipt.generation,sequence:receipt.sequence,
+            executedAtMs:receipt.executedAtMs,resultCode:receipt.resultCode}}:{}) };
 }
 
 function createHeldKeys() {

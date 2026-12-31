@@ -79,7 +79,11 @@ test('numbered host input can be sent without blocking on ACK and checked afterw
   const r=await c.input({kind:'key',code:65});
   assert.equal(r.json.pending,true);
   assert.equal((await c.receipt(r.opId)).status,202);
-  assert.ok(b.noteHostReceipt({opId:sent.opId,qfHostReceipt:true,host:true,status:'executed',accepted:true}).ok);
+  const unsigned={opId:sent.opId,qfHostReceipt:true,host:true,status:'executed',accepted:true};
+  assert.equal(b.noteHostReceipt(unsigned).ok,false,'an unsigned host flag is not execution evidence');
+  const {installSimulatedReceiptVerifier}=await import('../../../server/assistbridge/tests/simulated-receipt-verifier.cjs');
+  const sign=installSimulatedReceiptVerifier(b);
+  assert.ok(b.noteHostReceipt(sign(unsigned)).ok);
   assert.equal((await c.receipt(r.opId)).json.hostReceipt,true);
   await c.close();
 });

@@ -1250,6 +1250,7 @@ class KvmSession {
             x: Number.isFinite(Number(op.x)) ? Number(op.x) : 0,
             y: Number.isFinite(Number(op.y)) ? Number(op.y) : 0,
             code: op.code == null ? null : op.code,
+            ...(Number.isSafeInteger(op.sequence)&&op.sequence>0?{sessionId:op.sessionId,generation:op.generation,sequence:op.sequence}:{}),
         };
         // Wheel needs its signed step on the host operation; without it the
         // host injector can only move the pointer (field bug 2026-12-26).

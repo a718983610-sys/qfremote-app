@@ -38,7 +38,7 @@ test('host waits for async completion, handles cmd17 and raw bytes, duplicate ne
     assert.equal((await fail.deliver(wire)).receipt.status, 'rejected');
 });
 
-test('loopback SendCommand console receipt is bound to the current device and in-flight op', async t => {
+test('loopback console claims from the current device remain unconfirmed without independent signature verification', async t => {
     const mc = await startFakeMc();
     const bridge = bridgeFixture();
     const kvm = new KvmSession({ nodeid: mc.cfg.nodeid, base: mc.base, creds: { user:'test', pass:'test' },
@@ -56,7 +56,7 @@ test('loopback SendCommand console receipt is bound to the current device and in
     } }, () => ({ executed:true }));
     hook.deliver(op);
     const result = await pending;
-    assert.equal(result.status, 'executed');
+    assert.equal(result.status, 'timeout');
     assert.equal(bridge._hostSent.size, 0);
     assert.equal(bridge.noteHostReceipt(result).ok, false);
 });
