@@ -42,6 +42,12 @@ import 'dart:async';
 /// 登录豁免收紧（B10）：只在顶层 URL 为控制台根路径且 #loginpanel 可见
 /// 时豁免，不再以「任意可见密码框」为准（会话页/设置页的密码框不再豁免）。
 const String kDetectJs = r'''(function () {
+  if (typeof Sess !== 'undefined') {
+    if (!Sess.active) return 'stopped';
+    if (Sess.state === 'connected') return 'ok';
+    if (Sess.state === 'lost' || Sess.state === 'connecting') return 'disconnected';
+    return 'unknown';
+  }
   function visible(el) {
     if (!el) return false;
     var r = el.getBoundingClientRect();
@@ -170,6 +176,10 @@ const String kDetectJs = r'''(function () {
 ///      `reconnect-click-no-retry-button`；点到返回 true，余者 false。
 /// 返回：true | 'no-retry-button' | false。
 const String kClickJs = r'''(function () {
+  if (typeof Sess !== 'undefined') {
+    return !!(Sess.active && (Sess.state === 'lost' || Sess.state === 'connecting') &&
+      typeof driveConnect === 'function' && driveConnect());
+  }
   function visible(el) {
     if (!el) return false;
     var r = el.getBoundingClientRect();

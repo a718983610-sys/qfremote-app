@@ -4,7 +4,6 @@
 // No signer, secret store, control channel, fallback or external-AI gateway.
 const { createHash } = require('node:crypto');
 const {newContinuity,isPage,isProof}=require('./view-continuity.cjs');
-const {evaluateKeepaliveResume}=require('./web-keepalive-policy.cjs');
 const { once } = require('node:events');
 const { createVerifiedAccountSource } = require('./authority-boundary.cjs');
 const SCHEMA = 'qfr.product-session.v1';
@@ -273,8 +272,9 @@ function createProductGateway(options, readSessionByHash) {
   }
 
   async function streamView(user,id,parent,res,refreshLogin,refreshScope,initial,resume) {
-    if (!openReadonly || viewing.size>=VIEW_MAX_COUNT || viewing.has(user.account_id)) fail('noSession');
-    viewing.add(user.account_id);
+    if (!openReadonly || viewing.size>=VIEW_MAX_COUNT) fail('noSession');
+    const viewSlot = Symbol('view');
+    viewing.add(viewSlot);
     const cancel=new AbortController();
     const signal=AbortSignal.any([parent,cancel.signal]);
     let stream=null, closed=false, monitor=null, previous=null, proof=null;
@@ -349,7 +349,7 @@ function createProductGateway(options, readSessionByHash) {
       if(monitor)clearInterval(monitor);
       cancel.abort();
       await close(stream);
-      viewing.delete(user.account_id);
+      viewing.delete(viewSlot);
     }
     if (!res.destroyed && !res.writableEnded){continuation.remove(proof);res.end();}
   }
@@ -384,14 +384,9 @@ function createProductGateway(options, readSessionByHash) {
         if(req.url!==VIEW||ph?.length!==1||!isPage(ph[0])||(rh&&(rh.length!==1||!isProof(rh[0]))))fail('invalid');
         resume={page:ph[0],proof:rh?.[0]};
       }
-      const keepalive = evaluateKeepaliveResume(req.headersDistinct, (deviceId) => {
-        if (typeof options.hostConsentFor !== 'function') return null;
-        try { return synchronous(options.hostConsentFor(deviceId)) || null; }
-        catch (e) { return null; }
-      });
-      // Read-only unless hostConsentFor returns a signed consent for this
-      // same device. Headers, including x-qfr-keepalive-control, are not a grant.
-      if (keepalive.apply && !keepalive.allow) fail('deny');
+      // Client keepalive/health hints neither deny nor authorize this request.
+      // login/query below verify the credential, binding and current authority.
+      // This gateway remains read-only; no header can grant input control.
       if (signInCheck) {
         // Confirm an already-authenticated stable subject, without creating a
         // session, returning a user identifier, or asking for any device grant.

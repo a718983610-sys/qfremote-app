@@ -60,21 +60,26 @@ String sessionStageLogName(SessionStage stage) => switch (stage) {
   final frag = uri.fragment;
   if (frag.startsWith('session/')) {
     final rest = frag.substring('session/'.length);
-    final id = rest.split('?').first.split('/').first;
+    String id;
+    try { id = Uri.decodeComponent(rest.split('?').first); } catch (_) { return null; }
     if (id.isEmpty) return null;
+    if (id.startsWith('id:')) {
+      final pinned = RegExp(r'^id:(?:(11|12|13):)?(.+)$').firstMatch(id);
+      if (pinned == null) return null;
+      return (nodeid: bareNodeId(pinned.group(2)!), viewMode: int.parse(pinned.group(1) ?? '11'));
+    }
     return (nodeid: id, viewMode: 11);
   }
   final node = uri.queryParameters['node'];
   final vm = int.tryParse(uri.queryParameters['viewmode'] ?? '');
-  if (node != null && node.isNotEmpty && vm != null && vm >= 10 && vm <= 12) {
+  if (node != null && node.isNotEmpty && vm != null && vm >= 10 && vm <= 13) {
     return (nodeid: node, viewMode: vm);
   }
   return null;
 }
 
 /// 去掉 nodeid 可能带的 `node/` 前缀（服务端预检接口要裸 nodeid）。
-String bareNodeId(String nodeid) =>
-    nodeid.startsWith('node/') ? nodeid.substring(5) : nodeid;
+String bareNodeId(String nodeid) => nodeid.replaceFirst(RegExp(r'^node//?'), '');
 
 /// 会话状态探针脚本（兜底读数；网页侧 qfSessionStage handler 就绪时优先
 /// 用 handler 打点，本脚本只作 handler 未就绪时的 1 秒轮询）。
@@ -91,12 +96,11 @@ const String kSessionStateJs = r'''(function () {
       (function loop(){ fc.n++; requestAnimationFrame(loop); })();
     }
     out.fps = fc.n; fc.n = 0;
-  try {
-    var pre = window.QF_PRE || null;
+    var pre = typeof QF_PRE !== 'undefined' ? QF_PRE : window.QF_PRE || null;
     if (pre) { out.frameExists = !!pre.frame; out.frameReady = !!pre.ready; out.winReady = !!pre.winReady; }
     var f = document.querySelector('#qfFrame') || (pre && pre.frame) || null;
     if (f) { out.frameExists = true; try { if (f.contentDocument) out.frameReady = out.frameReady || true; } catch (e) {} }
-    var sess = window.Sess || null;
+    var sess = typeof Sess !== 'undefined' ? Sess : window.Sess || null;
     if (sess && sess.state) out.sessState = String(sess.state);
     var ds = null;
     try {

@@ -66,7 +66,10 @@ class QfRemoteApp extends StatelessWidget {
       title: 'QFRemote',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2470E0)),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF303030),
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        ),
         useMaterial3: true,
         // 排版批1（P30）：字阶地基与三端标度对齐（正文 14/次文案 12/标题 16）
         textTheme: const TextTheme(
@@ -79,7 +82,8 @@ class QfRemoteApp extends StatelessWidget {
       // 壳内自绘面（工具栏/卡片等）走 QfPalette 双主题令牌，口径一致。
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2470E0),
+          seedColor: const Color(0xFF303030),
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
@@ -230,6 +234,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   String _lastSessionSummary = '暂无会话记录';
   String? _preflightFor;
   bool _preflightBusy = false;
+  int _presenceGeneration = 0;
 
   /// 会话性能 HUD（A8 返修）：帧率/RTT/回显延迟/画质档位，见
   /// lib/core/session_perf.dart 的口径说明（度量不到写「未度量」）。
@@ -1466,16 +1471,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     controller.addJavaScriptHandler(
       handlerName: 'qfSessionStage',
       callback: (args) {
-        if (args.isEmpty) return;
+        if (args.isEmpty || !mounted || !identical(controller, _web)) return;
         final first = args.first;
         String? stageName;
         if (first is Map) {
           stageName = first['stage']?.toString();
           final nid = first['nodeid']?.toString();
-          if (nid != null && nid.isNotEmpty) _sessionNodeid = nid;
-        } else if (first is String) {
-          stageName = first;
-        }
+          if (nid == null || _sessionNodeid == null ||
+              bareNodeId(nid) != bareNodeId(_sessionNodeid!)) return;
+        } else { return; }
         final stage = switch (stageName) {
           'iframe-attach' => SessionStage.iframeAttach,
           'iframe-load' => SessionStage.iframeLoad,
@@ -2209,7 +2213,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final r = await probeServer(clientVersion: _currentVersion);
     _probeBusy = false;
     if (mounted) setState(() => _lastProbe = r);
-    // B4：连续 2 次失败（且不在会话进行态）→ 进离线卡；成功清零。
+    // Status-lamp probes only update observations; page transport owns errors.
     // B16：探活首次成功且有待复核标记 → 立即重跑更新门。
     if (r.ok) {
       final wasFailing = _probeFailStreak > 0;
@@ -2217,9 +2221,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (wasFailing) unawaited(_maybeRecheckGate());
     } else {
       _probeFailStreak++;
-      if (_probeFailStreak >= 2 && !_sessionConnecting && !_offline) {
-        _enterOffline();
-      }
     }
     return r;
   }
@@ -2304,16 +2305,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   int _stageIndex(SessionStage s) => SessionStage.values.indexOf(s);
 
-  /// 冷启动看门狗（B1）：_web 首次 loadUrl 时启动 15 秒看门狗，超时无
-  /// onLoadStop 且无 onReceivedError → _enterOffline()（离线卡＋立即
-  /// 重试）并记 boot-load-timeout 日志。
+  /// Cold-load budget is diagnostic. Actual transport errors own recovery;
+  /// a missing load-stop callback cannot veto a usable connection.
   void _startBootLoadWatchdog() {
     if (_firstLoaded || _bootLoadWatchdog != null) return;
     _bootLoadWatchdog = Timer(const Duration(seconds: 15), () {
       _bootLoadWatchdog = null;
       if (!mounted || _firstLoaded || _offline) return;
       unawaited(_sessionLog.log('boot-load-timeout', extra: '15s-no-loadstop'));
-      _enterOffline();
     });
   }
 
@@ -2336,12 +2335,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_runPreflight(nodeid));
   }
 
-  /// 会话预检（A5/A9）：打开会话前先调服务端预检接口，8 秒内出卡，
-  /// 不进「正在建立会话…」。通过才启动阶段 watcher；失败按三级分级出卡。
+  /// Presence is diagnostic. Session startup and transport authorization are
+  /// independent of heartbeat age, timeout, or a health probe response.
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
+    final generation = ++_presenceGeneration;
     _preflightBusy = true;
     _preflightFor = nodeid;
+    // Observation runs alongside the session, never ahead of it.
+    _startSessionWatcher(nodeid);
     final startedAt = DateTime.now();
     DevicePresence? presence;
     var timedOut = false;
@@ -2359,16 +2361,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       timedOut = true;
     }
+    if (generation != _presenceGeneration || !mounted ||
+        _preflightFor != nodeid || _sessionNodeid != nodeid ||
+        (!_sessionConnecting && !_sessionActive)) return;
     _preflightBusy = false;
-    if (!mounted) return;
-    if (presence?.serverTime != null) {
-      _serverClockOffset =
-          presence!.serverTime!.difference(DateTime.now());
-      // B22 返修：预检跑过、服务端时间到手后，用服务端时间重算一次
-      // 快照新鲜度——冷启时先按本地时间记的「新鲜」若按服务端时间已
-      // 过期，立即清掉快照，不静默沿用本地钟。
-      unawaited(_recheckSnapshotFreshness());
-    }
     final outcome = authExpired
         ? PreflightOutcome.authExpired
         : classifyPreflight(presence, timedOut: timedOut);
@@ -2380,22 +2376,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           'authExpired=$authExpired '
           'elapsedMs=$elapsedMs',
     ));
-    if (outcome == PreflightOutcome.ok) {
-      _sessionDeviceName = (presence?.name ?? '').isNotEmpty
-          ? presence!.name
-          : nodeid;
-      _startSessionWatcher(nodeid);
-      return;
-    }
-    if (outcome == PreflightOutcome.offlineStale) {
-      unawaited(_sessionLog.log('agent_stale',
-          nodeid: nodeid,
-          extra: 'lastPongAgeMs=${presence?.lastAgentPongAgeMs}'));
-    }
     _sessionDeviceName = (presence?.name ?? '').isNotEmpty
         ? presence!.name
         : nodeid;
-    _showPreflightCard(outcome, presence);
   }
 
   /// 阶段 watcher 启动：1 秒一拍（仅会话路由内运行；low 画质档 2 秒一拍）。
@@ -2505,24 +2488,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _applySessionZoom(false);
   }
 
-  /// 阶段 watcher 一拍：探针读数 → 阶段推进；阶段超时/总超时 → 失败卡。
+  /// Stage observations update presentation and measurements. Elapsed budgets
+  /// do not terminate a session that the user has not disconnected.
   Future<void> _sessionTick() async {
     if (!mounted || _web == null || !_sessionConnecting) return;
-    final now = DateTime.now();
-    final totalElapsed = _sessionStartedAt == null
-        ? 0
-        : now.difference(_sessionStartedAt!).inSeconds;
-    if (totalElapsed > kSessionTotalTimeoutSec) {
-      _failSession(_sessionStage, codeOverride: 'TIMEOUT_SESSION');
-      return;
-    }
     SessionProbeReading? reading;
     // A8：记探针往返耗时（Dart→页面求值一来一回）与 rAF 帧数进 HUD。
     final probeSw = Stopwatch()..start();
     try {
-      final r = await _web!
-          .evaluateJavascript(source: kSessionStateJs)
-          .timeout(const Duration(seconds: 5));
+      final r = await _observeSessionJavascript();
       probeSw.stop();
       var s = r?.toString() ?? '';
       if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
@@ -2540,15 +2514,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (reading != null && mounted && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
     }
-    if (!_sessionConnecting) return;
-    final since = _sessionStageSince;
-    if (since != null) {
-      final stageElapsed = now.difference(since).inSeconds;
-      final limit = kSessionStageTimeouts[_sessionStage] ?? 20;
-      if (stageElapsed > limit) {
-        _failSession(_sessionStage);
-      }
+  }
+
+  Future<dynamic> _observeSessionJavascript() async {
+    final view = _web;
+    final attempt = _sessionStartedAt;
+    final nodeid = _sessionNodeid;
+    if (view == null) return null;
+    final result = await view.evaluateJavascript(source: kSessionStateJs)
+        .timeout(const Duration(seconds: 5));
+    if (!mounted || !_sessionConnecting || !identical(view, _web) ||
+        !identical(attempt, _sessionStartedAt) || nodeid != _sessionNodeid) {
+      throw StateError('SESSION_OBSERVATION_SUPERSEDED');
     }
+    return result;
   }
 
   /// 阶段推进（只前进不后退；handler 打点与探针兜底共用）。
@@ -2918,9 +2897,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // A1/B10：看护判定 connecting-stuck（「正在建立会话…」持续 25 秒
       // 无画布）→ 原生会话失败卡（TIMEOUT_PEER_CONNECTING）。
       onConnectingStuck: () {
-        if (_sessionConnecting && !_sessionFailed) {
-          _failSession(SessionStage.peerConnecting, viaWatchdog: true);
-        }
+        // A watchdog observation cannot end the original connection intent.
+        debugPrint('QFWATCHDOG connecting delayed; keeping original device');
       },
       log: (m) => debugPrint('QFWATCHDOG $m'),
     )..start();
@@ -2985,13 +2963,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _scheduleOfflineRetry() {
     _offlineTimer?.cancel();
-    // B11：自动重试总次数上限 10 次（约 5 分钟），超限后停在离线卡片
-    // 并改文案为「已停止自动重试」，保留手动重试按钮。
-    if (_offlineAttempts >= 10) {
-      _offlineRetryStopped = true;
-      if (mounted) setState(() {});
-      return;
-    }
+    // Keep desired page recovery alive until the page loads or the user exits.
     final secs = _offlineBackoff[_offlineIdx.clamp(0, _offlineBackoff.length - 1)];
     _offlineSecondsLeft = secs;
     if (mounted) setState(() {});
@@ -3005,12 +2977,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         t.cancel();
         if (_offlineIdx < _offlineBackoff.length - 1) _offlineIdx++;
         _offlineAttempts++;
-        // 重载前先探活（B11）：探活不通则跳过本次重载，省一次完整页面加载。
-        unawaited(_runProbe().then((r) {
-          if (!mounted || !_offline) return;
-          if (r.ok) _web?.reload();
-          _scheduleOfflineRetry();
+        // A failed health endpoint cannot veto an authenticated page retry.
+        unawaited(_runProbe());
+        unawaited(_web?.reload().catchError((Object error) {
+          debugPrint('QFPAGE retry unavailable: $error');
         }));
+        _scheduleOfflineRetry();
       }
       setState(() {});
     });

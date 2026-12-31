@@ -1,83 +1,47 @@
 'use strict';
-/*
- * QFRemote 连接看护（watchdog）——「断线不顾一切自动重连」的实现
- * ================================================================
- * 背景：MeshCentral 控制台里，远程桌面会话断开后，页面只显示一行
- * 「已断线」状态和一个「连接」按钮，原版要用户手动点。远程场景下
- * 人往往不在电脑旁，所以由应用外壳盯着这个状态、自动把按钮点掉。
- *
- * 判定逻辑（宁可慢一拍确认，也绝不在正常使用中乱触发）：
- *   1. 登录页豁免：页面上只要有可见的密码输入框，一律判定 'login'，
- *      看护不介入（会话还没建立，谈不上重连，也避免误点登录相关按钮）。
- *   2. 双标记同现才算断开：必须同时找到
- *        a) 文本恰好等于「已断线 / 已断开 / 未连接 / Disconnected」的可见叶子元素；
- *        b) 文本恰好等于「连接 / 重新连接 / Connect / Reconnect」的可见按钮。
- *      只有一个标记时判定 'partial'，不采取任何动作。
- *   3. 两次确认：连续两次轮询都判定 'disconnected' 才真正去点按钮，
- *      避开页面切换瞬间的残影。
- *   4. 点击前用同一套严格条件在页面里重新找一遍按钮，找不到就不点。
- *
- * 重试策略（不设次数上限、永不放弃、但不疯狂刷屏）：
- *   - 轮询间隔 pollMs（默认 4 秒）；
- *   - 每次点击后进入冷却，冷却时长从 backoffStartMs（默认 5 秒）起
- *     每次翻倍，封顶 backoffMaxMs（默认 30 秒）：5s -> 10s -> 20s -> 30s -> 30s ...
- *   - 一旦检测恢复正常（'ok'），退避与确认计数全部清零；
- *   - 全程不弹任何对话框，状态只通过 onStatus 回调交给工具栏显示一行小字。
- *
- * 与整页加载失败的关系：整页都加载不出来时走 main.js 的断线友好页
- * （did-fail-load），不归本模块管；本模块只处理「页面在、会话断」。
+/* Same-device session recovery. The shell supplies the original sessionCtx.
+ * User disconnect, view closure and replaced attempts cancel recovery. Two
+ * observations and capped backoff limit retries; no health/receipt gate is used.
+ * Native engine authentication and device permissions remain authoritative.
  */
 
-// 页面内状态检测脚本：返回 'login' | 'disconnected' | 'partial' | 'ok'
-const DETECT_JS = `(function () {
-  function visible(el) {
-    if (!el) return false;
-    var r = el.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return false;
-    var s = window.getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+// Operate only on the session intent owned by the shell. Device-list labels
+// are presentation; they must never choose a reconnect target.
+function nativeSessionAction(intent, click) {
+  if (!intent || !intent.nodeId || !intent.url) return 'unknown';
+  var bare = function (id) { return String(id || '').replace(/^node\/\//, '').replace(/^node\//, ''); };
+  var want = bare(intent.nodeId), url, expected;
+  try { url = new URL(location.href); expected = new URL(intent.url); } catch (e) { return 'unknown'; }
+  if (url.origin !== expected.origin || url.pathname !== expected.pathname ||
+      url.searchParams.getAll('node').length !== 1 || bare(url.searchParams.get('node')) !== want ||
+      url.searchParams.get('viewmode') !== expected.searchParams.get('viewmode')) return 'unknown';
+  var key = intent.url + ':' + want, owner = window.__qfWatchdogIntent;
+  if (!owner || owner.key !== key) {
+    owner = window.__qfWatchdogIntent = { key: key, stopped: false };
+    document.addEventListener('click', function (e) {
+      var el = e.target && e.target.closest && e.target.closest('button,input,a');
+      if (!el || window.__qfWatchdogIntent !== owner) return;
+      if (['disconnectbutton1', 'disconnectbutton2', 'p13Disconnect'].indexOf(el.id) >= 0) owner.stopped = true;
+      if (['connectbutton1', 'connectbutton2', 'p13Connect'].indexOf(el.id) >= 0) owner.stopped = false;
+    }, true);
   }
-  var pw = document.querySelector('input[type="password"]');
-  if (pw && visible(pw)) return 'login';
-  var STATUS = ['已断线', '已断开', '未连接', 'Disconnected', 'Not connected'];
-  var BTNS = ['连接', '重新连接', 'Connect', 'Reconnect'];
-  var statusHit = false, btnHit = false;
-  var texts = document.querySelectorAll('div, span, td, li, label, p');
-  for (var i = 0; i < texts.length; i++) {
-    var el = texts[i];
-    if (el.children.length !== 0) continue;
-    var t = (el.textContent || '').trim();
-    if (STATUS.indexOf(t) >= 0 && visible(el)) { statusHit = true; break; }
-  }
-  var btns = document.querySelectorAll('button, a, input[type="button"], input[type="submit"]');
-  for (var j = 0; j < btns.length; j++) {
-    var b = btns[j];
-    var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { btnHit = true; break; }
-  }
-  if (statusHit && btnHit) return 'disconnected';
-  if (statusHit || btnHit) return 'partial';
-  return 'ok';
-})()`;
-
-// 页面内点击脚本：用与检测完全相同的严格条件重新定位按钮再点，点到返回 true
-const CLICK_JS = `(function () {
-  function visible(el) {
-    if (!el) return false;
-    var r = el.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return false;
-    var s = window.getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
-  }
-  var BTNS = ['连接', '重新连接', 'Connect', 'Reconnect'];
-  var btns = document.querySelectorAll('button, a, input[type="button"], input[type="submit"]');
-  for (var j = 0; j < btns.length; j++) {
-    var b = btns[j];
-    var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { b.click(); return true; }
-  }
-  return false;
-})()`;
+  if (owner.stopped) return 'stopped';
+  if (typeof currentNode === 'undefined' || !currentNode || bare(currentNode._id) !== want) return 'binding';
+  var vm = expected.searchParams.get('viewmode');
+  var channel = vm === '12' ? window.terminal : vm === '13' ? window.files : window.desktop;
+  if (channel && channel.nodeid && bare(channel.nodeid) !== want) return 'binding';
+  if (channel && channel.State === 3) return 'ok';
+  if (channel && channel.State !== 0) return 'connecting';
+  if (window.xxdialogMode) return 'connecting';
+  if (!click) return 'disconnected';
+  var fn = vm === '12' ? window.connectTerminal : vm === '13' ? window.connectFiles : window.connectDesktop;
+  if (typeof fn !== 'function') return false;
+  fn(null, 1);
+  return true;
+}
+const scriptFor = (intent, click) => '(' + nativeSessionAction.toString() + ')(' + JSON.stringify(intent) + ',' + click + ')';
+const DETECT_JS = scriptFor(null, false);
+const CLICK_JS = scriptFor(null, true);
 
 function createWatchdog(getWebContents, options) {
   const opts = Object.assign({
@@ -86,11 +50,12 @@ function createWatchdog(getWebContents, options) {
     backoffStartMs: 5000,
     backoffMaxMs: 30000,
     enabled: () => true,
+    getIntent: () => null,
     onStatus: () => {},
     log: () => {}
   }, options || {});
 
-  let stopped = false;
+  let stopped = true, generation = 0;
   let timer = null;
   let confirmCount = 0;
   let backoffMs = opts.backoffStartMs;
@@ -100,7 +65,8 @@ function createWatchdog(getWebContents, options) {
   function schedule(ms) {
     if (stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(tick, ms);
+    const g = generation;
+    timer = setTimeout(() => tick(g), ms);
   }
 
   function setReconnecting(v) {
@@ -109,19 +75,26 @@ function createWatchdog(getWebContents, options) {
     try { opts.onStatus(v ? 'reconnecting' : 'ok'); } catch (e) { /* ignore */ }
   }
 
-  async function tick() {
-    if (stopped) return;
+  async function tick(g) {
+    if (stopped || g !== generation) return;
+    timer = null;
     let wc = null;
     try { wc = getWebContents(); } catch (e) { wc = null; }
     if (!wc || wc.isDestroyed() || !opts.enabled()) { schedule(opts.pollMs); return; }
 
+    let intent = null;
+    try { intent = opts.getIntent(); } catch (e) {}
+    const key = JSON.stringify(intent);
+    const current = () => {
+      try { return !stopped && g === generation && getWebContents() === wc && !wc.isDestroyed() && opts.enabled() && JSON.stringify(opts.getIntent()) === key; } catch (e) { return false; }
+    };
     let state = 'unknown';
     try {
-      state = await wc.executeJavaScript(DETECT_JS, true);
+      state = await wc.executeJavaScript(scriptFor(intent, false), true);
     } catch (e) {
       state = 'unknown'; // 页面正在跳转/重载：这一拍跳过，下一拍再看
     }
-    if (stopped) return;
+    if (!current()) { schedule(opts.pollMs); return; }
     opts.log('detect=' + state);
 
     if (state === 'disconnected') {
@@ -130,7 +103,8 @@ function createWatchdog(getWebContents, options) {
       if (confirmCount >= opts.confirmScans && now >= nextAttemptAt) {
         setReconnecting(true);
         let clicked = false;
-        try { clicked = await wc.executeJavaScript(CLICK_JS, true); } catch (e) { clicked = false; }
+        try { clicked = (await wc.executeJavaScript(scriptFor(intent, true), true)) === true; } catch (e) { clicked = false; }
+        if (!current()) { schedule(opts.pollMs); return; }
         opts.log('reconnect click -> ' + clicked);
         if (clicked && typeof opts.onReconnect === 'function') {
           try { opts.onReconnect(); } catch (e) { /* ignore */ }
@@ -157,8 +131,8 @@ function createWatchdog(getWebContents, options) {
   }
 
   return {
-    start() { if (!stopped && !timer) schedule(800); },
-    stop() { stopped = true; clearTimeout(timer); timer = null; },
+    start() { if (stopped) { stopped = false; generation++; confirmCount = 0; nextAttemptAt = 0; backoffMs = opts.backoffStartMs; schedule(800); } },
+    stop() { stopped = true; generation++; clearTimeout(timer); timer = null; setReconnecting(false); },
     isReconnecting() { return reconnecting; }
   };
 }

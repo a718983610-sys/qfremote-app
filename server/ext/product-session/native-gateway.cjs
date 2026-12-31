@@ -241,8 +241,9 @@ function createProductNativeGateway(cfg) {
         check(m>=chain.mono&&m<chain.until&&w>=chain.wall&&w<chain.end,'noView');
         chain.mono=m;chain.wall=w;
       }
-      check(softwareOpen&&viewing.size<VIEWS_MAX&&!viewing.has(c.account_id),'noView');
-      viewing.add(c.account_id);
+      check(softwareOpen&&viewing.size<VIEWS_MAX,'noView');
+      const viewSlot=Symbol('software-view');
+      viewing.add(viewSlot);
       const controller=new AbortController();
       const signal=AbortSignal.any([parent,controller.signal]);
       let timer=null,resource=null,last=null,closing=null;
@@ -336,9 +337,9 @@ function createProductNativeGateway(cfg) {
         // On unconfirmed exit, fail closed for the remaining lifetime of
         // any possible 20s worker. Never overlap a late-closing subprocess.
         if(bounded&&resource&&!clean){
-          const unlock=setTimeout(()=>viewing.delete(c.account_id),VIEW_DEADLINE_MS);
+          const unlock=setTimeout(()=>viewing.delete(viewSlot),VIEW_DEADLINE_MS);
           unlock.unref();
-        }else viewing.delete(c.account_id);
+        }else viewing.delete(viewSlot);
       }
       if(!res.destroyed&&!res.writableEnded)res.end();
     }

@@ -1799,7 +1799,7 @@ async function render() {
     S.route = { name: 'home', param: null };
   }
   if (S.route.name !== 'session') teardownSession();   // 离开会话路由即拆会话（定时器/监听/预热收编框归位）
-  else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid)) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
+  else if (Sess.active && Sess.root && document.contains(Sess.root) && (S.route.param === Sess.name || S.route.param === Sess.nodeid || S.route.param === sessionRouteParam())) return;   // 同会话重复渲染（返回链复位 URL 等）跳过，不重建
   if (S.route.name !== 'forum' && S.route.name !== 'post') { forumListMemo = null; forumMemoArmed = false; }
   if (S._chatStop) { try { S._chatStop(); } catch (e) {} S._chatStop = null; }
   const _key = _routeKey(S.route);
@@ -2339,6 +2339,9 @@ async function resolveDeviceId(name) {
 function sessionDeepLink(nodeid, vm) {
   return QF_CANON_ORIGIN + '/?node=' + encodeURIComponent(bareNodeId(nodeid)) + '&viewmode=' + vm + '&qfm=frame&hide=31';
 }
+function sessionRouteParam(nodeid = Sess.nodeid, vm = Sess.vm, name = Sess.name) {
+  return nodeid ? 'id:' + vm + ':' + bareNodeId(nodeid) : name;
+}
 
 /* ---------- 预热（phase-0 E8：Chromium 节流冷启 18–39s，预热是承重项） ---------- */
 const QF_PRE = { frame: null, nodeid: '', vm: 0, ready: false, t0: 0, warmMs: 0, navGen: 0, owner: '' };
@@ -2373,7 +2376,9 @@ function upgradePreheat(nodeid, vm) {
 const Sess = {
   active: false, gen: 0, root: null, frame: null, adopted: false,
   name: '', nodeid: '', kind: 'desktop', vm: 11, linkedVm: 0, pendingVm: 0, pendingGen: 0,
-  state: 'idle', t0: 0, connectMs: 0, reloaded: false, guardN: 0, guardToastShown: false,
+  state: 'idle', t0: 0, connectMs: null, firstFrameMs: null, reconnectMs: null,
+  inputEchoMs: null, hostReceipt: 'unavailable', reconnectStartedAt: null,
+  reloaded: false, guardN: 0, guardToastShown: false,
   discN: 0, blankSince: 0, timers: [], listeners: [], kbMode: 'auto', trapArmed: false,
   /* W-02 阶段态：iframe-attach → webapp-ready → peer-connecting → video-ready
      （preflight 在 t0 置位前，见 buildSessionFrame；iframe-load 12 秒预算见
@@ -2435,6 +2440,8 @@ function teardownSession(forceDestroy) {
   Sess.morphTries = 0; Sess.morphRetryAt = 0; Sess.morphPrev = null; Sess.morphAwaitConfirm = false;
   Sess.retryBusy = false; Sess.sendBusy = false; Sess.sendGen++; Sess.attemptState = 'ended';
   Sess.fsNative = false; Sess.fsImmersive = false;
+  Sess.connectMs = null; Sess.firstFrameMs = null; Sess.reconnectMs = null;
+  Sess.inputEchoMs = null; Sess.hostReceipt = 'unavailable'; Sess.reconnectStartedAt = null;
 }
 
 /* ---------- presence 预检与阶段文案（W-01/W-02/W-12 共用） ---------- */
@@ -2554,15 +2561,23 @@ function refreshStageClock(view) {
   if (dev) dev.textContent = '目标设备：' + (Sess.name || Sess.nodeid || '') + ' · 已用 ' + sec + ' 秒'
     + (sec >= 12 ? ' · 仍在等待，点左上角返回可取消连接' : '');
 }
-/* 框内引擎会话对象是否与本会话同一台设备（W-05：probeFrame 的 connected 判定
-   与 driveConnect 的 stale 判定共用；currentNode 不存在时不作否定，只认有值且不符）。 */
+/* URL and redirector identity bind every operation to the originally selected
+   device. Text fragments, duplicate parameters and similar IDs are not identity. */
+function frameDocumentMatches(w) {
+  try {
+    const u = new URL(w.location.href, location.href);
+    return u.origin === new URL(QF_CANON_ORIGIN).origin &&
+      u.searchParams.getAll('node').length === 1 && u.searchParams.getAll('qfm').length === 1 &&
+      bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame';
+  } catch (e) { return false; }
+}
 function frameNodeMatches(w) {
   try {
     const cn = w && w.currentNode;
-    if (!cn) return true;
-    const id = bareNodeId(cn._id || cn.id || cn.nodeid || '');
-    return !id || id === Sess.nodeid;
-  } catch (e) { return true; }
+    const channel = w && w[Sess.vm === 12 ? 'terminal' : Sess.vm === 13 ? 'files' : 'desktop'];
+    const ids = [cn && (cn._id || cn.id || cn.nodeid), channel && channel.nodeid].filter(Boolean).map(bareNodeId);
+    return ids.length > 0 && ids.every(id => id === Sess.nodeid);
+  } catch (e) { return false; }
 }
 function frameSessionStale(w, doc) {
   try {
@@ -2593,7 +2608,9 @@ function openSession(kind, ctx) {
   ctx = ctx || {};
   const name = ctx.name || '';
   const nodeid = bareNodeId(ctx.nodeid || '') || nodeIdFor(name);
-  QF_SESS_CTX = { kind: QF_SESSION_VM[kind] ? kind : 'desktop', name, nodeid };
+  const selectedKind = QF_SESSION_VM[kind] ? kind : 'desktop';
+  const routeParam = sessionRouteParam(nodeid, QF_SESSION_VM[selectedKind], name);
+  QF_SESS_CTX = { kind: selectedKind, name, nodeid, routeParam };
   try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {}
   if (!name && !nodeid) { navigate('devices'); return; }
   /* 已在会话中再开会话（换设备/邀请打开等）：原地切换，不走 hash 导航——引擎框是
@@ -2601,20 +2618,24 @@ function openSession(kind, ctx) {
      吞回旧会话（影子 rig 实证，联合历史污染即 phase-0 条 12 的本体）。 */
   if (Sess.active && S.route && S.route.name === 'session') {
     const view = $('#view');
-    try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
-    if (view) { Views.session(view, name || nodeid); return; }
+    try { history.replaceState(null, '', '#session/' + encodeURIComponent(routeParam)); } catch (e) {}
+    if (view) { Views.session(view, routeParam); return; }
   }
-  navigate('session', name || nodeid);
+  navigate('session', routeParam);
   /* 兜底：hash 导航若仍被联合历史吞掉（会话未在 350ms 内激活），replaceState 复位后直渲 */
   setTimeout(() => {
     if (!Sess.active && QF_SESS_CTX && QF_SESS_CTX.name === name && QF_SESS_CTX.nodeid === nodeid && parseRoute().name === 'session') {
-      try { history.replaceState(null, '', '#session/' + encodeURIComponent(name || nodeid)); } catch (e) {}
+      try { history.replaceState(null, '', '#session/' + encodeURIComponent(routeParam)); } catch (e) {}
       render();
     }
   }, 350);
 }
 
 function sessionMarkup(name, kind) {
+  // Appearance only. Fast-channel authorization remains entirely server-side.
+  const pro = S.license && S.license.entitlement;
+  const proAppearance = !!(pro && pro.proActive === true &&
+    (pro.permanent === true || pro.proUntil == null || (Number.isFinite(pro.proUntil) && pro.proUntil > Date.now())));
   const capLive = capBridgeLive();
   const capRows = QF_CAP_DEFS.map(c => {
     const on = sessCapOn(c.key);
@@ -2622,7 +2643,7 @@ function sessionMarkup(name, kind) {
     // 按钮收不到点击，toast 说明就永远弹不出来；样式上同样置灰不可点）。
     return `<li><div class="sv-opt sv-opt--set"><span class="sv-opt__ic">${ic(c.icon)}</span><span class="sv-opt__tx"><span class="sv-opt__n">${esc(c.name)}</span><span class="sv-opt__d">${esc(c.desc)}</span></span><span class="sv-opt__s${capLive && on ? ' sv-opt__s--ok' : ''}">${capLive ? (on ? '已开启' : '已关闭') : '未接入'}</span><button class="sv-opt__k" data-cap="${c.key}" role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="${esc(c.name)}开关"${capLive ? '' : ' aria-disabled="true"'}></button></div></li>`;
   }).join('');
-  return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-morph="${kind}" data-fs="false">
+  return `<div class="qf-session-layer"><div class="viewer" id="qfViewer" data-pro="${proAppearance}" data-morph="${kind}" data-fs="false">
     <header class="sv-bar"><div class="sv-bar__inner">
       <button class="sv-iconbtn" data-act="back" aria-label="返回设备详情（会先确认是否断开）" title="返回设备详情（会先确认是否断开）">${ic('back')}</button>
       <div class="sv-bar__id">
@@ -2706,6 +2727,7 @@ function sessionMarkup(name, kind) {
         </ul>
         <p class="sv-sheet__lbl">${capLive ? '会话能力（全部保留，按新样式重排）' : '会话能力（未接入，仅记录偏好）'}</p>
         <ul class="sv-opts">${capRows}</ul>
+        <p class="sv-sheet__lbl" id="qfSessionTiming">连接、首帧、重连等待实测；输入回显未度量，宿主执行回执不可用。</p>
       </div>
     </div></div>
     <div class="sv-scrim" id="qfScrimConfirm" data-open="false" hidden><div class="sv-sheet" role="dialog" aria-modal="true" aria-labelledby="qfCfTtl">
@@ -2763,17 +2785,19 @@ Views.session = async function (view, param) {
   teardownSession();
   Sess.active = true; // W-14：active 在 teardown 之后的第一行置位（任何 await 之前），缩窄升级窗口
   const gen = Sess.gen;
-  const ctx = (QF_SESS_CTX && (QF_SESS_CTX.name === param || QF_SESS_CTX.nodeid === param)) ? QF_SESS_CTX : null;
+  const ctx = (QF_SESS_CTX && (QF_SESS_CTX.name === param || QF_SESS_CTX.nodeid === param || QF_SESS_CTX.routeParam === param)) ? QF_SESS_CTX : null;
+  const pinned = !ctx && /^id:(?:(11|12|13):)?(.+)$/.exec(param || '');
   if (!ctx && param) {
     let closed = '';
     try { closed = sessionStorage.getItem('qfSessClosed') || ''; } catch (e) {}
     let closedList = []; try { closedList = JSON.parse(closed || '[]'); if (!Array.isArray(closedList)) closedList = [closed]; } catch (e) { closedList = closed ? [closed] : []; }
-    if (closedList.includes(param) || closedList.includes(bareNodeId(param))) { try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {} navigate('devices'); return; }
+    if (closedList.includes(param) || closedList.includes(bareNodeId(pinned ? pinned[2] : param))) { try { sessionStorage.removeItem('qfSessClosed'); } catch (e) {} navigate('devices'); return; }
   }
-  const kind = ctx ? ctx.kind : 'desktop';
+  const kind = ctx ? ctx.kind : pinned ? QF_SESSION_KIND[Number(pinned[1] || 11)] : 'desktop';
   let name = ctx ? (ctx.name || '') : '';
-  let nodeid = ctx ? bareNodeId(ctx.nodeid || '') : '';
-  if (!ctx && param) {
+  let nodeid = ctx ? bareNodeId(ctx.nodeid || '') : pinned ? bareNodeId(pinned[2]) : '';
+  if (pinned) name = (nodeMapCache && nodeMapCache.byId && nodeMapCache.byId.get(nodeid)) || nodeid;
+  if (!ctx && !pinned && param) {
     /* DS P2-3：无 ctx 直达/刷新时 param 可能是裸 nodeid（邀请打开的会话
        URL 规范化为 #session/<nodeid>）——先按 id 反查设备名（byId 映射，
        邀请行同款口径），命中即按 id 定址，不再无条件当设备名解析。 */
@@ -2846,28 +2870,17 @@ async function buildSessionFrame(view, preflightResult) {
   Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.connectAttempts = [];
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
   Sess.maskCode = ''; Sess.navFallback = ''; Sess.preflight = null; Sess.webappReady = false; Sess.identityCheck = '';
-  /* W-01 会话建立预检（Sess.t0 置位之前）：先问服务端这台设备在线吗——
-     online:false 或 fresh:false（stale）时直接 OFFLINE 遮罩，不挂 iframe；
-     预检本身超时/网络失败时回 TIMEOUT 码进遮罩，不静默进框；预检失败不得
-     降级为「跳过预检继续建会话」，否则等于没修。结果记入 Sess.preflight
-     供哨兵与日志复用。独立总预算 8 秒（checkPresence 内置）。 */
-  const gen0 = Sess.gen;
-  setStage(view, 'preflight');
-  // retryFromMask 已通过的预检可复用（同一 nodeid、刚通过），不重复发请求。
-  const pre = (preflightResult && preflightResult.nodeid === Sess.nodeid && preflightResult.code === 'ONLINE')
-    ? preflightResult
-    : await checkPresence(Sess.nodeid);
-  if (gen0 !== Sess.gen || !Sess.active) return;
-  Sess.preflight = pre;
-  try { console.debug('[qf-sess] preflight node=' + Sess.nodeid + ' code=' + (pre && pre.code)); } catch (e) {}
-  if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-  if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-  if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-  if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) {
-    Sess.state = 'failed';
-    showSessionMask(view, 'OFFLINE', { preflight: pre });
-    return;
-  }
+  // Presence is diagnostic only. The actual console transport authenticates
+  // and authorizes the selected device; stale/unavailable probes do not veto it.
+  const gen0 = Sess.gen, attempt0 = Sess.attemptGen, observedNode = Sess.nodeid;
+  Promise.resolve().then(() => preflightResult || checkPresence(observedNode)).then(pre => {
+    if (gen0 !== Sess.gen || attempt0 !== Sess.attemptGen || !Sess.active || observedNode !== Sess.nodeid) return;
+    Sess.preflight = pre;
+  }).catch(() => {
+    if (gen0 === Sess.gen && attempt0 === Sess.attemptGen && Sess.active && observedNode === Sess.nodeid) {
+      Sess.preflight = { ok: false, code: 'TIMEOUT' };
+    }
+  });
   /* 防御 (a)：W-01 通过后、挂 iframe 之前，以控制 WS 核对会话身份——
      当前会话可见节点含目标设备才算绑定一致；失配（mismatch）时不得复用
      预热框，下方 W-04 门随 identityMismatch 强制走重建分支；探针本身
@@ -2898,7 +2911,7 @@ async function buildSessionFrame(view, preflightResult) {
       && !(Sess.lastFailCode && Sess.lastFailNodeid === Sess.nodeid && Sess.lastFailVm === Sess.vm)) {
     try {
       const href = String(f.contentWindow && f.contentWindow.location.href || '');
-      reuseOk = href.indexOf('node=' + Sess.nodeid) >= 0 && href.indexOf('qfm=frame') >= 0;
+      reuseOk = frameDocumentMatches(QF_PRE.frame.contentWindow) && frameNodeMatches(QF_PRE.frame.contentWindow);
     } catch (e) { reuseOk = false; }
   }
   if (!reuseOk) {
@@ -2918,7 +2931,7 @@ async function buildSessionFrame(view, preflightResult) {
   f.removeAttribute('aria-hidden'); f.tabIndex = 0;
   Sess.frame = f; Sess.adopted = true;
   /* 顶层 URL 规范化：本会话路由应恒为当前会话（防引擎内部历史回卷，条 12） */
-  try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
+  try { const want = '#session/' + encodeURIComponent(sessionRouteParam()); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
   syncSessionFrameGeometry();
   sessDelay(() => syncSessionFrameGeometry(), 80);
   startSentinel(view);
@@ -3019,8 +3032,7 @@ function driveConnect() {
     if (!Sess.active || (Sess.state !== 'connecting' && Sess.state !== 'lost') || !Sess.frame) return false;
     const w = Sess.frame.contentWindow, doc = Sess.frame.contentDocument;
     if (!w || !doc) return false;
-    const href = String(w.location.href || '');
-    if (href.indexOf('node=' + Sess.nodeid) < 0 || href.indexOf('qfm=frame') < 0) return false;
+    if (!frameDocumentMatches(w) || !frameNodeMatches(w)) return false;
     if (w.xxdialogMode) return false;
     const now = performance.now();
     if (Sess.lastConnectTry && now - Sess.lastConnectTry < 4000) return false;
@@ -3061,13 +3073,25 @@ function driveConnect() {
   } catch (e) { return false; }
 }
 
-/* W-02 阶段超时落点：专用码＋阶段名＋已耗时间＋connectN/重载信息（文案见
-   showSessionMask 的 TIMEOUT_* 分支）。同时记 lastFail，供 W-04 复用门禁。 */
+/* Stage budgets describe a delayed connection. They keep retrying the same
+   target until the user disconnects; they never turn a slow frame into denial. */
+let sessionRecovery = { key: '', at: null };
 function failStage(view, code, stageName) {
-  Sess.state = 'failed';
-  Sess.lastFailCode = code; Sess.lastFailNodeid = Sess.nodeid; Sess.lastFailVm = Sess.vm;
-  showSessionMask(view, code, { stage: stageName, elapsedMs: Math.round(performance.now() - Sess.t0), connectN: Sess.connectN || 0, reloaded: !!Sess.reloaded, preflight: Sess.preflight || null });
+  if (!Sess.active || !Sess.frame) return;
+  const now = performance.now();
+  const key = Sess.gen + ':' + Sess.attemptGen + ':' + Sess.nodeid;
+  if (sessionRecovery.key !== key) sessionRecovery = { key, at: null };
+  Sess.lastReconnectReason = code;
+  // A stage budget is diagnostic, not permission to end a desired session.
+  if (sessionRecovery.at !== null && now - sessionRecovery.at < 30000) return;
+  sessionRecovery.at = now;
+  Sess.forcedConnectN = 0; Sess.connectingSince = 0; Sess.lastConnectTry = 0;
+  armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
+  frameNavigate(sessionDeepLinkCurrent());
+  const strip = $('#qfStrip', view); if (strip) strip.hidden = false;
+  const text = $('#qfStripTxt', view); if (text) text.textContent = '正在接回原设备…';
 }
+
 
 /* 哨兵：onload＋8 秒同源尺寸/结构观察＋三级错误卡（空白/被拒/无 id），
    兼容模式顶层打开为用户主动触发的第 3 级（DS-DESIGN 哨兵规格）。
@@ -3076,8 +3100,8 @@ function failStage(view, code, stageName) {
    （深查原规格：总闸缩到 30 秒且只重载一次的语义不变——连接 20 秒未完成
    自动重载一次，Sess.reloaded 只许一次，总闸按首次 t0 计、不因重载顺延；
    任一阶段超时或总闸到即按该阶段落专用码遮罩）。
-   lost 态（W-07）不再无限挂着：进 lost 记 lostSince，每 5 秒主动重连一次
-   （真实次数进条文），30 秒未恢复自动重建一次，重建后仍 lost 满 20 秒落 FAIL。 */
+   Lost sessions retry every five seconds and periodically rebuild their own
+   frame. Neither a stage timeout nor a retry count ends the user's intent. */
 let sentinelGen = 0;
 function startSentinel(view) {
   stopSentinel(); // RC02 重建/重试先取消上一轮，任一时刻至多一条有效轮询
@@ -3091,7 +3115,7 @@ function startSentinel(view) {
     /* 顶层 URL 规范化守卫（条 12）：引擎内部历史若把顶层 URL 回卷到别处，
        以 replaceState 静默复位本会话路由（不触发渲染）；用户退出走 popstate
        链与 exitSession（Sess.active 先置假），不被本守卫打架。 */
-    try { const want = '#session/' + encodeURIComponent(Sess.name || Sess.nodeid); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
+    try { const want = '#session/' + encodeURIComponent(sessionRouteParam()); if (location.hash !== want) history.replaceState(null, '', want); } catch (e) {}
     injectFrameGuard();
     injectDeskGestures();
     /* URL 规范化守卫：框内逃逸（丢 qfm 标记）拉回 hide 形态，上限 3 次防循环；
@@ -3106,7 +3130,7 @@ function startSentinel(view) {
           if (!Sess.guardToastShown) { Sess.guardToastShown = true; toast('已回到会话界面。', 'info'); }
           return;
         }
-        Sess.state = 'failed'; showSessionMask(view, 'FAIL', { reason: 'guard-escape' }); return;
+        failStage(view, 'FRAME_NAVIGATION', 'iframe-attach'); return;
       }
     } catch (e) {}
     const p = probeFrame();
@@ -3155,12 +3179,12 @@ function startSentinel(view) {
       if (p === 'lost') { setLost(view); return; }
       /* UX 连接质量：无延迟/帧率实测数据，已连接只示中性徽章（不用绿色
          冒充质量良好）；探针非 connected 超 1.5 秒即示「画面确认中」不假绿。 */
-      if (p === 'connected') setBadge(view, '', '已连接');
+      if (p === 'connected') updateSessionMeasurements(view);
       else if (Sess.lastConnectedProbeAt && now - Sess.lastConnectedProbeAt > 1500) setBadge(view, 'retry', '画面确认中');
       retryPendingMorph(view); // X-11：已连接态待办形态到点自动再试一次 go()（只一次，两次失败才弹确认）
       if (p === 'blank') {
         if (!Sess.blankSince) Sess.blankSince = now;
-        else if (now - Sess.blankSince > 16000) { Sess.state = 'failed'; showSessionMask(view, 'FAIL', null); return; }
+        else if (now - Sess.blankSince > 16000) { setLost(view); return; }
       } else Sess.blankSince = 0;
     } else if (Sess.state === 'lost') {
       if (p === 'connected') { setConnected(view); return; }
@@ -3180,11 +3204,41 @@ function startSentinel(view) {
         try { frameNavigate(sessionDeepLinkCurrent()); } catch (e) {}
         toast('连接中断，正在重建会话…', 'info');
       } else if (Sess.lostReloaded && Sess.lostSince && now - Sess.lostSince > 20000) {
-        Sess.state = 'failed'; showSessionMask(view, 'FAIL', { reason: 'lost-reconnect' }); return;
+        failStage(view, 'TRANSPORT_RETRY', Sess.stage);
+        Sess.lostSince = now;
       }
     }
   };
   Sess.sentinelTimer = setTimeout(tick, 250);
+}
+const sessionDrawObservers = new WeakMap();
+function observeSessionDraw(w) {
+  try {
+    const channel = w.desktop, canvas = channel && channel.m && channel.m.Canvas;
+    const matches = () => {
+      const u = new URL(w.location.href, location.href);
+      const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+      return u.origin === location.origin && u.searchParams.getAll('node').length === 1 &&
+        bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame' &&
+        (!current || bareNodeId(current) === Sess.nodeid) && bareNodeId(channel.nodeid || current) === Sess.nodeid;
+    };
+    if (!canvas || typeof canvas.drawImage !== 'function' || !matches()) return;
+    const existing = sessionDrawObservers.get(canvas);
+    if (existing && existing.gen === Sess.gen && existing.channel === channel) return;
+    const original = existing ? existing.original : canvas.drawImage;
+    const gen = Sess.gen, node = Sess.nodeid;
+    canvas.drawImage = function (...args) {
+      const result = original.apply(this, args); // A failed draw produces no measurement.
+      if (Sess.active && gen === Sess.gen && node === Sess.nodeid && w.desktop === channel &&
+          channel.State === 3 && matches()) {
+        const now = performance.now();
+        if (Sess.firstFrameMs === null) Sess.firstFrameMs = Math.round(now - (Sess.clickT0 || Sess.t0));
+        Sess.lastFrameAt = now;
+      }
+      return result;
+    };
+    sessionDrawObservers.set(canvas, { original, gen, channel });
+  } catch (e) { /* Missing drawing hooks remain unmeasured; input is unaffected. */ }
 }
 function probeFrame() {
   let doc = null, w = null;
@@ -3194,8 +3248,7 @@ function probeFrame() {
      本身也带桌面画布与 Connected 字样，帧导航未提交时误判「已连接」即假绿
      （影子 rig 重载荷实证）。非目标文档一律按绑定中处理。 */
   try {
-    const href = String(w.location.href || '');
-    if (href.indexOf('node=' + Sess.nodeid) < 0 || href.indexOf('qfm=frame') < 0) return 'binding';
+    if (!frameDocumentMatches(w)) return 'binding';
   } catch (e) { return 'binding'; }
   try {
     if (/login/i.test(w.location.pathname || '') || doc.querySelector('#loginform, form[action*="login" i]')) return 'reject';
@@ -3204,12 +3257,13 @@ function probeFrame() {
   const stTxt = st ? String(st.textContent || '') : '';
   if (/disconnect|not connected|断开|未连接/i.test(stTxt)) return 'lost';
   const desk = doc.querySelector('#Desk');
+  if (Sess.vm === 11) observeSessionDraw(w);
   /* W-05：桌面形态的「已连接」须三重成立——状态文本给出完整 Connected（Connecting
      不算）＋画布有尺寸＋引擎会话对象真实存在且 currentNode 是本台设备（只看
      文本与画布会在引擎尚在加载/串设备时假绿）。文本已 Connected 但画布仍为 0
      时回 videopending（引擎已连、画面通道未就绪，走 video-ready 阶段超时）。 */
   if (Sess.vm === 11 && (/^\s*connected\b/i.test(stTxt) || stTxt.indexOf('已连接') >= 0)) {
-    if (desk && desk.width > 10 && desk.height > 10 && w.desktop && frameNodeMatches(w)) return 'connected';
+    if (w.desktop && w.desktop.State === 3 && frameNodeMatches(w)) return 'connected';
     if (desk) return 'videopending'; // 画布元素已在、但尺寸/会话对象未就绪：画面通道未就绪
     // #Desk 元素尚未出现：仍在绑定中，落到下方的 binding/blank 判定
   }
@@ -3227,7 +3281,7 @@ function probeFrame() {
       const txt = String(p13.textContent || '').trim();
       const hasEntry = !!p13.querySelector('[data-file], .file') || /\.(txt|pdf|zip|png|jpg|jpeg|docx?|xlsx?|mp4|mp3)\b/i.test(txt);
       const emptyNote = /空目录|没有文件|暂无文件|empty/i.test(txt);
-      if (hasEntry || emptyNote) return 'connected';
+      if ((hasEntry || emptyNote) && w.files && frameNodeMatches(w)) return 'connected';
     }
   }
   if (desk || doc.querySelector('#p11')) return 'binding';
@@ -3239,16 +3293,19 @@ function setBadge(view, kind, txt) {
   const t = $('#qfBadgeTxt', view); if (t) t.textContent = txt;
 }
 function setConnected(view) {
+  const now = performance.now();
+  if (Sess.connectMs === null) Sess.connectMs = Math.round(now - (Sess.clickT0 || Sess.t0));
+  if (Sess.reconnectStartedAt !== null) {
+    Sess.reconnectMs = Math.round(now - Sess.reconnectStartedAt); Sess.reconnectStartedAt = null;
+  }
   Sess.state = 'connected'; sessAttempt('connected'); Sess.lastConnectedProbeAt = performance.now();
   Sess.stage = 'video-ready';
-  Sess.connectMs = Math.round(performance.now() - Sess.t0);
   // 成功连上即清失败标记（W-04：下次同设备同形态可正常复用预热框）。
   Sess.lastFailCode = ''; Sess.lastFailNodeid = ''; Sess.lastFailVm = 0;
   Sess.lostSince = 0; Sess.lostReloaded = false; Sess.reconnectN = 0; Sess.lastLostTry = 0;
   const c = $('#qfConnecting', view); if (c) c.hidden = true;
   const s = $('#qfStrip', view); if (s) s.hidden = true;
-  setBadge(view, '', '已连接');
-  const bd = $('#qfBadge', view); if (bd) bd.title = '已连接（连接质量未知：暂无延迟/帧率数据，不以绿色冒充良好）';
+  updateSessionMeasurements(view);
   if (Sess.name) { try { localStorage.setItem('qfLastSessionDevice', Sess.name); } catch (e) {} }
   // X-11：连上后若有待办形态切换，重试一次 go()（setMorph 的等待路径）。
   if (Sess.pendingVm && Sess.pendingGen === Sess.gen) {
@@ -3256,7 +3313,16 @@ function setConnected(view) {
     if (pv !== Sess.linkedVm && tryGo(pv)) { Sess.linkedVm = pv; Sess.effVm = pv; Sess.effKind = Sess.kind; Sess.morphPrev = null; Sess.morphTries = 0; }
   }
 }
+function updateSessionMeasurements(view) {
+  const format = v => v === null ? '未度量' : v + 'ms';
+  const text = '连接 ' + format(Sess.connectMs) + ' · 首帧 ' + format(Sess.firstFrameMs) +
+    ' · 重连 ' + format(Sess.reconnectMs) + ' · 输入回显未度量 · 宿主执行回执不可用';
+  setBadge(view, '', Sess.vm === 11 && Sess.firstFrameMs === null ? '已连接 · 等待首帧' : '已连接');
+  const badge = $('#qfBadge', view); if (badge) badge.title = text;
+  const timing = $('#qfSessionTiming', view); if (timing) timing.textContent = text;
+}
 function setLost(view) {
+  if (Sess.state !== 'lost') Sess.reconnectStartedAt = performance.now();
   if (Sess.state !== 'lost') { Sess.lostSince = performance.now(); Sess.reconnectN = 0; Sess.lastLostTry = 0; }
   Sess.state = 'lost';
   Sess.discN++;
@@ -3418,7 +3484,7 @@ function wireSession(view) {
     const v = field.value;
     if (Sess.kind === 'desktop') {
       if (sendDeskText(v || '\r')) field.value = '';
-      else toast('未能打到电脑（桌面会话未就绪），内容已保留，连接稳定后请重试。', 'warn');
+      else toast('未能提交输入（连接或输入权限未就绪），内容已保留。', 'warn');
       return;
     }
     if (!v) return;
@@ -3428,11 +3494,13 @@ function wireSession(view) {
   });
   $('#qfKbBtn', view).onclick = () => { field.focus(); };
   $('#qfPasteBtn', view).onclick = async () => {
+    const gen = Sess.gen, node = Sess.nodeid, frame = Sess.frame, vm = Sess.vm;
     let text = '';
     try { if (navigator.clipboard && navigator.clipboard.readText) text = await navigator.clipboard.readText(); } catch (e) {}
+    if (!Sess.active || gen !== Sess.gen || node !== Sess.nodeid || frame !== Sess.frame || vm !== Sess.vm) return;
     if (text) {
       setDeskClipboard(text);
-      if (sendDeskText(text)) { toast('已粘贴到电脑。', 'ok'); return; }
+      if (sendDeskText(text)) { toast('已提交输入；宿主未提供执行回执。', 'info'); return; }
       field.value = text; field.focus();
       toast('桌面会话未就绪，内容已放进输入行，连接稳定后点发送。', 'warn');
       return;
@@ -3451,7 +3519,7 @@ function wireSession(view) {
   sessOn(window, 'popstate', () => {
     if (!Sess.active || !Sess.trapArmed) return;
     if (sessionBackChain(view)) {
-      history.pushState({ qfSessTrap: 1 }, '', '#session/' + encodeURIComponent(Sess.name || Sess.nodeid));
+      history.pushState({ qfSessTrap: 1 }, '', '#session/' + encodeURIComponent(sessionRouteParam()));
     } else { Sess.trapArmed = false; exitSession(); }
   });
   sessOn(document, 'fullscreenchange', () => {
@@ -3538,17 +3606,8 @@ async function retryFromMaskInner(view) {
     return;
   }
   if (Sess.nodeid) {
-    setStage(view, 'preflight');
-    const pre = await checkPresence(Sess.nodeid);
-    if (gen !== Sess.gen || !Sess.active) return;
-    Sess.preflight = pre;
-    if (pre && pre.code === 'AUTH') { sessionDied('preflight'); return; }
-    if (!pre || !pre.ok || pre.code === 'TIMEOUT') { Sess.state = 'failed'; showSessionMask(view, 'TIMEOUT', { preflight: pre, stage: 'preflight' }); return; }
-    if (pre.code === 'NOT_FOUND') { Sess.state = 'failed'; showSessionMask(view, 'NOT_FOUND', { preflight: pre }); return; }
-    if (pre.code === 'OFFLINE' || pre.code === 'STALE' || pre.fresh === false) { Sess.state = 'failed'; showSessionMask(view, 'OFFLINE', { preflight: pre }); return; }
-    // 预检通过：完整重建（reloaded 复位，阶段与计数清零），不再直接 frameNavigate。
     Sess.reloaded = false;
-    buildSessionFrame(view, pre);
+    await buildSessionFrame(view);
     return;
   }
   // 无 nodeid 又无 name：无从重试，回设备列表。
@@ -3689,7 +3748,17 @@ function updateKbBtn(view) {
    键盘事件假报成功；失败由调用方明示（输入行保留内容＋提示）。 */
 function sendTermText(text) {
   let doc = null;
-  try { doc = Sess.frame.contentDocument; } catch (e) { return false; }
+  try {
+    const w = Sess.frame && Sess.frame.contentWindow;
+    if (!Sess.active || !w || !w.terminal || w.terminal.State !== 3) return false;
+    const u = new URL(w.location.href, location.href);
+    const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+    if (u.origin !== location.origin || u.searchParams.getAll('node').length !== 1 ||
+        u.searchParams.getAll('qfm').length !== 1 || u.searchParams.get('qfm') !== 'frame' ||
+        bareNodeId(u.searchParams.get('node')) !== Sess.nodeid ||
+        bareNodeId(current) !== Sess.nodeid || (w.terminal.nodeid && bareNodeId(w.terminal.nodeid) !== Sess.nodeid)) return false;
+    doc = Sess.frame.contentDocument;
+  } catch (e) { return false; }
   if (!doc) return false;
   try {
     const ta = doc.querySelector('#p12 textarea, #p12 input[type="text"], textarea.xterm-helper-textarea, #termInput');
@@ -3709,22 +3778,23 @@ function sendTermText(text) {
 function deskWin() {
   try {
     const w = Sess.frame && Sess.frame.contentWindow;
-    if (!w || !w.desktop || w.desktop.State !== 3) return null;
+    if (!Sess.active || !w || !w.desktop || w.desktop.State !== 3 || !frameDocumentMatches(w) || !frameNodeMatches(w)) return null;
     return w;
   } catch (e) { return null; }
 }
 function sendDeskText(text) {
   const w = deskWin(); if (!w || !text) return false;
+  if (w.desktop.m && w.desktop.m.stopInput) return false;
   try {
-    if (typeof w.showDeskTypeEx === 'function') { w.showDeskTypeEx(text); return true; }
-    if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') { w.desktop.m.SendStringUnicode(text); return true; }
+    if (typeof w.showDeskTypeEx === 'function') return w.showDeskTypeEx(text) !== false;
+    if (w.desktop.m && typeof w.desktop.m.SendStringUnicode === 'function') return w.desktop.m.SendStringUnicode(text) !== false;
   } catch (e) {}
   return false;
 }
 function setDeskClipboard(text) {
   const w = deskWin(); if (!w || !text) return false;
   try {
-    if (w.desktop.m && typeof w.desktop.m.setClipboard === 'function') { w.desktop.m.setClipboard(text); return true; }
+    if (w.desktop.m && typeof w.desktop.m.setClipboard === 'function') return w.desktop.m.setClipboard(text) !== false;
     if (w.meshserver && w.currentNode) { w.meshserver.send({ action: 'msg', type: 'setclip', nodeid: w.currentNode._id, data: text }); return true; }
   } catch (e) {}
   return false;
@@ -3732,7 +3802,7 @@ function setDeskClipboard(text) {
 function copyDeskClipboard() {
   const w = deskWin(); if (!w) return false;
   try {
-    if (typeof w.deskClipboardInFunction === 'function') { w.deskClipboardInFunction(); return true; }
+    if (typeof w.deskClipboardInFunction === 'function') return w.deskClipboardInFunction() !== false;
   } catch (e) {}
   return false;
 }
@@ -3765,13 +3835,22 @@ function attachDeskGestures(doc, w) {
   const MOVE_PX = opts.movePx || 12, DOUBLE_PX = opts.doublePx || 48;
   const TAP_WAIT_MS = opts.tapWaitMs || 320, DBL_GAP_MS = opts.dblGapMs || 70;
   let cur = null, pendingTap = null, two = null;
+  const gestureGen = Sess.gen;
+  let inputOwner = null;
   const live = () => {
     try {
       const d = w.desktop;
-      return !!(d && d.State === 3 && d.m && !d.m.stopInput && d.m.touchenabled !== 2);
+      const u = new URL(w.location.href, location.href);
+      const current = w.currentNode && (w.currentNode._id || w.currentNode.id || w.currentNode.nodeid);
+      return !!(Sess.active && Sess.gen === gestureGen && Sess.frame && Sess.frame.contentWindow === w &&
+        u.origin === location.origin && u.searchParams.getAll('node').length === 1 &&
+        bareNodeId(u.searchParams.get('node')) === Sess.nodeid && u.searchParams.get('qfm') === 'frame' &&
+        (!current || bareNodeId(current) === Sess.nodeid) && d && bareNodeId(d.nodeid || current) === Sess.nodeid &&
+        d && d.State === 3 && d.m && !d.m.stopInput && d.m.touchenabled !== 2);
     } catch (e) { return false; }
   };
   const send = (action, x, y, which) => {
+    if (!live() || inputOwner !== w.desktop) return false;
     const m = w.desktop.m;
     const ev = { pageX: x, pageY: y, which: which, button: which - 1, preventDefault: () => {}, stopPropagation: () => {} };
     if (typeof m.SendMouseMsg === 'function' && m.KeyAction && m.KeyAction[action] != null) { m.SendMouseMsg(m.KeyAction[action], ev); return true; }
@@ -3783,6 +3862,7 @@ function attachDeskGestures(doc, w) {
   /* 滑动滚页：手指上滑=页面往下滚。引擎 SCROLL 帧 Delta=wheelDelta*3，
      wheelDelta 取手指位移（上滑40px -> -40 -> Delta -120 = 向下1格）。 */
   const sendWheel = (x, y, dy) => {
+    if (!live() || inputOwner !== w.desktop) return false;
     const m = w.desktop.m;
     const ev = { pageX: x, pageY: y, wheelDelta: dy, which: 0, button: 0, preventDefault: () => {}, stopPropagation: () => {} };
     if (typeof m.mousewheel === 'function') { m.mousewheel(ev); return true; }
@@ -3816,6 +3896,8 @@ function attachDeskGestures(doc, w) {
   };
   const onStart = (e) => {
     if (!e || !e.touches || !live() || !isDeskTarget(e)) return;
+    if (inputOwner !== w.desktop) { clearLong(); dropTap(); cur = null; two = null; }
+    inputOwner = w.desktop;
     if (e.touches.length > 1) { /* 双指：同向纵滑=滚页，捏合=放行缩放 */
       if (cur) { clearLong(); if (cur.dragging) send('UP', cur.x, cur.y, 1); cur = null; }
       flushTap();
@@ -3873,7 +3955,7 @@ function attachDeskGestures(doc, w) {
   const onEnd = (e) => {
     if (two && (!e.touches || e.touches.length < 2)) { const wasScroll = two.mode === 'scroll'; two = null; if (wasScroll) { e.preventDefault(); e.stopPropagation(); } if (!cur) return; }
     if (!cur) return;
-    const c = cur; cur = null; clearLong();
+    const c = cur; clearLong(); cur = null;
     e.preventDefault(); e.stopPropagation();
     if (c.consumed) return; /* 长按已发右键，抬起不补左键 */
     if (c.scrolling) return; /* 滚页抬起不补点击 */
@@ -3893,7 +3975,7 @@ function attachDeskGestures(doc, w) {
   };
   const onCancel = (e) => {
     if (!cur) return;
-    const c = cur; cur = null; two = null; clearLong(); flushTap();
+    const c = cur; clearLong(); cur = null; two = null; dropTap();
     if (c.dragging) send('UP', c.x, c.y, 1);
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();

@@ -75,9 +75,7 @@ function decideKeepalive(state, event, consent) {
   if (state.authAlive !== true || event === 'auth-revoked') {
     return { ...out, action: 'stop-to-list', reason: 'auth-revoked', deviceId: '' };
   }
-  if (state.deviceInDirectory !== true || event === 'device-missing') {
-    return { ...out, action: 'stop-to-list', reason: 'device-missing', deviceId: '' };
-  }
+  // Directory presence is an observation, not a binding or revocation source.
   if (event === 'device-offline') {
     return { ...out, action: 'wait', reason: 'device-offline' };
   }
@@ -102,13 +100,7 @@ function decideHeldResume(state, consent) {
   if (state.authAlive !== true) {
     return { ...out, action: 'stop-to-list', reason: 'auth-revoked', retry: false, attempts, deviceId: '' };
   }
-  if (state.deviceInDirectory === false) {
-    return { ...out, action: 'stop-to-list', reason: 'device-missing', retry: false, attempts, deviceId: '' };
-  }
   if (state.deviceOnline !== true) {
-    if (attempts >= HELD_RESUME_MAX_ATTEMPTS) {
-      return { ...out, action: 'stop-to-list', reason: 'retry-exhausted', retry: false, attempts };
-    }
     const delayMs = HELD_RESUME_BACKOFF_MS[Math.min(attempts, HELD_RESUME_BACKOFF_MS.length - 1)];
     return { ...out, action: 'wait-backoff', reason: 'device-offline', retry: true, delayMs, attempts: attempts + 1 };
   }
