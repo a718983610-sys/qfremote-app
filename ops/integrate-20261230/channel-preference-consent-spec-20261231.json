@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "kind": "NON_OPERATIONAL_USER_PREFERENCE_SPEC",
+  "title": "3.0 双通道偏好与授权边界（静态演示）",
+  "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "observed_date": "2026-12-31",
+  "current_owner_direction": {
+    "recorded": "13:36 CST：双入口由用户选择；用户可明确告诉AI偏好；Pro默认视频、普通默认快照；体验建议不擅自替换用户意图。",
+    "scope": "本候选仅展示偏好入口与状态说明；不接线、无真实会话、无AI操作。"
+  },
+  "tiers": [
+    {
+      "id": "ordinary",
+      "label": "普通",
+      "visible_preferences": [
+        "snapshot",
+        "video"
+      ],
+      "display_default": "snapshot",
+      "actual_entitlements": "PENDING_PRODUCT_POLICY_REVIEW"
+    },
+    {
+      "id": "pro",
+      "label": "Pro",
+      "visible_preferences": [
+        "snapshot",
+        "video"
+      ],
+      "display_default": "video",
+      "actual_entitlements": "PENDING_PRODUCT_POLICY_REVIEW"
+    }
+  ],
+  "preference_labels": {
+    "snapshot": "快照",
+    "video": "视频"
+  },
+  "explicit_preference": {
+    "source": "用户主动选择或表达希望的显示方式",
+    "examples": [
+      "我希望用快照",
+      "我希望用视频"
+    ],
+    "meaning": "只记录/显示用户意图；不会自动连接、切换、调度实际产品通道或改变权益。静态示例不解析自然语言。",
+    "silently_override": false
+  },
+  "historical_entitlement_conflict": {
+    "previous": "历史产品口径为普通快照、Pro视频权益；既有授权、防护与计费边界不得由界面文案变更。",
+    "new": "双入口及不同默认偏好的新方向不等于已裁定双方实际通道权利。",
+    "actual_tier_rights": "REVIEW_HOLD",
+    "actual_billing_change": false,
+    "permission_or_license_change": false
+  },
+  "concepts": [
+    {
+      "id": "PREFERENCE",
+      "visible_label": "偏好已表达（不是连接）",
+      "description": "只表示用户选择，不是实际通道、权益、成功或执行证据。"
+    },
+    {
+      "id": "AVAILABILITY",
+      "visible_label": "实际能力未核验",
+      "description": "版本与真实可用范围未核验时明确标为未知或不可用，附原因，不冒称已连接。"
+    },
+    {
+      "id": "ENTITLEMENT",
+      "visible_label": "实际权益待核验",
+      "description": "普通/Pro显示默认不同不授予额外权益；实际权限待明确产品决策。"
+    },
+    {
+      "id": "CONSENT_AUTHORITY",
+      "visible_label": "授权与同意未确认",
+      "description": "实际使用仍须有效授权、明确用户/设备范围与同意；拒绝、撤销、失效继续生效。"
+    },
+    {
+      "id": "CONFIRMATION",
+      "visible_label": "敏感操作需明确确认",
+      "description": "真实操作对象、用途与影响需要独立同意；偏好选择和AI表达本身不是授权。"
+    },
+    {
+      "id": "STOPPED",
+      "visible_label": "用户主动断开：停止",
+      "description": "主动断开意味着当前操作终止；不得因为界面偏好保留或自动回到工作页就继续该操作。"
+    },
+    {
+      "id": "ADVISORY",
+      "visible_label": "体验指标：未测/提示",
+      "description": "健康、画面、时延等可解释状态但不得被界面擅用来替换用户偏好；这不改变必须保留的权限、同意及安全判据。"
+    }
+  ],
+  "unavailable_examples": [
+    "当前固定版本能力未独立确认",
+    "权益政策尚未裁定",
+    "同意未确认、拒绝或已撤销",
+    "用户已主动断开"
+  ],
+  "guardrails": {
+    "preserve_44": true,
+    "preserve_authorization": true,
+    "preserve_expiry_and_revocation": true,
+    "preserve_device_consent": true,
+    "default_is_not_entitlement": true,
+    "diagnostics_are_not_authority": true,
+    "actual_actions_require_explicit_consent": true,
+    "deliberate_disconnect_stops_active_operation": true,
+    "unknown_not_success": true
+  },
+  "demonstration": {
+    "file": "docs/CHANNEL-PREFERENCE-DEMO-20261231.html",
+    "interactive_scope": "静态本地偏好单选展示；两个示例角色互不影响。无脚本、表单提交、外部链接、网络、真实AI或产品连接。实际使用按钮不可用。",
+    "product_runtime_connection": false,
+    "actual_channel_wired": false
+  },
+  "execution_limits": {
+    "product_changed": false,
+    "external_access": false,
+    "actual_session": false,
+    "actual_selection_action": false,
+    "remote_control": false,
+    "permission_changed": false,
+    "signing": false,
+    "deploy": false,
+    "merge": false
+  },
+  "formal_acceptance": {
+    "passed": 0,
+    "total": 8
+  },
+  "pending": [
+    "普通/Pro视频与快照实际权益、计费及版本范围需明确签认；不倒填历史政策。",
+    "实际授权、真实可用、设备同意及撤销证据仍须独立核验。",
+    "本次不增加任何真实通道测试或正式验收。"
+  ]
+}
