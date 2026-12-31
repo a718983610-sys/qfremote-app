@@ -15,6 +15,7 @@ on:
       - '.github/scripts/gate1ci-*.cjs'
       - 'android-app/lib/ui/product_native_page.dart'
       - 'server/ext/server.js'
+      - 'android-app/lib/app/session/qf_native_software_port.dart'
 
 permissions:
   contents: read
