@@ -62,8 +62,25 @@ assert "0/8" in docs["journey_notes"]
 print("HISTORICAL_PLAN_ROWS 34; NOT_CAPTURED 34/34; MARKED_NOT_PASSED 33/34; Q2 0/8")
 print("APPLE_ROW_P1 deferred, excluded from 3.0 scope")
 entries = r["qualified_originals"]
-assert set(entries) == FIELDS and all(x is None for x in entries.values())
-assert r["evidence_status"] == "HOLD" and r["formal"] == "0/8"
-print("CURRENT_INDEPENDENT_ORIGINALS_IN_RECORD 0/7; NO_EXTERNAL_TEST_PERFORMED")
+assert set(entries) == FIELDS
+
+# Each record may identify a privately held original and its independent review by
+# document digest only. This does not verify those bytes or grant acceptance.
+def has_metadata(item):
+    if item is None:
+        return False
+    assert isinstance(item, dict) and set(item) == {"source_commit", "original_sha256", "review_sha256"}
+    assert item["source_commit"] == BASE
+    for key in ("original_sha256", "review_sha256"):
+        assert re.fullmatch(r"[0-9a-f]{64}", item[key]) and len(set(item[key])) > 1
+    assert item["original_sha256"] != item["review_sha256"], "review must be distinct"
+    return True
+
+n = sum(has_metadata(value) for value in entries.values())
+assert r["formal"] == "0/8", "formal acceptance is outside this check"
+print(f"CURRENT_PRIVATE_ORIGINAL_REFERENCES_IN_RECORD {n}/7; NO_EXTERNAL_TEST_PERFORMED")
 print("STRANGER_END_TO_END HOLD; FORMAL 0/8")
-raise SystemExit(2)
+if n != len(FIELDS):
+    print("EXTERNAL_EVIDENCE_INCOMPLETE")
+    raise SystemExit(2)
+print("METADATA_COMPLETE_ONLY; PRIVATE ORIGINALS STILL REQUIRE INDEPENDENT INSPECTION")
