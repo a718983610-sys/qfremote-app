@@ -18,7 +18,7 @@ def git(*args):
 base=git("show",f"{BASE}:{PAGE}").decode("utf-8")
 current=Path(PAGE).read_text(encoding="utf-8")
 old=".eyebrow{display:inline-block;font-size:12px;letter-spacing:.12em;color:var(--gold);margin-bottom:12px}"
-new=".eyebrow{display:inline-block;font-size:12px;letter-spacing:.12em;color:var(--muted);margin-bottom:12px}"
+new=".eyebrow{display:inline-block;font-size:12px;letter-spacing:.12em;color:var(--ink);margin-bottom:12px}"
 assert base.count(old)==1
 exact=current==base.replace(old,new)
 allowed={PAGE,CHECK,WF}
