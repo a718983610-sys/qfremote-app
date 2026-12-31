@@ -1,0 +1,197 @@
+{
+  "schema_version": 1,
+  "kind": "NON_OPERATIONAL_DELTA_EVIDENCE",
+  "title": "13:23轮增量来源与Android产物元数据资格",
+  "observed_date": "2026-12-31",
+  "main": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "reason": "只登记12:44后新固定源头以及本轮首次独立确认的30001产物列表边界；不重复旧树、旧交付、旧双44或UX扫描。",
+  "source_ref_observations": [
+    {
+      "ref": "main",
+      "head": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa"
+    },
+    {
+      "ref": "candidate/merge-20261231",
+      "head": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce"
+    },
+    {
+      "ref": "candidate/api-manual-wire-20261231",
+      "head": "2f26e90dfa9a3ce80fca63c77e796135b043cc40"
+    },
+    {
+      "ref": "ci/android-analyze-20261230",
+      "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705"
+    },
+    {
+      "ref": "ci-android-native-unsigned-20261229",
+      "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4"
+    },
+    {
+      "ref": "candidate/android-touch-20261230",
+      "head": "1d4b7f3f960074b9d9f3b6f7c18f54bcb5dc5ff7"
+    },
+    {
+      "ref": "android-native-candidate-20261228",
+      "head": "533156cb898c2c165b5570f898217a4cb2a621d8"
+    }
+  ],
+  "new_candidate": {
+    "ref": "candidate/api-manual-wire-20261231",
+    "head": "2f26e90dfa9a3ce80fca63c77e796135b043cc40",
+    "tree": "c360bb40583119cd5cd3096ad0b7be6738c39ab3",
+    "observed_committer_utc": "2026-12-31T04:53:58Z",
+    "parent": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+    "compare_to_main": {
+      "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+      "ahead": 1064,
+      "behind": 41,
+      "merge_base": "0d7df83a4d52c92be5937644fbc3097fde5c136e",
+      "status": "diverged",
+      "reported_files": 300,
+      "error": false
+    },
+    "compare_to_parent": {
+      "base": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+      "ahead": 1,
+      "behind": 0,
+      "merge_base": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+      "status": "ahead",
+      "reported_files": 13,
+      "error": false
+    },
+    "license_candidate": {
+      "path": "server/ext/license-core.js",
+      "blob": "cc8c816e40a0a9375159cfe8f68682a5ccc1584a",
+      "bytes": 160722,
+      "sha256": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+      "new_freeze_approved": false
+    },
+    "same_head_observed_ci": [
+      {
+        "event": "push",
+        "count": 0
+      },
+      {
+        "event": "pull_request",
+        "count": 0
+      },
+      {
+        "event": "workflow_dispatch",
+        "count": 0
+      },
+      {
+        "event": "schedule",
+        "count": 0
+      }
+    ],
+    "disposition": "UNADOPTED_HOLD",
+    "meaning": "新候选是旧770f之上的一提交，不是当前main直系；未读取API/说明书正文或执行任何功能，不判断其行为。仅来源身份及其冻结许可边界。"
+  },
+  "current_frozen_license": {
+    "blob": "fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37",
+    "bytes": 159347,
+    "sha256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077",
+    "preserve": true
+  },
+  "android_artifact_evidence": [
+    {
+      "head": "bc128bdaa2e31d8604493455206f6ec98cf8e705",
+      "run_id": 52783028541,
+      "version_manifest": "3.0.0+30001",
+      "manifest_blob": "83c565c98596d4bb8fff7111cf39dc009e498c71",
+      "run_scope": "historical analyze/test, not Stage A new head package",
+      "run_conclusion": "success",
+      "artifact_count": 0,
+      "artifact_metadata": [],
+      "formal_acceptance": false,
+      "meaning": "首次本轮直查产物列表0件；无法以分析测试记录充当同头安装件或签名原件。"
+    },
+    {
+      "head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+      "run_id": 52339369918,
+      "version_manifest": "3.0.0+30000",
+      "manifest_blob": "cbdf34d5aa01cef594e104aeaf7f898b9f50afb5",
+      "run_scope": "different-head unsigned historical archive",
+      "run_conclusion": "success",
+      "artifact_count": 1,
+      "artifact_metadata": [
+        {
+          "id": 18068547960,
+          "size_bytes": 23869363,
+          "archive_digest": "sha256:52111d20341e5817ea2f8b226223e7d76b9d0a990ce3edb7c8ef846b431ba888",
+          "expires_at": "2027-01-04T16:46:12Z",
+          "expired_at_observation": false
+        }
+      ],
+      "formal_acceptance": false,
+      "meaning": "旧未签名归档元数据仍可查询，非30001新头、非正式签名，未下载或核实实际归档/安装件字节。"
+    },
+    {
+      "head": "1d4b7f3f960074b9d9f3b6f7c18f54bcb5dc5ff7",
+      "run_id": 52784145307,
+      "run_scope": "different-head touch tests historical metadata",
+      "run_conclusion": "success",
+      "artifact_count": 0,
+      "artifact_metadata": [],
+      "formal_acceptance": false,
+      "meaning": "触控历史CI产物列表0，不可充当签名安装件。"
+    }
+  ],
+  "unresolved": {
+    "stage_a": {
+      "status": "HOLD",
+      "approved_current_frozen_head_original": null,
+      "formal_same_head_artifact": null,
+      "stage_b_authorized": false
+    },
+    "dual44": {
+      "status": "HOLD",
+      "new_fixed_head_A_raw": null,
+      "new_fixed_head_B_raw": null,
+      "prior_qualification_head": "360a9681f60faf786db536bd9d22e563b0d6316a",
+      "meaning": "770f未移头，不重复旧核查；没有新增原件"
+    },
+    "F20": {
+      "status": "HOLD",
+      "approved_original": null
+    },
+    "U1_U8": {
+      "status": "HOLD",
+      "approved_originals": null,
+      "meaning": "不将其他UX编号臆配为U1-U8原决议"
+    },
+    "G1_G9": {
+      "status": "HOLD",
+      "approved_originals": null
+    }
+  },
+  "uploaded_original_lookup": {
+    "scope": "用户上传库 2026-12-31T04:40:00Z 之后；两轮标题检索 U1-U8/G1-G9/F20/Android/44 及 20261231/批准/签认/证据",
+    "matches": 0,
+    "meaning": "只证明检索范围内无匹配；不宣称其他来源不存在。"
+  },
+  "prior_governance_head": "6014aa3e85306473c5563e85bb20bfc871c17df0",
+  "execution": {
+    "read_metadata_only": true,
+    "product_executed": false,
+    "artifact_downloaded": false,
+    "source_manual_content_inspected": false,
+    "code_changed": false,
+    "security_test_executed": false,
+    "merge": false,
+    "deploy": false,
+    "sign": false,
+    "permissions_or_license_changed": false,
+    "feedback_sent": false,
+    "delete_or_mc_action": false
+  },
+  "formal_acceptance": {
+    "passed": 0,
+    "total": 8
+  },
+  "next_required_materials": [
+    "Stage A批准冻结头和同头安装件原始身份/授权；不要以30001分析CI列表代替。",
+    "新候选的独立同版原件及明确冻结范围审批；真实双44 A/B分离原始回执。",
+    "F20、U1-U8、G1-G9确切签认原决议原件；现有边界保持，不补签。"
+  ]
+}
