@@ -1,0 +1,304 @@
+name: Android native signed candidate (stage A isolated)
+
+# Stage A isolated signing, parent-approved 2026-12-31 (stage B distribution
+# / same-version lock NOT approved; not a release, no main merge, no listing,
+# no production deploy). Base: frozen head d015cc56 + versionCode 30001
+# (bc128bda) + this gate commit. Artifact only, retention 14 days.
+# Signing material comes only from the existing repository Secrets route
+# (same names as android.yml); values are never printed or committed.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ci/android-signed-candidate-20261231]
+    paths:
+      - '.github/workflows/android-signed-candidate.yml'
+      - 'android-app/android/app/build.gradle.kts'
+      - 'android-app/android/buildSrc/src/main/java/qfremote/build/SessionEnginePolicy.java'
+      - 'android-app/tool/SessionEnginePolicyCheck.java'
+      - 'version.json'
+
+permissions:
+  contents: read
+
+jobs:
+  precheck:
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Version alignment + signed-gate text checks (no secrets, no build)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re, sys
+          from pathlib import Path
+          fails = []
+          def check(name, ok, detail=""):
+              print(("PASS " if ok else "FAIL ") + name + " " + detail)
+              if not ok: fails.append(name)
+          v = json.loads(Path("version.json").read_text())
+          check("version_json", v.get("version") == "3.0.0" and v.get("build") == 30001, str(v))
+          for rel in ("android-app/pubspec.yaml", "tools/qfr-cohort/android-product/pubspec.yaml"):
+              m = re.search(r"(?m)^version:\s*(\S+)", Path(rel).read_text())
+              check(f"pubspec[{rel}]", bool(m) and m.group(1) == "3.0.0+30001", m.group(1) if m else "?")
+          m = re.search(r"kAppVersion\s*=\s*'([^']+)'", Path("android-app/lib/build_info.dart").read_text())
+          check("kAppVersion", bool(m) and m.group(1) == "3.0.0", m.group(1) if m else "?")
+          g = Path("android-app/android/app/build.gradle.kts").read_text()
+          check("application_id", 'applicationId = "com.qfremote.android"' in g)
+          check("no_key_properties_in_repo", not Path("android-app/android/key.properties").exists())
+          check("signed_flag_default_off", 'providers.gradleProperty("qfr-signed-candidate")' in g)
+          check("signed_mutual_exclusion", "mutually exclusive" in g)
+          check("signed_requires_complete", "Signed candidate requires complete release signing" in g)
+          pol = Path("android-app/android/buildSrc/src/main/java/qfremote/build/SessionEnginePolicy.java").read_text()
+          check("policy_signed_candidate",
+                "permitsSignedCandidate" in pol
+                and 'explicit && signingComplete && !labDebug && "release".equals(variant)' in pol
+                and 'matchesEngine(defines, "qfr.product-session.v1")' in pol)
+          check("policy_existing_channels_intact",
+                'matchesEngine(defines, "qfr.legacy.mesh.v1")' in pol
+                and '"unsigned".equals(variant)' in pol)
+          sys.exit(1 if fails else 0)
+          PY
+      - name: Session engine policy checks (incl. signed negative matrix)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/policycheck
+          javac -d /tmp/policycheck \
+            android-app/android/buildSrc/src/main/java/qfremote/build/SessionEnginePolicy.java \
+            android-app/tool/SessionEnginePolicyCheck.java
+          java -cp /tmp/policycheck SessionEnginePolicyCheck
+
+  signed-build:
+    needs: precheck
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY }}
+      QFR_NATIVE_AUTHORITY: ${{ vars.QFR_NATIVE_AUTHORITY }}
+      QFR_NATIVE_DEPLOYMENT: ${{ vars.QFR_NATIVE_DEPLOYMENT }}
+      QFR_NATIVE_WEB_ASSET_SHA256: ${{ vars.QFR_NATIVE_WEB_ASSET_SHA256 }}
+      QFR_NATIVE_MARKER_SHA256: ${{ vars.QFR_NATIVE_MARKER_SHA256 }}
+      QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI: ${{ vars.QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - name: Require six provisioned variables (names only in log)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in QFR_NATIVE_GATEWAY QFR_NATIVE_AUTHORITY \
+              QFR_NATIVE_DEPLOYMENT QFR_NATIVE_WEB_ASSET_SHA256 \
+              QFR_NATIVE_MARKER_SHA256 QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing repository variable $name; signed build not started." >&2
+              exit 1
+            fi
+          done
+          echo "six QFR_NATIVE_* variables present (values not printed)"
+      - name: Stage native tree and check composed entry (expect rc=6)
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tools/qfr-cohort/stage-android-product.sh "$GITHUB_WORKSPACE/android-qfcore-stage"
+          set +e
+          python3 tools/qfr-cohort/check-android-ordinary-entry.py \
+            android-qfcore-stage/lib/main_qfcore.dart --expected-revision "$GITHUB_SHA"
+          rc=$?
+          set -e
+          test "$rc" -eq 6
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.47.8'
+          channel: stable
+          cache: true
+      - name: Test staged product sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f android-qfcore-stage/android/key.properties
+          cd android-qfcore-stage
+          flutter pub get --enforce-lockfile
+          flutter test --no-pub test/qfr_qfcore_entry_test.dart \
+            test/qfr_native_composition_test.dart \
+            test/qf_native_touch5_test.dart \
+            test/product_directory_timeout_test.dart
+      - name: Gradle negative config checks (no signing material yet)
+        working-directory: android-qfcore-stage/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -f key.properties
+          python3 - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          root = Path(os.environ['GITHUB_WORKSPACE'])
+          version = json.loads((root / 'version.json').read_text())
+          assert version == {"version": "3.0.0", "build": 30001}, version
+          flutter_sdk = Path(shutil.which('flutter')).resolve().parent.parent
+          Path('local.properties').write_text(
+              f"sdk.dir={os.environ['ANDROID_HOME']}\nflutter.sdk={flutter_sdk}\n"
+              f"flutter.buildMode=release\nflutter.versionName={version['version']}\n"
+              f"flutter.versionCode={version['build']}\n")
+          PY
+          DEFINES="$(printf %s 'QFR_SESSION_ENGINE=qfr.product-session.v1' | base64 -w0)"
+          expect_fail() {
+            desc="$1"; shift
+            echo "negative check: $desc"
+            if ./gradlew --console=plain "$@" > /tmp/neg.log 2>&1; then
+              echo "FAIL (unexpectedly succeeded): $desc" >&2; tail -20 /tmp/neg.log; exit 1
+            fi
+            echo "PASS (refused): $desc"
+          }
+          expect_fail "signed flag without key.properties" \
+            -Pqfr-signed-candidate=true -Ptarget=lib/main_qfcore.dart \
+            "-Pdart-defines=$DEFINES" :app:assembleRelease
+          expect_fail "signed flag + identity candidate" \
+            -Pqfr-signed-candidate=true -Pqfr-qfcore-identity-candidate=true \
+            -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" :app:assembleRelease
+          expect_fail "signed flag + lab" \
+            -Pqfr-signed-candidate=true -Pqfr-qfcore-lab=true \
+            -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" :app:assembleRelease
+          expect_fail "no flag + product-session release (existing gate unchanged)" \
+            -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" :app:assembleRelease
+      - name: Place signing material from repository Secrets (values not printed)
+        working-directory: android-qfcore-stage
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing repository secret $name; signed build not started." >&2
+              exit 1
+            fi
+          done
+          printf %s "$KEYSTORE_BASE64" | base64 -d > android/app/qfremote-release.jks
+          {
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=qfremote-release.jks\n'
+          } > android/key.properties
+          test -s android/app/qfremote-release.jks
+          test -s android/key.properties
+          echo "signing material placed in staged tree (values not printed)"
+      - name: Assemble signed native release APK (stage A candidate)
+        working-directory: android-qfcore-stage/android
+        shell: bash
+        run: |
+          set -euo pipefail
+          DEFINES=""
+          for pair in \
+            "QFR_SESSION_ENGINE=qfr.product-session.v1" \
+            "QFR_NATIVE_GATEWAY=$QFR_NATIVE_GATEWAY" \
+            "QFR_NATIVE_AUTHORITY=$QFR_NATIVE_AUTHORITY" \
+            "QFR_NATIVE_DEPLOYMENT=$QFR_NATIVE_DEPLOYMENT" \
+            "QFR_NATIVE_WEB_ASSET_SHA256=$QFR_NATIVE_WEB_ASSET_SHA256" \
+            "QFR_NATIVE_MARKER_SHA256=$QFR_NATIVE_MARKER_SHA256" \
+            "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI=$QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI"; do
+            encoded="$(printf %s "$pair" | base64 -w0)"
+            DEFINES="${DEFINES:+$DEFINES,}$encoded"
+          done
+          ./gradlew -Pqfr-signed-candidate=true \
+            -Ptarget=lib/main_qfcore.dart "-Pdart-defines=$DEFINES" \
+            --console=plain :app:assembleRelease
+      - name: Verify APK (fingerprint baseline, 30001, native markers, Mesh zero)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t APKS < <(find android-qfcore-stage/build/app/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
+          test "${#APKS[@]}" -eq 1
+          mkdir -p signed-evidence
+          APK="signed-evidence/QFRemote-v3.0.0+30001-signed-candidate-oldhead-${GITHUB_SHA:0:7}.apk"
+          cp "${APKS[0]}" "$APK"
+          python3 tools/qfr-cohort/check-android-legacy-payload.py "$APK"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
+          "$BT/aapt" dump badging "$APK" > signed-evidence/badging.txt
+          head -3 signed-evidence/badging.txt
+          grep -q "package: name='com.qfremote.android'" signed-evidence/badging.txt
+          grep -q "versionCode='30001'" signed-evidence/badging.txt
+          grep -q "versionName='3.0.0'" signed-evidence/badging.txt
+          if grep -q "application-debuggable" signed-evidence/badging.txt; then
+            echo "FAIL debuggable" >&2; exit 1
+          fi
+          "$BT/zipalign" -c -v 4 "$APK" > signed-evidence/zipalign.txt
+          tail -2 signed-evidence/zipalign.txt
+          "$BT/apksigner" verify --verbose --print-certs "$APK" > signed-evidence/apksigner.txt
+          cat signed-evidence/apksigner.txt
+          grep -qi "Verified using v2 scheme.*true" signed-evidence/apksigner.txt
+          EXPECTED="a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f"
+          ACTUAL="$(grep -i 'Signer #1 certificate SHA-256 digest' signed-evidence/apksigner.txt | sed -E 's/.*: *//' | tr -d ' :\r' | tr 'A-F' 'a-f')"
+          echo "cert_sha256=$ACTUAL"
+          test "$ACTUAL" = "$EXPECTED"
+          if grep -qi "Signer #2" signed-evidence/apksigner.txt; then
+            echo "FAIL second signer" >&2; exit 1
+          fi
+          python3 - "$APK" "$ACTUAL" <<'PY'
+          import hashlib, json, os, re, sys
+          from pathlib import Path
+          from zipfile import ZipFile
+          apk = Path(sys.argv[1]); cert = sys.argv[2]
+          raw = apk.read_bytes(); zf = ZipFile(apk)
+          names = zf.namelist(); fails = []
+          def check(name, ok, detail=""):
+              print(("PASS " if ok else "FAIL ") + name + " " + detail)
+              if not ok: fails.append(name)
+          def has(data_lower, marker):
+              return any(marker.encode(c) in data_lower for c in ("ascii", "utf-16le", "utf-16be"))
+          libapps = sorted(n for n in names if re.fullmatch(r"lib/[^/]+/libapp\.so", n))
+          check("libapp_present", bool(libapps), ",".join(libapps))
+          check("no_key_material_in_apk",
+                not any(n.lower().endswith(("key.properties", ".jks", ".keystore")) for n in names))
+          legacy = ["meshcentral", "meshagent", "meshctrl", "meshcommander",
+                    "inappwebview", "/console-engine", "control.ashx"]
+          hits = []
+          for name in names:
+              if not name.lower().endswith((".so", ".dex", ".js", ".html", ".xml", ".json", ".arsc", ".bin")):
+                  continue
+              data = zf.read(name); lower = data.lower()
+              hits += [f"{name}:{m}" for m in legacy if has(lower, m)]
+              if name in libapps:
+                  for m in ("qfr.product-session.v1", "qfr.readonly.rgba.v1", "app.qfremote.top"):
+                      check(f"native[{name}]:{m}", has(lower, m))
+                  for k in ("QFR_NATIVE_GATEWAY", "QFR_NATIVE_AUTHORITY", "QFR_NATIVE_DEPLOYMENT",
+                            "QFR_NATIVE_WEB_ASSET_SHA256", "QFR_NATIVE_MARKER_SHA256",
+                            "QFR_NATIVE_ISSUER_PUBLIC_KEY_SPKI"):
+                      check(f"define_value[{name}]:{k}", os.environ[k].encode() in data, "(value not printed)")
+          check("no_legacy_markers", not hits, "; ".join(hits[:20]))
+          check("sig_block_present", b"APK Sig Block 42" in raw)
+          bom = {"apk": apk.name, "sha256": hashlib.sha256(raw).hexdigest(),
+                 "size_bytes": len(raw), "members": len(names), "libapp_so": libapps,
+                 "commit": os.environ.get("GITHUB_SHA"),
+                 "base_frozen_head": "d015cc56924f9104699b5983c04ebb10a10dd8d4",
+                 "base_30001_head": "bc128bda",
+                 "signing": "stage-A-isolated-signed-candidate",
+                 "cert_sha256": cert,
+                 "package": "com.qfremote.android", "versionName": "3.0.0", "versionCode": 30001,
+                 "stage_b_approved": False, "failures": fails}
+          Path("signed-evidence/BOM-android-signed-candidate.json").write_text(json.dumps(bom, indent=2) + "\n")
+          print(json.dumps(bom, indent=2))
+          sys.exit(1 if fails else 0)
+          PY
+          sha256sum "$APK" | tee signed-evidence/SHA256SUMS
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: android-signed-candidate-${{ github.sha }}
+          path: signed-evidence/
+          if-no-files-found: error
+          retention-days: 14
