@@ -157,7 +157,14 @@ jobs:
           python3 tools/win-package-check/scan_pe_retired_markers.py \
             windows/dist/win-unpacked /tmp/out300 /tmp/out301 \
             --out "$RUNNER_TEMP/gate2-evidence/postbuild-scan.json" --root .
-      - name: Wine four scenarios install/upgrade/rollback/uninstall
+      - name: Fetch online 2.4.4 real package (pinned by release.json sha256)
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/QFRemote-Setup-v2.4.4.exe https://app.qfremote.top/dl/QFRemote-Setup-v2.4.4.exe
+          test "$(wc -c < /tmp/QFRemote-Setup-v2.4.4.exe)" -eq 122133944
+          echo "e1a55075e50edcd8a3dda38fe409c15f0390527fe5a8989ea667907378cb1229  /tmp/QFRemote-Setup-v2.4.4.exe" | sha256sum -c -
+          sha256sum /tmp/QFRemote-Setup-v2.4.4.exe | tee "$RUNNER_TEMP/gate2-evidence/online-2.4.4.txt"
+      - name: Wine chain 2.4.4 install/upgrade/downgrade-guard/rollback/uninstall+residue
         env:
           WINEPREFIX: ${{ runner.temp }}/gate2-wineprefix
           WINEARCH: win64
@@ -166,6 +173,7 @@ jobs:
           set -o pipefail
           chmod +x windows/tools/gate2-wine-chain.sh
           xvfb-run -a bash windows/tools/gate2-wine-chain.sh \
+            /tmp/QFRemote-Setup-v2.4.4.exe \
             /tmp/out300/QFRemote-Setup-v3.0.0.exe \
             /tmp/out301/QFRemote-Setup-v3.0.1.exe \
             "$RUNNER_TEMP/gate2-evidence" 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/wine-chain-console.log"

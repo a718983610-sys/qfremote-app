@@ -153,7 +153,7 @@ runDirect:
   IfErrors execFailed waitDoneDirect
 execFailed:
   Delete "$DoneFile"
-  MessageBox MB_ICONSTOP|MB_OK "安装程序启动失败，请重新运行安装包。"
+  MessageBox MB_ICONSTOP|MB_OK "安装程序启动失败，请重新运行安装包。" /SD IDOK
   Abort "内层启动失败。"
 ; ExecWait 指定了输出变量，非零退出不等于 IfErrors。进程已退出时
 ; 立即报告失败，不让用户再等 15 分钟；零退出仍须取到 ok 回执。
@@ -169,7 +169,7 @@ runElevated:
 uacDenied:
   ; 用户拒绝 UAC（或提权失败）：内层根本没跑，不留半装状态。
   Delete "$DoneFile"
-  MessageBox MB_ICONSTOP|MB_OK "您拒绝了管理员授权，安装未完成。$\r$\n$\r$\nQFRemote 未安装程序文件。请重新运行安装包，并在系统提示时点「是」。"
+  MessageBox MB_ICONSTOP|MB_OK "您拒绝了管理员授权，安装未完成。$\r$\n$\r$\nQFRemote 未安装程序文件。请重新运行安装包，并在系统提示时点「是」。" /SD IDOK
   Abort "用户拒绝管理员授权，安装未完成。"
 waitDone:
   Call WaitAdminDone
@@ -181,16 +181,16 @@ waitDone:
 installFailed:
   ; F-WIN-10②（2026-11-15）：QFRSetupAdmin.done 只含 failed 一词、无诊断
   ; 内容；真正有用的是校验日志 qfr-verify.log。
-  MessageBox MB_ICONSTOP|MB_OK "安装未完成或已取消。$\r$\n$\r$\n如为升级，请核实当前版本和服务状态，不能据此确认已恢复旧版。请查看本次安装提示；需要帮助时，可检查本次 %TEMP%\qf-install-report.json 和安装账号下的 qfr-verify.log 或 旧自愈日志（如有）。"
+  MessageBox MB_ICONSTOP|MB_OK "安装未完成或已取消。$\r$\n$\r$\n如为升级，请核实当前版本和服务状态，不能据此确认已恢复旧版。请查看本次安装提示；需要帮助时，可检查本次 %TEMP%\qf-install-report.json 和安装账号下的 qfr-verify.log 或 旧自愈日志（如有）。" /SD IDOK
   Abort "内层安装失败。"
 installTimeout:
-  MessageBox MB_ICONSTOP|MB_OK "安装超时（15 分钟内未完成）。$\r$\n$\r$\n安装程序可能仍在运行或已被中断。请确认安装程序已退出并核对当前版本后再重试。"
+  MessageBox MB_ICONSTOP|MB_OK "安装超时（15 分钟内未完成）。$\r$\n$\r$\n安装程序可能仍在运行或已被中断。请确认安装程序已退出并核对当前版本后再重试。" /SD IDOK
   Abort "内层安装超时。"
 receiptUnavailable:
-  MessageBox MB_ICONSTOP|MB_OK "无法创建安装回执。请检查临时目录是否可写、空间是否充足。尚未开始替换文件。"
+  MessageBox MB_ICONSTOP|MB_OK "无法创建安装回执。请检查临时目录是否可写、空间是否充足。尚未开始替换文件。" /SD IDOK
   Abort "无法创建安装回执。"
 adminMissing:
-  MessageBox MB_ICONSTOP|MB_OK "安装包损坏：缺少安装程序组件。请重新下载安装包。"
+  MessageBox MB_ICONSTOP|MB_OK "安装包损坏：缺少安装程序组件。请重新下载安装包。" /SD IDOK
   Abort "内层安装程序缺失。"
 installOk:
   DetailPrint "安装完成。"
