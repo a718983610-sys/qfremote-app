@@ -1,0 +1,80 @@
+name: Three-platform static UI benchmark
+on:
+  push:
+    branches: ["candidate/ux-status-consent-demo-20261231"]
+permissions:
+  contents: read
+jobs:
+  visual-static-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check demo semantics and static palette only
+        shell: bash
+        run: |
+          echo "HEAD=$(git rev-parse HEAD)"
+          python3 - <<'PY'
+          import re
+          import subprocess
+          from html.parser import HTMLParser
+          from pathlib import Path
+          base = 'f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa'
+          path = 'docs/ux/status-consent-feedback-demo-20261231.html'
+          workflow = '.github/workflows/ux-status-consent-demo-20261231.yml'
+          diff = subprocess.check_output(['git','diff','--name-only','-z',base,'HEAD']).decode().split('\0')
+          assert set(diff) == {path, workflow, ''}
+          subprocess.check_call(['git','diff','--exit-code',base,'HEAD','--','.',':(exclude)'+path,':(exclude)'+workflow])
+          print('DEMO_ONLY_PATHS 2/2')
+          print('ORIGINAL_PRODUCT_TREE_UNCHANGED PASS')
+          html = Path(path).read_text(encoding='utf-8')
+          class Parser(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.entries = []
+              def handle_starttag(self, tag, attrs):
+                  self.entries.append((tag,dict(attrs)))
+          p = Parser()
+          p.feed(html)
+          blocked = {'script','form','input','textarea','select','button','iframe','audio','video','object','embed','link'}
+          assert all(tag not in blocked and all(not k.startswith('on') and k not in {'href','src','action','formaction'} for k in attrs) for tag, attrs in p.entries)
+          assert not re.search(r'url\s*\(|@import\b',html,re.I)
+          assert 'DEMO ONLY' in html and '无网络、无真实授权、无远程操作、无反馈提交' in html
+          print('PASSIVE_STATIC_DEMO_NO_ACTIVE_ELEMENTS PASS')
+          def values(attr):
+              return [attrs[attr] for _, attrs in p.entries if attr in attrs]
+          states = values('data-state')
+          assert len(states) == len(set(states)) == 6
+          assert set(states)=={'disconnected','connecting','waiting-consent','connected','view-only','stopped'}
+          assert all(x in html for x in ('未连接','正在连接','等待设备所有者同意','已连接 · 已获授权','仅查看','已明确停止'))
+          print('DISTINCT_STATE_LABELS 6/6')
+          assert set(values('data-platform'))=={'android','windows','web'}
+          print('PLATFORM_LAYOUT_TEMPLATES 3/3')
+          assert set(values('data-gesture'))=={'tap-text','copy-paste','double-tap','long-press','scroll'}
+          print('PASSIVE_GESTURE_HELP_LABELS 5/5')
+          assert all(x in html for x in ('明确停止后不得自动恢复会话','自己的设备也须具备有效授权','提交、接收、送达是不同事实','不代表访问授权'))
+          print('CONSENT_AND_RECEIPT_WORDING 4/4')
+          assert '@media (max-width:560px)' in html and '@media (max-width:880px)' in html and 'grid-template-columns:1fr' in html
+          print('RESPONSIVE_BREAKPOINT_RULES 2/2 (not browser rendering)')
+          palette = {s.upper() for s in re.findall(r'#[0-9a-fA-F]{6}\b',html)}
+          assert palette == {'#181818','#FFFFFF','#575757','#D8D8D8','#F5F5F5','#ECECEC','#141414','#E8D3A2'}
+          css = re.search(r'<style>(.*?)</style>',html,re.S).group(1)
+          pro = re.search(r'\.pro\s*\{[^}]+\}',css).group(0)
+          assert 'var(--gold)' in pro and 'var(--gold)' not in css.replace(pro,'')
+          print('NEUTRAL_PALETTE_WITH_PRO_ONLY_GOLD PASS')
+          def luminance(h):
+              c = [int(h[i:i+2],16)/255 for i in (1,3,5)]
+              c = [x/12.92 if x<=0.04045 else ((x+0.055)/1.055)**2.4 for x in c]
+              return sum(x*y for x,y in zip(c,(0.2126,0.7152,0.0722)))
+          def contrast(a,b):
+              hi,lo=sorted((luminance(a),luminance(b)),reverse=True)
+              return (hi+0.05)/(lo+0.05)
+          pairs=[('#181818','#FFFFFF'),('#575757','#F5F5F5'),('#181818','#ECECEC'),('#D8D8D8','#141414'),('#E8D3A2','#141414')]
+          scores=[contrast(a,b) for a,b in pairs]
+          assert min(scores)>=4.5
+          print('DECLARED_TEXT_COLOR_PAIRS 5/5 min_ratio='+format(min(scores),'.2f'))
+          print('STATIC DEMO ONLY; no browser, product runtime, actual access, gesture, consent or feedback operation tested')
+          print('FORMAL_ACCEPTANCE 0/8')
+          PY
