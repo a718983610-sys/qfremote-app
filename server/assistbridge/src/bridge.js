@@ -3167,20 +3167,11 @@ class Bridge {
             if (blocked) { skippedWhileBlocked++; return; }
             const snap = s.kvm.snapshot();
             if (!snap.jpeg) return;
-            // P3（BF-T18）：过时帧不得继续冒充实时画面。写一次 JSON
-            // 提示 part 后结束流。
+            // A static desktop retains valid complete pixels. Observation
+            // age is explicit metadata, never a reason to disconnect a view.
             const freshness = this._snapshotFreshness(snap);
-            if (freshness.stale === true) {
-                try {
-                    const note = JSON.stringify({ ok: false, error: 'desktop-degraded', reason: 'stale-frame', sessionId: sess.id });
-                    res.write('--' + boundary + '\r\nContent-Type: application/json\r\nContent-Length: ' + Buffer.byteLength(note) + '\r\n\r\n' + note + '\r\n');
-                } catch (e) { /* ignore */ }
-                endReason = 'stale-frame';
-                end();
-                return;
-            }
             try {
-                const ok1 = res.write('--' + boundary + '\r\nContent-Type: image/jpeg\r\nContent-Length: ' + snap.jpeg.length + '\r\nX-Bridge-Frame-Complete: ' + snap.frameComplete + '\r\nX-Bridge-Frame-Fresh: ' + (freshness.fresh === true ? 'fresh' : 'unknown') + '\r\n\r\n');
+                const ok1 = res.write('--' + boundary + '\r\nContent-Type: image/jpeg\r\nContent-Length: ' + snap.jpeg.length + '\r\nX-Bridge-Frame-Complete: ' + snap.frameComplete + '\r\nX-Bridge-Frame-Fresh: ' + (freshness.fresh === true ? 'fresh' : freshness.stale === true ? 'stale' : 'unknown') + '\r\nX-Bridge-Frame-Age-Ms: ' + (Number.isFinite(snap.frameAgeMs) ? snap.frameAgeMs : 'unknown') + '\r\n\r\n');
                 const ok2 = res.write(snap.jpeg);
                 const ok3 = res.write('\r\n');
                 if (!ok1 || !ok2 || !ok3) { blocked = true; writeBlocked++; }
