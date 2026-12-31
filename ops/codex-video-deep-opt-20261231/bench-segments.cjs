@@ -89,7 +89,8 @@ test('segmented synthetic input to real Chromium presentation',{timeout:180000},
   ['inputResponseMs','simulatedHostDispatchMs','simulatedCaptureWaitMs','tileParsePlaneMs','wireSdkMs','browserHandoffAndPaintMs','inputToPresentedMs'].map(field=>[field,q(rows.filter(r=>r.kind===k).map(r=>r[field]))]))]));
  const result={tree,simulatedHost:true,actualHost:false,realChromium:true,nativeClient:false,source:'pre-encoded FFmpeg testsrc2 JPEG q=3, unchanged for both trees',
   renderer:'candidate reference renderer held fixed; browser automation handoff is INCLUDED in presented latency',windowManager:false,
-  connectionColdNewId:q(connection),connectionWarmReuse:q(hot),firstPresented:q(first),reconnect:q(recover),staticResult,groups,rows,streamBytes,
+  connectionColdNewId:q(connection),connectionWarmReuse:q(hot),firstPresented:q(first),reconnect:q(recover),
+  rawConnectionMs:connection,rawWarmMs:hot,rawFirstPresentedMs:first,rawReconnectMs:recover,staticResult,groups,rows,streamBytes,
   memoryStart,memoryEnd,cpu,events};if(out)fs.writeFileSync(out,JSON.stringify(result,null,2));
  console.log(JSON.stringify({summary:true,...result,rows:undefined,events:undefined}));
 });

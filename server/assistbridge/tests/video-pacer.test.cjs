@@ -14,3 +14,11 @@ test('persistent measured write pressure paces full-quality frames and automatic
  assert.equal(p.view().hostRateApplied,false,'only the request is observed');
  p.stop();p.blocked();clock+=10000;p.tick();assert.equal(requests.at(-1),60);
 });
+test('rate changes alter only the existing compression interval, retaining quality and scale bytes',async()=>{
+ const {KvmSession}=require('../src/kvm');const k=new KvmSession({nodeid:'node//PACING-BYTE-FIXTURE'}),packets=[];
+ k.paired=true;k.closed=false;k.ctrlClosed=false;k.setSessionGeneration(1);
+ k.relay={closed:false,sendBinary:async packet=>{packets.push(Buffer.from(packet));return{status:'SENT_ACCEPTED'};}};
+ const original=k.enc.compression();assert.equal((await k.setVideoRate(60)).ok,true);assert.equal((await k.setVideoRate(2)).ok,true);
+ for(const packet of packets)assert.deepEqual(packet.subarray(0,8),original.subarray(0,8));
+ assert.equal(packets[0].readUInt16BE(8),17);assert.equal(packets[1].readUInt16BE(8),500);
+});

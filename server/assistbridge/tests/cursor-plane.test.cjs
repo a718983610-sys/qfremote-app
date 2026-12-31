@@ -11,4 +11,9 @@ test('host cursor shape and hidden updates travel independently without inventin
  assert.equal(events[1].generation,7);assert.equal(k.tileSeq,0);
  k._feedBinary(Buffer.from([0,88,0,5,255]));k._feedBinary(Buffer.from([0,88,0,4]));
  assert.equal(events.length,2);
+ const shapes=['default','progress','crosshair','pointer','help','text','no-drop','move','nesw-resize','ns-resize',
+  'nwse-resize','w-resize','alias','wait','none','not-allowed','col-resize','row-resize','copy','zoom-in','zoom-out'];
+ shapes.forEach((name,index)=>{k._feedBinary(shape(index));assert.equal(events.at(-1).shape,name);assert.equal(events.at(-1).visible,name!=='none');
+  assert.equal(events.at(-1).position,null);assert.equal(events.at(-1).hostPositionKnown,false);});
+ assert.equal(k.tileSeq,0,'all cursor states remain outside picture FPS');
 });

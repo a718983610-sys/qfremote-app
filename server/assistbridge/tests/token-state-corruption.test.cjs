@@ -33,3 +33,9 @@ test('damage during connect cannot produce a successful connection response or o
  assert.notEqual(res.code,200);assert.equal(b.session,null);assert.equal(host.closed,true);
  assert.equal(fs.readFileSync(target('tokens'),'utf8'),'{damaged-during-connect');
 });
+test('credential-file damage during an existing authorized session does not veto actual input dispatch',async t=>{
+ const {b,k}=await fixture(t);const raw='{damaged-while-connected';fs.writeFileSync(b.tokens.filePath,raw);
+ const input=await b.fastSendInput({opId:'authorized-during-file-damage',tier:'snapshot',kind:'key',code:65});
+ assert.equal(input.ok,true,JSON.stringify(input));assert.equal(input.status,'SENT_UNCONFIRMED');assert.equal(k.closed,false);
+ assert.equal(fs.readFileSync(b.tokens.filePath,'utf8'),raw);
+});
