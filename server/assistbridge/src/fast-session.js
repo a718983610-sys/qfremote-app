@@ -351,7 +351,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const releasedPointer=liftPointer();
         return { ok: true, releasedKeys,releasedPointer, code: 'USER_TAKEOVER', paused: true, fast: opened };
     }
-    function disconnect() {
+    function disconnect({ preservePause = false } = {}) {
         inputEpoch++;
         downSequence.clear();
         const releasedKeys = held.releaseAll();
@@ -359,7 +359,7 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
         const releasedPointer=liftPointer();
         stopped = true;
         opened = false;
-        paused = false;
+        if (!preservePause) paused = false;
         listeners.length = 0;
         return { ok: true, code: 'USER_DISCONNECT', releasedKeys,releasedPointer, replayed: 0, fast: false, fallback: 'snapshot' };
     }

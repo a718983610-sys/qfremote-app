@@ -199,7 +199,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
     }
     if (reply.status>=400) {
       const code=reply.json?.code || reply.json?.error;
-      throw problem(reply.status,typeof code==='string' && /^[a-z0-9_-]{1,80}$/i.test(code)?code:'QFR_BRIDGE_REFUSED');
+      throw problem(reply.status,typeof code==='string' && /^[a-z0-9_-]{1,80}$/i.test(code)?code:'QFR_BRIDGE_REFUSED',undefined,extra);
     }
   }
   function describe(s,extra={}) {
@@ -283,7 +283,7 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       // A reusable but permanently full session leaves every subsequent
       // attempt stuck on the same ID. Retire it before asking for a reopen.
       await close(s);
-      throw problem(409,'QFR_CONTROL_RECONNECT');
+      throw problem(409,'QFR_CONTROL_RECONNECT','连接已到操作上限，请重新连接原设备。',{dispatched:false});
     }
     const ticket=s.video && s.binding.numberedInput ? signed(s) : null;
     const charge=core.reserveControlInput(s.key.key_id);
@@ -305,7 +305,9 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       const retired=(reply.status===404 && reply.json?.error==='session-not-found') ||
         (reply.status===410 && reply.json?.error==='USER_DISCONNECT') ||
         (!ticket && reply.status===409 && reply.json?.error==='session-replaced');
-      if (retired) {
+      const awaitingGrant=ticket && reply.status===503 && reply.json?.code==='ENTITLEMENT_UNAVAILABLE' &&
+        reply.json.dispatched===false;
+      if (retired || awaitingGrant) {
         charge.releaseUnsent();
         s.spent=false;
         validate(s,reply,{dispatched:false});
@@ -319,7 +321,12 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
         s.spent=false;
         if (reply.json.code==='OP_BUDGET' || (rejected && RETIRE_TRANSPORT.has(reply.json.reason))) {
           await close(s);
-          throw problem(409,'QFR_CONTROL_RECONNECT','动作未发出，连接已释放，请重连原设备。');
+          // Session-closing and transport failures may also reflect a
+          // deliberate stop. Only the operation ceiling and the deadline
+          // are definite, automatic retirements before a host write.
+          const natural=reply.json.code==='OP_BUDGET' || reply.json.reason==='session-deadline-exceeded';
+          throw problem(409,'QFR_CONTROL_RECONNECT','动作未发出，连接已释放，请重连原设备。',
+            natural ? {dispatched:false} : undefined);
         }
         if (rejected && ['input-locked','input-lock-unknown'].includes(reply.json.reason)) {
           throw problem(409,reply.json.reason==='input-locked'?'QFR_INPUT_LOCKED':'QFR_INPUT_LOCK_UNKNOWN',
@@ -417,7 +424,8 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       if (!s || !s.path || id!==s.id) {
         const last=stopped.get(id);
         if (last?.keyId===key.key_id && last.until>performance.now()) throw problem(409,'USER_DISCONNECT');
-        throw problem(409,'QFR_CONTROL_GONE');
+        throw problem(409,'QFR_CONTROL_GONE','连接已结束，请重新连接原设备。',
+          action==='input' ? {dispatched:false} : undefined);
       }
       if (action==='close') { rememberStop(s); await close(s); return sendJson(res,200,{ok:true,closed:true}); }
       current(s,action==='receipt');

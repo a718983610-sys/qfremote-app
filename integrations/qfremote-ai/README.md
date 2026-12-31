@@ -44,6 +44,8 @@ readScreen().catch(e => console.error(e.code || e.message))
 
 会话自然到期后，刚好在换号期间调用的 `input()` 或 `frame()` 会等待原设备重新连上，默认上限 1500 毫秒。可在 `createClient` 设置 `resumeWaitMs`，填 0 取消等待。首次连接前仍需先调用 `openControl()`。收到 `QFR_RESUME_PENDING` 且 `dispatched === false` 表示本次操作未发出，后台继续恢复。主动关闭或换钥会取消等待。过期的旧连接若已被桥接端明确拒绝，返回 `dispatched: false` 并退回本次预留额度。收到其他错误时不能推断操作未执行。
 
+若恰好是这次键鼠请求先发现旧连接自然结束，SDK 只在收到 HTTP 409、业务码为 `QFR_CONTROL_GONE` 或 `QFR_CONTROL_RECONNECT` 且 `dispatched === false` 时，才会在同一个等待预算内把未发出的动作交给原设备的新连接一次。沿用原 opId。用户停止、换钥、网络超时、HTTP 202、宿主回执丢失均不会触发这条路径。短暂的授权发布中断可返回 HTTP 503 和 `ENTITLEMENT_UNAVAILABLE`，标明未发出的动作会退回预留额度，SDK 不会自动补发。
+
 | 需要 | 接口 |
 | --- | --- |
 | 核实身份和设置 | `client.connect()` 读取本钥资料。与预期不符时停止 |

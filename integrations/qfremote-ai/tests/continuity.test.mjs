@@ -76,7 +76,7 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
       assert.equal((await client.input({kind:'key',code:66})).status,202);
       intervals.push(performance.now()-second);
       assert.ok(events.filter(v=>v==='reconnecting').length>=2);
-      assert.ok(count>=duration*fps/1000*0.68);
+      assert.ok(count>=duration*fps/1000*0.68,JSON.stringify({count,attempts,firstFrameMs,largestGapMs,leases,events}));
     } finally {
       stopping=true;
       clearTimeout(producer);

@@ -15,6 +15,8 @@ const duration=Number(process.env.QFR_HD_MS) || 10000;
 const refs=process.env.QFR_TILE_REFS!=='0';
 const interval=Number(process.env.QFR_MOVE_MS) || 200;
 const fps=60;
+const maxSessionMs=Number(process.env.QFR_REOPEN_MS) || 1800000;
+const inject=process.env.QFR_PUBLISHER_STALL==='1';
 const encodedHeight=process.env.QFR_MCU_PAD==='1'?1088:1080;
 const keyInterval=process.env.QFR_SCENE==='whole'?1:120;
 
@@ -52,7 +54,9 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   // refresh replies. Do not count those as scheduled display changes.
   const bootstrap=full.pop();
   const bootstrapBytes=bootstrap.subarray(bootstrap.readUInt16BE(0)===27?16:8).toString('base64');
-  const {baseUrl,issue,b,state,call,binding}=await setup(t,{automatic:true});
+  let lag=0;
+  const {baseUrl,issue,b,state,call,binding}=await setup(t,{automatic:true,publisherNow:()=>Date.now()-lag});
+  if (process.env.QFR_REOPEN_MS) b.cfg.maxSessionMs=maxSessionMs;
   const rebind=await call('/devices/'+device+'/rebind',null,null,
     {account_id:'alice',binding_epoch:1,license_pc_hash:binding.deviceId});
   assert.equal(rebind.status,200);
@@ -76,12 +80,17 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   };
   const metrics={fixture:true,realHost:false,realEncoder:false,interval,fps,keyInterval,encodedHeight,requestedReferences:refs,
     fullFrameBytes:full[0].length,regionBytes:region[0].length,streamBytes:0,streams:0,opens:0,leases:0,
-    frames:0,bootstrapFrames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,skippedWhileReconnecting:0,reconnects:0};
+    frames:0,bootstrapFrames:0,regions:0,verifiedRects:0,largestGapMs:0,inputSamples:0,duringRollover:0,reconnects:0,
+    stalls:0,maxSessionMs,nonSuccess:{},endReasons:{},submitted:0};
   const timing=[];
   const client=createClient({baseUrl,apiKey:key,deviceId:device,accountId:'alice',tileReferences:refs,
     onState:ev=>{if(ev.state==='reconnecting')metrics.reconnects++;},
     fetchImpl:async(url,opts)=>{
       const response=await fetch(url,opts);
+      if (!response.ok) {
+        const tag=url.split('/').pop().split('?')[0]+'-'+response.status;
+        metrics.nonSuccess[tag]=(metrics.nonSuccess[tag]||0)+1;
+      }
       if(url.endsWith('/control/keepalive'))metrics.leases++;
       if(url.endsWith('/control/connect'))metrics.opens++;
       if(!url.endsWith('/control/stream') || !response.ok)return response;
@@ -119,9 +128,18 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
     }
   })().catch(e=>{error=e;});
   const phase=performance.now();
-  let attempted=0,timer,finished=false;
+  let attempted=0,timer,finished=false,lastSession;
+  function countEnds(session) {
+    for (const [code,n] of Object.entries(session?.fastMetrics?.streamEnds || {})) {
+      metrics.endReasons[code]=(metrics.endReasons[code]||0)+n;
+    }
+  }
   function produce(){
     if(finished)return;
+    if (b.session!==lastSession) {
+      countEnds(lastSession);
+      lastSession=b.session;
+    }
     const k=b.session?.kvm;
     if(k && !k.closed) k._feedBinary(attempted%keyInterval===0?
       full[(attempted/keyInterval)%full.length]:region[attempted%region.length]);
@@ -130,16 +148,24 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   const tick=setInterval(()=>b._tick(),1000);
   const progress=setInterval(()=>console.log(JSON.stringify({elapsed:performance.now()-phase,...metrics})),60000);
   const drop=setTimeout(()=>b.session?.fastStreamEnd?.('WRITE_FAILED'),Math.min(2500,duration/3));
+  // Delay signed status publication after the short-lived ticket expires.
+  // A legitimate suspension must recover without waiting for the 30m rollover.
+  const faults=[];
+  if (inject) for (const at of [127000,904000,1690000]) {
+    if (at+5000>=duration) continue;
+    faults.push(setTimeout(()=>{lag=1550;metrics.stalls++;},at));
+    faults.push(setTimeout(()=>{lag=0;},at+1450));
+  }
   try {
     produce();
     while(performance.now()-phase < duration-interval) {
       if(error)throw error;
       await pause(interval);
       if(!b.session || b.session.state!=='live' || b._sessionDeadlines(b.session).absoluteRemainingMs<2000) {
-        metrics.skippedWhileReconnecting++;
-        continue;
+        metrics.duringRollover++;
       }
-      assert.equal(b.session.nodeId,node);
+      if (b.session) assert.equal(b.session.nodeId,node);
+      metrics.submitted++;
       const at=performance.now();
       const reply=await client.input({kind:'move',x:101,y:102});
       assert.equal(reply.status,202,reply.json?.code);
@@ -148,16 +174,19 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
       metrics.inputSamples++;
     }
     await pause(Math.max(0,duration-performance.now()+phase));
-    if (duration>=1920000) {
+    if (duration>=maxSessionMs+Math.min(10000,maxSessionMs/2)) {
       assert.notEqual(b.session.id,originalSession);
       assert.equal(b.session.nodeId,node);
-      assert.ok(metrics.opens>1 && metrics.leases>=55);
+      assert.ok(metrics.opens>1);
+      if (maxSessionMs===1800000) assert.ok(metrics.leases>=55);
       const lastInput=await client.input({kind:'key',code:66});
       assert.equal(lastInput.status,202);
       assert.equal(lastInput.json.hostAck,false);
       metrics.postRolloverKeyboard=lastInput.status;
     }
   } finally {
+    for(const task of faults)clearTimeout(task);
+    countEnds(lastSession);
     finished=true;clearTimeout(timer);clearTimeout(drop);clearInterval(progress);clearInterval(tick);
     await client.close();await watch;
   }
@@ -168,6 +197,11 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
   console.log(JSON.stringify({...metrics,attempted,elapsed,fpsReceived:metrics.frames*1000/elapsed,
     scheduledFps:(metrics.frames-metrics.bootstrapFrames)*1000/elapsed,
     Mbps:metrics.streamBytes*8/elapsed/1000,p50Ms:q(.5),p95Ms:q(.95),p99Ms:q(.99),maxMs:q(1),manualClose:b.session===null}));
+  assert.equal(metrics.inputSamples,metrics.submitted);
+  if (metrics.stalls) {
+    assert.ok(metrics.streams>=2+metrics.stalls, 'stalled publisher must trigger an independent fresh subscription');
+    assert.ok(metrics.largestGapMs<8000, 'frame flow did not recover within eight seconds');
+  }
   assert.equal(metrics.negotiated,refs?'rect-refs-v1':'complete');
   assert.ok(metrics.streams>1 && timing.length>0);
   assert.ok(metrics.frames>metrics.bootstrapFrames);

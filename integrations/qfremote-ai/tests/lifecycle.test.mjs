@@ -582,3 +582,122 @@ test('the SDK validates the wait bound and never opens a control implicitly befo
   await assert.rejects(c.frame(),{code:'QFR_NO_CONTROL'});
   await c.close();
 });
+
+test('the first input to discover a natural expiry reaches the original device once and consumes one unit',{timeout:6500},async t=>{
+  const {baseUrl,issue,b,call,writes}=await setup(t,{plan:()=>({quotaLimit:2})});
+  const {key}=await issue();
+  const attempts=[];
+  const c=createClient({baseUrl,apiKey:key,...identity,fetchImpl:async(url,opts)=>{
+    const r=await fetch(url,opts);
+    if (url.endsWith('/control/input')) attempts.push([opts.headers['X-QFR-Control-Id'],JSON.parse(opts.body).opId,r.status]);
+    return r;
+  }});
+  try {
+    const initial=(await c.openControl()).json;
+    const old=b.session;
+    await b._closeSession('max-duration',old);
+    const before=writes.length;
+    const input=await c.input({kind:'move',x:18,y:27});
+    assert.equal(input.status,202);
+    assert.equal(b.session.nodeId,old.nodeId);
+    assert.notEqual(b.session.id,old.id);
+    assert.equal(attempts.length,2);
+    assert.deepEqual(attempts[0],[initial.control_id,input.opId,409]);
+    assert.notEqual(attempts[1][0],initial.control_id);
+    assert.deepEqual(attempts[1].slice(1),[input.opId,202]);
+    assert.equal(writes.length,before+1);
+    assert.equal((await call('/me',key)).record.quota_used,1);
+  } finally {await c.close();}
+});
+
+test('a manual stop, a missing non-dispatch proof, and opting out all prevent a second submission',{timeout:8500},async t=>{
+  for(const condition of ['manual','unproved','opt-out','unknown']){
+    const {baseUrl,issue,b}=await setup(t);
+    const {key}=await issue();
+    let attempts=0;
+    const c=createClient({baseUrl,apiKey:key,...identity,resumeWaitMs:condition==='opt-out'?0:1500,
+      fetchImpl:async(url,opts)=>{
+        if (url.endsWith('/control/input')) {
+          attempts++;
+          if(condition==='unproved')return Response.json({code:'QFR_CONTROL_GONE'},{status:409});
+          if(condition==='unknown')return Response.json({code:'QFR_INPUT_UNKNOWN',dispatched:false},{status:502});
+        }
+        return fetch(url,opts);
+      }});
+    try {
+      await c.openControl();
+      await b._closeSession(condition==='manual'?'owner-close':'max-duration',b.session);
+      const input=await c.input({kind:'key',code:65});
+      assert.equal(input.json.code,condition==='manual'?'USER_DISCONNECT':condition==='unknown'?'QFR_INPUT_UNKNOWN':'QFR_CONTROL_GONE');
+      assert.equal(attempts,1);
+      assert.equal(b.session,null);
+    } finally {await c.close();}
+  }
+});
+
+test('input hitting the bridge duration limit before its cleanup tick is delivered once', {timeout:6000},async t=>{
+  const {baseUrl,issue,b,writes,call}=await setup(t);
+  const {key}=await issue();
+  const c=createClient({baseUrl,apiKey:key,...identity});
+  try {
+    await c.openControl();
+    const old=b.session;
+    const before=writes.length;
+    old.openedAtMono-=b.cfg.maxSessionMs+1;
+    const sent=await c.input({kind:'move',x:16,y:22});
+    assert.equal(sent.status,202,JSON.stringify(sent.json));
+    assert.equal(writes.length,before+1);
+    assert.notEqual(b.session.id,old.id);
+    assert.equal(b.session.nodeId,old.nodeId);
+    assert.equal((await call('/me',key)).record.quota_used,1);
+  } finally {await c.close();}
+});
+
+test('a connected stream can resubscribe and replace an expired control without an artificial delay', {timeout:6000}, async t=>{
+  const {baseUrl,issue,b}=await setup(t);
+  const {key}=await issue();
+  const waits=[];
+  const frame=seq=>JSON.stringify({type:'frame',frame:{seq,width:10,height:10,complete:true,current:true,rects:[]}})+'\n';
+  let streams=0;
+  const c=createClient({baseUrl,apiKey:key,
+    onState:ev=>{if(ev.state==='reconnecting' && ev.retryInMs!=null)waits.push(ev.retryInMs);},
+    fetchImpl:async(url,opts)=>{
+      if(!url.endsWith('/control/stream'))return fetch(url,opts);
+      if (++streams===1) return new Response(frame(1)+'{"type":"end","code":"WRITE_FAILED"}\n');
+      if (streams===2) return fetch(url,opts);
+      if (streams===3) return Response.json({code:'ENTITLEMENT_UNAVAILABLE'},{status:503});
+      return new Response(frame(2)+'{"type":"end","code":"USER_DISCONNECT"}\n');
+    }});
+  await c.openControl();
+  const firstSession=b.session.id;
+  const it=c.frames();
+  try {
+    assert.equal((await it.next()).value.seq,1);
+    await b._closeSession('max-duration',b.session);
+    assert.equal((await it.next()).value.seq,2);
+    assert.notEqual(b.session.id,firstSession);
+    assert.equal((await it.next()).done,true);
+    assert.deepEqual(waits,[0,0,250]);
+    assert.equal(streams,4);
+  } finally {await it.return();await c.close();}
+});
+
+test('repeated short streams back off after the first immediate resubscription',async t=>{
+  const {baseUrl,issue}=await setup(t);
+  const {key}=await issue();
+  const waits=[];
+  let streams=0;
+  const c=createClient({baseUrl,apiKey:key,
+    onState:ev=>{if(ev.state==='reconnecting')waits.push(ev.retryInMs);},
+    fetchImpl:async(url,opts)=>{
+      if(!url.endsWith('/control/stream'))return fetch(url,opts);
+      const frame={seq:++streams,width:10,height:10,current:true,complete:true,rects:[]};
+      return new Response(JSON.stringify({type:'frame',frame})+'\n');
+    }});
+  await c.openControl();
+  const it=c.frames();
+  try {
+    for(let i=1;i<=3;i++)assert.equal((await it.next()).value.seq,i);
+    assert.deepEqual(waits,[0,150]);
+  } finally {await it.return();await c.close();}
+});

@@ -336,3 +336,42 @@ test('opt-in references use only the last accepted write, never skipped interval
     assert.equal(next.lines.at(-1).baseSeq,undefined);
     assert.equal(typeof next.lines.at(-1).frame.rects[0].jpegBase64,'string');
 });
+
+test('fast close is final even if the client closed the stream socket first', async (t) => {
+    const {sess,open,request,touches}=fixture(t);
+    await open();
+    await request('GET','stream');
+    sess.fastStreamEnd('CLIENT_CLOSE');
+    assert.equal(sess.fastLaneResumable,true);
+    const closed=await request('POST','close');
+    assert.equal(closed.status,200);
+    assert.equal(sess.fastLaneResumable,false);
+    assert.equal((await request('POST','input',click('after-stop'))).status,409);
+    assert.equal(touches.length,0);
+});
+
+test('fast close while the publisher is unavailable cancels its pending retry', async (t) => {
+    const {sess,bridge,open,request,touches}=fixture(t);
+    await open();
+    const authority=bridge.fastAuthority;
+    bridge.fastAuthority=()=>{throw Error('publisher unavailable');};
+    bridge.cfg.fastAuthorityGraceMs=0;
+    sess.fastAuthorityGoodMono=null;
+    reviewFastAuthority(bridge,sess);
+    assert.ok(sess.fastAuthorityRetry);
+    assert.equal((await request('POST','close')).status,200);
+    bridge.fastAuthority=authority;
+    assert.equal((await request('POST','input',click('after-close'))).status,409);
+    assert.equal(touches.length,0);
+});
+
+test('an app switch must not release a deliberate input pause', async (t) => {
+    const {sess,open,request,touches}=fixture(t);
+    await open();
+    await request('GET','stream');
+    assert.equal((await request('POST','pause')).body.paused,true);
+    sess.fastStreamEnd('CLIENT_CLOSE');
+    const blocked=await request('POST','input',click('after-pause'));
+    assert.equal(blocked.body.code,'USER_TAKEOVER');
+    assert.equal(touches.length,0);
+});

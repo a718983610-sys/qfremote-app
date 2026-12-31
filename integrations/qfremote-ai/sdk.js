@@ -1,6 +1,7 @@
 'use strict';
-// Dependency-free Node 18.17+ client. Only status/connection requests may be
-// retried. A lost input, batch, command, or charged frame is never replayed.
+// Dependency-free Node 18.17+ client. A lost input, batch, command, or
+// charged frame is never replayed. A proven pre-dispatch retirement is
+// handled separately, within the same bounded rollover wait.
 const {randomUUID}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const prefix='/api/lea/v1';
@@ -38,8 +39,8 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (record) record={...record,status:'quota_exhausted',quota_remaining:0};
     event('key-required','QFR_QUOTA_EXHAUSTED');
   }
-  function event(state,code) {
-    try { onState({state,code,deviceId:bound.deviceId,keyId:bound.keyId,channel:control?.channel}); } catch {}
+  function event(state,code,retryInMs) {
+    try { onState({state,code,...(retryInMs==null?{}:{retryInMs}),deviceId:bound.deviceId,keyId:bound.keyId,channel:control?.channel}); } catch {}
   }
   function active(signal) {
     if (signal.aborted || signal!==lifetime.signal) throw error('QFR_CLIENT_CLOSED','连接已关闭');
@@ -274,10 +275,10 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   // A dead lease may have been observed by the stream or the heartbeat
   // while the replacement ID is still in flight. Join that one open before
   // dispatch. There is no queue of operations to replay after the deadline.
-  async function waitForResume(signal) {
+  async function waitForResume(signal, remaining=resumeWaitMs) {
     const done=new AbortController();
     const pending=()=>Object.assign(error('QFR_RESUME_PENDING','原设备仍在恢复，本次操作未发出。'),{dispatched:false});
-    const deadline=delay(resumeWaitMs,null,{signal:AbortSignal.any([signal,done.signal])})
+    const deadline=delay(remaining,null,{signal:AbortSignal.any([signal,done.signal])})
       .then(()=>{throw pending();},()=>active(signal));
     try {
       await Promise.race([opening || openControl({channel:choice}),deadline]);
@@ -314,7 +315,22 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   }
   async function input(action,{awaitReceipt=false,confirmed=false}={}) {
     const opId=action.opId || randomUUID();
-    const result=await controlOperation('input',{body:{...action,opId,awaitReceipt,confirmed}});
+    const body={...action,opId,awaitReceipt,confirmed};
+    const signal=lifetime.signal, previous=control?.control_id;
+    const until=performance.now()+resumeWaitMs;
+    let result=await controlOperation('input',{body});
+    // Only the private bridge's definite pre-dispatch refusal permits
+    // a first delivery to the replacement ID. Never repeat an accepted
+    // or ambiguous write, or queue it across a manual stop or key change.
+    if (previous && result.status===409 && ['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT'].includes(result.json?.code) &&
+        result.json.dispatched===false && wanted && previouslyConnected && performance.now()<until) {
+      active(signal);
+      if (!control) await waitForResume(signal,Math.max(1,Math.ceil(until-performance.now())));
+      active(signal);
+      if (wanted && control && control.control_id!==previous && performance.now()<until) {
+        result=await controlOperation('input',{body});
+      }
+    }
     return {opId,...result};
   }
   async function* frames({signal:external,snapshotIntervalMs=0}={}) {
@@ -374,8 +390,9 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     const signal=external?AbortSignal.any([external,lifetime.signal]):lifetime.signal;
     let retry=150, requestRefs=tileReferences===true;
     let after=0, cursorId;
+    let nextResubscribe=0,nextRollover=0,grantRetries=0;
     while (wanted && !signal.aborted) {
-      let streamController;
+      let streamController,delivered=false,retired=false,awaitingGrant=false;
       try {
         if (!control) {
           const opened=await openControl({channel:choice});
@@ -431,7 +448,12 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         const response=await onControl('stream',{stream:true,requestRefs,signal:lifetime.signal,streamSignal:AbortSignal.any([signal,streamController.signal])});
         if (control?.control_id!==streamId) continue;
         if (response.status!==200) {
-          if (recoverable.has(response.json?.code)) control=null;
+          if (recoverable.has(response.json?.code)) {
+            control=null;
+            retired=true;
+          } else if (response.status===503 && response.json?.code==='ENTITLEMENT_UNAVAILABLE') {
+            awaitingGrant=true;
+          }
           else if (response.json?.code==='QFR_SNAPSHOT_ONLY') {
             await keepalive();
             if (control?.channel!=='video') {
@@ -468,7 +490,9 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
             if (item.type==='frame') {
               const frame=decodeFrame(item);
               if (frame?.current===true && frame.complete===true) {
+                delivered=true;
                 retry=150;
+                grantRetries=0;
                 yield frame;
               }
             }
@@ -480,9 +504,28 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         else if (typeof e.code==='string' && e.code.startsWith('QFR_') && !temporaryError(e)) throw e;
       } finally { streamController?.abort(); }
       if (!wanted || signal.aborted) return;
-      event('reconnecting');
-      await delay(retry,null,{signal}).catch(()=>{});
-      retry=Math.min(5000,retry*2);
+      // An established socket may be replaced immediately. If its first
+      // GET finds a retired session, join the new open without a second
+      // delay. Limit both shortcuts independently when sockets flap.
+      // No operation, paid snapshot or input is replayed on this path.
+      const now=performance.now();
+      let wait=retry;
+      if (delivered && now>=nextResubscribe) {
+        wait=0;
+        nextResubscribe=now+1000;
+      } else if (retired && now>=nextRollover) {
+        wait=0;
+        nextRollover=now+1000;
+      } else if (awaitingGrant && grantRetries++<8) {
+        // Signed status is published every 250ms. During a brief stall,
+        // seek the next issue, then back off normally if it stays absent.
+        wait=250;
+        retry=500;
+      } else {
+        retry=Math.min(5000,retry*2);
+      }
+      event('reconnecting',undefined,wait);
+      if (wait) await delay(wait,null,{signal}).catch(()=>{});
     }
   }
   async function close() {

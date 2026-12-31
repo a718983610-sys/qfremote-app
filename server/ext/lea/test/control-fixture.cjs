@@ -10,7 +10,7 @@ const {issueEntitlement}=require('../../../product-session/ai-guide.cjs');
 const {encodeFastAuthority}=require('../../../product-session/fast-lane-gate.js');
 const {fixture:kvmFixture,tile}=require('../../../assistbridge/tests/control-fixture.cjs');
 
-async function setup(t,{numbered=false,plan,automatic=false}={}) {
+async function setup(t,{numbered=false,plan,automatic=false,publisherNow=Date.now}={}) {
   const clean=[];
   const collector={after:fn=>clean.unshift(fn)};
   t.after(async()=>{ for (const fn of clean) await fn(); });
@@ -44,13 +44,13 @@ async function setup(t,{numbered=false,plan,automatic=false}={}) {
     }} : {bindingsFile})});
   const routes=createLeaRoutes(lea.core,lea.channel,{...lea.deps,controlLink:link,ownsPc,
     listVisibleDeviceIds:async()=>[device],
-    publishControl:()=>fs.writeFileSync(file('authority'),encodeFastAuthority(routes.controls.rows(),secret)),
+    publishControl:()=>fs.writeFileSync(file('authority'),encodeFastAuthority(routes.controls.rows(),secret,publisherNow())),
     issueControlTicket:(key,row)=>issueEntitlement({pro:lea.state.pro,secret,account:key.account_id,deviceId:row.deviceId,keyId:key.key_id}),
     readJsonBody:async req=>{ let buf=''; for await (const part of req) buf+=part; return JSON.parse(buf||'{}'); },
     sendJson:(res,status,json)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(json));},
   });
   const publisher=setInterval(()=>{
-    fs.writeFileSync(file('authority'),encodeFastAuthority(routes.controls.rows(),secret));
+    fs.writeFileSync(file('authority'),encodeFastAuthority(routes.controls.rows(),secret,publisherNow()));
   },250);
   clean.unshift(()=>routes.controls.shutdown());
   clean.unshift(()=>clearInterval(publisher));

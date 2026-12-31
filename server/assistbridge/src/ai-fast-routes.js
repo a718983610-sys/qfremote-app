@@ -442,7 +442,24 @@ function canContinuePinned(bridge, sess, claim) {
         authorityState(bridge, sess, sess.fastClaim).state === 'allow';
 }
 
+// If the short-lived video ticket expires during a publisher stall, the
+// media lane must stop. Remember which live session may try a *new* ticket.
+// An explicit stop, changed binding, invalid signature, or revoked plan
+// never creates this retry state. No input or old ticket is retained here.
+function dropForAuthority(bridge, sess, why = authorityState(bridge, sess, sess.fastClaim)) {
+    const transient = why.state === 'stale' || why.state === 'unavailable';
+    const retry = transient && sess.fastClaim && (sess.fastOpened || sess.fastLaneResumable || sess.fastAuthorityRetry)
+        ? { account: sess.fastClaim.account, deviceId: sess.fastClaim.deviceId, keyId: sess.fastClaim.keyId,
+            generation: sess.generation, tokenId: sess.tokenId, nodeId: sess.nodeId }
+        : null;
+    const refused = authorityRefusal(why, bridge);
+    const released = dropFast(sess, transient ? refused.code : 'FAST_LANE_REVOKED');
+    sess.fastAuthorityRetry = retry;
+    return released;
+}
+
 function dropFast(sess, endCode) {
+    sess.fastAuthorityRetry = null;
     let releasedKeys = [];
     if (sess.fastSession && typeof sess.fastSession.review === 'function') {
         const dropped = sess.fastSession.review(null);
@@ -599,6 +616,32 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             ok: false, code: checked.code, fallback: 'snapshot', fast: false, video: false, releasedKeys,
         });
     }
+    // Stop-only requests from the verified, pinned owner must still work
+    // when the app has already closed its media socket or the publisher
+    // is lagging. Neither request opens a lane or grants access.
+    if (req.method === 'POST' && (path.endsWith('/fast/pause') || path.endsWith('/fast/close'))) {
+        if (!sess.fastSession || !sameFastIdentity(checked.claim, sess.fastClaim)) {
+            return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
+        }
+        if (path.endsWith('/fast/pause')) return bridge._json(res,200,sess.fastSession.userTakeover());
+        if (sess.fastStreamEnd) sess.fastStreamEnd('USER_DISCONNECT');
+        sess.fastOpened = false;
+        sess.fastLaneResumable = false;
+        if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
+        sess.fastAuthorityRetry = null;
+        const out = sess.fastSession.disconnect();
+        // fast/close alone only leaves the fast lane (snapshot control may stay).
+        // A caller that means "stop" must not leave a live session occupying
+        // the single-session slot: pass endSession:true (or call
+        // POST /session/:id/close, POST /session/:id/stop, DELETE /session/:id).
+        let closeBody = {};
+        try { closeBody = await bridge._readBody(req); } catch (e) { closeBody = {}; }
+        if (closeBody && (closeBody.endSession === true || closeBody.closeSession === true || closeBody.stop === true || closeBody.scope === 'session')) {
+            const closed = await bridge._closeSession('assistant-close', sess);
+            return bridge._json(res, 200, { ...out, sessionClosed: true, close: closed });
+        }
+        return bridge._json(res, 200, out);
+    }
     if (!authorityAllows(bridge, sess, checked.claim)) {
         const why = authorityState(bridge, sess, checked.claim);
         const refused = authorityRefusal(why, bridge);
@@ -606,13 +649,28 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // Wrong-device/wrong-account tickets are rejected without a cross-kick.
         if (sameFastIdentity(checked.claim, sess.fastClaim)) {
             noteAuthorityDrop(sess, why);
-            dropFast(sess, refused.code);
+            dropForAuthority(bridge, sess, why);
         }
         return bridge._json(res, refused.status, {
             ok: false, code: refused.code,
+            ...(req.method === 'POST' && path.endsWith('/fast/input') ? { dispatched:false } : {}),
             why: why.code, authorityState: why.state, authorityStrict: bridge.cfg.fastAuthorityStrict === true,
             fallback: 'snapshot', fast: false, video: false,
         });
+    }
+    const retry = sess.fastAuthorityRetry;
+    const restart = retry && ((req.method === 'GET' && path.endsWith('/fast/stream')) ||
+        (req.method === 'POST' && (path.endsWith('/fast/input') || path.endsWith('/fast/batch'))));
+    if (restart) {
+        if (bridge.session !== sess || sess.cancelled || sess.state !== 'live' || retry.generation !== sess.generation ||
+            retry.tokenId !== sess.tokenId || retry.nodeId !== sess.nodeId || !sameFastIdentity(checked.claim, retry)) {
+            return bridge._json(res, 409, { ok: false, code: 'FAST_CLOSED', fast: false, fallback: 'snapshot' });
+        }
+        // Unlike an uninterrupted stream, restarting requires a live
+        // ticket and a fresh exact row. No timestamp grace on this path.
+        if (checked.expiredTicket || authorityState(bridge, sess, checked.claim).state !== 'allow') {
+            return bridge._json(res, 503, { ok: false, code: 'ENTITLEMENT_UNAVAILABLE', dispatched: false });
+        }
     }
     if (!pinTicket(sess, checked.claim)) {
         return bridge._json(res, 403, { ok: false, code: 'WRONG_DEVICE', fallback: 'snapshot', fast: false, video: false });
@@ -666,6 +724,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         }
         sess.fastOpened = true;
         sess.fastLaneResumable = false;
+        sess.fastAuthorityRetry = null;
         const execDoneMono=nowMono();
         m.openCount++;
         m.openMs = Math.round((execDoneMono - requestStartedMono) * 1000) / 1000;
@@ -709,11 +768,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         // fastLaneResumable and remain non-resumable.
         const wantsResume = (req.method === 'GET' && path.endsWith('/fast/stream')) ||
             (req.method === 'POST' && (path.endsWith('/fast/input') || path.endsWith('/fast/batch')));
-        const canResume = wantsResume && sess.fastLaneResumable === true && sess.fastSession;
+        const canResume = wantsResume && (sess.fastLaneResumable === true || restart) && sess.fastSession;
         if (!canResume) return bridge._json(res,409,{ok:false,code:'FAST_CLOSED',fallback:'snapshot',fast:false});
         const resumed = session.open();
         if (!resumed.ok) return bridge._json(res, 403, { ...resumed, fallback: 'snapshot' });
         sess.fastOpened = true; sess.fastLaneResumable = false;
+        sess.fastAuthorityRetry = null;
         if (!sess.fastAuthorityTimer) {
             sess.fastAuthorityTimer = setInterval(()=>reviewFastAuthority(bridge,sess),250);
             sess.fastAuthorityTimer.unref();
@@ -769,7 +829,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                 sess.fastOpened=false;
                 sess.fastLaneResumable=true;
                 if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
-                session.disconnect();
+                session.disconnect({ preservePause:true });
             }
             if (code==='BACKPRESSURE_RESET' || (blocked && code==='CLIENT_CLOSE' && typeof res.destroy==='function')) {
                 // Drop the queued old frames with the socket instead of
@@ -815,11 +875,12 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
                     const why = authorityState(bridge, sess, sess.fastClaim);
                     const refused = authorityRefusal(why, bridge);
                     noteAuthorityDrop(sess, why);
-                    dropFast(sess, refused.code); end(refused.code); return false;
+                    dropForAuthority(bridge, sess, why); end(refused.code); return false;
                 }
                 const tv=verifyTicket(ticket,secretOf(bridge),nowWall);
                 if (!tv.ok) {
-                    if (tv.code!=='ENTITLEMENT_EXPIRED' || !canContinuePinned(bridge,sess,tv.claim)) { dropFast(sess); end('FAST_LANE_REVOKED'); return false; }
+                    if (tv.code !== 'ENTITLEMENT_EXPIRED') { dropFast(sess); return false; }
+                    if (!canContinuePinned(bridge,sess,tv.claim)) { dropForAuthority(bridge,sess); return false; }
                 }
             }
             return true;
@@ -926,25 +987,6 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
         },250);
         if (timer.unref) timer.unref();
         return;
-    }
-    if (req.method === 'POST' && path.endsWith('/fast/pause')) return bridge._json(res,200,session.userTakeover());
-    if (req.method === 'POST' && path.endsWith('/fast/close')) {
-        if (sess.fastStreamEnd) sess.fastStreamEnd('USER_DISCONNECT');
-        sess.fastOpened = false;
-        sess.fastLaneResumable = false;
-        if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
-        const out = session.disconnect();
-        // fast/close alone only leaves the fast lane (snapshot control may stay).
-        // A caller that means "stop" must not leave a live session occupying
-        // the single-session slot: pass endSession:true (or call
-        // POST /session/:id/close, POST /session/:id/stop, DELETE /session/:id).
-        let closeBody = {};
-        try { closeBody = await bridge._readBody(req); } catch (e) { closeBody = {}; }
-        if (closeBody && (closeBody.endSession === true || closeBody.closeSession === true || closeBody.stop === true || closeBody.scope === 'session')) {
-            const closed = await bridge._closeSession('assistant-close', sess);
-            return bridge._json(res, 200, { ...out, sessionClosed: true, close: closed });
-        }
-        return bridge._json(res, 200, out);
     }
     if (req.method === 'GET' && path.endsWith('/fast/receipt')) {
         const reply = session.receiptFor(url.searchParams.get('opId'));
@@ -1058,9 +1100,9 @@ function reviewFastAuthority(bridge,sess) {
     if (!sess.fastOpened) return;
     if (!authorityAllows(bridge,sess,sess.fastClaim)) {
         try { bridge.audit.append('fast-authority-dropped', { sessionId: sess.id, generation: sess.generation, why: sess.fastAuthorityLastState || 'unknown' }); } catch (e) {}
-        const refused = authorityRefusal(authorityState(bridge, sess, sess.fastClaim), bridge);
-        noteAuthorityDrop(sess, authorityState(bridge, sess, sess.fastClaim));
-        dropFast(sess, refused.code);
-    } else if (sess.fastSession && !sess.fastSession.recheck().ok) dropFast(sess);
+        const why = authorityState(bridge, sess, sess.fastClaim);
+        noteAuthorityDrop(sess, why);
+        dropForAuthority(bridge, sess, why);
+    } else if (sess.fastSession && !sess.fastSession.recheck().ok) dropForAuthority(bridge,sess);
 }
 module.exports = { handleAiSession, ensurePlane, reviewFastAuthority, authorityState, authorityAllows };
