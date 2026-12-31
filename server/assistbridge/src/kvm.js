@@ -1832,7 +1832,9 @@ class KvmSession {
         if (rawFrame && !f) this._snapshotDeltaDirty = true;
         const now = nowMonoMs();
         const quiet = this._lastTileMono != null ? (now - this._lastTileMono) : Infinity;
-        const frameComplete = !!(f && !this._snapshotDeltaDirty && quiet >= quietMs);
+        // Completeness describes pixel coverage, not how long the user has
+        // stopped moving. Keep quiet time as telemetry only.
+        const frameComplete = !!(f && !this._snapshotDeltaDirty);
         const frameAgeMs = this._lastFullFrameMono != null ? (now - this._lastFullFrameMono) : null;
         const frameFresh = !this._snapshotDeltaDirty && frameAgeMs != null && frameAgeMs <= P2_MAX_FRESH_MS;
         const stale = !frameFresh;
@@ -1849,6 +1851,8 @@ class KvmSession {
             frameFresh,
             stale,
             frameAgeMs,
+            quietMs: quiet,
+            settled: quiet >= quietMs,
             capturedAt: f ? f.t : null,
             contentChangedAt: this.contentChangedAt,
             lastTileAt: this.lastTileAt || null,
