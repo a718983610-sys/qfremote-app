@@ -1,0 +1,16 @@
+name: Inert ordinary heading contrast proof
+on:
+  push:
+    branches: ["candidate/website-channel-heading-contrast-20261231"]
+permissions:
+  contents: read
+jobs:
+  passive-heading:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Measure passive text contrast in local Chrome only
+        run: PYTHONDONTWRITEBYTECODE=1 python3 ops/integrate-20261230/check-ordinary-channel-heading-contrast-20261231.py
