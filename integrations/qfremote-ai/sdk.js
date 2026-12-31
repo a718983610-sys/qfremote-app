@@ -362,9 +362,11 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   function frameDecoder(references) {
     // The baseline is private to this response. Callers can annotate their
     // own frame without corrupting future pictures. JPEG strings are shared.
-    let previous=null;
+    let previous=null, lastSeq=0;
     return item=>{
       const f=item.frame;
+      if (!Number.isSafeInteger(f?.seq) || f.seq<=lastSeq) throw error('QFR_STREAM_RESYNC');
+      lastSeq=f.seq;
       const dependent=Object.hasOwn(item,'baseSeq');
       if (!references && !dependent && !f?.rects?.some?.(Number.isInteger)) return f;
       if (!references || !Number.isSafeInteger(f?.seq) || !Array.isArray(f.rects) ||
