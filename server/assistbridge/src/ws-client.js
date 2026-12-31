@@ -15,7 +15,7 @@
 //    高于 sendHighWaterMark（默认 1 MiB）时等排空，总等待上限 sendWaitMs（默认 5,000 ms）。
 //    注：BACKPRESSURED 仅表示“期限内未确认”，帧可能仍已发出，调用方不得假定未发、
 //    不得对非幂等负载盲目重发。
-//  - 类内建 Ping/Pong 保活（默认 15 s 间隔 / 10 s 应答期限 / 连续 2 次超时关闭；
+//  - 类内建 Ping/Pong 保活（默认 15 s 间隔 / 10 s 应答诊断期限；不据此关闭；
 //    pong 按 4 字节序号匹配）。注：WS 层 Ping/Pong 只验证到 MeshCentral 服务器这一跳，
 //    到被控电脑的存活由 kvm.js 的 RTT 探针验证，两者不可互相替代。
 //  - keepAlive（默认开）与 socketTimeoutMs（默认 0＝关闭）作用于底层 TCP socket。
@@ -38,7 +38,7 @@ const DEFAULT_SEND_WAIT_MS = 5000;        // 写入等待上限
 const DEFAULT_SEND_HIGH_WATER_MARK = 1024 * 1024; // 1 MiB：高于此水位才进入排空等待
 const DEFAULT_PING_INTERVAL_MS = 15000;   // Ping 间隔（裁决 Q1(b)）
 const DEFAULT_PONG_TIMEOUT_MS = 10000;    // 单次 Pong 应答期限（裁决 Q1(b)）
-const DEFAULT_PONG_MISS_LIMIT = 2;        // 连续超时关闭阈值（裁决 Q1(b)）
+const DEFAULT_PONG_MISS_LIMIT = 2;        // Legacy diagnostic threshold, never a closure gate.
 const DEFAULT_KEEPALIVE_INITIAL_DELAY_MS = 30000;
 const DRAIN_POLL_MS = 25;
 const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
@@ -418,14 +418,12 @@ class WS {
     _notePongMiss(reason, extra = {}) {
         this._pongMisses += 1;
         this._emit('pong-timeout', { reason, misses: this._pongMisses, limit: this.pongMissLimit, ...extra });
-        if (this._pongMisses >= this.pongMissLimit) {
-            this._emit('transport-closed', { reason: 'pong-timeout', misses: this._pongMisses });
-            this.terminate();
-        }
+        // Missing diagnostic replies do not prove socket closure. Keep the
+        // connection writable; actual peer close/error still ends it.
     }
     _onSocketTimeout() {
         this._emit('socket-timeout', { socketTimeoutMs: this.socketTimeoutMs });
-        this.terminate();
+        // Inactivity is observation metadata, not user disconnection.
     }
     _emit(ev, extra = {}) {
         if (this.onTransportEvent) {

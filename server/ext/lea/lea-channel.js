@@ -179,7 +179,10 @@ function createLeaChannel(opts) {
         if (typeof ws.ping === 'function') {
           svc.heartbeat = setInterval(() => {
             if (svc.ws !== ws) return;
-            if (missed >= 2) return terminate('svc-heartbeat-timeout');
+            // A missed diagnostic pong does not revoke authorization or
+            // prove this writable service channel has closed. Actual close,
+            // send errors and explicit stop still retire the transport.
+            if (missed === 2) log({ev:'lea-channel-pong-unobserved',misses:missed,diagnosticOnly:true});
             missed++;
             try { ws.ping(); } catch { terminate('svc-ping-failed'); }
           }, opts.heartbeatMs || 10000);

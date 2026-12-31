@@ -80,7 +80,7 @@ test('lost socket resolves outstanding commands as uncertain and reconnects with
   assert.equal(channel._test.svc.heartbeat,null);
 });
 
-test('missed pongs retire half-open transport and explicit stop retires timers', async t=>{
+test('missed pongs remain diagnostic, actual commands continue and explicit stop retires timers', async t=>{
   t.mock.timers.enable({apis:['setInterval','setTimeout','Date']});
   const {state,channel}=harness(t,{heartbeatMs:50});
   await channel.checkDispatch('one');
@@ -88,8 +88,9 @@ test('missed pongs retire half-open transport and explicit stop retires timers',
   assert.equal(channel.status().ready,true);
   state.halfOpen=true;
   t.mock.timers.tick(151);
-  assert.equal(state.sockets[0].closed,true);
-  assert.equal(channel.status().ready,false);
+  assert.notEqual(state.sockets[0].closed,true,'missing pong cannot close a writable API transport');
+  assert.equal(channel.status().ready,true);
+  assert.equal(await channel.runCommand('one','fixture',4000), 'ok');
   channel.stop();
   t.mock.timers.tick(60000);
   assert.equal(state.sockets.length,1);
