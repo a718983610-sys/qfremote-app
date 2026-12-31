@@ -125,7 +125,7 @@ t('device_id 与 Key 绑定不一致 → 403 QFR_SCOPE_DENIED', adm.ok === false
 // Key 可达，generateKey 建不出来，见 H06）。
 core.grantMuse('carol', 'owner');
 core.recordBinding(DEV, 'carol', 'test-login-carol'); // 换绑到 carol：alice 的旧 Key 应随之失效（见 §7.4，下组断言）
-const genNoGrant = core.generateKey('carol', { device_scope: DEV });
+const genNoGrant = core.generateKey('carol', { device_scope: DEV, scopes:['muse.execute'] });
 core.revokeGrant('carol', 'owner');
 adm = core.admit({ key: core.findKeyById(genNoGrant.record.key_id), deviceId: DEV, command: 'ui.click' });
 t('账号授权已撤销 → 403 QFR_GRANT_REVOKED', adm.ok === false && adm.code === 'QFR_GRANT_REVOKED');
@@ -186,7 +186,7 @@ core.grantMuse(USER, 'owner'); // 恢复供路由测试
 
 // ---------- 6b) H04 白名单 + H06 Key 生成门 ----------
 adm = core.admit({ key: core.findKeyById(g5.record.key_id), deviceId: 'node//not-whitelisted', command: 'ui.click' });
-t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false && adm.status === 403 && adm.code === 'QFR_DEVICE_NOT_WHITELISTED');
+t('H04 密钥设备范围外仍拒绝', adm.ok === false && adm.status === 403 && adm.code === 'QFR_SCOPE_DENIED');
 {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-'));
   fs.writeFileSync(path.join(dir2, 'whitelist.json'), JSON.stringify({ devices: [DEV] }));
@@ -197,7 +197,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
   const admWl = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: DEV, command: 'ui.click' });
   t('H04 whitelist.json 内设备准入通过', admWl.ok === true);
   const admWl2 = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: 'node//other', command: 'ui.click' });
-  t('H04 whitelist.json 外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', admWl2.ok === false && admWl2.code === 'QFR_DEVICE_NOT_WHITELISTED');
+  t('H04 旧名单不决定权限，密钥仍限定原设备', admWl2.ok === false && admWl2.code === 'QFR_SCOPE_DENIED');
   const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl2-'));
   const coreNoWl = createLeaCore({ dir: dir3, enableSweeps: false });
   coreNoWl.grantMuse(USER, 'owner');
@@ -234,7 +234,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
     const dirN3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-norm3-'));
     fs.writeFileSync(path.join(dirN3, 'whitelist.json'), JSON.stringify({ devices: ['node//', ''] }));
     const coreN3 = createLeaCore({ dir: dirN3, enableSweeps: false });
-    t('归一化 退化白名单条目（node//／空串）不放行真设备', coreN3.isWhitelisted(DEV) === false && coreN3.isWhitelisted(BARE) === false);
+    t('归一化 退化的旧名单不影响合法设备编号', coreN3.isWhitelisted(DEV) === true && coreN3.isWhitelisted(BARE) === true);
     // getBinding 双向命中：全形查到裸形入账的绑定
     t('归一化 getBinding 全形查到裸形入账的绑定', coreN.getBinding(DEV) !== null && coreN.getBinding(DEV).account_id === USER);
     t('归一化 getBinding 裸形查到裸形入账的绑定', coreN.getBinding(BARE) !== null && coreN.getBinding(BARE).account_id === USER);
@@ -259,7 +259,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
 // Check the owned-device scope contract independently of the admin grant flag.
 const explicitDg = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
 t('H06 已绑定账号显式选择 scope，不改变管理员授权标记', explicitDg.record.scopes.includes('muse.execute.dangerous') && !core.hasDangerousGrant(USER));
-t('H06 未指定 scope 时不继承上一把密钥的显式 scope', eq(core.generateKey(USER, { device_scope: DEV }).record.scopes, ['muse.execute']));
+t('H06 显式关闭危险范围时不继承上一把密钥的 scope', eq(core.generateKey(USER, { device_scope: DEV, scopes:['muse.execute'] }).record.scopes, ['muse.execute']));
 // H06：站长授 dangerous 后可生成；撤销授权后 dangerous 一并失效
 core.grantMuse(USER, 'owner', { dangerous: true });
 t('H06 站长授 dangerous 后 hasDangerousGrant 为真', core.hasDangerousGrant(USER) === true);
@@ -985,7 +985,7 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-badstep' }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'no.such', params: {} }] });
-  t('H13 未知步骤在下发前拒绝', rh.code === 403 && rh.obj.code === 'PERMISSION_OFF' && calls.length === beforeUnknown);
+  t('H13 未知步骤在下发前拒绝', rh.code === 400 && rh.obj.code === 'VALIDATION' && calls.length === beforeUnknown);
   // Independently exercise the terminal failure path for a valid step.
   const originalRun = mockChannel.runCommand;
   mockChannel.runCommand = async function(nodeId, cmd, timeout) {
@@ -1013,7 +1013,7 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹不一致时拒绝复用，无步骤重跑', rh.code === 409 && rh.obj.code === 'QFR_IDEMPOTENCY_MISMATCH'
+  t('H13 指纹不一致时拒绝复用，无步骤重跑', rh.code === 409 && rh.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH'
     && calls.length === callsBeforeFp && !rh.obj.results);
   // 指纹一致 → 复用已成功步
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp2', { status: 'UNKNOWN', job_id: 'job_fp2', steps_fp: fpMatch }, core.IDEM_NS.BATCH);
@@ -1023,8 +1023,8 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp2' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹一致时复用步级缓存（不重跑）', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && calls.length === callsBeforeFp2 && rh.obj.results.length === 2 && rh.obj.results.every((x) => x.duplicate === true));
+  t('H13 同指纹的未决批次返回原任务，不重新下发', rh.code === 409 && rh.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN'
+    && rh.obj.job_id === 'job_fp2' && calls.length === callsBeforeFp2 && !rh.obj.results);
   // H12：batches 设备离线 → 503（handleExecute 查了，handleBatches 原来没查）
   const nodeOnlineOrig = mockChannel.nodeOnline;
   mockChannel.nodeOnline = async () => false;
@@ -1118,8 +1118,8 @@ const mockChannel = {
   // Key 生成：密码二次确认
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV });
   t('路由生成 Key 200 且返回明文一次', r.code === 200 && /^qfr_lea_/.test(r.obj.key || ''));
-  r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'wrong' });
-  t('路由生成 Key 密码错误 → 401', r.code === 401);
+  r = await callRoute('POST', '/api/lea/v1/keys', {}, { device_id: DEV });
+  t('已登录用户自助生成原设备密钥', r.code === 200 && !!r.obj.manual);
   r = await callRoute('GET', '/api/lea/v1/keys', {}, {});
   t('路由 Key 列表 200 且无明文字段', r.code === 200 && Array.isArray(r.obj.keys)
     && r.obj.keys.every((k) => !('key' in k) && !('hash' in k)));
@@ -1381,11 +1381,10 @@ const mockChannel = {
   {
     const t30 = core.generateKey(USER, { device_scope: DEV });
     r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, {});
-    t('T30 路由吊销单个 Key 无密码 → 400', r.code === 400);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'wrong' });
-    t('T30 路由吊销单个 Key 密码错误 → 401', r.code === 401);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'correct-password' });
-    t('T30 路由吊销单个 Key 密码正确 → 200', r.code === 200 && r.obj.record.status === 'revoked');
+    t('T30 已登录用户可立即吊销自己的密钥', r.code === 200 && r.obj.record.status === 'revoked');
+    t('T30 吊销后原密钥不能继续派发', core.keyStatus(core.findKeyById(t30.record.key_id)) === 'revoked');
+    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, {});
+    t('T30 重复吊销不会恢复密钥', r.code === 200 && r.obj.record.status === 'revoked');
   }
   // T21：调用方显式读 LEA_DEGRADED／报告。Windows 提权脚本在沙箱跑不了
   // 真机，此处作静态接线守卫（接线被删即失败）；真机行为见阿里冒烟。
