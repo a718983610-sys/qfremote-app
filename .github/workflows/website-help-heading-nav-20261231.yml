@@ -1,0 +1,28 @@
+name: Local FAQ heading navigation proof
+on:
+  push:
+    branches: ["candidate/website-help-heading-nav-20261231"]
+permissions:
+  contents: read
+jobs:
+  passive-faq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: |
+            website/live-snapshot-20261230/help/index.html
+            website/live-snapshot-20261230/assets/site.css
+            website/live-snapshot-20261230/assets/help.css
+            website/live-snapshot-20261230/assets/continuity-f2029944f2.css
+            website/live-snapshot-20261230/assets/subpages-0eccb4e5c3.css
+            website/live-snapshot-20261230/assets/mobile-layout-26e2824d1164.css
+            website/live-snapshot-20261230/assets/subpage-layout-2cf0b5ed90bb.css
+            website/live-snapshot-20261230/assets/plan-accessible-f27dd4f6208b.css
+            ops/integrate-20261230/check-help-heading-nav.py
+          sparse-checkout-cone-mode: false
+      - name: Inspect native headings in the inert local help document
+        run: python3 ops/integrate-20261230/check-help-heading-nav.py
