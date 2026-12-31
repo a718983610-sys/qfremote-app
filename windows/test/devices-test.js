@@ -131,8 +131,10 @@ five.groups[0].devices.forEach((d) => { byName[d.name] = d; });
 ok('H1_conn1_online', byName.B.online === true && byName.B.status === 'online');
 ok('H2_conn0_offline', byName.A.online === false && byName.A.status === 'offline');
 ok('H3_conn2_connecting', byName.C.online === false && byName.C.status === 'connecting');
-ok('H4_conn_string_not_online', byName.D.online === false && byName.D.status === 'connecting');
+ok('H4_conn_string_not_online', byName.D.online === false && byName.D.status === 'offline');
 ok('H5_conn_missing_offline', byName.E.online === false && byName.E.status === 'offline');
+const flags = D.normalizeNodes({'mesh//gx': [{_id:'node//flags', conn:3}]}, {});
+ok('H7_agent_bit_online', flags.onlineCount === 1 && flags.groups[0].devices[0].status === 'online');
 ok('H6_online_count', five.onlineCount === 1, { onlineCount: five.onlineCount });
 const sortGroups = D.normalizeNodes({
   'mesh//zb': [{ _id: 'node//z1', name: 'Z1', conn: 1 }],

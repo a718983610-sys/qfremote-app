@@ -84,7 +84,8 @@ const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     ok('G1_main_uses_retry', mainSrc.includes('extRetryMod.requestWithRetry(requestOnce, opts, method)'));
     ok('G2_main_requires_ext_retry', mainSrc.includes("require('./ext-retry')"));
-    ok('G3_terminate_opt_in', mainSrc.includes("extRequest('POST', u, {}, { retries: 2 })"));
+    ok('G3_logout_single_bounded_attempt', mainSrc.includes("extRequest('POST',u,{}, {retries:0, cookieHeader, signal:deadline})") &&
+       mainSrc.includes("const deadline = AbortSignal.timeout(3500);") && mainSrc.includes("signal:opts?.signal"));
     ok('G4_heartbeat_opt_in', mainSrc.includes("svcUrls.pointsApi('heartbeat'), { client: 'win' }, { retries: 1 })"));
     ok('G5_device_report_opt_in', mainSrc.includes("svcUrls.licenseApi('device-report'), { deviceCode: code, platform: 'pc' }, { retries: 1 })"));
     ok('G6_cookie_filter_intact', mainSrc.includes('await getConsoleCookieHeader(urlStr)')

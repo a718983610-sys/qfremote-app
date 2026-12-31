@@ -157,16 +157,24 @@ async function applySetCookies(ses, rawList, requestUrl) {
 }
 
 // 清掉某主机名下的全部 cookie（手动退出用：xid/xid.sig/qfrem 一个不留）
-async function clearConsoleSession(ses, originUrl) {
+async function clearConsoleSession(ses, originUrl, {cookies, current = () => true, serviceUrls = []} = {}) {
   if (!ses || !ses.cookies) return 0;
   const host = new URL(originUrl).hostname;
-  const all = await ses.cookies.get({});
+  const hosts = new Set([host]);
+  for (const url of serviceUrls) {
+    if (url) { try { hosts.add(new URL(url).hostname); } catch (_) { /* unavailable service */ } }
+  }
+  const all = cookies || await ses.cookies.get({});
   let removed = 0;
   for (const c of all) {
+    if (!current()) break;
     const d = String(c.domain || '').replace(/^\./, '');
-    if (d !== host) continue;
+    // End the app's transplanted/social sessions locally even when the network is down.
+    if (d !== host && !['xid','xid.sig','qfrem','qfr_ext','qfr_frm','qfr_frd'].includes(c.name)) continue;
+    const target = [...hosts].find(h => h === d || (!c.hostOnly && d && h.endsWith('.' + d)));
+    if (!target) continue;
     try {
-      await ses.cookies.remove('https://' + host + (c.path || '/'), c.name);
+      await ses.cookies.remove('https://' + target + (c.path || '/'), c.name);
       removed++;
     } catch (e) { /* ignore */ }
   }

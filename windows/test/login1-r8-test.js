@@ -100,7 +100,7 @@ async function runAuthPage(opts) {
   const settings = { auth: { manualLogout: !!opts.manualLogout, rememberDevice: false } };
   const sandbox = {
     PREVIEW: false,
-    authProcessing: false,
+    authProcessing: false, accountGeneration: 1,
     view: {
       webContents: {
         isDestroyed: () => false,

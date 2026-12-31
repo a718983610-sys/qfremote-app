@@ -224,7 +224,8 @@ try {
     secMain.indexOf('waitOldProcDone:') < secMain.indexOf('Nsis7z::Extract'));
   ok('G6-uninstall-warns-login-data',
     NSI.includes('MUI_UNCONFIRMPAGE_TEXT_TOP') &&
-    NSI.includes('将同时清除本机保存的登录信息与设置'));
+    NSI.includes('可选择清除本机登录信息与设置') &&
+    NSI.includes('MB_YESNO|MB_DEFBUTTON2') && NSI.includes('IDNO preserveSettings'));
   ok('G7-ps1-detect-mode',
     PS1.includes('param(') && PS1.includes('$Mode') &&
     PS1.includes("if ($Mode -eq 'Detect')") &&

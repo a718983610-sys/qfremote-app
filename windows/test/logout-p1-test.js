@@ -108,8 +108,8 @@ const appJs = fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'webapp
 // P4：handleManualLogout 登出即清 cookie。
 {
   const at = mainJs.indexOf('function handleManualLogout()');
-  const body = at >= 0 ? mainJs.slice(at, at + 3000) : '';
-  ok('P4_handleLogout_clears_cookies', body.includes('autologinMod.clearConsoleSession(authSession(), CONSOLE_URL)'), {});
+  const body = at >= 0 ? mainJs.slice(at, mainJs.indexOf('\n}', at)) : '';
+  ok('P4_handleLogout_clears_cookies', body.includes('await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL, {cookies, current, serviceUrls})') && body.includes('await authSession().cookies.flushStore()'), {});
 }
 // P5：console 分支无无条件复位、有 freshLogin 门。
 {
@@ -122,7 +122,10 @@ const appJs = fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'webapp
 {
   const at = appJs.indexOf('async function doLogout()');
   const body = at >= 0 ? appJs.slice(at, at + 4000) : '';
-  const race = body.includes('Promise.race([') && body.includes('setTimeout(() => res(null), 8000)');
+  const code = body.split("\n").map(line => line.split("//")[0]).join("\n");
+  const race = code.includes("const lo = await api('/logout', { timeoutMs: 8000, retry: false });")
+    && code.indexOf("showAuth('login'") >= 0
+    && code.indexOf("showAuth('login'") < code.indexOf("const lo = await api('/logout'");
   const flag = body.includes('S._manualLogout = true;');
   const hasWatchdogTimer = body.includes('}, 2000);') || body.includes('[2000, 5000].forEach((ms) => {');
   const watch = body.includes("setTimeout(() => {") && body.includes("document.getElementById('loginForm')") && hasWatchdogTimer;
@@ -146,7 +149,7 @@ const appJs = fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'webapp
 // P9：handleManualLogout 末调 recoverConsoleViewAfterLogout（P1-4a）。
 {
   const at = mainJs.indexOf('function handleManualLogout()');
-  const body = at >= 0 ? mainJs.slice(at, at + 4000) : '';
+  const body = at >= 0 ? mainJs.slice(at, mainJs.indexOf('\n}', at)) : '';
   ok('P9_handleLogout_recovers_view', body.includes('recoverConsoleViewAfterLogout();'), {});
 }
 // P10：recoverConsoleViewAfterLogout 含两层防御关键要素。
@@ -156,7 +159,7 @@ const appJs = fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'webapp
   const end = at >= 0 ? mainJs.indexOf(endMark, at) : -1;
   const body = at >= 0 && end > at ? mainJs.slice(at, end) : '';
   const front = body.includes("showView('console')");
-  const guard = body.includes('if (!settings.auth.manualLogout) return;');
+  const guard = body.includes('!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation');
   const detect = body.includes('autologinMod.DETECT_JS');
   const other = body.includes("det.state === 'other'");
   const reload = body.includes('view.webContents.loadURL(CONSOLE_URL)');
@@ -178,7 +181,7 @@ const appJs = fs.readFileSync(path.join(__dirname, '..', '..', 'server', 'webapp
   const check = (name) => {
     const at = mainJs.indexOf("ipcMain.handle('" + name + "'");
     const body = at >= 0 ? mainJs.slice(at, at + 5000) : '';
-    const awaitAt = body.indexOf('await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL)');
+    const awaitAt = body.indexOf('if (!await done || signedOut !== accountGeneration)');
     const loadAt = body.indexOf("loadURL(CONSOLE_URL + 'logout')");
     return awaitAt >= 0 && loadAt > awaitAt;
   };
@@ -211,7 +214,7 @@ async function testRecovery() {
     const sandbox = {
       showView: (k) => { showed.push(k); },
       setTimeout: (cb) => { timerCb = cb; return 1; },
-      settings,
+      settings, accountGeneration: 1, lastLoginPostAt: 0,
       view,
       autologinMod: { DETECT_JS: 'DETECT_JS_STUB' },
       bootLog: (tag, detail) => { bootLogs.push(tag + ':' + detail); },
@@ -222,6 +225,8 @@ async function testRecovery() {
     vm.runInContext(fnSrc, sandbox);
     vm.runInContext('recoverConsoleViewAfterLogout();', sandbox);
     if (opts.clearBeforeFire) settings.auth.manualLogout = false;
+    if (opts.nextLogin) sandbox.lastLoginPostAt = Date.now();
+    if (opts.nextSession) sandbox.accountGeneration++;
     if (typeof timerCb === 'function') timerCb();
     await flush();
     return { showed, loadedUrl, bootLogs };
@@ -236,6 +241,10 @@ async function testRecovery() {
   ok('P11d_relogged_no_reload', d.loadedUrl === null, { loadedUrl: d.loadedUrl });
   const e = await runCase({ state: 'console' });
   ok('P11e_console_no_reload', e.loadedUrl === null, { loadedUrl: e.loadedUrl });
+  const g = await runCase(null, { nextLogin: true });
+  ok('P11g_no_reload_during_login', g.loadedUrl === null, g);
+  const h = await runCase(null, { nextSession: true });
+  ok('P11h_previous_timer_cannot_navigate', h.loadedUrl === null, h);
   const f = await runCase(null);
   ok('P11f_null_det_reloads', f.loadedUrl === 'https://app.qfremote.top/console', { loadedUrl: f.loadedUrl });
 }
