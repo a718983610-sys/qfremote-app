@@ -25,6 +25,8 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
   let identity=null, opening=null, openingId=null, choice='auto', wanted=false, requiredReplacement=null;
   let bound={accountId,deviceId,keyId};
   let watching=null, snapshotWait=null, previouslyConnected=false;
+  let cursorSink=null;
+  function cursorEvent(value){try{onCursor(value);}catch{}try{cursorSink?.(value);}catch{}}
   let resumeOnReplacement=false, retryDelay=350, renewalDue=0;
   const recoverable=new Set(['QFR_CONTROL_GONE','QFR_CONTROL_RECONNECT','session-closing','session-replaced','session-ending','session-not-live']);
   const manual=new Set(['USER_DISCONNECT','USER_TAKEOVER']);
@@ -46,7 +48,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     if (signal.aborted || signal!==lifetime.signal) throw error('QFR_CLIENT_CLOSED','连接已关闭');
   }
   function stop(state='closed',code) {
-    try{onCursor({reset:true,visible:false,hostPositionKnown:false,position:null});}catch{}
+    cursorEvent({reset:true,visible:false,hostPositionKnown:false,position:null});
     if (state==='key-required') resumeOnReplacement ||= wanted;
     else if (state!=='replacing' && state!=='identity-mismatch') resumeOnReplacement=false;
     wanted=false;
@@ -468,7 +470,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
         }
         const decodeFrame=frameDecoder(requestRefs && response.headers?.get?.('x-qfr-frame-format')==='rect-refs-v1');
         let lastCursorSeq=0;
-        try{onCursor({reset:true,visible:false,hostPositionKnown:false,position:null});}catch{}
+        cursorEvent({reset:true,visible:false,hostPositionKnown:false,position:null});
         const decoder=new TextDecoder();
         let text='';
         streamData: for await (const chunk of chunks(response,streamController)) {
@@ -490,7 +492,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
                   ['default','progress','crosshair','pointer','help','text','no-drop','move','nesw-resize','ns-resize',
                    'nwse-resize','w-resize','alias','wait','none','not-allowed','col-resize','row-resize','copy','zoom-in','zoom-out'].includes(c.shape)) {
                 lastCursorSeq=c.seq;
-                try{onCursor({...c,visible:c.shape!=='none',hostPositionKnown:false,position:null});}catch{}
+                cursorEvent({...c,visible:c.shape!=='none',hostPositionKnown:false,position:null});
               }
               continue;
             }
@@ -543,6 +545,21 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
       if (wait) await delay(wait,null,{signal}).catch(()=>{});
     }
   }
+  async function paint(renderer,{signal,snapshotIntervalMs=0}={}) {
+    if(cursorSink||!renderer||typeof renderer.submit!=='function')throw error('QFR_RENDERER_UNAVAILABLE');
+    const controller=new AbortController();let failure=null,lastPaint=Promise.resolve();
+    cursorSink=c=>{if(c.reset)renderer.reset?.();renderer.cursor?.(c);};
+    try{
+      for await(const frame of frames({signal:signal?AbortSignal.any([signal,controller.signal]):controller.signal,snapshotIntervalMs})){
+        if(failure)throw failure;
+        // Continue resolving references while the decoder works; only the
+        // renderer's one newest complete recipe is retained. Never drop raw
+        // dependent wire records before the SDK has expanded them.
+        lastPaint=Promise.resolve(renderer.submit(frame)).catch(e=>{failure=e;controller.abort();});
+      }
+      await lastPaint;if(failure)throw failure;
+    }finally{cursorSink=null;renderer.dispose?.();}
+  }
   async function close() {
     const id=control?.control_id || (openingId && 'opening:'+openingId);
     const secret=key;
@@ -551,7 +568,7 @@ function createClient({baseUrl,apiKey,accountId,deviceId,keyId,fetchImpl=fetch,
     return call('/control/close',{secret,body:{},controlId:id,detached:true,timeout:3500,signal:new AbortController().signal});
   }
   return {
-    connect,replaceKey,execute,batch,job,waitForJob,openControl,keepalive,input,frames,close,
+    connect,replaceKey,execute,batch,job,waitForJob,openControl,keepalive,input,frames,paint,close,
     frame:()=>controlOperation('frame'),
     receipt:opId=>onControl('receipt?opId='+encodeURIComponent(opId)),
     cancelJob:jobId=>call('/jobs/'+encodeURIComponent(jobId)+'/cancel',{body:{}}),
