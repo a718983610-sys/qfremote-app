@@ -1,0 +1,18 @@
+name: Wuying UX benchmark evidence (documents only)
+on:
+  push:
+    branches: ["candidate/wuying-ux-benchmark-20261231"]
+    paths:
+      - ".github/workflows/wuying-ux-evidence-checklist-20261231.yml"
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify documentation coverage and evidence boundary only
+        run: python3 ops/integrate-20261230/check-wuying-ux-evidence-checklist-20261231.py
