@@ -69,7 +69,7 @@ const QUIET_MS = (() => {
   const freshArm = body.includes('!det.freshLogin');
   const postArm = body.includes('Date.now() - lastLoginPostAt < LOGIN_POST_QUIET_MS');
   const skipLog = body.includes("bootLog('auth.skip-cookie-clear-fresh-login')");
-  const wipeInside = body.includes('clearConsoleSession(authSession(), CONSOLE_URL)');
+  const wipeInside = body.includes('clearConsoleSession(authSession(), CONSOLE_URL, {current: sameLogin})');
   ok('R3_guard_two_arms_and_skip_log', QUIET_MS === 15000 && freshArm && postArm && skipLog && wipeInside,
     { QUIET_MS, freshArm, postArm, skipLog, wipeInside });
 }

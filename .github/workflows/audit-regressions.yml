@@ -43,12 +43,13 @@ jobs:
             echo "Running $suite"
             QFTEST_OUT="$RUNNER_TEMP/$(basename "$suite").json" timeout 90s node "$suite"
           done
-          node --test windows/test/account-lifetime.test.cjs
+          node --test windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs
       - run: node --test windows/test/remaining.test.cjs
       - run: node server/ext/lea/test/test-lea.js
       - run: python windows/syshelper/gen_whitelist.py --check
       - run: pwsh -NoProfile -File windows/test/lea-install-report.ps1
       - run: npx playwright install --with-deps chromium
         working-directory: server/webapp/tests
+      - run: node --test server/webapp/tests/spa-login-browser.cjs
       - run: npm run test:e2e
         working-directory: server/webapp/tests

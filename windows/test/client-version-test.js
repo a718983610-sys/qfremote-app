@@ -112,7 +112,7 @@ const pkg = require('../package.json');
       req.on('data', c => { body += c; });
       req.on('end', () => {
         if (req.method === 'POST') { res.writeHead(200, { 'Set-Cookie': 'xid=testsession; Path=/' }); res.end('<html><head><title>QFRemote 控制台</title></head><body><div id="masthead"></div><!-- 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding -->控制台</body></html>'); }
-        else { res.writeHead(200); res.end('<html><head><title>QFRemote 控制台</title></head><body><div id="masthead"></div><!-- 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding -->控制台</body></html>'); }
+        else { res.writeHead(200); res.end(JSON.stringify({ok:true,username:'u'})); }
       });
     });
     await new Promise(r => authServer.listen(0, '127.0.0.1', r));
