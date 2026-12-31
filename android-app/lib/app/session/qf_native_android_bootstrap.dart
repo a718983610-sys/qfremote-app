@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import '../../core/constants.dart';
+import '../../core/release_signature.dart';
 import '../../services/qf_bridge.dart';
 import 'qf_native_product_contract.dart';
 import 'qf_native_software_port.dart';
@@ -218,17 +219,21 @@ final class QfrAndroidNativeBootstrap implements QfrSoftwareBootstrap {
     Uint8List message,
     Uint8List signature,
   ) async {
-    final result = await _channel.invokeMethod<bool>(
-      'nativeKey.verifyEd25519',
-      {
-        'publicKeySpki': base64Encode(
-          QfrNativeWire.decodeBase64url(issuerPublicKeySpki, maximum: 64),
-        ),
-        'message': base64Encode(message),
-        'signature': base64Encode(signature),
-      },
-    );
-    return result == true;
+    // Pure-Dart RFC 8032 verify (release_signature.dart, vector-tested):
+    // Android KeyFactory has no Ed25519 on API 34 (NoSuchAlgorithm), so
+    // the platform channel route can never verify a ticket there.
+    try {
+      final spki =
+          QfrNativeWire.decodeBase64url(issuerPublicKeySpki, maximum: 64);
+      final publicKey = parseSpkiEd25519PublicKey(base64Encode(spki));
+      return ed25519Verify(
+        publicKey: publicKey,
+        message: message,
+        signature: signature,
+      );
+    } catch (_) {
+      return false;
+    }
   }
 
   @override
