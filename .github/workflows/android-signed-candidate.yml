@@ -243,10 +243,10 @@ jobs:
           cat signed-evidence/apksigner.txt
           grep -qi "Verified using v2 scheme.*true" signed-evidence/apksigner.txt
           EXPECTED="a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f"
-          ACTUAL="$(grep -i 'Signer #1 certificate SHA-256 digest' signed-evidence/apksigner.txt | sed -E 's/.*: *//' | tr -d ' :\r' | tr 'A-F' 'a-f')"
+          ACTUAL="$(grep -iE 'Signer: certificate SHA-256 digest|Signer #1 certificate SHA-256 digest' signed-evidence/apksigner.txt | sed -E 's/.*: *//' | tr -d ' :\r' | tr 'A-F' 'a-f')"
           echo "cert_sha256=$ACTUAL"
           test "$ACTUAL" = "$EXPECTED"
-          if grep -qi "Signer #2" signed-evidence/apksigner.txt; then
+          if grep -qiE "Signer #2|Number of signers: [2-9]" signed-evidence/apksigner.txt; then
             echo "FAIL second signer" >&2; exit 1
           fi
           python3 - "$APK" "$ACTUAL" <<'PY'
