@@ -1,0 +1,39 @@
+.qfp { --qfp-border:#d6cbb0; --qfp-wash:#f6f1e4; --qfp-muted:#544833; --qfp-ink:#271c11; }
+.qfp .qfp-metal { color:#6a461e; font-weight:850; white-space:nowrap; }
+@supports ((background-clip:text) or (-webkit-background-clip:text)) {
+ .qfp .qfp-metal { background-image:linear-gradient(161deg,#22160c 7%,#634219 25%,#a47837 44%,#493017 49%,#745024 56%,#25190e 83%); background-clip:text;-webkit-background-clip:text; color:transparent; }
+}
+.qfp h2 { margin-block:0 .52rem; overflow-wrap:anywhere; }
+.qfp .qfp-copy { max-width:40rem; line-height:1.65; }
+.qfp .qfp-mini { display:grid; gap:.48rem; margin:1rem 0 1.25rem; }
+.qfp .qfp-mini > div { display:grid; grid-template-columns:minmax(4.9rem,auto) 1fr; gap:.65rem; align-items:start; border-block-end:1px solid var(--qfp-border); padding:.62rem 0; }
+.qfp .qfp-mini dt { font-weight:750; }
+.qfp .qfp-mini dd { margin:0; line-height:1.55; overflow-wrap:anywhere; }
+.qfp .qfp-compare { width:100%; max-width:100%; table-layout:fixed; border-collapse:separate; border-spacing:0; margin:1.1rem 0; }
+.qfp .qfp-compare th,.qfp .qfp-compare td { text-align:start; vertical-align:top; padding:clamp(.48rem,1.8vw,.94rem); border-block-end:1px solid var(--qfp-border); overflow-wrap:anywhere; }
+.qfp .qfp-compare th:first-child { width:23%; }
+.qfp .qfp-compare th:not(:first-child) { width:38.5%; }
+.qfp .qfp-compare td,.qfp .qfp-compare tbody th { line-height:1.52; }
+.qfp .qfp-compare thead th { padding-block:.65rem; }
+.qfp .qfp-compare :is(th,td):last-child { background:var(--qfp-wash); color:var(--qfp-ink); }
+.qfp .qfp-compare thead th:last-child { border-radius:10px 10px 0 0; }
+.qfp .qfp-compare tbody tr:last-child td:last-child { border-radius:0 0 10px 10px; }
+.qfp .qfp-notes { margin-block:1.3rem .5rem; }
+.qfp .qfp-notes h3 { margin:0 0 .35rem; }
+.qfp .qfp-notes p { margin:0 0 .66rem; line-height:1.6; }
+.qfp-home > div:last-child { padding:0 .18rem; }
+.qfp .qfp-anchor { scroll-margin-top:6rem; }
+@media (prefers-color-scheme:dark) {
+ .qfp { --qfp-border:#50422e; --qfp-wash:#221a12; --qfp-muted:#ead3a2; --qfp-ink:#f5e1b6; }
+ .qfp .qfp-metal { color:#f4ce80; }
+ @supports ((background-clip:text) or (-webkit-background-clip:text)) {
+  .qfp .qfp-metal { background-image:linear-gradient(157deg,#f8d68a 10%,#c48d42 29%,#ffe6a9 45%,#c48d42 52%,#f3c573 61%,#d6aa5b 90%); color:transparent; }
+ }
+}
+@media (forced-colors:active), print {
+ .qfp .qfp-metal { color:CanvasText; background:none; }
+}
+@media (max-width:420px) {
+ .qfp .qfp-compare th,.qfp .qfp-compare td { padding-inline:.42rem; font-size:.92rem; }
+ .qfp .qfp-compare th:first-child { width:23%; }
+}

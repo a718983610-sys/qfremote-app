@@ -1,0 +1,25 @@
+/* Shared static finish for visible QFRemote membership labels, never for user data. */
+.qfp-brand-word,.qfp .qfp-metal,#pro-membership .qfp-metal-full {
+  --qfp-word-ink:#603b18;
+  --qfp-word-metal:linear-gradient(153deg,#2c1a0d 11%,#4b2f17 28%,#815728 43%,#5b3718 47%,#7f5325 52%,#352015 86%);
+  color:var(--qfp-word-ink);
+}
+.qfp-brand-word { font-weight:700; }
+@media (prefers-color-scheme:dark) {
+  .qfp-brand-word,.qfp .qfp-metal,#pro-membership .qfp-metal-full {
+    --qfp-word-ink:#ebc680;
+    --qfp-word-metal:linear-gradient(153deg,#c39a59 11%,#e7bd72 29%,#ffe3a4 43%,#c79551 47%,#f4cd85 53%,#d0a765 86%);
+  }
+  #pro-membership .qfp-metal-full { color:var(--qfp-word-ink); }
+}
+@supports ((background-clip:text) or (-webkit-background-clip:text)) {
+  .qfp-brand-word,.qfp .qfp-metal,#pro-membership .qfp-metal-full {
+    background-image:var(--qfp-word-metal);
+    background-clip:text;
+    -webkit-background-clip:text;
+    color:transparent;
+  }
+}
+@media (forced-colors:active),print {
+  .qfp-brand-word,.qfp .qfp-metal,#pro-membership .qfp-metal-full {color:CanvasText;background:none;}
+}

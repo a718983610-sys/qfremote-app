@@ -1,0 +1,14 @@
+/* FAQ controls use the existing official site palette. Keep results by their filter. */
+#faq.price-section{padding-top:clamp(32px,6vw,64px)}
+#faq .section-head{margin-bottom:24px}
+.faq-tools{margin-bottom:18px}
+.faq-tools>label{display:block;font-weight:600;margin-bottom:8px}
+.faq-tools .search-box{min-height:54px;padding:4px 12px}
+.faq-tools .search-box>svg{flex-shrink:0}
+.faq-tools .search-box input{min-height:44px;font:inherit;color:var(--fg)}
+.faq-tools .search-box input::-webkit-search-cancel-button{display:none}
+.faq-clear{min-height:44px;flex-shrink:0;border:0;border-radius:8px;padding:0 9px;background:transparent;color:var(--fg);font:inherit;cursor:pointer}
+.faq-clear:hover{text-decoration:underline}
+.faq-clear:focus-visible{outline:2px solid var(--fg);outline-offset:-2px}
+.faq-feedback{margin:8px 0 0}
+.faq-feedback:empty{margin:0}
