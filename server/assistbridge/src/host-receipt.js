@@ -18,7 +18,7 @@ const MAX_PENDING = 256;
 const CLOCK_SKEW_MS = 2000;
 
 function receiptParts(receipt) {
-    return [
+    const parts = [
         'receipt',
         receipt.opId,
         receipt.sessionId,
@@ -28,11 +28,17 @@ function receiptParts(receipt) {
         receipt.executedAtMs,
         receipt.resultCode,
     ];
+    return receipt.version===2 ? [...parts,2,receipt.sequence,receipt.payloadDigest] : parts;
 }
 
 function ackParts(ack) {
-    return ['ack', ack.opId, ack.sessionId, ack.generation, ack.nonce, ack.ackedAtMs];
+    const parts=['ack', ack.opId, ack.sessionId, ack.generation, ack.nonce, ack.ackedAtMs];
+    return ack.version===2 ? [...parts,2,ack.sequence,ack.payloadDigest] : parts;
 }
+
+function payloadDigest(op){return crypto.createHash('sha256').update(JSON.stringify([op.kind,op.payload??null])).digest('hex');}
+function signRequest(key,op){return sign(key,['request-v2',op.opId,op.sessionId,op.generation,op.sequence,op.nonce,
+    op.issuedAtMs,op.expiresAtMs,op.priority,op.payloadDigest]);}
 
 function sign(key, parts) {
     return crypto.createHmac('sha256', key).update(JSON.stringify(parts)).digest('hex');
@@ -79,6 +85,7 @@ function createReceiptChannel(options = {}) {
     const key = options.key;
     const sessionId = options.sessionId;
     const generation = options.generation;
+    const protocolVersion = options.protocolVersion===2 ? 2 : 1;
     const ttlMs = Number.isSafeInteger(options.ttlMs) && options.ttlMs >= 100 ? options.ttlMs : RECEIPT_TTL_MS;
     const ackTimeoutMs = Number.isSafeInteger(options.ackTimeoutMs) && options.ackTimeoutMs >= 50 ? options.ackTimeoutMs : ACK_TIMEOUT_MS;
     const sendAck = typeof options.sendAck === 'function' ? options.sendAck : null;
@@ -99,6 +106,7 @@ function createReceiptChannel(options = {}) {
     let rejected = 0;
     let late = 0;
     let duplicates = 0;
+    let sequence = 0;
 
     function now() {
         const value = clock();
@@ -160,6 +168,7 @@ function createReceiptChannel(options = {}) {
         if (refused) return { ok:false, code:refused };
         const nonce = crypto.randomBytes(16).toString('hex');
         const entry = {
+            ...(protocolVersion===2 ? {version:2,sequence:++sequence,payloadDigest:payloadDigest({kind,payload})} : {}),
             opId,
             kind,
             nonce,
@@ -180,7 +189,8 @@ function createReceiptChannel(options = {}) {
         pending.set(opId, entry);
         issued += 1;
         emit('issued', { opId, kind, expiresAtMs });
-        const requestOut = Object.freeze({
+        const requestOut = {
+            ...(protocolVersion===2 ? {version:2,sequence:entry.sequence,payloadDigest:entry.payloadDigest} : {}),
             opId,
             sessionId,
             generation,
@@ -190,7 +200,9 @@ function createReceiptChannel(options = {}) {
             issuedAtMs,
             expiresAtMs,
             priority: entry.priority,
-        });
+        };
+        if(protocolVersion===2)requestOut.hmac=signRequest(key,requestOut);
+        Object.freeze(requestOut);
         return { ok: true, request: requestOut, result: awaitResult(entry) };
     }
 
@@ -203,6 +215,8 @@ function createReceiptChannel(options = {}) {
 
     function verifyReceipt(receipt) {
         if (!receipt || typeof receipt !== 'object') return { ok: false, reason: 'invalid-receipt' };
+        if(protocolVersion===2&&(receipt.version!==2||!Number.isSafeInteger(receipt.sequence)||receipt.sequence<1||
+            !validDigest(receipt.payloadDigest)))return {ok:false,reason:'missing-execution-binding'};
         if (!Number.isSafeInteger(receipt.generation) || receipt.generation !== generation) return { ok: false, reason: 'wrong-generation' };
         if (receipt.sessionId !== sessionId) return { ok: false, reason: 'wrong-session' };
         if (typeof receipt.opId !== 'string' || typeof receipt.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(receipt.nonce)) return { ok: false, reason: 'malformed' };
@@ -219,6 +233,7 @@ function createReceiptChannel(options = {}) {
         if (ack.sessionId !== sessionId || ack.generation !== generation) return { accepted: false, reason: 'wrong-binding' };
         const entry = pending.get(ack.opId) || recent.get(ack.opId);
         if (!entry) return { accepted: false, reason: 'unknown-op' };
+        if(protocolVersion===2&&(ack.version!==2||ack.sequence!==entry.sequence||ack.payloadDigest!==entry.payloadDigest))return {accepted:false,reason:'execution-binding-mismatch'};
         if (ack.nonce !== entry.nonce) return { accepted: false, reason: 'nonce-mismatch' };
         if (!safeEqualHex(ack.hmac, signAck(key, ack))) return { accepted: false, reason: 'bad-signature' };
         const at = now();
@@ -256,6 +271,9 @@ function createReceiptChannel(options = {}) {
         if (receipt.nonce !== entry.nonce) {
             rejected += 1;
             return { accepted: false, reason: 'nonce-mismatch' };
+        }
+        if(protocolVersion===2&&(receipt.sequence!==entry.sequence||receipt.payloadDigest!==entry.payloadDigest)){
+            rejected++;return {accepted:false,reason:'execution-binding-mismatch'};
         }
         if (entry.receipt) {
             duplicates += 1;
@@ -385,4 +403,5 @@ module.exports = {
     RECEIPT_TTL_MS,
     ACK_TIMEOUT_MS,
     CLOCK_SKEW_MS,
+    payloadDigest, signRequest, safeEqualHex,
 };

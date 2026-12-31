@@ -10,7 +10,7 @@
 // the sender saw pressed, but the sender cannot read physical hardware state and
 // therefore never claims a verified physical release.
 
-const { signReceipt, signAck, createOperationWindow } = require('./host-receipt');
+const { signReceipt, signAck, createOperationWindow, payloadDigest, signRequest, safeEqualHex } = require('./host-receipt');
 
 const MAX_KEYS = 32;
 const CACHE_LIMIT = 512;
@@ -82,6 +82,7 @@ function createHostSender(options = {}) {
 
     function buildReceipt(op, outcome) {
         const receipt = {
+            ...(op.version===2?{version:2,sequence:op.sequence,payloadDigest:op.payloadDigest}:{}),
             opId: op.opId,
             sessionId,
             generation,
@@ -106,10 +107,14 @@ function createHostSender(options = {}) {
         if (!op || typeof op !== 'object') return { accepted: false, reason: 'invalid-op' };
         if (op.sessionId !== sessionId || op.generation !== generation) return { accepted: false, reason: 'wrong-binding' };
         if (typeof op.opId !== 'string' || !op.opId.length || op.opId.length > 128 || typeof op.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(op.nonce)) return { accepted: false, reason: 'malformed-op' };
+        if(op.version===2&&(!Number.isSafeInteger(op.sequence)||op.sequence<1||op.payloadDigest!==payloadDigest(op)||
+            !safeEqualHex(op.hmac,signRequest(key,op))))return {accepted:false,reason:'invalid-execution-binding'};
         if (closed) return { accepted:false, reason:'transport-down' };
         const cached = receipts.get(op.opId);
         const active = running.get(op.opId);
         if (cached || active) {
+            const proof=cached?.receipt||active;
+            if(op.version===2&&(proof.sequence!==op.sequence||proof.payloadDigest!==op.payloadDigest))return {accepted:false,reason:'execution-binding-mismatch'};
             const nonce = cached ? cached.receipt.nonce : active.nonce;
             if (op.nonce !== nonce) return { accepted:false, reason:'nonce-mismatch' };
             // Replay original evidence only. Never run the injector twice,
@@ -125,7 +130,7 @@ function createHostSender(options = {}) {
         const refusal = reserve(op.opId, receivedAt);
         if (refusal) return { accepted:false, reason:refusal === 'DUPLICATE_OP_ID' ? 'duplicate-op' : 'host-busy' };
         const result = Promise.resolve().then(() => execute(op, receivedAt));
-        running.set(op.opId, { nonce:op.nonce, result });
+        running.set(op.opId, { nonce:op.nonce, sequence:op.sequence,payloadDigest:op.payloadDigest,result });
         try { return await result; }
         finally { running.delete(op.opId); }
     }
@@ -140,6 +145,7 @@ function createHostSender(options = {}) {
             return { accepted: true, expired: true, executed: false, receipt };
         }
         const ack = {
+            ...(op.version===2?{version:2,sequence:op.sequence,payloadDigest:op.payloadDigest}:{}),
             opId: op.opId,
             sessionId,
             generation,

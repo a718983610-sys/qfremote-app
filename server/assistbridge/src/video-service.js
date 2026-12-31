@@ -240,6 +240,7 @@ function createVideoService(options = {}) {
                     key,
                     sessionId,
                     generation,
+                    protocolVersion: options.receiptProtocolVersion===2 ? 2 : 1,
                     ttlMs: config.receiptTtlMs,
                     sendAck: sendAuditAck || undefined,
                     onEvent: (event) => emit('receipt', { sessionId, ...event }),
