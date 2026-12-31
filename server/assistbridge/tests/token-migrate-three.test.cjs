@@ -144,10 +144,10 @@ test('a blocked token path leaves memory unbound', () => {
     const blocker = path.join(dir, 'blocker');
     fs.writeFileSync(blocker, 'not-a-directory');
     const store = new TokenStore(path.join(blocker, 'tokens.json'));
-    const ids = [0, 1, 2].map(() => addRole(store, 'assistant').record.id);
-    const moved = migrateCurrentComputer(store, { nodeId: NODE, ids, ttlMs: TTL });
-    assert.equal(moved.code, 'persist-failed');
-    for (const id of ids) assert.equal(store.findById(id).boundNodeId, undefined);
+    const made=TokenStore.generate('assistant');
+    assert.throws(()=>store.add(made.record),{code:'TOKEN_STORE_INVALID'});
+    assert.equal(store.verify(made.plaintext),null);
+    assert.equal(fs.readFileSync(blocker,'utf8'),'not-a-directory');
 });
 
 test('already bound elsewhere rolls the other two back', () => {

@@ -432,9 +432,12 @@ test('issued-token migration stays bound after reload and a failed write does no
 
     const blocker = path.join(dir, 'blocker');
     fs.writeFileSync(blocker, 'not-a-directory');
-    const bad = new TokenStore(path.join(blocker, 'tokens.json'));
+    // Issue durably first, then make the migration destination unavailable.
+    // A failed initial issuance is no longer a valid in-memory credential.
+    const bad = new TokenStore(path.join(dir, 'issued-before-fault.json'));
     const loose = TokenStore.generate('assistant');
     bad.add(loose.record);
+    bad.filePath = path.join(blocker, 'tokens.json');
     const failed = migrateIssuedToken(bad, { id: loose.record.id, nodeId: NODE });
     assert.equal(failed.ok, false);
     assert.equal(failed.code, 'persist-failed');

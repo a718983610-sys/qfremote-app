@@ -16,7 +16,8 @@
 //     revoked token. There is no default-allow path.
 //   - Persistence is a JSON file (0600, atomic tmp+rename). A missing
 //     file means an empty store (fail-closed). A corrupt file is logged
-//     and treated as empty (fail-closed), never auto-seeded.
+//     and treated as empty for verification (fail-closed). Mutations refuse
+//     an invalid or externally changed file and retain its original bytes.
 //   - No file path given (undefined) means memory-only operation; the
 //     module never throws from the constructor, because bridge.js builds
 //     it in its own constructor outside any try/catch.
@@ -67,24 +68,31 @@ class TokenStore {
         this._persistFailed = false;
         this._envelope = 'records'; // 'records' | 'tokens' | 'invalid'
         this._root = {};
+        this._expectedFile = null;
         if (this.filePath) this._load();
     }
 
     _load() {
         let raw;
-        try { raw = fs.readFileSync(this.filePath, 'utf8'); }
+        try { this._expectedFile = fs.readFileSync(this.filePath); raw=this._expectedFile.toString('utf8'); }
         catch (e) {
             if (e && e.code === 'ENOENT') return; // missing file: empty store (fail-closed)
+            this._envelope = 'invalid';
             console.error('[tokens] cannot read token file ' + this.filePath + ': ' + e.message + '; starting with an empty store');
             return;
         }
         let doc;
+        if(!Buffer.from(raw,'utf8').equals(this._expectedFile)) {
+            this._envelope='invalid';return;
+        }
         try { doc = JSON.parse(raw); }
         catch (e) {
+            this._envelope = 'invalid';
             console.error('[tokens] token file ' + this.filePath + ' is not valid JSON; starting with an empty store (fail-closed)');
             return;
         }
         if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
+            this._envelope = 'invalid';
             console.error('[tokens] token file ' + this.filePath + ' has no token list; starting with an empty store (fail-closed)');
             return;
         }
@@ -127,7 +135,7 @@ class TokenStore {
         this._diskRecords = list.map((r) => ({ ...(r && typeof r === 'object' ? r : {}) }));
         for (const r of list) {
             const hash = rowHash(r, envelope);
-            if (!r || typeof r.id !== 'string' || typeof r.role !== 'string' || !hash) continue;
+            if (!r || typeof r.id !== 'string' || typeof r.role !== 'string' || !hash) { this._envelope='invalid';continue; }
             this.records.set(hash, {
                 id: r.id, role: r.role, plaintextHash: hash,
                 sessionId: typeof r.sessionId === 'string' ? r.sessionId : undefined,
@@ -150,6 +158,16 @@ class TokenStore {
         return doc;
     }
 
+    _assertWritable() {
+        if (!this.filePath) return;
+        if (this._envelope === 'invalid') throw Object.assign(new Error('Token store could not be loaded; original file retained'),{code:'TOKEN_STORE_INVALID'});
+        let current=null;
+        try { current=fs.readFileSync(this.filePath); }
+        catch(e){if(e.code!=='ENOENT')throw Object.assign(new Error('Token store cannot be read'),{code:'TOKEN_STORE_INVALID'});}
+        const same=current===null?this._expectedFile===null:this._expectedFile!==null&&current.equals(this._expectedFile);
+        if(!same)throw Object.assign(new Error('Token store changed; reload before writing'),{code:'TOKEN_STORE_CHANGED'});
+    }
+
     _persist() {
         if (!this.filePath) return true; // memory-only mode: nothing to persist
         if (this._envelope === 'invalid') {
@@ -162,11 +180,13 @@ class TokenStore {
         try {
             fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
             const tmp = this.filePath + '.tmp-' + process.pid;
-            fs.writeFileSync(tmp, JSON.stringify(doc, null, 2) + '\n', { mode: 0o600 });
+            const body=JSON.stringify(doc, null, 2) + '\n';
+            fs.writeFileSync(tmp, body, { mode: 0o600 });
             fs.renameSync(tmp, this.filePath);
             try { fs.chmodSync(this.filePath, 0o600); } catch (e) { /* best effort */ }
             const list = this._envelope === 'tokens' ? doc.tokens : doc.records;
             this._diskRecords = list.map((r) => ({ ...r }));
+            this._expectedFile = Buffer.from(body);
             this._persistFailed = false;
             return true;
         } catch (e) {
@@ -268,6 +288,7 @@ class TokenStore {
 
     _writeConfirmed(expectRows, prevBytes, hadFile) {
         if (!this.filePath) return false;
+        try { this._assertWritable(); } catch { this._persistFailed=true;return false; }
         if (this._envelope === 'invalid') {
             this._restorePrevious(prevBytes, hadFile);
             this._persistFailed = true;
@@ -317,6 +338,7 @@ class TokenStore {
                 }
             }
             this._diskRecords = list.map((r) => ({ ...r }));
+            this._expectedFile = Buffer.from(raw);
             this._persistFailed = false;
             return true;
         } catch (e) {
@@ -443,6 +465,7 @@ class TokenStore {
             || typeof record.plaintextHash !== 'string' || !HASH_RE.test(record.plaintextHash)) {
             throw new Error('TokenStore.add: invalid token record');
         }
+        this._assertWritable();
         const stored = {
             id: record.id, role: record.role, plaintextHash: record.plaintextHash,
             sessionId: typeof record.sessionId === 'string' ? record.sessionId : undefined,
@@ -476,6 +499,7 @@ class TokenStore {
     // if at least one record was removed, false otherwise.
     revoke(id) {
         if (typeof id !== 'string') return false;
+        this._assertWritable();
         let removed = false;
         for (const [h, r] of this.records) {
             if (r.id === id) { this.records.delete(h); removed = true; }
