@@ -1,0 +1,16 @@
+name: Current website scope copy (static only)
+on:
+  push:
+    branches: ["candidate/website-scope-copy-20261231"]
+permissions:
+  contents: read
+jobs:
+  copy-scope:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check preview and FAQ scope without site execution
+        run: PYTHONDONTWRITEBYTECODE=1 python3 ops/integrate-20261230/check-current-website-scope-20261231.py
