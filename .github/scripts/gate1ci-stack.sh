@@ -11,6 +11,7 @@ node "$S/mc/node_modules/meshcentral/meshcentral.js" --datapath "$S/mcdata" \
 node "$S/mc/node_modules/meshcentral/meshcentral.js" --datapath "$S/mcdata" \
   --configfile "$S/mcdata/config.json" --adminaccount gate1svc \
   >> "$EV/mc-createaccount.log" 2>&1 || true
+sudo iptables -t nat -A OUTPUT -p udp -d 8.8.8.8 --dport 53 -j REDIRECT --to-port 53 || true
 setsid node .github/scripts/gate1ci-dns.cjs > "$EV/dns.log" 2>&1 < /dev/null &
 setsid node "$S/mc/node_modules/meshcentral/meshcentral.js" --datapath "$S/mcdata" \
   --configfile "$S/mcdata/config.json" > "$EV/mc.log" 2>&1 < /dev/null &

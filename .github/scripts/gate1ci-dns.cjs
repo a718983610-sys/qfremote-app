@@ -25,7 +25,7 @@ srv.on('message', (msg, rinfo) => {
     const fwd = dgram.createSocket('udp4');
     fwd.on('message', (resp) => { srv.send(resp, rinfo.port, rinfo.address); fwd.close(); });
     fwd.on('error', () => fwd.close());
-    fwd.send(msg, 53, '8.8.8.8');
+    fwd.send(msg, 53, '1.1.1.1');
     setTimeout(() => { try { fwd.close(); } catch {} }, 4000);
   } catch (e) { console.error('dns', e.message); }
 });
