@@ -673,9 +673,8 @@ class KvmSession {
     //  - rttIntervalMs（默认 10,000）：RTT 探针发送间隔（沿用 0b 定版 10 s）。
     //  - rttResponseTimeoutMs（默认 8,000）：单次探针应答期限（裁决 Q1(a)）。
     //  - rttMissToDegraded/Suspect/Close（默认 1/2/3）：连续未应答阈值。
-    //  - rttDeathEnabled（默认 false）：RTT 死亡关闭门控。BF-T03 协议能力核查完成
-    //    且 staging 报文确认前必须保持 false；为 true 时连续 3 次未应答关闭会话，
-    //    为 false 时只标记 SUSPECT、不关闭（见 _updateRttHealth）。
+    //  - rttDeathEnabled: deprecated compatibility telemetry. RTT misses
+    //    never pause input or close a socket, regardless of the old value.
     // P2 选项：onFullFrame（默认 null）：每次 (0,0) 全帧到达回调（见下文初始化处）。
     // GAP-A (U-1 / contract §1.5 + §8.2): getInputEpoch (default null) —
     // () => current session inputEpoch, supplied by the bridge at session
@@ -1104,23 +1103,14 @@ class KvmSession {
     }
     _updateRttHealth() {
         const n = this.rttMisses;
+        // Diagnostics never pause input or close a live socket. Deprecated
+        // rttDeathEnabled values from old config are display-only too.
+        this._inputPausedByHealth = false;
         if (n >= this.rttMissToClose) {
             if (this.rttState !== 'suspect') { this.rttState = 'suspect'; this._log('rtt-suspect', { misses: n }); }
-            this._inputPausedByHealth = true;
-            if (this.rttDeathEnabled) {
-                this._log('rtt-death-close', { misses: n, reason: 'rtt-no-response' });
-                this._closeFromRtt();
-            } else {
-                // 门控关闭：BF-T03 未核查前只标记 SUSPECT，不关闭。
-                this._log('rtt-death-gated', { misses: n, note: 'rttDeathEnabled=false; close withheld pending BF-T03 staging confirmation' });
-            }
         } else if (n >= this.rttMissToSuspect) {
             if (this.rttState !== 'suspect') { this.rttState = 'suspect'; this._log('rtt-suspect', { misses: n }); }
-            this._inputPausedByHealth = true; // SUSPECT：暂停输入的信号，执行由 P3 负责
         } else if (n >= this.rttMissToDegraded) {
-            // GAP-B（UG-T10／合同 V2 §三 3.2）：首次 RTT 超时即置 DEGRADED 并
-            // 暂停输入（_inputPausedByHealth=true）；原实现只在 SUSPECT 时才置。
-            this._inputPausedByHealth = true;
             if (this.rttState !== 'degraded') { this.rttState = 'degraded'; this._log('rtt-degraded', { misses: n }); }
         }
     }
@@ -1133,11 +1123,7 @@ class KvmSession {
         if (this._resourceStateAfterPeerError == null) this._resourceStateAfterPeerError = 'pending-cleanup';
     }
     _closeFromRtt() {
-        if (this.closed) return;
-        // GAP-B：RTT 死亡关闭的原因为合同 §九枚举的 'health-rtt-timeout'
-        //（原 'rtt-no-response' 仅为内部审计事件名，不入健康快照）。
-        this._notePeerError('health-rtt-timeout');
-        this.close().catch(() => {});
+        this._log('rtt-timeout-observed', {misses:this.rttMisses, diagnosticOnly:true});
     }
     // WS 层传输事件（Ping/Pong 超时、背压、发送失败、socket 超时）：记入会话事件流，
     // 供 bridge.js 审计与 P2/P5 故障注入观察；P1 不在此处改会话生命周期。

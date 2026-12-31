@@ -66,7 +66,7 @@ test('unverified RTT and a stale desktop do not kill authenticated input or leas
     const gate = () => b._inputGateCheck(s, s.inputEpoch, k);
     assert.equal(gate().ok, true);
     b.cfg.strictInputHealth = true;
-    assert.equal(gate().ok, false);
+    assert.equal(gate().ok, true, 'legacy health config does not restore a system veto');
     b.cfg.strictInputHealth = false;
     k.inputLocked = true;
     assert.equal(gate().reason, 'input-locked');

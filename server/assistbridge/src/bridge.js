@@ -503,7 +503,6 @@ class Bridge {
         const misses = hOk && Number.isInteger(h.rttMisses) && h.rttMisses >= 0 ? h.rttMisses : null;
         const ctrlConn = hOk ? h.ctrlConnected : null;   // true/false/缺失（undefined）
         const relayConn = hOk ? h.relayConnected : null;
-        const deathEnabled = hOk ? h.rttDeathEnabled === true : false;
         const pausedByHealth = hOk ? h.inputPausedByHealth === true : false;
         const qualification = hOk ? h.rttQualification : null;
         if (kvm.closed === true) {
@@ -518,13 +517,9 @@ class Bridge {
             // 信号缺失／格式错误／通道未建立 → UNKNOWN；不得据此关闭、不得据此放行。
             out.transportHealth = 'UNKNOWN';
         } else if (misses >= 3) {
-            if (deathEnabled) {
-                out.transportHealth = 'DEAD';
-                out.closeReason = 'health-rtt-timeout'; out.closeRequired = true; out.reasonCode = 'health-rtt-timeout';
-            } else {
-                // 门控关闭：三次超时不判死（UG-T11），只到 SUSPECT。
-                out.transportHealth = 'SUSPECT';
-            }
+            // Missing diagnostics never prove a closed socket, even if a
+            // legacy deployment still supplies rttDeathEnabled=true.
+            out.transportHealth = 'SUSPECT';
         } else if (misses === 2) {
             out.transportHealth = 'SUSPECT';
         } else if (misses === 1) {
@@ -544,10 +539,9 @@ class Bridge {
         // ---- 桌面归约（合同 §三 3.3 六级顺序）----
         let snap = null;
         if (typeof kvm.snapshot === 'function') {
-            try { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); } catch (e) { snap = null; }
+            try { snap = kvm.snapshot({ quietMs: 0 }); } catch (e) { snap = null; }
         }
         const sOk = snap && typeof snap === 'object';
-        const writable = this._liveControlTransport(sess, kvm, h);
         const gen = sOk ? snap.sessionGeneration : null;
         const count = sOk && Number.isInteger(snap.consecutiveRefreshFailures) && snap.consecutiveRefreshFailures >= 0 ? snap.consecutiveRefreshFailures : null;
         const countUnknown = count == null;
@@ -571,12 +565,6 @@ class Bridge {
         } else if (gen == null) {
             // 代次未绑定（GAP-A U-1 未落地）：帧无法归因于本会话 → UNKNOWN，不得判 HEALTHY。
             out.desktopHealth = 'UNKNOWN';
-        } else if (count != null && count >= 2 && !writable) {
-            // Strict mode retains the two-failure cutoff. With both channels
-            // writable a failed full refresh degrades the picture only.
-            out.desktopHealth = 'DEAD';
-            if (!out.closeReason) { out.closeReason = 'refresh-failed'; out.reasonCode = 'refresh-failed'; }
-            out.closeRequired = true;
         } else if (count != null && count >= 1) {
             out.desktopHealth = 'DEGRADED';
         } else if (isStale) {
@@ -590,26 +578,9 @@ class Bridge {
         } else {
             out.desktopHealth = 'HEALTHY';
         }
-        // ---- 输入准入（合同 §四 4.2 九项正向合取；§十二 12.1 计算时点）----
-        // 本构建 controlEnabled=false，故合取结果恒为 false；但须是算出来的
-        // false，不是恒 false（自测须用 controlEnabled=true 的桥实例断言计算逻辑）。
-        const nowMono = monoMs();
-        let screenState = 'unknown';
-        try { screenState = (typeof kvm.screenState === 'function') ? kvm.screenState() : 'unknown'; } catch (e) { screenState = 'unknown'; }
-        const leaseValid = !sess.lease || nowMono <= sess.lease.expiresAtMono;
-        const idleOk = nowMono - sess.lastEffectiveActivityMono < this.cfg.idleTimeoutMs;
-        const absOk = (nowMono - sess.openedAtMono) < this.cfg.maxSessionMs;
-        out.inputAvailable =
-            typeof sess.id === 'string' && sess.id.length > 0 &&           // ① 会话身份
-            Number.isInteger(sess.generation) && sess.generation > 0 &&    // ① 会话代次
-            sess.cancelled === false &&                                    // ② 未撤销
-            !out.closeRequired && this._grantActive(sess) &&
-            (writable || (out.transportHealth === 'HEALTHY' && out.desktopHealth === 'HEALTHY' &&
-                frameComplete && frameFresh && !isStale)) &&
-            this.cfg.controlEnabled === true &&                           // ⑥ 控制已启用
-            this._allowsDesktopInput(sess, kvm, screenState, writable) &&                  // ⑦ 未锁屏且桌面可辨
-            absOk && idleOk && leaseValid &&                                            // ⑧ 未到绝对／空闲期限
-            sess.state === 'live' && sess.inputCancelled === false && !this._closeInFlight; // ⑨ 未关闭／未取消
+        // Display the same authorization and concrete transport result as
+        // dispatch; diagnostic health labels do not become extra gates.
+        out.inputAvailable = !out.closeRequired && this._inputGateCheck(sess, sess.inputEpoch, kvm).ok;
         this._writeAdapterOutput(sess, out);
         return out;
     }
@@ -1537,15 +1508,18 @@ class Bridge {
             decideOpenGrant(grant, { nodeId: sess.nodeId }).allow;
     }
 
-    _liveControlTransport(sess, kvm, health) {
-        if (this.cfg.strictInputHealth === true || this.session !== sess || sess.kvm !== kvm ||
+    _transportUnavailable(kvm) {
+        return !kvm || kvm.closed === true || kvm.ctrlClosed === true ||
+            [kvm.ctrl,kvm.relay].some(ws => ws && (ws.closed === true ||
+                (ws.socket && (ws.socket.destroyed === true || ws.socket.writable === false))));
+    }
+
+    _liveControlTransport(sess, kvm) {
+        if (this.session !== sess || sess.kvm !== kvm ||
             !this._liveGrantHashes.has(sess) || !this._grantActive(sess) ||
-            !kvm || kvm.closed || kvm.ctrlClosed || kvm.paired !== true ||
+            this._transportUnavailable(kvm) || kvm.paired !== true ||
             kvm.sessionGeneration !== sess.generation || !kvm.relay || !kvm.ctrl) return false;
         try {
-            const h = health || kvm.healthSnapshot();
-            if (!h || h.closeReason || h.ctrlConnected !== true || h.relayConnected !== true ||
-                (h.rttDeathEnabled && h.rttMisses >= 3)) return false;
             return [kvm.ctrl, kvm.relay].every(ws => !ws.closed &&
                 (!ws.socket || (!ws.socket.destroyed && ws.socket.writable !== false)));
         } catch { return false; }
@@ -1660,9 +1634,8 @@ class Bridge {
         // authenticated owner from renewing a still-live connection.
         const health = this._unifiedHealthAdapter(sess);
         if (health.closeRequired) this._actOnHealthClose(sess, health);
-        if (health.closeRequired || (!this._liveControlTransport(sess, sess.kvm) &&
-            (health.transportHealth !== 'HEALTHY' || health.desktopHealth !== 'HEALTHY'))) {
-            return this._err(res, 503, 'lease-health-unqualified', { transportHealth: health.transportHealth, desktopHealth: health.desktopHealth });
+        if (health.closeRequired || this._transportUnavailable(sess.kvm)) {
+            return this._err(res, 503, 'lease-transport-unavailable', { transportHealth: health.transportHealth, desktopHealth: health.desktopHealth });
         }
         durationMs = Math.min(durationMs, this.cfg.leaseMaxMs);
         const absoluteRemainingMs = this.cfg.maxSessionMs - (monoMs() - sess.openedAtMono);
@@ -2388,18 +2361,10 @@ class Bridge {
         if (Number.isFinite(this.cfg.maxSessionMs) && nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return { ok: false, reason: 'session-deadline-exceeded' };
         if (sess.lease && Number.isFinite(sess.lease.expiresAtMono) && nowMono > sess.lease.expiresAtMono) return { ok: false, reason: 'session-deadline-exceeded' };
         if (Number.isFinite(this.cfg.idleTimeoutMs) && nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return { ok: false, reason: 'session-deadline-exceeded' };
-        // 5–6. Do not conflate unverified telemetry with a failed
-        // connection. The strict path is kept for legacy or unpaired KVMs.
-        if (kvm && (kvm.closed || kvm.ctrlClosed || (kvm.relay && kvm.relay.closed) || (kvm.ctrl && kvm.ctrl.closed))) return { ok: false, reason: 'transport-unhealthy' };
-        if (sess.transportHealth === 'DEAD' || sess.transportHealth === 'CLOSED') return { ok: false, reason: 'transport-unhealthy' };
-        if (sess.desktopHealth === 'DEAD' || sess.desktopHealth === 'CLOSED') return { ok: false, reason: 'desktop-unhealthy' };
+        // 5–6. Actual closed/unwritable transports cannot send. Telemetry
+        // labels, picture age and failed refresh counts never veto input.
+        if (this._transportUnavailable(kvm)) return { ok: false, reason: 'transport-unhealthy' };
         const writable = this._liveControlTransport(sess, kvm);
-        if (!writable) {
-            if (sess.transportHealth !== 'HEALTHY') return { ok: false, reason: 'transport-unhealthy' };
-            let snap = null;
-            try { snap = (kvm && typeof kvm.snapshot === 'function') ? kvm.snapshot() : null; } catch (e) { snap = null; }
-            if (!snap || snap.desktopHealth !== 'HEALTHY' || snap.frameComplete !== true || snap.frameFresh !== true || snap.stale !== false) return { ok: false, reason: 'desktop-unhealthy' };
-        }
         // 7. input_lock（kvm.inputLocked 三值，§4.4）
         const lock = kvm ? kvm.inputLocked : undefined;
         if (lock === true) return { ok: false, reason: 'input-locked' };
