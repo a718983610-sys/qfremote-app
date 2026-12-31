@@ -1,5 +1,8 @@
 'use strict';
 
+// 分工：这是快速通道权益指南，不是 API 密钥说明书。
+// 密钥说明书只走 server/ext/product-session/api-manual.cjs。两边正文不合并。
+
 function loadGate() {
     try { return require('./fast-lane-gate.js'); }
     catch (e) { return require('../assistbridge/src/fast-lane-gate.js'); }

@@ -87,7 +87,7 @@
 const crypto = require('crypto');
 const { bareNodeId, nodeMatchesId } = require('./lea-channel');
 const permissionSettings = require('../permission-settings');
-const {buildKeyManual} = require('./key-manual');
+const {buildKeyManual, describeManual} = require('./key-manual');
 const {createControlSessions} = require('./control-session');
 
 const BODY_LIMIT = 1024 * 1024; // 执行请求体上限 1MB（信封 params 含文本时用）
@@ -127,7 +127,10 @@ function createLeaRoutes(core, channel, deps) {
   function withGuide(record, permissions = permissionStore.get(record.account_id).settings) {
     const current = describeKey(record);
     const manual = buildKeyManual({record:current, permissions, commands:core.COMMANDS, base:deps.publicOrigin});
-    return {key_id:current.key_id, record:current, permissions, manual};
+    const meta = describeManual({record:current, permissions});
+    return {key_id:current.key_id, record:current, permissions, manual,
+      manualFile: meta.manualFile || null, fingerprint: meta.fingerprint || null,
+      version: meta.version || null, reconstructed: meta.reconstructed === true};
   }
   function handleMe(req, res) {
     const auth = bearerAuth(req, true);
@@ -1080,7 +1083,8 @@ function createLeaRoutes(core, channel, deps) {
     try { core.audit('lea-permission-changed', { account_id: a.user, generation: r.generation, turned_off: r.turnedOff, cancelled_jobs: cancelled }); } catch (e) {}
     return sendJson(res, 200, {
       ok: true, settings: r.settings, generation: r.generation, turned_off: r.turnedOff,
-      cancelled_jobs: cancelled, msg: r.turnedOff ? '已关闭，新操作立即停止，排队任务已取消。' : '已保存，默认全开。',
+      cancelled_jobs: cancelled, stale: true,
+      msg: r.turnedOff ? '已关闭，新操作立即停止，排队任务已取消。' : '已保存，默认全开。',
     });
   }
 
@@ -1156,7 +1160,8 @@ function createLeaRoutes(core, channel, deps) {
       void kickAfterRevoke(out.revoked_key_ids, [out.record.device_scope], a.user, 'key-replaced');
     }
     return sendJson(res, 200, { ok:true, key:out.key, ...withGuide(out.record, permissions),
-      msg:'密钥必须同说明书一起交付。请立即复制保存，关闭后不再明文展示。' });
+      mustDeliverTogether: true,
+      msg:'密钥必须同说明书交付' });
   }
   async function handleListKeys(req, res) {
     const a = await consoleAuth(req, res);

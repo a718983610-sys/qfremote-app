@@ -9050,7 +9050,9 @@ function bindApiPermissions(box, current, invalidateManual) {
     saving = false;
     list.disabled = enable.disabled = !currentSettings;
     if (focus && document.activeElement === document.body) list.querySelector(`[data-perm="${focus}"]`)?.focus({preventScroll:true});
-    out.textContent = ok ? w('权限已保存。请下载更新后的说明书。','Saved. Download the updated guide.')
+    out.textContent = ok ? (response.json && response.json.stale === true
+      ? w('权限已保存。说明书已过期，须重新下载。', 'Saved. The guide has expired and must be downloaded again.')
+      : w('权限已保存。请下载更新后的说明书。', 'Saved. Download the updated guide.'))
       : currentSettings ? w('未收到保存确认，已重新读取当前设置。','Save unconfirmed. Current settings reloaded.')
       : w('暂时无法核对权限，请重新加载。','Settings unavailable. Reload this page.');
   }
@@ -9091,7 +9093,7 @@ Views.apikeys = async function (view) {
   clearApiKeyDelivery();
   view.innerHTML = `<h1 class="pt">${w('API 密钥', 'API keys')}</h1>
     <p class="psub">${w('给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。','An API key gives your AI assistant access to the operations you allow.')}</p>
-    <div class="ak-intro"><b>${w('密钥必须与对应的专属说明书一起交付','Give your AI both the key and its matching guide')}</b>
+    <div class="ak-intro"><b>密钥必须同说明书交付</b>
       <p>${w('把密钥填入可信 AI 的凭据设置，将说明书交给同一个 AI。不要把密钥写进聊天、文档或截图。','Store the key in your trusted AI’s credential settings. Give the guide to that same AI. Keep the key out of chats, documents and screenshots.')}</p>
     </div>
     <div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="${w('正在读取 API 密钥','Loading API keys')}" tabindex="-1"></div></div></div>
@@ -9136,7 +9138,7 @@ Views.apikeys = async function (view) {
         <small>${plan} · ${w('剩余额度','Remaining')} ${quota} · ${w('到期','Expiry')} ${esc(expires)}</small>
         <small>${w('生成于','Created')} ${esc(apiKeyTimestamp(k.created_at))} · ${k.last_used_at === null ? w('未使用过','Never used') : w('最后使用：','Last used ') + esc(apiKeyTimestamp(k.last_used_at))}</small>
       </span><span class="ops">
-        ${canRotate && k.status === 'active' ? `<button type="button" class="btn sm ghost" data-guide="${esc(k.key_id)}">${w('专属说明书','Guide')}</button>` : ''}
+        ${canRotate ? `<button type="button" class="btn sm ghost" data-guide="${esc(k.key_id)}">${w('专属说明书','Guide')}</button>` : ''}
         ${canRotate ? `<button type="button" class="btn sm ghost" data-replace="${esc(k.key_id)}">${w('换钥','Replace')}</button>` : ''}
         ${['active','quota_exhausted'].includes(k.status) ? `<button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>${w('撤销','Revoke')}</button>` : ''}
       </span></div>`;
@@ -9182,7 +9184,7 @@ Views.apikeys = async function (view) {
   const genBtn = $('#ak-gen', box);
   const guide = $('#ak-manual', box);
   const selector = $('#ak-device', box);
-  let records = keys, busy = false, manualTurn = 0;
+  let records = keys, busy = false, manualTurn = 0, savedKey = false, savedManual = false;
   const selected = () => selector?.value || '';
   const planBox = $('#ak-plans', box);
   let orderRequired = false, orderRows = [];
@@ -9293,10 +9295,27 @@ Views.apikeys = async function (view) {
     if (typeof body !== 'string' || !body.includes(record.key_id) || !body.includes(bareApiDevice(record.device_scope)) ||
         /qfr_lea_[A-Za-z0-9_-]{32,}|qfr_ext=[A-Za-z0-9_-]{8,}/.test(body)) return false;
     guide.innerHTML = `<div class="ak-heading"><h3 tabindex="-1">${w('专属说明书','Personal guide')} · ${esc(record.key_id)}</h3>
+      <button type="button" class="btn sm ghost" id="ak-copy-manual">${w('复制说明书','Copy guide')}</button>
       <button type="button" class="btn sm ghost" id="ak-download">${w('下载说明书','Download guide')}</button></div>
       <div class="field"><textarea readonly rows="7" spellcheck="false" autocomplete="off" aria-label="${w('专属说明书正文','Guide text')}"></textarea></div>
       <p role="status" class="fs-13"></p>`;
     $('textarea',guide).value = body;
+    const named = window.QFManual && QFManual.manualFileName
+      ? QFManual.manualFileName(record.account_id || '', bareApiDevice(record.device_scope || ''))
+      : { ok: false };
+    const downloadName = named.ok ? named.name : 'QFRemote-API说明书.md';
+    $('#ak-copy-manual', guide).onclick = async () => {
+      if (!current() || !guide.isConnected) return;
+      const text = $('textarea', guide).value;
+      try {
+        await navigator.clipboard.writeText(text);
+        if (current() && guide.isConnected) $('[role="status"]', guide).textContent = w('已复制说明书。','Guide copied.');
+      } catch {
+        if (!current() || !guide.isConnected) return;
+        $('textarea', guide).select();
+        $('[role="status"]', guide).textContent = w('请手动复制说明书。','Copy the guide manually.');
+      }
+    };
     $('#ak-download', guide).onclick = () => {
       if (!current() || !guide.isConnected) return;
       const a = document.createElement('a');
@@ -9304,7 +9323,7 @@ Views.apikeys = async function (view) {
       try {
         url = URL.createObjectURL(new Blob([body], {type:'text/markdown;charset=utf-8'}));
         a.href = url;
-        a.download = 'QFRemote-API说明书.md';
+        a.download = downloadName;
         document.body.appendChild(a);
         a.click();
         $('[role="status"]', guide).textContent = w('已发起下载，请查看浏览器下载记录。','Download requested. Check your browser’s downloads.');
@@ -9330,7 +9349,7 @@ Views.apikeys = async function (view) {
     const receipt = response?.json;
     if (apiKeyReceipt(response) && receipt.key_id === record.key_id && receipt.record?.key_id === record.key_id &&
         receipt.record.account_id === owner && receipt.record.device_scope === record.device_scope &&
-        receipt.record.status === 'active' && showGuide(record, receipt.manual)) {
+        receipt.record.status === record.status && !Object.hasOwn(receipt, 'key') && showGuide(record, receipt.manual)) {
       $('h3', guide).focus();
     } else {
       toast(w('未能核对当前密钥的说明书，请刷新列表。','Guide unavailable. Refresh the key list.'), 'err');
@@ -9379,6 +9398,8 @@ Views.apikeys = async function (view) {
     updateTarget();
     invalidateManual();
     clearApiKeyDelivery();
+    savedKey = false;
+    savedManual = false;
     outEl.textContent = w('正在生成…','Generating…');
     const payload = device ? { device_id: device } : {};
     if (replaceId) payload.replace_key_id = replaceId;
@@ -9394,12 +9415,16 @@ Views.apikeys = async function (view) {
         apiKeyDevice(record.device_scope) && (!device || bareApiDevice(record.device_scope) === bareApiDevice(device))) {
       outEl.textContent = w('已生成密钥，请先保存到可信凭据设置。','Key created. Save it in your credential settings.');
       if (selector && device) selector.value = devices.find(d => bareApiDevice(d.device_id) === bareApiDevice(device))?.device_id || '';
-      newEl.innerHTML = `<div class="note warn mt-12">${w('只显示一次，请与下方专属说明书一起交付。','Shown once. Use with the guide below.')}</div>
+      newEl.innerHTML = `<div class="note warn mt-12">密钥必须同说明书交付</div>
         <p>${esc(record.key_id)} · <bdi>${esc(record.device_scope)}</bdi></p>
         <div class="field mt-8"><input type="password" autocomplete="off" spellcheck="false" aria-label="${w('本次生成的密钥','One-time key')}" readonly id="ak-plain"></div>
         <div class="flex-row"><button type="button" class="btn sm" id="ak-copy">${w('复制密钥','Copy key')}</button>
           <button type="button" class="btn sm ghost" id="ak-reveal">${w('显示','Show')}</button>
-          <button type="button" class="btn sm ghost" id="ak-hide">${w('已保存，清除密钥','Saved, clear key')}</button></div>`;
+          <button type="button" class="btn sm ghost" id="ak-hide">${w('已保存，清除密钥','Saved, clear key')}</button>
+          <button type="button" class="btn sm ghost" id="ak-saved-key">我已保存密钥</button>
+          <button type="button" class="btn sm ghost" id="ak-saved-manual">我已保存说明书</button>
+          <button type="button" class="btn sm" id="ak-close-delivery">关闭</button></div>
+        <p id="ak-delivery" role="status" class="fs-13"></p>`;
       const plain = $('#ak-plain', newEl);
       plain.value = secret;
       const reveal = $('#ak-reveal',newEl);
@@ -9410,9 +9435,15 @@ Views.apikeys = async function (view) {
         reveal.textContent = visible ? w('显示','Show') : w('隐藏','Hide');
       };
       $('#ak-hide',newEl).onclick = () => {
+        savedKey = true;
+        const gate = window.QFManual && QFManual.confirmDelivery
+          ? QFManual.confirmDelivery({ savedKey: true, savedManual: savedManual })
+          : { ok: savedManual === true, missing: savedManual ? [] : ['说明书'] };
         plain.value = '';
         newEl.replaceChildren();
-        outEl.textContent = w('已清除本页密钥。','Key cleared from this page.');
+        outEl.textContent = gate.ok
+          ? w('已清除本页密钥。','Key cleared from this page.')
+          : ('MUST_DELIVER_TOGETHER 缺：' + (gate.missing || ['说明书']).join('、'));
         if (current()) genBtn.focus();
       };
       const copy = $('#ak-copy',newEl);
@@ -9429,6 +9460,29 @@ Views.apikeys = async function (view) {
           toast(w('请手动复制选中的密钥。','Copy the selected key manually.'),'err');
         }
       };
+      const paintDelivery = () => {
+        const gate = window.QFManual && QFManual.confirmDelivery
+          ? QFManual.confirmDelivery({ savedKey: savedKey, savedManual: savedManual })
+          : (savedKey && savedManual
+            ? { ok: true, code: 'BOTH_SAVED', missing: [] }
+            : { ok: false, code: 'MUST_DELIVER_TOGETHER', missing: [].concat(savedKey ? [] : ['密钥'], savedManual ? [] : ['说明书']) });
+        const slot = $('#ak-delivery', newEl);
+        if (slot) slot.textContent = gate.ok ? '两件都已确认保存。' : ('MUST_DELIVER_TOGETHER 缺：' + gate.missing.join('、'));
+        return gate;
+      };
+      $('#ak-saved-key', newEl).onclick = () => { if (!current()) return; savedKey = true; paintDelivery(); };
+      $('#ak-saved-manual', newEl).onclick = () => { if (!current()) return; savedManual = true; paintDelivery(); };
+      $('#ak-close-delivery', newEl).onclick = () => {
+        if (!current()) return;
+        const gate = paintDelivery();
+        if (!gate.ok) return;
+        plain.value = '';
+        newEl.replaceChildren();
+        guide.replaceChildren();
+        outEl.textContent = '两件都已确认保存。';
+        if (current()) genBtn.focus();
+      };
+      paintDelivery();
       invalidateManual();
       if (!showGuide(record, response.json.manual)) {
         guide.textContent = w('说明书未确认，请在密钥列表重试下载。','Guide unavailable. Try again from My keys.');

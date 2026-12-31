@@ -85,7 +85,19 @@ function commandsFor(row, baseUrl = process.env.QFR_PUBLIC_ORIGIN || DEFAULT_PUB
 
 function manualFor(row, baseUrl) {
   const commands = commandsFor(row, baseUrl);
-  return [
+  let prefix = '';
+  try {
+    const built = require('../ext/product-session/api-manual.cjs').buildManual({
+      account: row.account,
+      deviceId: row.deviceId,
+      id: row.id,
+      quotaSource: 'NO_TABLE',
+    });
+    if (built && built.ok && typeof built.manual === 'string') prefix = built.manual;
+  } catch (e) { prefix = ''; }
+  // Curl block stays as a transport appendix. The spec text is the prefix.
+  // Bot tests match 设备： and QFR_BASE in this appendix.
+  return prefix + [
     'QFRemote API 专属说明书',
     '账号：' + row.account,
     '设备：' + row.deviceId,

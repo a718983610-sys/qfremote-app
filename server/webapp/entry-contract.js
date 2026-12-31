@@ -64,39 +64,26 @@
   }
 
   function buildManual(input) {
-    input = input || {};
-    var account = norm(input.account);
-    var deviceId = String(input.deviceId || '').trim();
-    if (!account || !deviceId) return { ok: false, code: 'VALIDATION' };
-    var cmds = Array.isArray(input.commands) && input.commands.length ? input.commands : COMMANDS.slice();
-    var lines = [
-      'QFRemote API 专属说明书',
-      '账号：' + account,
-      'device_id：' + deviceId,
-      '密钥编号：' + String(input.id || ''),
-      '这份说明书只对上面这一对账号和设备有效。换账号或换设备要重新生成。',
-      '完整命令清单：'
-    ];
-    cmds.forEach(function (c) { lines.push('- ' + c); });
-    // Iron rule: the manual never contains the key plaintext, at generation
-    // or on re-download. input.secret is deliberately ignored even if a
-    // caller passes it; the secret travels once in the generate response
-    // `secret` field, separately from this manual.
-    lines.push('说明书不含密钥明文。密钥只在生成响应里单独交付一次，请立即保存；把密钥和这份说明书一起交给 AI。再次下载的说明书同样不含密钥。');
-    lines.push('权限开关绑在这把密钥上，在 API 设置里逐项开关或一键全开，默认全开，改完立即生效。额度与 Pro 也绑在这把密钥上。');
-    lines.push('换钥步骤：');
-    lines.push('1. 旧密钥过期或额度用完时，停止把这把旧密钥交给 AI。');
-    lines.push('2. 在当前账号购买新密钥并重新绑定生成。说明书按新密钥自动重写，device_id 仍是这台已绑定电脑，旧密钥不恢复权益。');
-    lines.push('3. 把新密钥和新说明书一起交给 AI。AI 关闭旧密钥，改用新密钥重连。');
-    lines.push('4. 额度按新密钥重算。权限和设备绑定从旧密钥迁过来，不用重新绑机，不用配对。');
-    lines.push('5. 旧密钥一旦换下或撤销，立即失效。');
-    var manual = lines.join('\n');
+    // Node calls the one canonical writer. The browser copy of this file
+    // does not compose a second manual; the console loads api-manual.js.
+    var canonical = null;
+    try {
+      canonical = typeof require === 'function' ? require('../ext/product-session/api-manual.cjs') : null;
+    } catch (e) { canonical = null; }
+    if (!canonical || typeof canonical.buildManual !== 'function') {
+      return { ok: false, code: 'MANUAL_CANONICAL_UNAVAILABLE', manual: '', containsSecret: false };
+    }
+    var built = canonical.buildManual(input || {});
+    if (!built.ok) return built;
     return {
       ok: true,
-      manual: manual,
-      deviceId: deviceId,
-      commands: cmds.slice(),
-      containsSecret: false
+      manual: built.manual,
+      deviceId: String((input || {}).deviceId || '').trim(),
+      commands: canonical.COMMANDS.slice(),
+      containsSecret: false,
+      fileName: built.fileName,
+      fingerprint: built.fingerprint,
+      reconstructed: true
     };
   }
 

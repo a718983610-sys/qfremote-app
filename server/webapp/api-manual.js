@@ -1,0 +1,1 @@
+../ext/product-session/api-manual.cjs
