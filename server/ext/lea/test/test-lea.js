@@ -968,11 +968,13 @@ const mockChannel = {
     bearerHeaders(g6.key),
     { device_id: DEV, command: 'sys.info', params: {} });
   t('路由 execute 缺 Idempotency-Key → 400', r.code === 400);
-  // FIX1：派生步级键 helper（与路由同款算法：基础键 + '-' + 步号 + '-' + 步指纹前 12 位）。
+  // FIX1：派生步级键 helper（与路由同款算法：基础键 + '-' + 步号 + '-' + 步指纹前 12 位；
+  // 步指纹绑定 device_id，770 GAP-FIX 设备绑定口径，测试须与生产同款）。
   function stepKeyFor(base, i, step) {
-    return base + '-' + (i + 1) + '-' + crypto.createHash('sha256').update(JSON.stringify(step)).digest('hex').slice(0, 12);
+    return base + '-' + (i + 1) + '-' + crypto.createHash('sha256').update(JSON.stringify({ device_id: DEV, step })).digest('hex').slice(0, 12);
   }
-  function stepFpOf(step) { return crypto.createHash('sha256').update(JSON.stringify(step)).digest('hex'); }
+  function stepFpOf(step) { return crypto.createHash('sha256').update(JSON.stringify({ device_id: DEV, step })).digest('hex'); }
+  function stepsFpOf(steps) { return crypto.createHash('sha256').update(JSON.stringify({ device_id: DEV, steps })).digest('hex'); }
   // batches 成功
   r = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-1' }),
@@ -1002,7 +1004,7 @@ const mockChannel = {
   t('H13 含失败步的批次终态 FAILED', rh.code === 200 && rh.obj.status === 'FAILED');
   // H13（DS 复查）：UNKNOWN 重试时 steps 指纹不一致 → 步级缓存不复用
   const fpSteps = [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }];
-  const fpMatch = crypto.createHash('sha256').update(JSON.stringify(fpSteps)).digest('hex');
+  const fpMatch = stepsFpOf(fpSteps);
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp', { status: 'UNKNOWN', job_id: 'job_fp', steps_fp: 'different-fingerprint' }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 0, fpSteps[0]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 1, fpSteps[1]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[1]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
@@ -1063,7 +1065,7 @@ const mockChannel = {
   core.grantMuse(USER, 'owner', { dangerous: true });
   const gDg2 = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
   const dgSteps = [{ command: 'sys.info', params: {} }, { command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v1' } }];
-  const dgStepsFp = crypto.createHash('sha256').update(JSON.stringify(dgSteps)).digest('hex');
+  const dgStepsFp = stepsFpOf(dgSteps);
   core.idemRecord(USER, gDg2.record.key_id, 'route-batch-dg', { status: 'UNKNOWN', job_id: 'job_dg', steps_fp: dgStepsFp, dangerous: true }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, gDg2.record.key_id, stepKeyFor('route-batch-dg', 0, dgSteps[0]), { status: 'SUCCEEDED', job_id: 'job_dg', step_fp: stepFpOf(dgSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   core.idemRecord(USER, gDg2.record.key_id, stepKeyFor('route-batch-dg', 1, dgSteps[1]), { status: 'UNKNOWN', job_id: 'job_dg', step_fp: stepFpOf(dgSteps[1]) }, core.IDEM_NS.STEP);
@@ -1075,7 +1077,7 @@ const mockChannel = {
   t('FIX1 危险 UNKNOWN 重试不下发任何步骤', businessDispatches().length === dispBeforeDg);
   // (e) UNKNOWN 批次换 steps（含危险步）重试 → 整批 409 拒绝，不下发。
   const dg2OldSteps = [{ command: 'sys.info', params: {} }, { command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v1' } }];
-  core.idemRecord(USER, gDg2.record.key_id, 'route-batch-dg2', { status: 'UNKNOWN', job_id: 'job_dg2', steps_fp: crypto.createHash('sha256').update(JSON.stringify(dg2OldSteps)).digest('hex'), dangerous: true }, core.IDEM_NS.BATCH);
+  core.idemRecord(USER, gDg2.record.key_id, 'route-batch-dg2', { status: 'UNKNOWN', job_id: 'job_dg2', steps_fp: stepsFpOf(dg2OldSteps), dangerous: true }, core.IDEM_NS.BATCH);
   const dispBeforeDg2 = businessDispatches().length;
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(gDg2.key), { 'idempotency-key': 'route-batch-dg2' }),
