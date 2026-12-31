@@ -21,8 +21,16 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
     assert.equal(rebind.status,200);
     Object.defineProperty(state,'now',{get:Date.now});
     const {key}=await issue();
-    const events=[];
-    const client=createClient({baseUrl,apiKey:key,onState:ev=>events.push(ev.state)});
+    const events=[],httpStatuses={},resources=[],sessionChanges=[],inputFailures=[];
+    let streamBytes=0,lastGeneration=0;
+    const client=createClient({baseUrl,apiKey:key,onState:ev=>events.push(ev.state),fetchImpl:async(url,options)=>{
+      const response=await fetch(url,options);
+      const kind=url.split('/').at(-1).split('?')[0]+':'+response.status;
+      httpStatuses[kind]=(httpStatuses[kind]||0)+1;
+      if(!url.endsWith('/control/stream')||!response.ok)return response;
+      return new Response(response.body.pipeThrough(new TransformStream({transform(chunk,out){streamBytes+=chunk.byteLength;out.enqueue(chunk);}})),
+        {headers:response.headers,status:response.status});
+    }});
     let leases=0;
     const lease=link.lease;
     link.lease=async s=>{leases++;return lease(s);};
@@ -35,7 +43,7 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
     const firstSession=b.session.id;
     const firstNode=b.session.nodeId;
     let count=0,attempts=0,firstFrameMs=null,largestGapMs=0,lastAt=null;
-    let producer,tick,stats,stopping=false;
+    let producer,tick,stats,stopping=false,hostRestart;
     const intervals=[];
     const watch=(async()=>{
       for await (const frame of client.frames()) {
@@ -51,13 +59,24 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
     const phase=performance.now();
     function produce(){
       if(stopping) return;
+      if(b.session&&b.session.generation!==lastGeneration){lastGeneration=b.session.generation;sessionChanges.push({elapsedMs:performance.now()-phase,generation:lastGeneration});}
       b.session?.kvm?._feedBinary(changingTile());
       producer=setTimeout(produce,Math.max(0,phase+(++attempts)*1000/fps-performance.now()));
     }
     try {
       produce();
       tick=setInterval(()=>b._tick(),duration>=1800000?10000:100);
-      stats=setInterval(()=>console.log(JSON.stringify({elapsedMs:Math.round(performance.now()-phase),count,leases,largestGapMs})),60000);
+      stats=setInterval(()=>{
+        const memory=process.memoryUsage(),cpu=process.cpuUsage();
+        const row={elapsedMs:Math.round(performance.now()-phase),count,leases,largestGapMs,streamBytes,
+          rssBytes:memory.rss,heapUsedBytes:memory.heapUsed,cpuUserUs:cpu.user,cpuSystemUs:cpu.system};
+        resources.push(row);console.log(JSON.stringify(row));
+      },60000);
+      if(duration>=2160000)hostRestart=setTimeout(()=>{
+        // Simulate host transport/process loss only after the natural 30m
+        // absolute rollover, so the test cannot shorten away that boundary.
+        void b._closeSession('simulated-host-process-restart');
+      },1920000);
       await delay(Math.min(600,duration/5));
       const sendAt=performance.now();
       const firstInput=await client.input({kind:'key',code:65});
@@ -72,7 +91,8 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
         if (!b.session || b.session.state!=='live' || b._sessionDeadlines(b.session).absoluteRemainingMs<2000) continue;
         const probe=performance.now();
         const response=await client.input({kind:'move',x:3,y:5});
-        assert.equal(response.status,202,JSON.stringify(response.json));
+        assert.equal(response.json.hostAck,false,'picture echo never becomes host execution evidence on this fixture');
+        if(response.status!==202)inputFailures.push({elapsedMs:performance.now()-phase,status:response.status,code:response.json?.code});
         intervals.push(performance.now()-probe);
       }
       await delay(Math.max(1,duration-(performance.now()-phase)));
@@ -89,6 +109,7 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
       clearTimeout(producer);
       clearInterval(tick);
       clearInterval(stats);
+      clearTimeout(hostRestart);
       await client.close();
       await watch;
     }
@@ -99,5 +120,6 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
     console.log(JSON.stringify({fixture:true,automaticGrant:true,actualHost:false,nativeVideo:false,duration,elapsedMs,fps:count*1000/elapsedMs,
       count,leases,connectMs,firstFrameMs,largestGapMs,transportAcceptedMs:intervals,
       samples:intervals.length,p50:q(.5),p95:q(.95),p99:q(.99),maxMs:q(1),
-      reconnects:events.filter(v=>v==='reconnecting').length,manualClose:true}));
+      reconnects:events.filter(v=>v==='reconnecting').length,manualClose:true,streamBytes,httpStatuses,resources,sessionChanges,inputFailures}));
+    assert.deepEqual(inputFailures,[],'all distinct input probes must succeed; ambiguous outcomes were never replayed');
 });
