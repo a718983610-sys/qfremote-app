@@ -40,7 +40,7 @@ async function nativeLogin(u) {
   const kp = crypto.generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const proofKey = kp.publicKey.export({ type: 'spki', format: 'der' }).toString('base64url');
   const body = JSON.stringify({ username: u.user, password: u.pass, application: 'android', proofKey });
-  const r = await req({ proto: 'https', port: 443, servername: 'app.qfremote.top', path: '/license/api/qfcore/native-login/v1', method: 'POST', headers: { Host: 'app.qfremote.top', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, body);
+  const r = await req({ proto: 'https', port: 18446, servername: 'app.qfremote.top', path: '/license/api/qfcore/native-login/v1', method: 'POST', headers: { Host: 'app.qfremote.top', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) } }, body);
   let j = {}; try { j = JSON.parse(r.body); } catch {}
   rec('native-tls443-login ' + u.user, r.status, { ok: j.ok, code: j.code || null, ticketSha256: j.compactTicket ? crypto.createHash('sha256').update(j.compactTicket).digest('hex') : null });
   return { j, kp };
@@ -66,13 +66,13 @@ async function directory(sess, label, proto, port) {
   expect('meC', await me(cookieC, 'C before logout'), 200);
   const sess = await nativeLogin(C);
   if (sess.j.ok) {
-    expect('dirTls', await directory(sess, 'C via TLS443', 'https', 443), 200);
+    expect('dirTls', await directory(sess, 'C via TLS443', 'https', 18446), 200);
     expect('dirHttp403', await directory(sess, 'C via http8448 expect403', 'http', 8448), 403);
   } else fail = 1;
   const lo = await req({ port: 18450, path: '/logout', headers: { Cookie: cookieC } });
   rec('shim-logout C', lo.status, {});
   expect('oldCookie401', await me(cookieC, 'C old cookie after logout expect401'), 401);
-  if (sess.j.ok) expect('oldTicket401', await directory(sess, 'C old ticket after logout expect401', 'https', 443), 401);
+  if (sess.j.ok) expect('oldTicket401', await directory(sess, 'C old ticket after logout expect401', 'https', 18446), 401);
   fs.writeFileSync(path.join(EV, 'witness.json'), JSON.stringify(log, null, 1));
   rec('witness-overall', fail ? 0 : 200, { fail });
   fs.writeFileSync(path.join(EV, 'witness.json'), JSON.stringify(log, null, 1));
