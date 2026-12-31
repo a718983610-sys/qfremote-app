@@ -53,21 +53,73 @@ B_PASS=$(python3 -c "import json;print(json.load(open('$S/accounts.json'))['B'][
 adb wait-for-device
 adb shell getprop ro.build.version.release > "$EV/device.txt"
 adb shell getprop ro.product.model >> "$EV/device.txt"; cat "$EV/device.txt"
-# --- trust: root, hosts, system CA (Android 14 APEX conscrypt) ---
+# --- trust: isolated CA into emulator system store (CI only) ---
+# Route A (primary): -writable-system + adb remount + reboot, then push CA
+# and hosts straight into the writable /system overlay (visible in every
+# mount namespace, correct labels). Dart HttpClient on Android loads
+# /system/etc/security/cacerts; Java/Conscrypt loads the APEX store, which
+# the test-build networkSecurityConfig covers for app.qfremote.top.
+# Route B (belt): bind a /data copy of APEX cacerts+CA over both cacerts
+# paths inside zygote namespaces (source on /data is visible there; a tmpfs
+# mounted in the shell namespace is NOT, mounts are private).
 adb root > "$EV/adb-root.txt" 2>&1 || true; sleep 3; adb wait-for-device
-adb remount > "$EV/adb-remount.txt" 2>&1 || true
+adb remount > "$EV/adb-remount.txt" 2>&1 || true; cat "$EV/adb-remount.txt"
 printf '127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 app.qfremote.top\n' > /tmp/gate1ci-hosts
-adb push /tmp/gate1ci-hosts /data/local/tmp/hosts > "$EV/hosts-push.txt" 2>&1
-adb shell 'nsenter -t 1 -m -- mount --bind /data/local/tmp/hosts /system/etc/hosts; cat /system/etc/hosts' > "$EV/hosts.txt" 2>&1 || true
-cat "$EV/hosts.txt"
 HASH=$(openssl x509 -inform PEM -subject_hash_old -in "$S/ca.pem" | head -1)
 cp "$S/ca.pem" "/tmp/$HASH.0"
+adb push /tmp/gate1ci-hosts /data/local/tmp/hosts > "$EV/hosts-push.txt" 2>&1
 adb push "/tmp/$HASH.0" "/data/local/tmp/$HASH.0" > "$EV/ca-push.txt" 2>&1
-adb shell "mkdir -p /data/local/tmp/cacerts && cp /apex/com.android.conscrypt/cacerts/* /data/local/tmp/cacerts/ 2>/dev/null; cp /data/local/tmp/$HASH.0 /data/local/tmp/cacerts/ && chmod 644 /data/local/tmp/cacerts/* && chown root:root /data/local/tmp/cacerts/* && nsenter -t 1 -m -- mount -t tmpfs tmpfs /apex/com.android.conscrypt/cacerts && cp /data/local/tmp/cacerts/* /apex/com.android.conscrypt/cacerts/ && chmod 644 /apex/com.android.conscrypt/cacerts/* && ls /apex/com.android.conscrypt/cacerts/ | grep $HASH" > "$EV/ca-inject.txt" 2>&1 || true
+if grep -qi 'reboot' "$EV/adb-remount.txt"; then
+  log "remount needs reboot; rebooting emulator"
+  adb reboot || true
+  adb wait-for-device
+  for i in $(seq 1 60); do
+    [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 5
+  done
+  log "boot_completed after reboot"
+  adb root >> "$EV/adb-root.txt" 2>&1 || true; sleep 3; adb wait-for-device
+  adb remount >> "$EV/adb-remount.txt" 2>&1 || true; cat "$EV/adb-remount.txt"
+fi
+cat > /tmp/gate1ci-ca.sh <<'EOS'
+#!/system/bin/sh
+HASH=$1
+set -x
+id; getenforce
+ls -Zd /apex/com.android.conscrypt/cacerts /system/etc/security/cacerts
+readlink /system/etc/security/cacerts || true
+ls /apex/com.android.conscrypt/cacerts | wc -l
+# Route A: direct into writable /system overlay
+cp /data/local/tmp/hosts /system/etc/hosts; echo hosts_cp_rc=$?
+cp /data/local/tmp/$HASH.0 /system/etc/security/cacerts/$HASH.0; echo ca_cp_rc=$?
+chmod 644 /system/etc/hosts /system/etc/security/cacerts/$HASH.0
+chown root:root /system/etc/hosts /system/etc/security/cacerts/$HASH.0
+chcon u:object_r:system_file:s0 /system/etc/hosts /system/etc/security/cacerts/$HASH.0 || true
+ls -lZ /system/etc/security/cacerts/$HASH.0; echo system_ls_rc=$?
+cat /system/etc/hosts
+# Route B: /data copy bound into zygote namespaces over APEX + system paths
+rm -rf /data/local/tmp/ca-copy; mkdir -p /data/local/tmp/ca-copy
+cp /apex/com.android.conscrypt/cacerts/* /data/local/tmp/ca-copy/
+cp /data/local/tmp/$HASH.0 /data/local/tmp/ca-copy/
+chown -R root:root /data/local/tmp/ca-copy; chmod 755 /data/local/tmp/ca-copy; chmod 644 /data/local/tmp/ca-copy/*
+chcon -R u:object_r:system_file:s0 /data/local/tmp/ca-copy || true
+for NAME in zygote zygote64; do
+  for Z in $(pidof $NAME); do
+    echo "bind cacerts into $NAME pid=$Z"
+    nsenter --mount=/proc/$Z/ns/mnt -- /bin/mount --bind /data/local/tmp/ca-copy /apex/com.android.conscrypt/cacerts; echo apex_bind_rc=$?
+    nsenter --mount=/proc/$Z/ns/mnt -- /bin/mount --bind /data/local/tmp/ca-copy /system/etc/security/cacerts; echo system_bind_rc=$?
+    nsenter --mount=/proc/$Z/ns/mnt -- ls /apex/com.android.conscrypt/cacerts/$HASH.0; echo zygote_ls_rc=$?
+    nsenter --mount=/proc/$Z/ns/mnt -- cat /system/etc/hosts; echo zygote_hosts_rc=$?
+  done
+done
+ls /apex/com.android.conscrypt/cacerts/$HASH.0; echo shell_apex_ls_rc=$?
+EOS
+adb push /tmp/gate1ci-ca.sh /data/local/tmp/gate1ci-ca.sh >> "$EV/ca-push.txt" 2>&1
+adb shell "sh /data/local/tmp/gate1ci-ca.sh $HASH" > "$EV/ca-inject.txt" 2>&1 || true
 cat "$EV/ca-inject.txt"
-grep -q "$HASH" "$EV/ca-inject.txt" && verdict ca-injected 1 "$HASH" || verdict ca-injected 0 "$HASH"
+if grep -qE 'system_ls_rc=0|zygote_ls_rc=0' "$EV/ca-inject.txt"; then verdict ca-injected 1 "$HASH"; else verdict ca-injected 0 "$HASH"; fi
+cp "$EV/ca-inject.txt" "$EV/hosts.txt"
 adb shell ping -c1 -W3 app.qfremote.top > "$EV/ping.txt" 2>&1 || true; cat "$EV/ping.txt"
-adb shell "toybox wget -qO- https://app.qfremote.top/health; echo rc=$?" > "$EV/wget-health.txt" 2>&1 || true; cat "$EV/wget-health.txt"
+adb shell "toybox wget -qO- https://app.qfremote.top/health; echo rc=\$?" > "$EV/wget-health.txt" 2>&1 || true; cat "$EV/wget-health.txt"
 # --- install + launch ---
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 OUT=$(adb install apks/gate1ci.apk 2>&1); echo "$OUT" | tee "$EV/install.txt"
@@ -76,6 +128,13 @@ adb logcat -c || true
 adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 12
 for i in 1 2 3; do uidump anr-check; if grep -q "isn't responding" "$EV/ui-anr-check-texts.txt"; then tap_text '^Wait$' anr-wait || true; sleep 5; adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 10; else break; fi; done
 shot 01-first; uidump 01-first
+APPPID=$(adb shell pidof "$PKG" | tr -d '\r' | awk '{print $1}')
+echo "apppid=$APPPID" | tee "$EV/app-namespace.txt"
+adb shell "ls /proc/$APPPID/root/apex/com.android.conscrypt/cacerts/$HASH.0; echo app_apex_ls_rc=\$?; ls /proc/$APPPID/root/system/etc/security/cacerts/$HASH.0; echo app_system_ls_rc=\$?; cat /proc/$APPPID/root/system/etc/hosts" >> "$EV/app-namespace.txt" 2>&1 || true
+cat "$EV/app-namespace.txt"
+grep -qE 'app_(apex|system)_ls_rc=0' "$EV/app-namespace.txt" && verdict ca-in-app-namespace 1 "pid=$APPPID" || verdict ca-in-app-namespace 0 "pid=$APPPID"
+if grep -q '重新登录' "$EV/ui-01-first-texts.txt" && ! grep -q '连接服务暂时无法核对' "$EV/ui-01-first-texts.txt"; then
+  verdict gateway-marker-ok 1 ""; else verdict gateway-marker-ok 0 "see ui-01-first-texts"; fi
 # --- login A ---
 login_ui "$A_USER" "$A_PASS" 02-a
 if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-02-a-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-02-a-after-texts.txt"; then
@@ -90,12 +149,12 @@ if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-04-b-after-t
 tap_text '退出登录' 05-logout-b || tap_text '退出并返回登录' 05-logout-b2 || true
 sleep 5; shot 05-after-logout-b; uidump 05-after-logout-b
 # --- offline: login attempt must fail honestly ---
-adb shell svc wifi disable; adb shell svc data disable; sleep 3
+adb shell svc wifi disable; adb shell svc data disable; adb shell 'iptables -A OUTPUT -d 10.0.2.2 -p tcp --dport 443 -j DROP; iptables -L OUTPUT -n' > "$EV/offline-iptables.txt" 2>&1; cat "$EV/offline-iptables.txt"; sleep 3
 login_ui "$A_USER" "$A_PASS" 06-offline
 if grep -qE '退出登录' "$EV/ui-06-offline-after-texts.txt"; then verdict offline-no-fake-login 0 "logged in offline?!";
 else verdict offline-no-fake-login 1 "texts=$(tr '\n' ' ' < "$EV/ui-06-offline-after-texts.txt" | head -c 300)"; fi
 # --- back online: login A recovers ---
-adb shell svc wifi enable; adb shell svc data enable; sleep 8
+adb shell 'iptables -D OUTPUT -d 10.0.2.2 -p tcp --dport 443 -j DROP' || true; adb shell svc wifi enable; adb shell svc data enable; sleep 8
 adb shell am force-stop "$PKG"; sleep 2
 adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 12
 for i in 1 2 3; do uidump anr-check2; if grep -q "isn't responding" "$EV/ui-anr-check2-texts.txt"; then tap_text '^Wait$' anr-wait2 || true; sleep 5; adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 10; else break; fi; done

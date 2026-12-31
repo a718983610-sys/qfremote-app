@@ -91,6 +91,37 @@ jobs:
             printf 'keyPassword=%s\n' "$KEY_PASSWORD"
             printf 'keyAlias=%s\n' "$KEY_ALIAS"
             printf 'storeFile=qfremote-release.jks\n'; } > android/key.properties
+          # Isolated-build variant only (staged tree, never committed):
+          # networkSecurityConfig trusting this run's isolated CA for
+          # app.qfremote.top, covering Java/WebView stacks. Dart HttpClient
+          # uses the system store injected in the emulator (gate1ci-ui.sh).
+          mkdir -p android/app/src/main/res/xml android/app/src/main/res/raw
+          cp "$GATE1CI_STACK/ca.pem" android/app/src/main/res/raw/gate1_ca.pem
+          cat > android/app/src/main/res/xml/network_security_config.xml <<'XML'
+          <?xml version="1.0" encoding="utf-8"?>
+          <network-security-config>
+              <domain-config cleartextTrafficPermitted="false">
+                  <domain includeSubdomains="false">app.qfremote.top</domain>
+                  <trust-anchors>
+                      <certificates src="@raw/gate1_ca" />
+                      <certificates src="system" />
+                  </trust-anchors>
+              </domain-config>
+          </network-security-config>
+          XML
+          python3 - <<'PYEOF'
+          from pathlib import Path
+          m = Path('android/app/src/main/AndroidManifest.xml')
+          t = m.read_text()
+          old = 'android:usesCleartextTraffic="false">'
+          new = ('android:usesCleartextTraffic="false"\n'
+                 '        android:networkSecurityConfig="@xml/network_security_config">')
+          assert t.count(old) == 1, t.count(old)
+          m.write_text(t.replace(old, new))
+          print('nsc manifest ok')
+          PYEOF
+          sha256sum "$GATE1CI_STACK/ca.pem" android/app/src/main/res/raw/gate1_ca.pem \
+            | tee "$GITHUB_WORKSPACE/gate1-evidence/nsc-variant.txt"
           flutter pub get --enforce-lockfile
           cd android
           python3 - <<'PY'
