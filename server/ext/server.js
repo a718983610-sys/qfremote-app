@@ -2491,6 +2491,7 @@ function createExtServer(productConfig, nativeConfig, touchReceiptPorts, nativeL
         headersTimeout: 5000, requestTimeout: 10000, maxHeaderSize: 8192 };
       server.nativeTlsServer = https.createServer(tlsOpts, (req, res) => {
         const pathname = (req.url || '').split('?')[0];
+        res.on('finish', () => log({ ev: 'native-tls-request', method: req.method, path: pathname, status: res.statusCode }));
         if (pathname === '/health') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ ok: true, code: 'LIVE' })); }
         if (pathname !== '/license/api/qfcore/native/v1' &&
             pathname !== '/license/api/qfcore/native-login/v1' &&

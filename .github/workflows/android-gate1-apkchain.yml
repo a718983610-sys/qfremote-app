@@ -14,6 +14,7 @@ on:
       - '.github/scripts/gate1ci-*.sh'
       - '.github/scripts/gate1ci-*.cjs'
       - 'android-app/lib/ui/product_native_page.dart'
+      - 'server/ext/server.js'
 
 permissions:
   contents: read
@@ -173,6 +174,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -writable-system -dns-server 10.0.2.2
           script: bash .github/scripts/gate1ci-ui.sh
+      - name: UI后诊断见证 (A/B原生登录)
+        if: always()
+        run: node .github/scripts/gate1ci-post.cjs || true
       - name: 上传证据
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
