@@ -70,7 +70,8 @@ adb uninstall "$PKG" >/dev/null 2>&1 || true
 OUT=$(adb install apks/gate1ci.apk 2>&1); echo "$OUT" | tee "$EV/install.txt"
 echo "$OUT" | grep -qx Success && verdict clean-install 1 "" || verdict clean-install 0 "$OUT"
 adb logcat -c || true
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 12
+for i in 1 2 3; do uidump anr-check; if grep -q "isn't responding" "$EV/ui-anr-check-texts.txt"; then tap_text '^Wait$' anr-wait || true; sleep 5; adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 10; else break; fi; done
 shot 01-first; uidump 01-first
 # --- login A ---
 login_ui "$A_USER" "$A_PASS" 02-a
@@ -93,7 +94,8 @@ else verdict offline-no-fake-login 1 "texts=$(tr '\n' ' ' < "$EV/ui-06-offline-a
 # --- back online: login A recovers ---
 adb shell svc wifi enable; adb shell svc data enable; sleep 8
 adb shell am force-stop "$PKG"; sleep 2
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 12
+adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 12
+for i in 1 2 3; do uidump anr-check2; if grep -q "isn't responding" "$EV/ui-anr-check2-texts.txt"; then tap_text '^Wait$' anr-wait2 || true; sleep 5; adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1; sleep 10; else break; fi; done
 shot 07-recovered-first; uidump 07-recovered-first
 login_ui "$A_USER" "$A_PASS" 08-recovered
 if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-08-recovered-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-08-recovered-after-texts.txt"; then
