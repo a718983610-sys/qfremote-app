@@ -1,0 +1,395 @@
+{
+  "schema_version": 1,
+  "title": "770f35b4 新候选完整来源身份及44双套证据资格记录",
+  "date": "2026-12-31",
+  "kind": "STATIC_PROVENANCE_ONLY",
+  "repository": "a718983610-sys/qfremote-app",
+  "main": {
+    "ref": "main",
+    "head": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+    "tree": "44835706fd113851a384307bf22be725592c6a3b"
+  },
+  "candidate": {
+    "ref": "candidate/merge-20261231",
+    "head": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+    "tree": "a7491e06948509ec5bd54545f88c496ebb379e13",
+    "disposition": "UNADOPTED_HOLD"
+  },
+  "compare": {
+    "merge_base": "0d7df83a4d52c92be5937644fbc3097fde5c136e",
+    "main_ahead": 41,
+    "candidate_ahead": 1063,
+    "github_reported_files_capped": 300,
+    "status": "DIVERGED",
+    "meaning": "不同历史来源；compare文件列表封顶，不作全量树计数。不得整树覆盖。"
+  },
+  "prior_web": {
+    "head": "cfec8cf3bb07cb1b5fd7523b2203df738d37084c",
+    "candidate_ahead": 7,
+    "candidate_behind": 0
+  },
+  "lineage": [
+    {
+      "head": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+      "parent": "2c8944fa2c2643833c07e82c153caae748fa919f",
+      "date": "2026-12-31T04:30:47Z",
+      "category": "guard metadata",
+      "batch_marks": [],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "2c8944fa2c2643833c07e82c153caae748fa919f",
+      "parent": "ecd74e32dadfa741be763f4075e6b8c593f4f7d8",
+      "date": "2026-12-31T04:26:51Z",
+      "category": "guard metadata",
+      "batch_marks": [],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "ecd74e32dadfa741be763f4075e6b8c593f4f7d8",
+      "parent": "e122275a0600d5e9e855381024e336ffe14a9bc7",
+      "date": "2026-12-31T04:15:59Z",
+      "category": "web/batch metadata",
+      "batch_marks": [
+        "4"
+      ],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "e122275a0600d5e9e855381024e336ffe14a9bc7",
+      "parent": "17620cf2c7c6e38a47e4dd6ab776426725e8f209",
+      "date": "2026-12-31T04:12:33Z",
+      "category": "web/batch metadata",
+      "batch_marks": [
+        "3"
+      ],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "17620cf2c7c6e38a47e4dd6ab776426725e8f209",
+      "parent": "455e581bfc459d8a364f5a91a854dc5d64f1c5e3",
+      "date": "2026-12-31T04:08:13Z",
+      "category": "web/batch metadata",
+      "batch_marks": [
+        "2"
+      ],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "455e581bfc459d8a364f5a91a854dc5d64f1c5e3",
+      "parent": "c74d6704c0c068682f274588de6dafc3821141e8",
+      "date": "2026-12-31T04:04:54Z",
+      "category": "web/batch metadata",
+      "batch_marks": [
+        "1"
+      ],
+      "head_record_only_no_runtime_claim": true
+    },
+    {
+      "head": "c74d6704c0c068682f274588de6dafc3821141e8",
+      "parent": "cfec8cf3bb07cb1b5fd7523b2203df738d37084c",
+      "date": "2026-12-31T04:04:10Z",
+      "category": "web/batch metadata",
+      "batch_marks": [
+        "1"
+      ],
+      "head_record_only_no_runtime_claim": true
+    }
+  ],
+  "full_tree": {
+    "method": "两固定提交的递归Git tree非目录条目，以路径+Git对象SHA+type比较；不是运行物、正式载荷、diff统计或行为验收",
+    "main_entries": 524,
+    "candidate_entries": 2324,
+    "main_nontree": 449,
+    "candidate_nontree": 2092,
+    "matched_sha_type": 159,
+    "different_sha_type": 249,
+    "main_only": 41,
+    "candidate_only": 1684,
+    "apple_source_nontree": 167,
+    "website_official_nontree": 47,
+    "older_ops_integrate_20261230_nontree": 0,
+    "excluded_platform": "Apple 3.0.1后置；源树存在不证明正式载荷",
+    "tree_api_truncated": false
+  },
+  "recovered_identity": {
+    "items": [
+      {
+        "path": "server/ext/lea/lea-channel.js",
+        "base": "fd41c15d90f4acbc3efd951c5211a5bb1608d480",
+        "head": "fd41c15d90f4acbc3efd951c5211a5bb1608d480",
+        "status": "MATCH"
+      },
+      {
+        "path": "server/ext/lea/lea-core.js",
+        "base": "16d2cd0c09ab6b40d118e588efaec1b37ead9117",
+        "head": "340f1e8b8a5baab4632848fb8822c92b4c3e3842",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/lea/lea-routes.js",
+        "base": "40223066f25bb9807f5ea9c80a7ab2a70c9d5514",
+        "head": "41612997bbdb2bea273a47c52365112adaece9a3",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/orders-core.js",
+        "base": "bdaca0c6226026967ea962784567883b122250a4",
+        "head": "bb372ae67c63821d5ddc58e9e868914e0476c337",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/page.js",
+        "base": "b54b0f275a39194164ea0fcd4121d9fd6c1578fd",
+        "head": "aab6d943869dad1fe5aebed9267855c18cdc7c65",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/pay-ledger.js",
+        "base": "954aa3c9e7afef77cae00f549bcf763dd1931f54",
+        "head": "3226b2eaa8d255b0a040586846a819431c4f9e22",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/pay-verify-queue.js",
+        "base": "1bb2045b5338c9f5ac4c8671ea9cc073e2e76fd6",
+        "head": "b27e410ffa2d7132ab2c423d2f1c1d2028e3fea8",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/pay-verify-routes.js",
+        "base": "e3f72a0cc214f8ff46a29b8da0ec1b4842db8de1",
+        "head": "b68017eee499ad6bbaa8323e930d3ceb01f36d6d",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/permission-settings.js",
+        "base": "c16f326f8fb45c4fa87762b8b36d3fe51dd404f2",
+        "head": "de85b167cddef836ada00ba2e83a12c6321b0e8a",
+        "status": "DIFFERENT"
+      },
+      {
+        "path": "server/ext/product-session-path.js",
+        "base": "707949966551977e2d83b1a512b0e95a99382ff4",
+        "head": "707949966551977e2d83b1a512b0e95a99382ff4",
+        "status": "MATCH"
+      },
+      {
+        "path": "server/ext/server.js",
+        "base": "3955075d72534de3bf881e4902aa022bcd69b631",
+        "head": "148fa0eb9d57ae1e20a1ac51dcd1fa2fb73b00e4",
+        "status": "DIFFERENT"
+      }
+    ],
+    "matched": 2,
+    "different": 9,
+    "missing": 0,
+    "meaning": "仅原件身份差异，不作功能回退判断；当前main回收字节不可被未经独立批准的候选整树覆盖"
+  },
+  "frozen_license": {
+    "path": "server/ext/license-core.js",
+    "main": {
+      "blob": "fa0cb8d6d1d9529531f52f2e0ed2ff1399b1cc37",
+      "bytes": 159347,
+      "sha256": "fad27abe73448d03627e9dd93952934f3cbdf251d7b3ab58d1fecd56b1747077"
+    },
+    "candidate": {
+      "blob": "cc8c816e40a0a9375159cfe8f68682a5ccc1584a",
+      "bytes": 160722,
+      "sha256": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc"
+    },
+    "same_as_main": false,
+    "new_freeze_approved": false,
+    "meaning": "身份与此前d4db候选一致；仍非当前已批准冻结原件，不采纳新冻结或行为"
+  },
+  "ci_metadata_capture": {
+    "observed_heads": [
+      {
+        "head": "770f35b4ab3e17eb966821bc57ce8ba3e61f47ce",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "2c8944fa2c2643833c07e82c153caae748fa919f",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "ecd74e32dadfa741be763f4075e6b8c593f4f7d8",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "e122275a0600d5e9e855381024e336ffe14a9bc7",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "17620cf2c7c6e38a47e4dd6ab776426725e8f209",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "455e581bfc459d8a364f5a91a854dc5d64f1c5e3",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      },
+      {
+        "head": "c74d6704c0c068682f274588de6dafc3821141e8",
+        "events": [
+          {
+            "event": "push",
+            "count": 0
+          },
+          {
+            "event": "pull_request",
+            "count": 0
+          },
+          {
+            "event": "workflow_dispatch",
+            "count": 0
+          }
+        ]
+      }
+    ],
+    "exact_head_schedule_count": 0,
+    "observed_query_count": 22,
+    "all_observed_counts_zero": true,
+    "meaning": "仅现时GitHub工作流元数据空结果；不证明私下未测试，更不证明已验收。"
+  },
+  "report_qualification": {
+    "sampled_existing_records": [
+      {
+        "path": "REPORT.md",
+        "blob": "9c714dd76245e30bc97ba9a993ea258c4ed8be66",
+        "exact_candidate_head_mentioned": false,
+        "explicit_44of44_markers": 0,
+        "date_20261231_mentioned": false,
+        "date": null
+      },
+      {
+        "path": "MERGE-CHECKLIST.md",
+        "blob": "dedda9b7a1acff96995479189a09e303b0aec60c",
+        "exact_candidate_head_mentioned": false,
+        "explicit_44of44_markers": 0,
+        "date_20261231_mentioned": false,
+        "date": null
+      },
+      {
+        "path": "evidence/formal-acceptance-20261227/summary.json",
+        "blob": "4fef46308360c47db75c60821ffa786730271745",
+        "exact_candidate_head_mentioned": false,
+        "explicit_44of44_markers": 0,
+        "date_20261231_mentioned": false,
+        "date": "2026-12-27"
+      }
+    ],
+    "tree_filename_search": {
+      "method": "路径含20261231 / guard44 或44与report/result/receipt/raw组合，排除程序和脚本扩展名；只为定位文件名，不断言所有内容不存在",
+      "nonprogram_matches": 0
+    },
+    "current_uploaded_original_search": {
+      "scope": "近两日上传文件标题guard44 / merge-20261231 / 20261231 / 44项",
+      "matches": 0
+    },
+    "parent_reported": {
+      "suite_A": "44/44",
+      "suite_B": "44/44",
+      "source": "父线当前陈述",
+      "independent_fixed_head_raw_A": null,
+      "independent_fixed_head_raw_B": null,
+      "independent_acceptance": false
+    },
+    "status": "HOLD",
+    "missing": [
+      "两套分开固定到770f35b4完整头的脱敏原始输出和独立验真、逐号证据身份及冻结审批范围",
+      "正式分发与其他硬点同版本据；旧报告与不同头CI不可抵账"
+    ]
+  },
+  "safety": {
+    "product_code_changed_by_this_record": false,
+    "application_execution": false,
+    "security_tests_reproduced": false,
+    "operational_merge": false,
+    "production_deployment": false,
+    "signing": false,
+    "new_freeze_authorized": false,
+    "formal_acceptance": {
+      "passed": 0,
+      "total": 8
+    }
+  },
+  "decision": "记录验证通过仅表示身份与缺证边界可追溯，候选状态HOLD。不得执行整树覆盖、操作性变更或发布。"
+}
