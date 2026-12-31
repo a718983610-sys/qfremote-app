@@ -26,22 +26,26 @@ async function connected(t, options={}) {
     const clock = t.mock.method(Date,'now',()=>now);
     try {
       publish(1500);
-      assert.equal(authorityState(b,session,session.fastClaim).state,'stale');
+      assert.equal(authorityState(b,session,session.fastClaim).state,'allow');
+      assert.equal(authorityState(b,session,session.fastClaim).stale,true);
       reviewFastAuthority(b,session);
-      assert.equal(session.fastOpened,false);
+      assert.equal(session.fastOpened,true,'publisher age and an observation ticket must not interrupt the pinned authorized stream');
     } finally { clock.mock.restore(); }
   }
   return {...ctx,key,id,publish,stall};
 }
 
-test('a delayed signed publisher and expired stream ticket recover on a new valid grant without losing the desktop',async t=>{
+test('a delayed signed publisher and expired observation ticket retain the desktop and permit resubscription',async t=>{
   const {call,key,id,b,stall,publish} = await connected(t);
   const session = b.session;
   const first = await call('/control/stream',key,id,null,true);
   assert.equal(first.status,200);
-  const ended = first.body.pipeTo(new WritableStream()).catch(()=>{});
+  const firstReader=first.body.getReader();
+  assert.match(new TextDecoder().decode((await firstReader.read()).value),/"type":"frame"/);
+  const stream=b.session.fastStreamEnd;
   stall();
-  await ended;
+  assert.equal(b.session.fastStreamEnd,stream,'age must not dispose the original stream');
+  await firstReader.cancel();
   publish(0);
   const second = await call('/control/stream',key,id,null,true);
   assert.equal(second.status,200);
@@ -96,7 +100,7 @@ test('a real authority removal is terminal even if the file is later restored',a
 });
 
 for (const outage of ['stale','unavailable']) {
-  test('publisher '+outage+': cannot spend the final credit on a proven unsent action',async t=>{
+  test('publisher '+outage+': age is diagnostic, unavailable ownership is honest, and the final credit is charged once',async t=>{
     let age=0;
     const {call,key,id,b,stall,publish}=await connected(t,{
       numbered:true,plan:()=>({quotaLimit:1}),publisherNow:()=>Date.now()-age
@@ -106,18 +110,26 @@ for (const outage of ['stale','unavailable']) {
     stall();
     age=outage==='stale'?1500:15000;
     publish(age);
+    const authorityFile=b.cfg.fastAuthorityFile;
     if (outage==='unavailable') {
       b.cfg.fastAuthorityGraceMs=0;
       b.session.fastAuthorityGoodMono=null;
-      fs.unlinkSync(b.cfg.fastAuthorityFile);
+      b.cfg.fastAuthorityFile=authorityFile+'.unavailable';
     }
     const refused=await call('/control/input',key,id,{kind:'key',code:66,opId:'during-stall'});
+    if(outage==='stale'){
+      assert.equal(refused.status,202);assert.equal(refused.hostAck,false);assert.equal(sent.length,1);
+      assert.equal((await call('/me',key)).record.quota_used,1);
+      assert.equal((await call('/control/input',key,id,{kind:'key',code:66,opId:'during-stall'})).status,402);
+      assert.equal(sent.length,1);return;
+    }
     assert.equal(refused.status,503);
     assert.equal(refused.code,'ENTITLEMENT_UNAVAILABLE');
     assert.equal(refused.dispatched,false);
     assert.equal(sent.length,0);
     assert.equal((await call('/me',key)).record.quota_used,0);
     age=0;
+    b.cfg.fastAuthorityFile=authorityFile;
     publish(0);
     const accepted=await call('/control/input',key,id,{kind:'key',code:67,opId:'separate-action'});
     assert.equal(accepted.status,202);

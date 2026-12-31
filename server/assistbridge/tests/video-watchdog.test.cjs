@@ -164,14 +164,14 @@ test('watchdog detects missing initial frame and requests keyframe recovery', ()
     assert.equal(p.latest().ok,false);
     assert.equal(p.ingest(tile(100,100,1)).ok,true);
 });
-test('signed current authority snapshot rejects wrong tuple, stale data and tampered content', () => {
+test('signed authority rejects wrong tuples and tampering while observation age remains diagnostic', () => {
     const {encodeFastAuthority,checkFastAuthority}=require('../src/fast-lane-gate');
     const secret='fixture-secret-not-production';
     const row={account:'acct',deviceId:'device',keyId:'key',nodeId:'node//TESTNODE12345678',tokenId:'tok'};
     const encoded=encodeFastAuthority([row],secret,100);
     assert.equal(checkFastAuthority(encoded,secret,row,101),true);
     assert.equal(checkFastAuthority(encoded,secret,{...row,keyId:'other'},101),false);
-    assert.equal(checkFastAuthority(encoded,secret,row,1101),false);
+    assert.equal(checkFastAuthority(encoded,secret,row,1101),true);
     assert.equal(checkFastAuthority(encoded+'x',secret,row,101),false);
     assert.equal(checkFastAuthority(encodeFastAuthority([],secret,200),secret,row,201),false);
 });

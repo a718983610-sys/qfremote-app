@@ -288,9 +288,8 @@ function noteAuthorityDrop(sess, why) {
 }
 
 // Returns one of four states instead of a bare boolean:
-//   allow       - fresh signed authority snapshot binds this exact identity;
-//   stale       - signature+binding are valid, only the publisher timestamp
-//                 went past the 1s freshness window (may be a stalled writer);
+//   allow       - a signed authority snapshot binds this exact identity;
+//                 observation age and clockSkew are diagnostic metadata;
 //   unavailable - file unreadable/truncated/not configured (transient class);
 //   revoked     - current snapshot omits the binding or the signature/token is
 //                 invalid: this is a real refusal and gets no grace period.
@@ -341,7 +340,7 @@ function authorityState(bridge, sess, claim) {
         const r = inspectFastAuthority(encoded, secret, wanted);
         if (r.ok) {
             verifiedAuthorityFiles.set(sess,{file,stamp,secret,wanted,issuedAt:r.issuedAt,readAt:now});
-            return { state: 'allow', code: 'pro' };
+            return { state: 'allow', code: 'pro', ageMs:r.ageMs, stale:r.stale, clockSkew:r.clockSkew };
         }
         if (r.code === 'ENTITLEMENT_UNAVAILABLE') return { state: 'unavailable', code: r.code };
         if (r.code === 'FAST_AUTHORITY_STALE') return { state: 'stale', code: r.code, issuedAt: r.issuedAt, ageMs: r.ageMs, matched: true };
@@ -431,7 +430,7 @@ function sameFastIdentity(a, b) {
 
 // Ticket lifetime is the admission limit. A lane that actually opened can
 // continue only under the very same live session, an unexpired Pro plan
-// and fresh, exact authority. Never extend the ticket or reuse grace after
+// and signed, exact authority. Never extend the ticket or reuse grace after
 // a close, a revocation, a missing publisher or an identity change.
 function canContinuePinned(bridge, sess, claim) {
     return bridge.session === sess && sess.state === 'live' && !sess.cancelled &&

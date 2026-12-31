@@ -201,10 +201,10 @@ test('authority matrix: token/device/account mismatch, revocation, bad signature
 
         const fresh = { ...sess };
         write([binding], now - 5000);
-        assert.equal(authorityState(bridge, fresh, claim).state, 'stale');
+        assert.equal(authorityState(bridge, fresh, claim).state, 'allow');
         assert.equal(authorityAllows(bridge, fresh, claim), true, 'matched recent signed-stale snapshot within grace is tolerated');
         write([binding], now - 20000);
-        assert.equal(authorityAllows(bridge, { ...sess }, claim), false, 'stale beyond grace fails closed');
+        assert.equal(authorityAllows(bridge, { ...sess }, claim), true, 'age beyond the old grace is diagnostic for an exact signed binding');
 
         const wrongNode = make({ boundNodeId: OTHER, expiresAt: now + 60000 });
         write([binding]);

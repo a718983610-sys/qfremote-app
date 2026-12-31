@@ -242,7 +242,7 @@ test('orphan cleanup is allowed only by its own token/owner or after a server-si
     assert.equal(queue.admit({ tokenId: 'b', nodeId: NODE, now: 5 }).own, true);
 });
 
-test('a stale or unreadable signed authority snapshot gets a short grace, but a fresh omission or bad signature is a real revocation', async () => {
+test('authority age is diagnostic, unreadable files get a short grace, and omission or bad signature revoke', async () => {
     const dir = tmpDir();
     const file = path.join(dir, 'authority');
     const bridge = { cfg: { fastAuthorityFile: file, entitlementSecret: SECRET, fastAuthorityGraceMs: 60, fastAuthorityStrict: true }, tokens: { findById: () => ({ boundNodeId: NODE, expiresAt: Date.now() + 60000 }) }, audit: { append() {} } };
@@ -254,7 +254,8 @@ test('a stale or unreadable signed authority snapshot gets a short grace, but a 
     assert.equal(authorityAllows(bridge, sess, claim), true);
 
     fs.writeFileSync(file, encodeFastAuthority([binding], SECRET, Date.now() - 5000));
-    assert.equal(authorityState(bridge, sess, claim).state, 'stale');
+    assert.equal(authorityState(bridge, sess, claim).state, 'allow');
+    assert.equal(authorityState(bridge, sess, claim).stale, true);
     assert.equal(authorityAllows(bridge, sess, claim), true, 'a late publisher must not immediately revoke an already-good lane');
 
     fs.writeFileSync(file, encodeFastAuthority([], SECRET, Date.now()));
@@ -441,7 +442,7 @@ test('2026-12-25 default-open authority is advisory for stale/unreadable/reissue
     assert.equal(authorityState(bridge, sess, claim).state, 'drift');
     assert.equal(authorityAllows(bridge, sess, claim), true, 'account+device+node ownership still matches after a key/token reissue');
     fs.writeFileSync(file, encodeFastAuthority([binding], SECRET, Date.now() - 5000));
-    assert.equal(authorityState(bridge, sess, claim).state, 'stale');
+    assert.equal(authorityState(bridge, sess, claim).state, 'allow');
     assert.equal(authorityAllows(bridge, sess, claim), true, 'stale authority is advisory by default');
     fs.unlinkSync(file);
     assert.equal(authorityState(bridge, sess, claim).state, 'unavailable');

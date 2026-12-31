@@ -86,11 +86,8 @@ function encodeFastAuthority(rows,secret,now=Date.now()) {
     const body=Buffer.from(JSON.stringify({version:1,issuedAt:now,rows:safe})).toString('base64url');
     return body+'.'+crypto.createHmac('sha256',secret).update(DOMAIN+body).digest('base64url');
 }
-// Detailed authority inspection. `checkFastAuthority` stays the boolean
-// fail-closed gate; this richer result lets the bridge distinguish a
-// transiently stale/unreadable publisher from a real revocation. Only
-// "FAST_AUTHORITY_STALE" with a matched binding is eligible for the short
-// grace window; a valid snapshot that omits the binding is a hard refusal.
+// Detailed signed ownership inspection. The timestamp is display metadata;
+// bad signatures and a signed omission remain hard authorization refusals.
 function inspectFastAuthority(encoded,secret,wanted,now=Date.now()) {
     if (typeof secret!=='string' || secret.length<16) return { ok:false, code:'ENTITLEMENT_UNAVAILABLE' };
     if (typeof encoded!=='string' || encoded.length>1024*1024 || !binding(wanted)) return { ok:false, code:'FAST_AUTHORITY_INVALID' };
@@ -102,8 +99,9 @@ function inspectFastAuthority(encoded,secret,wanted,now=Date.now()) {
     if (actual.length!==expected.length || !crypto.timingSafeEqual(actual,expected)) return { ok:false, code:'FAST_AUTHORITY_SIGNATURE_INVALID' };
     try {
         const parsed=JSON.parse(Buffer.from(body,'base64url').toString('utf8'));
-        if (!parsed || parsed.version!==1 || !Number.isFinite(parsed.issuedAt) || !Array.isArray(parsed.rows) || now<parsed.issuedAt) return { ok:false, code:'FAST_AUTHORITY_INVALID' };
-        const ageMs=now-parsed.issuedAt;
+        if (!parsed || parsed.version!==1 || !Number.isFinite(parsed.issuedAt) || !Array.isArray(parsed.rows)) return { ok:false, code:'FAST_AUTHORITY_INVALID' };
+        const elapsed=now-parsed.issuedAt;
+        const ageMs=Math.max(0,elapsed);
         const rows=parsed.rows.filter(row=>binding(row));
         const matched=rows.some(row=>BIND_FIELDS.every(k=>row[k]===wanted[k]));
         if (!matched) {
@@ -115,8 +113,12 @@ function inspectFastAuthority(encoded,secret,wanted,now=Date.now()) {
             const sameDevice=rows.some(row=>row.account===wanted.account && row.deviceId===wanted.deviceId && row.nodeId===wanted.nodeId);
             return { ok:false, code:sameToken?'FAST_AUTHORITY_BINDING_DRIFT':'FAST_AUTHORITY_NOT_BOUND', issuedAt:parsed.issuedAt, ageMs, matched:false, sameDevice, sameToken };
         }
-        if (ageMs>=1000) return { ok:false, code:'FAST_AUTHORITY_STALE', issuedAt:parsed.issuedAt, ageMs, matched:true };
-        return { ok:true, code:'pro', issuedAt:parsed.issuedAt, ageMs, matched:true };
+        // Signature and exact ownership bind authorization. Publication age
+        // and wall-clock adjustment are diagnostics, never an extra gate.
+        // Real signed omissions, credential revocation and Pro expiry remain
+        // independently enforced by the bridge and the license claim.
+        return { ok:true, code:'pro', issuedAt:parsed.issuedAt, ageMs, matched:true,
+            stale:ageMs>=1000,clockSkew:elapsed<0 };
     } catch {return { ok:false, code:'FAST_AUTHORITY_INVALID' };}
 }
 function checkFastAuthority(encoded,secret,wanted,now=Date.now()) {
