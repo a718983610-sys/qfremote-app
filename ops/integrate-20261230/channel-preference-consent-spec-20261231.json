@@ -5,8 +5,8 @@
   "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
   "observed_date": "2026-12-31",
   "current_owner_direction": {
-    "recorded": "13:38 CST最新纠正优先：普通会员仅快照；Pro视频入口默认视频，Pro可表达快照偏好。用户向AI表达希望的入口不等于实际授权。体验建议不擅自替换用户意图。",
-    "scope": "本候选仅展示两类角色的偏好入口和不可用状态；不接线、无真实会话、无AI操作。"
+    "recorded": "13:39 CST最终纠正优先：普通仅快照。Pro的期望体验是获得有效授权后快照/视频两个入口可用，当前明确选择一项、另一项显示挂起；默认视频，用户可向AI表达偏好。",
+    "scope": "仅把此期望映射到假设界面状态，不声称任何真实通道已建立、预热、切换、并行或运行；本页无实际会话/操作。"
   },
   "tiers": [
     {
@@ -31,7 +31,7 @@
       ],
       "unavailable_preferences": [],
       "display_default": "video",
-      "intended_entitlement_policy": "PRO_VIDEO_WITH_SNAPSHOT_PREFERENCE",
+      "intended_entitlement_policy": "PRO_TWO_PREFERENCES_AFTER_AUTHORIZATION",
       "actual_entitlement_verification": "UNVERIFIED"
     }
   ],
@@ -50,7 +50,7 @@
   },
   "historical_entitlement_conflict": {
     "previous": "历史口径为普通仅快照、Pro视频权益。",
-    "final_direction": "13:38已明确普通只能快照，视频仅Pro；Pro默认视频，可表达快照偏好。此产品方向不代表真实权益代码、可用范围或会话已验证。",
+    "final_direction": "13:39已明确普通只能快照，视频仅Pro；Pro期望在已获授权后两入口可用，当前默认/所选视频、另一显示挂起，用户可选择快照。此方向仅是期望产品状态，不代表实际权益代码、真实可用范围、并行资源或会话已验证。",
     "actual_entitlement_identity": "UNVERIFIED_HOLD",
     "actual_billing_change": false,
     "permission_or_license_change": false
@@ -70,6 +70,11 @@
       "id": "ENTITLEMENT",
       "visible_label": "普通仅快照 · 视频仅Pro",
       "description": "普通表达视频须明确不可用，不静默改为快照或升级；Pro视频默认，快照可作为偏好。真实版本与授权仍须独立核验。"
+    },
+    {
+      "id": "HYPOTHETICAL_PRO_STATE",
+      "visible_label": "Pro授权后状态示例（假设）",
+      "description": "视频默认所选、图示假设活动；未选快照图示假设挂起。不是实际通道就绪、预连接或并行证据；用户明确选择仍只描述偏好。"
     },
     {
       "id": "CONSENT_AUTHORITY",
@@ -109,11 +114,13 @@
     "deliberate_disconnect_stops_active_operation": true,
     "unknown_not_success": true,
     "ordinary_snapshot_only": true,
-    "unavailable_choice_not_silently_rerouted": true
+    "unavailable_choice_not_silently_rerouted": true,
+    "hypothetical_active_suspended_not_actual": true,
+    "no_parallel_operation": true
   },
   "demonstration": {
     "file": "docs/CHANNEL-PREFERENCE-DEMO-20261231.html",
-    "interactive_scope": "仅本地显示偏好：普通只有快照单选，视频是不可用文字；Pro两个偏好选项且视频默认。无脚本、表单提交、外部链接、网络、真实AI或产品连接。实际使用按钮不可用。",
+    "interactive_scope": "普通仅快照单选，视频是不可用文字；Pro两偏好且默认视频。另有完全静态的授权后期望活动/挂起状态示意，未真实授权、预连接或并行。无脚本、表单提交、外部链接、网络、真实AI或产品连接。实际使用按钮不可用。",
     "product_runtime_connection": false,
     "actual_channel_wired": false
   },
@@ -136,5 +143,17 @@
     "产品权益方向已明确，仍需独立核实同版实际权益、身份与使用范围的对齐；本页不改费率或权限。",
     "实际授权、真实可用、设备同意及撤销证据仍须独立核验。",
     "本次不增加任何真实通道测试或正式验收。"
-  ]
+  ],
+  "hypothetical_pro_visual_state": {
+    "label": "假设已授权后的Pro状态草图",
+    "actual_authorization": false,
+    "actual_session": false,
+    "selected_preference": "video",
+    "hypothetical_active_display": "video",
+    "hypothetical_suspended_display": "snapshot",
+    "actual_preconnect_or_warm_up": false,
+    "actual_parallel_operations": false,
+    "actual_channel_readiness_proven": false,
+    "meaning": "活动/挂起仅为非执行示例标签，表示期望的用户可见选择与未选状态。没有建立、持有或切换任何真实通道。"
+  }
 }
