@@ -18,7 +18,7 @@ h1{font-size:clamp(2rem,5vw,3rem);line-height:1.17;letter-spacing:-.04em;margin:
 fieldset{border:0;padding:0;margin:20px 0 12px;min-width:0}legend{font-weight:680;margin-bottom:8px}
 .option{display:flex;gap:12px;align-items:center;min-height:52px;margin:8px 0;padding:9px 12px;border:1px solid var(--line);border-radius:11px;cursor:pointer}
 .option:has(input:checked){outline:2px solid var(--focus);outline-offset:-2px;background:var(--soft)}
-.option input{accent-color:var(--focus);width:20px;height:20px;flex:none;margin:0}.option input:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.option.unavailable{cursor:not-allowed;background:var(--soft);color:var(--muted);border-style:dashed}.option input{accent-color:var(--focus);width:20px;height:20px;flex:none;margin:0}.option input:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .option span{display:block}.option-caption{color:var(--muted);font-size:.86rem}
 button{width:100%;min-height:44px;margin-top:14px;line-height:1.4;font:inherit;font-weight:650;border:1px solid var(--line);border-radius:11px;background:var(--soft);color:var(--muted)}
 button:disabled{cursor:not-allowed;opacity:1}.panel{margin-top:16px}.state-list{margin:0}.state-list>div{padding:13px 0;border-bottom:1px solid var(--line)}.state-list>div:last-child{border-bottom:0;padding-bottom:0}.state-list dt{font-weight:700}.state-list dd{margin:3px 0 0;color:var(--muted)}
@@ -31,7 +31,7 @@ footer{font-size:.88rem;color:var(--muted);margin-top:24px}
 <main>
 <header><span class="brand">QFRemote</span><span class="badge">静态演示 · 非运行页面</span>
 <h1>选你希望的通道</h1>
-<p class="subtle">两个偏好入口，同一个清楚的授权边界。</p></header>
+<p class="subtle">普通快照入口 / Pro视频入口，授权边界不变。</p></header>
 <div class="notice" id="demo-disclosure"><strong>本页只演示显示偏好。</strong>
 <p>实际通道未接线。选择单选项不会连接电脑、改变权益、调用 AI 或执行任何操作。</p></div>
 <section class="grid" aria-label="普通与Pro偏好示例">
@@ -40,9 +40,9 @@ footer{font-size:.88rem;color:var(--muted);margin-top:24px}
 <p>初始显示：快照</p>
 <fieldset aria-describedby="ordinary-note"><legend>通道偏好（仅当前页面演示）</legend>
 <label class="option"><input type="radio" name="ordinary-preference" value="snapshot" checked><span>快照<span class="option-caption">默认偏好示例</span></span></label>
-<label class="option"><input type="radio" name="ordinary-preference" value="video"><span>视频<span class="option-caption">另一偏好入口，非权益确认</span></span></label>
+<div class="option unavailable" aria-label="视频，普通会员不可用" aria-disabled="true"><span>视频<span class="option-caption">普通会员不可用 · 视频仅Pro</span></span></div>
 </fieldset>
-<p id="ordinary-note" class="subtle">实际权益待裁定。两个选择均只表示希望的显示方式，不表示已经开通。</p>
+<p id="ordinary-note" class="subtle">普通会员仅快照。若明确提出视频，须告知不可用，不会静默改选快照、自动升级或绕过权益。</p>
 <button type="button" disabled aria-describedby="ordinary-note">实际使用 · 未接线</button>
 </article>
 <article class="card pro" aria-labelledby="pro-title">
@@ -52,20 +52,21 @@ footer{font-size:.88rem;color:var(--muted);margin-top:24px}
 <label class="option"><input type="radio" name="pro-preference" value="snapshot"><span>快照<span class="option-caption">另一偏好入口</span></span></label>
 <label class="option"><input type="radio" name="pro-preference" value="video" checked><span>视频<span class="option-caption">默认偏好示例</span></span></label>
 </fieldset>
-<p id="pro-note" class="subtle">偏好默认不代表本次实际能力、有效授权或已连接。实际状态仍未核验。</p>
+<p id="pro-note" class="subtle">Pro默认视频，可表达快照偏好。实际能力及有效授权仍须独立核验，本次未连接。</p>
 <button type="button" disabled aria-describedby="pro-note">实际使用 · 未接线</button>
 </article>
 </section>
 <section class="panel" aria-labelledby="intent-title">
 <h2 id="intent-title">明确表达偏好</h2>
 <p>用户可以告诉 AI 自己希望的显示方式。以下只是文字示例，本页不解析输入、不发送请求。</p>
-<div class="examples"><div class="utterance">我希望用快照</div><div class="utterance">我希望用视频</div></div>
+<div class="examples"><div class="utterance"><strong>普通：</strong>我希望用视频。<br><span class="subtle">视频对普通不可用，明确说明；不悄悄改成快照。</span></div><div class="utterance"><strong>Pro：</strong>我希望用快照。<br><span class="subtle">仅表示偏好已表达，不代表已连接。</span></div></div>
 </section>
 <section class="panel" aria-labelledby="state-title">
 <h2 id="state-title">偏好不等于可用</h2>
 <dl class="state-list">
 <div><dt>偏好已表达（不是连接）</dt><dd>只代表用户意图，不替代实际权益或执行结果。</dd></div>
 <div><dt>实际能力未核验</dt><dd>当前版本能力、权益和设备范围未经核验。未知或不可用时给出原因，不报成功。</dd></div>
+<div><dt>普通仅快照 · 视频仅Pro</dt><dd>不可用偏好明确提示，不擅自改向或升级。实际权益与版本仍需同头核验。</dd></div>
 <div><dt>授权与同意未确认</dt><dd>真实使用需要有效授权与明确同意。拒绝、撤销、失效或范围不符仍然有效。</dd></div>
 <div><dt>敏感操作需明确确认</dt><dd>真实操作对象、用途与影响另行确认；表达偏好不是操作许可。</dd></div>
 <div><dt>用户主动断开：停止</dt><dd>当前操作应停止；仅保留显示偏好不应使操作自行继续。</dd></div>
