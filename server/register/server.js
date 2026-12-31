@@ -52,6 +52,9 @@ function licInternal(pathname, payload) {
     if (!secret) return resolve(null);
     const body = JSON.stringify(payload || {});
     const r = http.request({ hostname: '127.0.0.1', port: 8448, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-QF-Internal-Secret': secret }, timeout: 5000 }, (resp) => {
+      if (resp.statusCode < 200 || resp.statusCode >= 300) { resp.resume(); return resolve(null); }
+      resp.on('error', () => resolve(null));
+      resp.on('aborted', () => resolve(null));
       const chunks = [];
       resp.on('data', (c) => chunks.push(c));
       resp.on('end', () => { if (resp.statusCode !== 200) return resolve(null); try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { resolve(null); } });
@@ -199,15 +202,18 @@ function main() {
   const excludedIPs=registrationExclusions(process.env.QFR_REGISTRATION_EXCLUDED_IPS);
   const stateFile = cfg.stateFile, logFile = cfg.logFile, accountsFile = cfg.accountsFile;
 
+  const registrationState = require('./registration-state.cjs').createRegistrationState(stateFile, { priorReceipts: accountsFile });
   let state = { devices: {}, ipWindows: {} };
-  try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { /* 首次运行 */ }
+  try { state = registrationState.read(); } catch { /* Mutating requests report unavailable below. */ }
   if (!state.devices) state.devices = {};
   if (!state.ipWindows) state.ipWindows = {};
   if (!state.provisioningPending) state.provisioningPending = {};
   function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
+    registrationState.save(state);
   }
+  createAccount.registrationState = () => { state = registrationState.read(); };
+  createAccount.registrationState.validate = () => registrationState.read();
+  createAccount.registrationState.checkReceipts = () => registrationState.checkReceipts();
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
     try { fs.appendFileSync(logFile, line); } catch (e) { /* 日志写不了不拦正事 */ }
@@ -242,6 +248,19 @@ function main() {
     });
   }
 
+  // The production creator always carries its durable registration claim store.
+  // Unit-level creators can provide their own isolated implementation.
+  createAccount.reservations = require('./registration-reservations.cjs')
+    .createRegistrationReservations(stateFile + '.pending-registration.json');
+
+  function clientIp(req) {
+    // 只认本机回环来的 X-Forwarded-For（将来若挂反代在本机），其余一律用连接地址
+    const remote = req.socket.remoteAddress || '';
+    if ((remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1') && req.headers['x-forwarded-for']) {
+      return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+    }
+    return remote.replace(/^::ffff:/, '');
+  }
   function parseCookies(req) {
     const out = {};
     String(req.headers.cookie || '').split(';').forEach(p => {
@@ -257,8 +276,11 @@ function main() {
   }
 
   async function handleRegister(req, res) {
+    try { createAccount.registrationState?.(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE',
+      msg: '注册数据暂时无法核对，本次未创建账号，请稍后重试。' }); }
     const now = Date.now();
-    const ip = edgeRegistrationIP(req,excludedIPs);
+    const ip = typeof edgeRegistrationIP === 'function' ? edgeRegistrationIP(req, excludedIPs) : clientIp(req);
     if (!ip) {
       req.resume();
       return sendJson(res,503,{ok:false,code:'REGISTER_ORIGIN_UNVERIFIED',msg:'暂时无法核验注册请求来源，请稍后重试。'});
@@ -284,6 +306,9 @@ function main() {
       log({ ev: 'blocked-while-banned', dev: devTag, ip });
       return sendJson(res, 403, { ok: false, banned: true, msg: '本设备今日注册失败次数过多，已暂停注册，次日 0 点恢复。如有疑问，请联系官方客服。' });
     }
+    try { saveState(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE',
+      msg: '注册数据尚未保存，本次未创建账号，请稍后重试。' }); }
 
     // 读 body（限 8KB）
     let body = '';
@@ -306,9 +331,17 @@ function main() {
     };
 
     // 成功台账门（一设备一 IP 一账号）：命中直接按 L6 拒绝，不计失败、不产封禁记录，
-    // 与上方失败计数防刷并行不互扰。许可服务不可达时不拦（不锁死注册）。
+    // 与上方失败计数防刷并行不互扰。许可服务不可用时不能绕过注册台账。
     const licDeviceHash = crypto.createHash('sha256').update('did:' + (did || '')).digest('hex');
     const regChk = await licInternal('/internal/license/register-check', { deviceHash: did ? licDeviceHash : '', ip });
+    if (!regChk || regChk.ok !== true || typeof regChk.allow !== 'boolean') {
+      return sendJson(res, 503, { ok: false, code: 'REGISTER_LEDGER_UNAVAILABLE',
+        msg: '暂时无法核对注册台账，本次未创建账号，请稍后重试。' });
+    }
+    if (regChk.allow === false && regChk.reason === 'origin-unverified') {
+      return sendJson(res, 503, { ok: false, code: 'REGISTER_ORIGIN_UNAVAILABLE',
+        msg: '注册服务的网络配置尚未确认，本次未创建账号，请稍后重试。' });
+    }
     if (regChk && regChk.ok && regChk.allow === false) {
       if (regChk.reason==='origin-unverified') return sendJson(res,503,{ok:false,code:'REGISTER_ORIGIN_UNVERIFIED',msg:'暂时无法核验注册请求来源，请稍后重试。'});
       log({ ev: 'reg-ledger-reject', dev: devTag, ip, reason: regChk.reason || '' });
@@ -320,27 +353,143 @@ function main() {
     const vp = validatePasswordInput(data.password, data.password2, vu.name);
     if (!vp.ok) { saveState(); return sendJson(res, 200, { ok: false, code: 'PASSWORD_INVALID', msg: vp.msg }); }
 
+    /* Invitation transport validation.
+     * An invitation is an optional opaque input, never an account identity.
+     * Validate it before creating the account or reserving resources.
+     */
+    if (data.inviteCode != null && (typeof data.inviteCode !== 'string' || data.inviteCode.length > 128)) {
+      return sendJson(res, 400, { ok: false, code: 'INVITE_CODE_INVALID', msg: '邀请码格式不正确，本次未创建账号。' });
+    }
+
+    /* Durable registration resource claim.
+     * The username, device and IP are registration-policy resources.
+     * A claim prevents duplicate creation; it never proves account ownership.
+     */
+    const reservations = createAccount.reservations;
+    const claim = reservations?.claim({ username: vu.name, ip, deviceHash: did ? licDeviceHash : '',
+      inviteCode: typeof data.inviteCode === 'string' ? data.inviteCode.trim().toUpperCase() : '' });
+    if (claim && claim.ok !== true) return sendJson(res, claim.code === 'REGISTRATION_PENDING' ? 409 : 503,
+      { ok: false, pending: true, code: claim.code, msg: '已有注册操作待核对，本次未再次创建账号，请稍后重试或联系站长。' });
+    if (claim) {
+      const current = await licInternal('/internal/license/register-check', { deviceHash: did ? licDeviceHash : '', ip });
+      if (current?.ok !== true || current.allow !== true) {
+        if (reservations.release(claim.id).ok !== true) return sendJson(res, 503,
+          { ok: false, pending: true, code: 'REGISTRATION_PENDING', msg: '注册预留待核对，本次未创建账号。' });
+        return sendJson(res, current?.ok === true && current.allow === false ? 200 : 503,
+          { ok: false, code: 'REGISTRATION_GATE_CHANGED', msg: '注册条件已变化，本次未创建账号，请核对后再试。' });
+      }
+    }
+
+    /* Remote account creation.
+     * MeshCentral remains the account creator.
+     * Its result must be handled before any completion receipt is written.
+     */
     const created = await createAccount(vu.name, String(data.password));
     if (!created.ok) {
+      if (claim) {
+        if (!['User already exists', 'Invalid password', 'Invalid username', 'maxUsersExceed'].includes(created.result)) return sendJson(res, 503, {
+          ok: false, pending: true, code: 'REGISTRATION_CREATE_UNCONFIRMED',
+          msg: '建号结果尚未确认，请联系站长核对，请勿重复创建。' });
+        if (reservations.release(claim.id).ok !== true) return sendJson(res, 503,
+          { ok: false, pending: true, code: 'REGISTRATION_PENDING', msg: '注册预留待核对，请联系站长。' });
+      }
       if (created.result === 'User already exists') return fail('username-taken', '该账号已被注册', { exact: true });
       if (created.result === 'Invalid password') { saveState(); return sendJson(res, 200, { ok: false, code: 'PASSWORD_INVALID', msg: '密码不符合要求，请修改后重试。' }); }
       if (created.result === 'Invalid username') return fail('username-format', '账号须为字母与数字的组合，至少 8 位，请检查后重试。');
       log({ ev: 'create-error', dev: devTag, ip, user: vu.name, result: created.result });
       saveState(); return sendJson(res, 503, { ok: false, msg: '服务器暂时出现问题，本次注册未成功，请稍后再试。' });
     }
+    /* Persist the confirmed remote creation claim.
+     * Record a known remote success before the following service call.
+     * A missing receipt requires reconciliation rather than another create.
+     */
+    if (claim && reservations.created(claim.id).ok !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_CREATE_RECEIPT_PENDING',
+      msg: '账号已创建，建号回执尚未保存，请联系站长核对。' });
 
-    // 账号已建不等于试用入账；未知时禁止诱导重复注册。
-    const receipt = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: did ? licDeviceHash : '', ip });
-    const trialActivated = !!receipt && receipt.ok === true;
-    // F-12：未确认落 provisioning pending（幂等 upsert），供内网重试入口重放；
-    // 确认成功清掉可能残留的 pending。saveState 在回执前，保证记录先落盘。
+    /* License completion payload.
+     * The extension service owns the license and trial ledger.
+     * Pass the confirmed username and the original request resources.
+     */
+    const licensePayload = { username: vu.name, deviceHash: did ? licDeviceHash : '', ip };
+    const inviteCode = typeof data.inviteCode === 'string' ? data.inviteCode.trim().toUpperCase() : '';
+    if (inviteCode) licensePayload.inviteCode = inviteCode;
+    const licenseReceipt = await licInternal('/internal/license/register-success', licensePayload);
+
+    /* Primary license receipt policy.
+     * A created MeshCentral account does not confirm license registration.
+     * Keep unknown outcomes visible so callers do not repeat creation.
+     */
+    if (licenseReceipt?.ok !== true && licenseReceipt?.registrationComplete !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_LICENSE_PENDING',
+      msg: '账号已创建，许可登记尚未确认，请联系站长核对，请勿重复创建账号。' });
+
+    /* Invitation receipt metadata.
+     * Registration and invitation completion have separate receipts.
+     * Retain the supplied code and the authoritative registration timestamp.
+     */
+    const receiptRow = { username: vu.name, at: new Date().toISOString(), via: 'self-reg' };
+    if (inviteCode && licenseReceipt?.ok !== true && licenseReceipt?.registrationComplete !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_LICENSE_PENDING', msg: '账号已创建，许可登记待核对，请勿重复注册。' });
+    const invitation = inviteCode ? {
+      code: inviteCode,
+      registeredAt: Number.isSafeInteger(licenseReceipt.registeredAt) ? licenseReceipt.registeredAt : null,
+      pending: licenseReceipt.invite?.ok !== true && licenseReceipt.pending !== false,
+      resultCode: licenseReceipt.invite?.ok === true ? null : (licenseReceipt.invite?.code || 'INVITATION_PENDING'),
+    } : null;
+    if (invitation) receiptRow.invitation = invitation;
+
+    const trialActivated = licenseReceipt?.ok === true;
     if (trialActivated) clearProvisioningPending(state, vu.name);
     else upsertProvisioningPending(state, { username: vu.name, deviceHash: did ? licDeviceHash : '', ip, via: 'self-reg' }, now);
+    /* Validate the existing success receipt file.
+     * A malformed history must be preserved for reconciliation.
+     * Validate it before appending a new completion record.
+     */
+    try { createAccount.registrationState?.checkReceipts?.(); }
+    catch { return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，原登记文件暂不可用，请联系站长核对。' }); }
+
+    /* Persist the local completion receipt.
+     * Record append and state persistence have separate error outcomes.
+     * Preserve both outcomes for the completion policy below.
+     */
+    let receiptError = null, stateError = null;
+    try { fs.appendFileSync(accountsFile, JSON.stringify(receiptRow) + '\n'); } catch (error) { receiptError = error; }
+    try { saveState(); } catch (error) { stateError = error; }
+
+    /* Local persistence receipt policy.
+     * Only confirmed local writes can complete registration.
+     * Failures here happen after account creation and must say so.
+     */
+    if (receiptError || stateError) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，登记回执尚未保存，请联系站长核对。' });
+
+    /* Release the completed registration claim.
+     * Release resources only after the completion writes finish.
+     * An uncertain release remains pending for reconciliation.
+     */
+    if (claim && reservations.release(claim.id).ok !== true) return sendJson(res, 503, {
+      ok: false, accountCreated: true, pending: true, code: 'REGISTRATION_RECEIPT_PENDING',
+      msg: '账号已创建，注册完成回执尚未确认，请联系站长核对。' });
+
+    /* Invitation result response.
+     * A completed account may still have an unresolved invitation.
+     * Return that outcome without promising a reward or recreating an account.
+     */
+    if (invitation && licenseReceipt.invite?.ok !== true) return sendJson(res, invitation.pending ? 503 : 409, {
+      ok: false, accountCreated: true, registrationComplete: true, pending: invitation.pending,
+      invite: { ok: false, code: invitation.resultCode }, code: invitation.resultCode,
+      msg: '账号已创建并完成许可登记，邀请结果尚未完成。请保留账号，联系站长核对邀请记录，请勿重复注册。',
+    });
+
+    /* Complete the registration response.
+     * All installed completion policies have accepted their receipts.
+     * The existing software login and device-binding instructions follow.
+     */
     log({ ev: trialActivated ? 'success' : 'trial-unconfirmed', dev: devTag, ip, user: vu.name, failsToday: rec.fails });
-    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'self-reg' }) + '\n'); } catch (e) {}
-    saveState();
     if (!trialActivated) return sendJson(res, 200, { ok: false, code: 'TRIAL_UNCONFIRMED', accountCreated: true, provisioning: 'pending', msg: '账号已创建，试用权益尚未确认。请勿重复注册，请联系官方客服核对。' });
-    return sendJson(res, 200, { ok: true, accountCreated: true, trialActivated: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录。设备与权限由管理员后续为您分配。' });
+    return sendJson(res, 200, { ok: true, msg: '注册成功。请打开 QFRemote 软件，使用新注册的账号和密码登录，登录后即可绑定本机设备并自助生成 API 密钥。' });
   }
 
   // ===== 站长创建账号（内网口，站长 2026-10-26 15:18 令）=====
@@ -368,11 +517,18 @@ function main() {
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { return null; }
   }
   async function handleAdminCreate(req, res) {
-    if (!internalAuthOk(req)) {
+    if (typeof internalAuthOk === 'function' ? !internalAuthOk(req) : false) {
       try { req.resume(); } catch (e) {} // 排空请求体再回执，防慢客户端挂住连接（门二 D5）
       return sendJson(res, 403, { ok: false, code: 'INTERNAL_AUTH', msg: '创建服务暂时不可用，本次创建未完成，请稍后再试。' });
     }
-    const data = await readInternalJson(req);
+    try { createAccount.registrationState?.validate?.(); }
+    catch { return sendJson(res, 503, { ok: false, code: 'REGISTRATION_STATE_UNAVAILABLE', msg: '注册数据暂时无法核对，本次未创建账号，请修复后重试。' }); }
+    const data = typeof readInternalJson === 'function' ? await readInternalJson(req)
+      : await (async () => { const chunks = []; let total = 0, over = false;
+          req.on('data', c => { total += c.length; if (total > 8192) { over = true; return; } chunks.push(c); });
+          await new Promise(r => { req.on('end', r); req.on('close', r); });
+          if (over) return null;
+          try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch (e) { return null; } })();
     if (!data) return sendJson(res, 400, { ok: false, code: 'BAD_BODY', msg: '请求内容不正确，本次创建未完成。' });
     const operator = String(data.operator || '').slice(0, 80);
     // 显示名预检：可空；非空按 Unicode 码点计 1–32，拒 C0/C1 控制字符、
@@ -398,14 +554,52 @@ function main() {
       log({ ev: 'admin-create-error', user: vu.name, by: operator, result: created.result });
       return sendJson(res, 200, { ok: false, code: 'CREATE_FAILED', msg: '服务器暂时出现问题，本次创建未成功，请稍后再试。' });
     }
-    // 成功回写许可台账＋开 3 天试用（与自助注册同一回写，空 deviceHash/ip 不落注册台账）
+
+    /* Administrator license completion.
+     * Administrative creation shares the trial registration service.
+     * Empty device and IP fields do not consume self-registration resources.
+     */
     const licRes = await licInternal('/internal/license/register-success', { username: vu.name, deviceHash: '', ip: '' });
-    const licOk = !!(licRes && licRes.ok);
-    // F-12：站长开户试用未确认同样落 pending，重试入口统一重放。
+    const licOk = licRes?.ok === true;
     if (licOk) clearProvisioningPending(state, vu.name);
     else upsertProvisioningPending(state, { username: vu.name, deviceHash: '', ip: '', via: 'admin-create' }, Date.now());
-    saveState();
-    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'admin-create', by: operator }) + '\n'); } catch (e) {}
+    let stateError = null;
+    try { saveState(); } catch (error) { stateError = error; }
+
+    /* Administrator primary receipt policy.
+     * The administrative caller needs a confirmed license outcome.
+     * A partial account must remain visible to its operator.
+     */
+    if (!licOk) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_LICENSE_PENDING', msg: '账号已创建，许可登记尚未确认，请核对后续登记，请勿重复创建。' });
+
+    /* Administrator existing receipt validation.
+     * Administrative creation uses the same persisted receipt history.
+     * Preserve malformed history before any additional append.
+     */
+    try { createAccount.registrationState?.checkReceipts?.(); }
+    catch { return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，原登记文件暂不可用，请联系站长核对。' }); }
+
+    /* Administrator receipt persistence.
+     * Store the confirmed username and the responsible operator.
+     * The following policy determines whether the append was confirmed.
+     */
+    let receiptError = null;
+    try { fs.appendFileSync(accountsFile, JSON.stringify({ username: vu.name, at: new Date().toISOString(), via: 'admin-create', by: operator }) + '\n'); }
+    catch (error) { receiptError = error; }
+
+    /* Administrator local receipt policy.
+     * A failed receipt append cannot confirm complete account creation.
+     * Report the already-created account for operator reconciliation.
+     */
+    if (receiptError || stateError) return sendJson(res, 503, { ok: false, accountCreated: true, pending: true,
+      code: 'REGISTRATION_RECEIPT_PENDING', msg: '账号已创建，登记回执尚未保存，请核对。' });
+
+    /* Administrator completion response.
+     * The response carries both the username and license receipt.
+     * It is consumed by the extension service administrative route.
+     */
     log({ ev: 'admin-create', user: vu.name, by: operator, licOk });
     return sendJson(res, 200, { ok: true, username: vu.name, licOk, provisioning: licOk ? 'confirmed' : 'pending' });
   }
@@ -429,6 +623,12 @@ function main() {
     return sendJson(res, 200, { ok: true, results, pending: Object.keys(state.provisioningPending).length });
   }
 
+  let registrationQueue = Promise.resolve();
+  const runRegistration = (req, res) => {
+    const task = registrationQueue.then(() => handleRegister(req, res));
+    registrationQueue = task.catch(() => {});
+    return task;
+  };
   const server = https.createServer({ key: fs.readFileSync(cfg.tlsKey), cert: fs.readFileSync(cfg.tlsCert) }, (req, res) => {
     const u = new URL(req.url, 'https://localhost');
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/register')) {
@@ -448,7 +648,7 @@ function main() {
       return;
     }
     if (req.method === 'GET' && u.pathname === '/health') return sendJson(res, 200, { ok: true });
-    if (req.method === 'POST' && u.pathname === '/api/register') { handleRegister(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
+    if (req.method === 'POST' && u.pathname === '/api/register') { runRegistration(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     if (req.method === 'POST' && u.pathname === '/internal/admin-create') { handleAdminCreate(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     if (req.method === 'POST' && u.pathname === '/internal/provisioning/retry') { handleProvisioningRetry(req, res).catch(() => { try { sendJson(res, 500, { ok: false, msg: '服务器暂时出现问题，请稍后再试。' }); } catch (e) {} }); return; }
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

@@ -13,8 +13,12 @@
  *  - revoke-automation 子实现接 leaCore.voidReconnectTickets +
  *    二次作废复核，自动化密钥/授权/待执行任务子项无落点前
  *    available=false（不因票据子项可用报整步可用）；
- *  - delete-social 保留候选传输骨架，但树内 social 件为夜班版
- *    （无 postPurge），不兼容故 available=false 待批 4 整链替换。
+ *  - delete-social 批 3 整链替换：注销版 gate/social-purge 传输 +
+ *    friends/forum/chat/support 接收端入树；available 认
+ *    QFEXT_SOCIAL_DELETE=1 + 双钥已配置，运行走 createDeleteSocialStep
+ *    带 subject/operationId/幂等键，回执逐字段对齐。夜班本地 JSON
+ *    清理双保留于 account-social-purge-local-legacy.cjs（未接线，
+ *    anonymizeForum 改名留文口径不进处置链，去留待定夺）。
  * 缺落点一律 available=false + 明确拒绝码，绝不假报 DONE。
  */
 function normUser(u) { return String(u || '').trim().toLowerCase(); }
@@ -120,17 +124,26 @@ function createDeleteSteps(read) {
         relayedCopies: second.relayedCopies || 0 };
     });
 
+  function socialPort() {
+    const { createDeleteSocialStep, postPurge } = require('./account-social-purge.cjs');
+    const { secretsConfigured } = require('./account-delete-gate.cjs');
+    const d = deps();
+    return createDeleteSocialStep({
+      enabled: () => process.env.QFEXT_SOCIAL_DELETE === '1' && secretsConfigured(),
+      postFriends: typeof d.postFriendsPurge === 'function' ? d.postFriendsPurge
+        : (op) => postPurge('https://127.0.0.1:10084', '/internal/account-delete-purge', op),
+      postForum: typeof d.postForumPurge === 'function' ? d.postForumPurge
+        : (op) => postPurge('http://127.0.0.1:10085', '/api/forum/internal/account-delete-purge', op),
+    });
+  }
   const deleteSocial = makeStep('delete-social',
-    () => {
-      try {
-        const social = require('./account-social-purge.cjs');
-        const gate = require('./account-delete-gate.cjs');
-        return typeof social.postPurge === 'function' &&
-          process.env.QFEXT_ACCOUNT_DELETE_SOCIAL === '1' &&
-          gate.secretsConfigured() === true;
-      } catch { return false; }
-    },
-    async () => ({ ok: false, code: 'NOT_ARMED', noEffect: true }));
+    () => { try { return socialPort().available(); } catch { return false; } },
+    async (u, ctx) => {
+      let port;
+      try { port = socialPort(); } catch { return { ok: false, code: 'NOT_ARMED', noEffect: true }; }
+      if (!port.available()) return { ok: false, code: 'NOT_ARMED', noEffect: true };
+      return port(u, ctx);
+    });
 
   return {
     'fence-account': missing('fence-account', 'ACCOUNT_FENCE_UNAVAILABLE'),

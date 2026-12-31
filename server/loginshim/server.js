@@ -61,6 +61,9 @@ function licInternal(pathname, payload) {
     if (!secret) return resolve(null);
     const body = JSON.stringify(payload || {});
     const r = http.request({ hostname: '127.0.0.1', port: 8448, path: pathname, method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), 'X-QF-Internal-Secret': secret }, timeout: 5000 }, (resp) => {
+      if (resp.statusCode < 200 || resp.statusCode >= 300) { resp.resume(); return resolve(null); }
+      resp.on('error', () => resolve(null));
+      resp.on('aborted', () => resolve(null));
       const chunks = [];
       resp.on('data', (c) => chunks.push(c));
       resp.on('end', () => { try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch (e) { resolve(null); } });
@@ -969,7 +972,18 @@ function handleStatusQuery(req, res, p) {
 
 function findByToken(data, token) {
   if (!token || !/^[a-f0-9]{48}$/.test(token)) return null;
-  return data.appeals.find((a) => a.status === 'approved' && a.token === token) || null;
+  if (!Array.isArray(data?.appeals)) return null;
+  const matches = data.appeals.filter(a => a && typeof a === 'object' && a.token === token);
+  if (matches.length !== 1) return null;
+  const a = matches[0], now = Date.now();
+  if (a.status !== 'approved' || a.tokenPurpose !== 'password-reset' || a.banId || a.reasonCode ||
+      (a.type && !['freeze', 'password-reset'].includes(a.type)) ||
+      typeof a.username !== 'string' || !a.username.trim() ||
+      a.key !== a.username.trim().toLowerCase() ||
+      !Number.isSafeInteger(a.tokenIssuedAt) || a.tokenIssuedAt <= 0 || a.tokenIssuedAt > now ||
+      !Number.isSafeInteger(a.tokenExpiresAt) || a.tokenExpiresAt <= a.tokenIssuedAt ||
+      now >= a.tokenExpiresAt || !Number.isFinite(new Date(a.tokenExpiresAt).getTime())) return null;
+  return a;
 }
 function resetFormPage(token, errMsg) {
   const inner = (errMsg ? '<div class="err">' + esc(errMsg) + '</div>' : '')

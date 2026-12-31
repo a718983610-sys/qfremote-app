@@ -80,9 +80,9 @@ function createFilesCore(deps) {
   // 服务重启后没有 in-flight 租约；pendingDelete 会由 sweep 自愈清理。
   const pins = new Map();
 
-  function save() {
+  function save(next = store) {
     const tmp = file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(store, null, 1), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 1), { mode: 0o600 });
     fs.renameSync(tmp, file);
   }
 
@@ -570,7 +570,57 @@ function createFilesCore(deps) {
 
   if (sweepTimer && typeof sweepTimer.unref === 'function') sweepTimer.unref();
 
-  return { stage, stageBuffer, inbox, sent, blobPathFor, ack, limits, sweep };
+  // 注销 purge（批 3 F08 整合：候选严格版为准，夜班回执字段保留）。
+  // Keep the index until every referenced blob is gone. A retry after an
+  // unlink or rename failure can prove ownership again, including after
+  // restart. 损坏/隔离索引、所有权不明、无主 blob 一律拒绝不冒充删完；
+  // pin 住的条目整单 FILE_BUSY 零处置。回执 removed 与夜班 purged/
+  // remaining 同报，steps 回读复核据此判定。
+  function purgeAccount(username) {
+    const user = typeof username === 'string' ? username.trim().toLowerCase() : '';
+    if (!user) return { ok: false, code: 'VALIDATION', purged: 0, remaining: null };
+    try {
+      if (!fs.lstatSync(blobDir).isDirectory()) throw new Error('file store unavailable');
+      let next;
+      try {
+        if (!fs.lstatSync(file).isFile()) throw new Error('invalid index');
+        next = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch (e) {
+        if (e.code !== 'ENOENT' || Object.keys(store.items).length ||
+            fs.readdirSync(dir).some(n => n.startsWith('file-stage.json.')) ||
+            fs.readdirSync(blobDir).length) throw e;
+        return { ok: true, removed: 0, purged: 0, remaining: 0 };
+      }
+      if (!next || !next.items || typeof next.items !== 'object' || Array.isArray(next.items)) throw new Error('invalid index');
+      const doomed = [];
+      for (const [id, item] of Object.entries(next.items)) {
+        if (!/^fs_[0-9a-f]{16}$/.test(id) || !item || item.id !== id ||
+            typeof item.username !== 'string' || !item.username.trim() ||
+            (item.blob !== null && item.blob !== id + '.bin')) throw new Error('ambiguous file ownership');
+        if (item.username.trim().toLowerCase() !== user) continue;
+        if (isPinned(id)) return { ok: false, code: 'FILE_BUSY', noEffect: true, purged: 0, remaining: null };
+        doomed.push(id);
+      }
+      // A lost row leaves an unowned blob. Do not guess its owner or assert
+      // that this account's bytes have all gone.
+      for (const name of fs.readdirSync(blobDir)) {
+        if (name.endsWith('.bin') && !Object.prototype.hasOwnProperty.call(next.items, name.slice(0, -4))) throw new Error('unowned blob');
+      }
+      for (const id of doomed) {
+        const row = next.items[id];
+        if (unlinkBlobResult({ ...row, blob: id + '.bin' }) === 'error') {
+          return { ok: false, code: 'FILE_UNLINK', purged: 0, remaining: null };
+        }
+        delete next.items[id];
+      }
+      if (doomed.length) save(next);
+      store = next;
+      if (doomed.length) log({ ev: 'file-stage-purge-account', target: user, purged: doomed.length });
+      return { ok: true, removed: doomed.length, purged: doomed.length, remaining: 0 };
+    } catch { return { ok: false, code: 'FILE_IO', purged: 0, remaining: null }; }
+  }
+
+  return { stage, stageBuffer, inbox, sent, blobPathFor, ack, limits, sweep, purgeAccount };
 }
 
 module.exports = { createFilesCore };

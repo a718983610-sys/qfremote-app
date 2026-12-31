@@ -72,6 +72,17 @@ function createMounts(deps) {
         .createFeedbackStore({ dataDir: d.dataDir });
     }
   } catch (e) { state.errors.accountFeedback = String(e && e.message || e); }
+  // Batch-3 feedback graft: Bot HTTP handler over the SAME store
+  // instance the deletion step purges (no second instance that could
+  // list already-deleted records).
+  let accountFeedbackHandler = null;
+  try {
+    accountFeedbackHandler = require('./account-feedback-http.cjs').createFeedbackHandler({
+      store: accountFeedbackStore, resolveAuth: d.resolveAuth,
+      readJsonBody: d.readJsonBody, sendJson: d.sendJson,
+    });
+  } catch (e) { state.errors.accountFeedbackHttp = String(e && e.message || e); }
+  state.accountFeedback = !!accountFeedbackStore;
 
   // ---- 注销状态 + 扫掠门 ----
   let deletionWiring = null;
@@ -149,7 +160,10 @@ function createMounts(deps) {
 
   return { handle, runDeletionSweep, apiQueue, leaExecutor, state,
     feedbackRelay: () => feedbackRelay,
-    accountFeedbackStore: () => accountFeedbackStore };
+    accountFeedbackStore: () => accountFeedbackStore,
+    handleAccountFeedback: (req, res, url) => accountFeedbackHandler
+      ? accountFeedbackHandler(req, res, url)
+      : d.sendJson(res, 503, { ok: false, code: 'UNAVAILABLE' }) };
 }
 
 module.exports = { createMounts };

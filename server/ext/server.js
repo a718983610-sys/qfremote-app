@@ -1673,6 +1673,12 @@ function postInternalJson(urlStr, obj, timeoutMs) {
     const isHttps = u.protocol === 'https:';
     const rq = (isHttps ? https : http).request({ hostname: u.hostname, port: u.port, path: u.pathname, method: 'POST', timeout: timeoutMs || 5000, rejectUnauthorized: false,
       headers: { 'Content-Type': 'application/json', 'Content-Length': data.length, 'x-qf-internal-secret': LIC_SECRET } }, (rs) => {
+      // Growth batch A F10: non-2xx is never a receipt, whatever the body claims.
+      rs.on('error', () => resolve({ ok: false, code: 'INTERNAL_RESPONSE_UNAVAILABLE' }));
+      rs.on('aborted', () => resolve({ ok: false, code: 'INTERNAL_RESPONSE_UNAVAILABLE' }));
+      if (rs.statusCode < 200 || rs.statusCode >= 300) {
+        rs.resume(); return resolve({ ok: false, code: 'INTERNAL_HTTP_UNAVAILABLE', status: rs.statusCode });
+      }
       let b = '';
       rs.on('data', (c) => {
         b += c;
@@ -3259,6 +3265,12 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
       // 是否存在，5 次失败锁核验 1 小时、审计留痕，口径与 reveal 一致。
       // ⑥自助改密/删号接口（会话鉴权，账号以会话为准、防串号；
       // 置于封禁门之前：改密/注销/撤销属救济面，封禁账号亦可自助处置）
+      if (p === '/license/api/feedback') {
+        // Batch-3 graft: Bot feedback HTTP over mount's single store
+        // instance (shared with deletion purge step).
+        if (mounts && typeof mounts.handleAccountFeedback === 'function') return mounts.handleAccountFeedback(req, res, u);
+        return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE' });
+      }
       if (p.startsWith('/license/api/self-api-key/')) {
         if (!apiKeyDesk) return sendJson(res, 503, { ok: false, code: 'UNAVAILABLE', msg: 'API 密钥台尚未加载。' });
         const apiKeyStartedAt=process.hrtime.bigint();
@@ -3266,11 +3278,15 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         const apiKeyAuthAt=process.hrtime.bigint();
         if (!auth || !auth.user) return sendJson(res, 401, { ok: false, code: 'UNAUTHORIZED', msg: '登录已过期，请重新登录后再试。' });
         const me = String(auth.user).toLowerCase();
+        if (['/license/api/self-api-key/status', '/license/api/self-api-key/settings', '/license/api/self-api-key/replace'].includes(p)) {
+          return loadProductSession('api-key-settings-http.cjs', __filename).handleKeySettings({ desk: apiKeyDesk, account: me, req, res, url: u, sendJson, readJsonBody });
+        }
         if (req.method === 'POST' && p === '/license/api/self-api-key/generate') {
           const body = await readJsonBody(req);
           const input = apiKeyDesk.parseDeviceRequest(body);
           if (!input.ok) return sendJson(res, 400, { ok: false, code: input.code });
           const out = apiKeyDesk.generate(me, input.deviceId, input.deviceToken);
+          res.setHeader('Cache-Control', 'no-store');
           if (!out.ok) return sendJson(res, 400, { ok: false, code: out.code });
           const { buildAiGuide } = loadProductSession('ai-guide.cjs', __filename);
           const guide = buildAiGuide({ account: out.account, deviceId: out.deviceId, pro: lic.proState(me, Date.now()), now: Date.now(), base: '/license/api' });
