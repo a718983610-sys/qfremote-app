@@ -1,0 +1,517 @@
+{
+  "schema_version": 1,
+  "title": "QFRemote 3.0 无影用户体验对标与独立证据清单",
+  "observed_date": "2026-12-31",
+  "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "kind": "NON_OPERATIONAL_UX_BENCHMARK",
+  "scope": {
+    "targets": [
+      "Windows",
+      "Android",
+      "Web-desktop",
+      "Web-mobile"
+    ],
+    "apple_deferred": "3.0.1",
+    "formal_acceptance": {
+      "passed": 0,
+      "total": 8
+    },
+    "ux_coverage_only": 11,
+    "ux_accepted": 0,
+    "governance_accepted": 0,
+    "metrics_promises": null
+  },
+  "sources": [
+    {
+      "id": "S01",
+      "title": "移动手势说明",
+      "url": "https://help.aliyun.com/zh/wtc/user-guide/use-gestures-in-mobile-client",
+      "documented_summary": "官方描述选择、打开、上下文菜单与滑动等触摸交互；手势说明的示例环境是企业版 iOS V7.7，不可外推为 Android/Web 实测。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S02",
+      "title": "移动输入法说明",
+      "url": "https://help.aliyun.com/zh/wtc/user-guide/use-keyboard-in-mobile-client/",
+      "documented_summary": "移动输入法可在编辑状态自动出现，也有用户主动唤出的入口；示例版本和外接键盘条件有限。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S03",
+      "title": "移动操控模式说明",
+      "url": "https://help.aliyun.com/zh/wtc/user-guide/set-interaction-mode-of-mobile-client",
+      "documented_summary": "官方区分触控与鼠标两种模式、可选触感提示，并说明 Android 端存在随场景变化的常用操作按钮。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S04",
+      "title": "个人版客户端常见问题",
+      "url": "https://help.aliyun.com/zh/edsp/support/faqs-about-clients",
+      "documented_summary": "官方记录非文字场景误弹键盘、跨端显示不一致等体验问题；键盘自动提示可由用户关闭。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S05",
+      "title": "个人版状态指标",
+      "url": "https://help.aliyun.com/zh/edsp/view-cloud-computer-metrics",
+      "documented_summary": "网络质量和云端往返指标是不同观测量；还有帧率、分辨率、画质等可见信息。该资料未给可比较的首帧耗时或延迟数值承诺。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S06",
+      "title": "企业版连接与断连",
+      "url": "https://help.aliyun.com/zh/wuying-workspace/connect-to-cloud-computer-via-desktop-client",
+      "documented_summary": "已分配资源以设备卡片呈现，连接、断开与电源状态区分；单设备登录后自动连接是另一个可选场景。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S07",
+      "title": "连接失败和异常断开说明",
+      "url": "https://help.aliyun.com/zh/wtc/support/cloud-computer-disconnection-error-codes",
+      "documented_summary": "文档区分连接失败、超时、异常中断以及网络、设备等类别；这里只参考可理解的错误反馈，不采用诊断命令或操作方法。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S08",
+      "title": "企业版连接监控",
+      "url": "https://help.aliyun.com/zh/wuying-workspace/user-guide/view-session-monitoring-information/",
+      "documented_summary": "文档区分会话断开后再进入原会话与会话注销后进入新会话；监控信息受访问权限约束。不能据此主张任意自动恢复。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S09",
+      "title": "企业版远程协助",
+      "url": "https://help.aliyun.com/zh/wuying-workspace/user-guide/initiate-remote-assistance/",
+      "documented_summary": "协助请求须获正在使用者接受；用户拒绝或未回应，不能视为同意。这里只对标用户授权体验。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S10",
+      "title": "个人版文件传输说明",
+      "url": "https://help.aliyun.com/zh/edsp/transfer-files",
+      "documented_summary": "有独立的文件传输与剪贴板体验，支持程度因客户端和系统而异；该个人版的同步默认值不照搬到QFRemote。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S11",
+      "title": "企业版安全白皮书",
+      "url": "https://help.aliyun.com/zh/wuying-workspace/security-and-compliance/security-white-paper",
+      "documented_summary": "资料指出数据方向、类型与传输授权可受策略限制，并强调告知、同意、最小化及审计保留；只参考授权边界，不复制内部技术。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    },
+    {
+      "id": "S12",
+      "title": "Web 客户端登录和使用",
+      "url": "https://help.aliyun.com/zh/wtc/user-guide/web-client",
+      "documented_summary": "官方指出 Web 端小屏体验有限，移动浏览器需要独立虚拟键盘入口。这不等同于手机Web原生体验已达标。",
+      "accessed": "2026-12-31",
+      "source_type": "OFFICIAL_HELP"
+    }
+  ],
+  "items": [
+    {
+      "id": "U01",
+      "title": "文字焦点与软键盘",
+      "sources": [
+        "S02",
+        "S04",
+        "S12"
+      ],
+      "reference_status": "DOCUMENTED_WITH_VERSION_LIMIT",
+      "proposed_target": "已获授权的文字编辑场景中，软键盘出现与焦点、用户偏好相符；提供显眼的人工唤出/关闭入口。焦点来源和收起状态清楚，避免遮挡关键提示；可使用辅助技术访问。",
+      "platforms": [
+        "Android",
+        "Web-mobile"
+      ],
+      "scope_limit": "桌面硬件键盘不是手机键盘；Android与移动Web须分别验，不能以示例iOS章代替。",
+      "required_evidence": "同一冻结版本中脱敏的文字焦点、非文字区域、键盘可见/关闭及偏好状态 UI 证据，附版本与无障碍记录。",
+      "negative_or_failure": "非文字场景误弹、拒绝权限、焦点不确定时仍应保留明确关闭/取消，不能宣称已可输入。",
+      "consent_boundary": "用户知悉并选择当前编辑范围，不读取背景输入或敏感字段，不因偏好而绕过既有授权。",
+      "governance_dependencies": [
+        "H1",
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U02",
+      "title": "复制粘贴的可见交互",
+      "sources": [
+        "S03",
+        "S10",
+        "S11"
+      ],
+      "reference_status": "DOCUMENTED_WITH_CLIENT_LIMIT",
+      "proposed_target": "用户明确选择后，复制和粘贴的可见入口与状态易懂；同一应用内动作和跨设备文本共享用不同说明。不存在自动读取、隐形共享或仅凭颜色的成功标记。",
+      "platforms": [
+        "Android",
+        "Web-mobile",
+        "Windows",
+        "Web-desktop"
+      ],
+      "scope_limit": "官方Android快捷按钮并不证明所有浏览器同等支持；个人版默认同步不是我们的默认许可。",
+      "required_evidence": "同版界面中源/目标类别、授权提示、用户确认和最终状态的脱敏证据；只用无敏感内容的既有合法证据。",
+      "negative_or_failure": "权限被拒、撤回、内容不支持或结果未知须显示相应状态，不报告成功或自动重试。",
+      "consent_boundary": "跨边界文本共享须显式选择、独立同意与策略允许；不自动访问系统剪贴板。",
+      "governance_dependencies": [
+        "H1",
+        "H3",
+        "H5",
+        "H6",
+        "H7"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U03",
+      "title": "双触选择与打开动作",
+      "sources": [
+        "S01",
+        "S03"
+      ],
+      "reference_status": "DOCUMENTED_EXAMPLE_NOT_ANDROID_TEST",
+      "proposed_target": "选中和打开的可见反馈应可区分、符合用户预期；不便使用手势的人也能看到同义的可访问入口。",
+      "platforms": [
+        "Android",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方表以企业版iOS示例为主；QFRemote不做Apple原生，Android/Web实际可用性须独立取证。",
+      "required_evidence": "已有授权场景下的脱敏界面状态证据能区分选中、打开结果与未知状态，附各端版本及可访问性观察。",
+      "negative_or_failure": "重复动作、目标不清楚、权限或状态未知时，界面不冒称应用已打开；可停止与取消。",
+      "consent_boundary": "仅在明确同意与当前设备范围内呈现操作状态，不能扩大控制权限或以手势代替授权。",
+      "governance_dependencies": [
+        "H1",
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U04",
+      "title": "长按与上下文菜单",
+      "sources": [
+        "S01",
+        "S03"
+      ],
+      "reference_status": "DOCUMENTED_EXAMPLE_NOT_ANDROID_TEST",
+      "proposed_target": "用户能发现上下文菜单，菜单来源、关闭方式和焦点清晰；若提供触感提示，应可关闭且只表示本地交互，不等同实际操作结果。",
+      "platforms": [
+        "Android",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方手势示例不直接证明Android/Web实现；硬件鼠标的菜单可使用同义状态，非强制同一动作。",
+      "required_evidence": "同版脱敏的菜单显示/取消、焦点和可访问名称状态证据；不可将触感记录当成远端成功。",
+      "negative_or_failure": "取消、权限不足、菜单不可用或状态未知时给出易读提示，不能误触发其他操作。",
+      "consent_boundary": "菜单中的外发或危险动作继续遵循现有权限与确认；触摸动作不能授予能力。",
+      "governance_dependencies": [
+        "H1",
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U05",
+      "title": "滑动与滚动阅读",
+      "sources": [
+        "S01",
+        "S03",
+        "S04"
+      ],
+      "reference_status": "DOCUMENTED_EXAMPLE_NOT_ANDROID_TEST",
+      "proposed_target": "滑动阅读的界面反馈自然，滚动、选择、拖动的状态易区分；为不同握持习惯、辅助技术与小屏保留合理的可理解入口。",
+      "platforms": [
+        "Android",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方示例说明手势类别，不证明不同应用都可用同一滑动方式或相同性能；桌面滚动另作平台适配。",
+      "required_evidence": "已获授权且脱敏的阅读位置变化、取消状态、可访问入口和小屏布局观察记录，对应固定版本。",
+      "negative_or_failure": "在非滚动区域或受限场景避免误报动作已发生；焦点错误、网络中断时提示真实状态，不自动扩大操作。",
+      "consent_boundary": "界面可用性不改变已有同意、设备绑定和撤权边界。",
+      "governance_dependencies": [
+        "H1",
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U06",
+      "title": "初次可见画面与等待状态",
+      "sources": [
+        "S05",
+        "S06"
+      ],
+      "reference_status": "METRIC_CONCEPT_ONLY_NO_COMPARABLE_VALUE",
+      "proposed_target": "区分连接请求、等待、第一张真实完整可见画面、加载失败及超时；不能把占位图或缓存画面称作当次首帧。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "查阅资料未找到同口径无影首帧数值承诺；本项没有拟定性能阈值，不是性能优化或技术施工。",
+      "required_evidence": "独立授权验收的同版可见画面时间记录与边界说明，包含设备/环境分类和失败、取消、缺测样本，不录入屏幕敏感内容。",
+      "negative_or_failure": "显示空白、过时画面、错误和权限缺失必须与真实可见状态区分；不以假画面掩盖失败。",
+      "consent_boundary": "未授权、撤销、拒绝的情形优先真实告知，不为首帧或速度指标越过权限。",
+      "governance_dependencies": [
+        "H1",
+        "H2",
+        "H3",
+        "H5",
+        "H6",
+        "H7"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U07",
+      "title": "延迟、画面与确认口径",
+      "sources": [
+        "S05",
+        "S07"
+      ],
+      "reference_status": "METRIC_CONCEPT_ONLY_NO_COMPARABLE_VALUE",
+      "proposed_target": "用户界面中的网络状态、视觉等待和独立确认标识含义清晰；显示未测或未知，不用网络数字冒充完整体感，也不把瞬间视觉响应写成执行证明。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方指标类别可借鉴，未获得同网络、同设备、同定义的无影与QFRemote独立样本；不承诺快慢排名、毫秒或帧率数值。",
+      "required_evidence": "审阅已授权独立测试记录的指标名称、观测边界、版本与环境、样本数及失败/缺测说明，汇报统计定义明确。",
+      "negative_or_failure": "网络良好但动作未确认、返回中断、样本不足时保持分账；禁止使用漂亮数字掩盖失败。",
+      "consent_boundary": "指标仅用于解释用户体验，不能改变授权检查、拒绝、撤销和安全决策，也不采集不必要的屏幕/输入内容。",
+      "governance_dependencies": [
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U08",
+      "title": "连接状态、断开与停止",
+      "sources": [
+        "S06",
+        "S07",
+        "S09"
+      ],
+      "reference_status": "DOCUMENTED_WITH_AUTHORIZATION_LIMIT",
+      "proposed_target": "用户可区分未连接、请求中、已连接、用户主动停止、异常中断、授权拒绝或终止；持续可见停止入口及设备身份，用文字说明状态而非仅用颜色。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "无影是云端资源体系，断连与云主机电源不同；本地受控设备不照搬自动电源或默认授权行为。",
+      "required_evidence": "同一固定版本的脱敏状态文本、已获同意的对象身份标记、停止/拒绝/撤销显示及独立证据归属。",
+      "negative_or_failure": "用户主动停止后维持停止；错误、撤销或授权不明时不显示已连接，也不暗示可继续操作。",
+      "consent_boundary": "须有明确同意和有效授权；拒绝、无回应与撤销不能当成允许，停止入口始终可发现。",
+      "governance_dependencies": [
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U09",
+      "title": "中断后的恢复意图与目标确认",
+      "sources": [
+        "S06",
+        "S07",
+        "S08",
+        "S09"
+      ],
+      "reference_status": "DOCUMENTED_DISTINCTION_NO_AUTOMATIC_RESUME_PROOF",
+      "proposed_target": "异常中断、返回原工作状态与重新开始是不同用户情形，界面呈现真实状态、原目标标记及是否需再次确认；显式停止仍为停止。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方同会话返回属于特定企业环境，不能推出任意终端都自动恢复，也不能承诺跨端后台运行或无条件重连。",
+      "required_evidence": "已授权独立观察记录能区分正常保留、状态不可确认、明确停止、授权撤回与不同目标情况；仅记录脱敏目标标记与结果。",
+      "negative_or_failure": "原目标身份或授权无法核验、不再同意、退出、换账号/设备时不得显示已恢复或切换到其他目标。",
+      "consent_boundary": "每次有效权限边界仍必须成立；不能在用户停止或授权撤回后无感恢复，不应通过跨端体验扩权。",
+      "governance_dependencies": [
+        "H1",
+        "H2",
+        "H3",
+        "H5",
+        "H6",
+        "H7"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U10",
+      "title": "文件及跨边界数据体验",
+      "sources": [
+        "S10",
+        "S11"
+      ],
+      "reference_status": "DOCUMENTED_WITH_DATA_AND_CLIENT_LIMIT",
+      "proposed_target": "独立显示数据类别、方向、范围、使用者选择及结果/取消/失败。清晰说明能力不适用时的限制，避免误将进度当成功；不默认同步或暴露隐私内容。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "不同产品版别、操作系统、权限和客户端的数据能力不同；不以个人版的默认同步或磁盘能力作为QFRemote目标。",
+      "required_evidence": "现有合法授权的脱敏证据记录范围提示、同意/拒绝、取消、结果未知或完成状态，并证实数据类别与现行策略一致；本次不转移文件。",
+      "negative_or_failure": "方向不明、用户拒绝、策略限制、取消、断开或结果不可确认时不能继续或宣告成功。",
+      "consent_boundary": "明确按必要范围、方向和用户选择授权；后台不得读写不必要数据，使用现有合规保留和审计。",
+      "governance_dependencies": [
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6",
+        "H7"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    },
+    {
+      "id": "U11",
+      "title": "三端视觉一致与平台例外",
+      "sources": [
+        "S03",
+        "S04",
+        "S12"
+      ],
+      "reference_status": "DOCUMENTED_PLATFORM_DIFFERENCE",
+      "proposed_target": "Windows、Android与桌面/移动Web采用共享语义、可理解的状态文本及一致视觉层级；小屏适配是我们的独立验收目标。黑白灰为主，Pro黑金限会员识别，不用品牌蓝；状态不只靠颜色。",
+      "platforms": [
+        "Windows",
+        "Android",
+        "Web-desktop",
+        "Web-mobile"
+      ],
+      "scope_limit": "官方Web明确小屏边界，不能直接认为无影Web与移动原生体验一致；Apple原生留3.0.1，不在本次对标。",
+      "required_evidence": "三端固定版本及移动/桌面浏览器的脱敏界面记录，核对键盘/菜单标签、字体层级、焦点、关闭/取消、方向变化与错误含义；分别登记不适用项。",
+      "negative_or_failure": "端间不可用、不支持或适配缺失时明确说明，不以漂亮截图掩盖实际差异，不让用户失去停止或权限提示。",
+      "consent_boundary": "端间一致决不能降低登录、设备绑定、明确授权、撤销、数据范围或合规义务。",
+      "governance_dependencies": [
+        "H1",
+        "H2",
+        "H3",
+        "H4",
+        "H5",
+        "H6",
+        "H7"
+      ],
+      "product_status": "HOLD_UNVERIFIED",
+      "formal_result": null
+    }
+  ],
+  "governance_dependencies": [
+    {
+      "id": "H1",
+      "name": "Android 同版原生与触控",
+      "dependency": "UX证据须对应批准的Android版本；旧隔离或不同头证据不抵账。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H2",
+      "name": "Windows 同版安装生命周期",
+      "dependency": "桌面入口与信息呈现须由独立同版验收凭证支持；不由文档推定构建或安装成功。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H3",
+      "name": "宿主独立确认",
+      "dependency": "用户可见反馈与独立确认不是同一事实；无独立证据保持未确认。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H4",
+      "name": "反馈同号",
+      "dependency": "清楚显示用户反馈状态、编号与失败；真实送达独立取证，不在本轮提交。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H5",
+      "name": "注销/授权/留存治理",
+      "dependency": "拒绝、撤销及已终止状态不得被体验目标越过；采样与日志遵循同意和留存范围。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H6",
+      "name": "521及同版身份",
+      "dependency": "逐项证据须归属同一固定头、版本、日期、边界和结果。",
+      "status": "GOVERNANCE_HOLD"
+    },
+    {
+      "id": "H7",
+      "name": "MC正式分发治理",
+      "dependency": "各端可用能力必须与正式验证的载荷身份一致；不声称迁移/清零已完成。",
+      "status": "GOVERNANCE_HOLD"
+    }
+  ],
+  "principles": [
+    "本对标是公开官方文档研究，不是无影或QFRemote现场测试，不推定现有代码缺失或已完成。",
+    "UI表达尽量简洁；有效授权、设备绑定、明确同意、拒绝、撤销、停止和数据最小化优先于顺滑体验；无权或未知时不报告成功。",
+    "记录证据只需合法授权、去标识化、同一固定头/版本、日期、用户可见状态、环境类别、结果及来源。避免屏幕私密信息、密码、原始输入/剪贴板内容、完整真实文件或账号设备标识。",
+    "不得以隔离、文案、静态样式、模拟、旧头或供应商说明抵正式实证。没有可比资料不编造首帧、延迟或性能目标承诺。",
+    "不复制无影图形素材或界面截图；跨端共享语义，不强迫同一布局，不复制默认同步、自动授权或其他策略。"
+  ],
+  "evidence_fields": [
+    "fixed_head",
+    "app_version",
+    "platform_and_viewport_class",
+    "date_and_source",
+    "consented_scope",
+    "visible_state_redacted",
+    "outcome_or_unknown",
+    "limit_or_exception",
+    "independent_reviewer_receipt"
+  ],
+  "execution_limits": {
+    "product_run": false,
+    "remote_control_or_protocol_implementation": false,
+    "metrics_tuning": false,
+    "reconnect_or_transfer_implementation": false,
+    "permission_change": false,
+    "product_code_changed": false,
+    "live_testing": false,
+    "video": false,
+    "merge": false,
+    "deploy": false,
+    "release": false
+  }
+}
