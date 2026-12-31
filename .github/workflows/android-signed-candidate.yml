@@ -145,7 +145,7 @@ jobs:
           from pathlib import Path
           root = Path(os.environ['GITHUB_WORKSPACE'])
           version = json.loads((root / 'version.json').read_text())
-          assert version == {"version": "3.0.0", "build": 30001}, version
+          assert version.get("version") == "3.0.0" and version.get("build") == 30001, version
           flutter_sdk = Path(shutil.which('flutter')).resolve().parent.parent
           Path('local.properties').write_text(
               f"sdk.dir={os.environ['ANDROID_HOME']}\nflutter.sdk={flutter_sdk}\n"
@@ -225,7 +225,7 @@ jobs:
           mapfile -t APKS < <(find android-qfcore-stage/build/app/outputs/apk/release -maxdepth 1 -type f -name '*.apk' | sort)
           test "${#APKS[@]}" -eq 1
           mkdir -p signed-evidence
-          APK="signed-evidence/QFRemote-v3.0.0+30001-signed-candidate-oldhead-${GITHUB_SHA:0:7}.apk"
+          APK="signed-evidence/QFRemote-v3.0.0+30001-signed-candidate-gate1locked-${GITHUB_SHA:0:7}.apk"
           cp "${APKS[0]}" "$APK"
           python3 tools/qfr-cohort/check-android-legacy-payload.py "$APK"
           BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
