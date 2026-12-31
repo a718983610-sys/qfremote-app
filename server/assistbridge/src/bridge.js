@@ -1545,12 +1545,11 @@ class Bridge {
     }
 
     _allowsDesktopInput(sess, kvm, screen, writable) {
-        // An explicit unlocked response from this host is independent of
-        // arrival of its first JPEG. Never override a locked or missing
-        // host input permission, or a known non-desktop state.
-        if (!kvm || kvm.inputLocked !== false) return false;
-        return screen === 'desktop' || (screen === 'unknown' && !kvm.fullFrame &&
-            sess.deferredPicture === true && writable && kvm.screenW > 0 && kvm.screenH > 0);
+        // JPEG size/colour is display telemetry, never a permission signal.
+        // A valid small or uniform desktop (or no first picture yet) must not
+        // veto input. Keep the host's explicit lock and the API permission
+        // checks in _inputGateCheck; do not infer a lock from screen pixels.
+        return !!kvm && kvm.inputLocked === false;
     }
 
     _sessionDeadlines(sess) {

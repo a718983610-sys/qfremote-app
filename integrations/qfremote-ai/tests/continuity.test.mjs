@@ -4,6 +4,12 @@ import {performance} from 'node:perf_hooks';
 import {setTimeout as delay} from 'node:timers/promises';
 import {createClient} from '../sdk.js';
 import {setup,device} from '../../../server/ext/lea/test/control-fixture.cjs';
+import {solidJpeg} from '../../../server/assistbridge/tests/helpers.cjs';
+
+// Real, alternating JPEG pictures; duplicate static packets are not picture FPS.
+const pictures=[solidJpeg(100,100,[30,70,110]),solidJpeg(100,100,[170,90,50])];
+let pictureIndex=0;
+function changingTile(){const jpeg=pictures[pictureIndex++%2],wire=Buffer.alloc(8+jpeg.length);wire.writeUInt16BE(3);wire.writeUInt16BE(wire.length,2);jpeg.copy(wire,8);return wire;}
 
 const duration=Number(process.env.QFR_CONTROL_SOAK_MS)||4000;
 const fps=60;
@@ -45,7 +51,7 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
     const phase=performance.now();
     function produce(){
       if(stopping) return;
-      b.session?.kvm?._feedBinary(tile());
+      b.session?.kvm?._feedBinary(changingTile());
       producer=setTimeout(produce,Math.max(0,phase+(++attempts)*1000/fps-performance.now()));
     }
     try {
@@ -54,7 +60,8 @@ test('API key to loopback video, lease renewal, dropped stream and same-node ses
       stats=setInterval(()=>console.log(JSON.stringify({elapsedMs:Math.round(performance.now()-phase),count,leases,largestGapMs})),60000);
       await delay(Math.min(600,duration/5));
       const sendAt=performance.now();
-      assert.equal((await client.input({kind:'key',code:65})).status,202);
+      const firstInput=await client.input({kind:'key',code:65});
+      assert.equal(firstInput.status,202,JSON.stringify(firstInput.json));
       intervals.push(performance.now()-sendAt);
       assert.equal((await client.keepalive()).status,200);
       b.session.fastStreamEnd('WRITE_FAILED');
