@@ -25,6 +25,21 @@ public final class SessionEnginePolicy {
                 && matchesEngine(defines, "qfr.product-session.v1");
     }
 
+    /**
+     * Stage A isolated signed candidate (parent-approved 2026-12-31):
+     * formal certificate + native product-session engine, release variant
+     * only, explicit flag, complete signing, never lab. Artifact only;
+     * stage B (distribution / same-version lock) is NOT approved.
+     * Mirror of permitsIdentityCandidate with signing required instead of
+     * forbidden. Default off: without the flag nothing changes.
+     */
+    public static boolean permitsSignedCandidate(String defines, boolean explicit,
+                                                 boolean signingComplete, boolean labDebug,
+                                                 String variant) {
+        return explicit && signingComplete && !labDebug && "release".equals(variant)
+                && matchesEngine(defines, "qfr.product-session.v1");
+    }
+
     private static boolean matchesEngine(String defines, String engine) {
         if (defines == null || defines.isEmpty()) return false;
         boolean seen = false;

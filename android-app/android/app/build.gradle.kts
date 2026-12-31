@@ -104,6 +104,17 @@ val qfrIdentityCandidate = providers.gradleProperty("qfr-qfcore-identity-candida
 if (qfrIdentityCandidate && (keystorePropertiesFile.exists() || qfrQfcoreLab)) {
     throw GradleException("QFCore identity candidate requires an isolated unsigned build.")
 }
+// Stage A isolated signed candidate (parent-approved 2026-12-31, artifact
+// only; stage B distribution NOT approved). Default off. Mutually exclusive
+// with the identity candidate and the lab; incomplete signing is an error,
+// never a downgrade to an unsigned or debug-signed package.
+val qfrSignedCandidate = providers.gradleProperty("qfr-signed-candidate").orNull == "true"
+if (qfrSignedCandidate && (qfrIdentityCandidate || qfrQfcoreLab)) {
+    throw GradleException("Signed candidate is mutually exclusive with identity candidate and lab.")
+}
+if (qfrSignedCandidate && !releaseSigningComplete) {
+    throw GradleException("Signed candidate requires complete release signing.")
+}
 
 androidComponents {
     beforeVariants(selector().all()) { v ->
@@ -112,7 +123,11 @@ androidComponents {
             v.enable = false
         } else {
             val declared = android.buildTypes.getByName(type)
-            val allowedVariant = if (qfrIdentityCandidate) {
+            val allowedVariant = if (qfrSignedCandidate) {
+                SessionEnginePolicy.permitsSignedCandidate(
+                    sessionDefines, true, releaseSigningComplete, qfrQfcoreLab, type
+                )
+            } else if (qfrIdentityCandidate) {
                 SessionEnginePolicy.permitsIdentityCandidate(
                     sessionDefines, true, keystorePropertiesFile.exists(), qfrQfcoreLab, type
                 )
@@ -130,7 +145,13 @@ androidComponents {
 // when the release variant is disabled. An explicitly requested release
 // task cannot exist without its enabled variant.
 gradle.taskGraph.whenReady {
-    if ((!releaseSigningComplete || !sessionPackagingAllowed) && allTasks.any {
+    val aggregateAllowed = if (qfrSignedCandidate) {
+        releaseSigningComplete && SessionEnginePolicy.permitsSignedCandidate(
+            sessionDefines, true, releaseSigningComplete, qfrQfcoreLab, "release")
+    } else {
+        releaseSigningComplete && sessionPackagingAllowed
+    }
+    if (!aggregateAllowed && allTasks.any {
             it.project.path == project.path && AppArtifactPolicy.aggregate(it.name)
         }) {
         throw GradleException("Release signing or session configuration unavailable; aggregate packaging refused.")

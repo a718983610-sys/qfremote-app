@@ -17,6 +17,11 @@ public final class SessionEnginePolicyCheck {
             throw new AssertionError("Candidate policy case " + (checked + 1));
         ++checked;
     }
+    private static void signed(boolean expected, boolean explicit, boolean signing, boolean lab, String variant, String input) {
+        if (SessionEnginePolicy.permitsSignedCandidate(input, explicit, signing, lab, variant) != expected)
+            throw new AssertionError("Signed candidate policy case " + (checked + 1));
+        ++checked;
+    }
     public static void main(String[] args) {
         String prefix = "QFR_SESSION_ENGINE=";
         String legacy = encode(prefix + "qfr.legacy.mesh.v1");
@@ -54,6 +59,22 @@ public final class SessionEnginePolicyCheck {
         candidate(false, true, false, false, "unsigned", legacy + "," + core);
         candidate(false, true, false, false, "unsigned", null);
         candidate(false, true, false, false, "unsigned", "!!," + core);
+        signed(true, true, true, false, "release", core);
+        signed(true, true, true, false, "release", other + "," + core);
+        signed(false, false, true, false, "release", core);
+        signed(false, true, false, false, "release", core);
+        signed(false, true, true, true, "release", core);
+        signed(false, true, true, false, "unsigned", core);
+        signed(false, true, true, false, "debug", core);
+        signed(false, true, true, false, "profile", core);
+        signed(false, true, true, false, null, core);
+        signed(false, true, true, false, "release", legacy);
+        signed(false, true, true, false, "release", null);
+        signed(false, true, true, false, "release", "");
+        signed(false, true, true, false, "release", other);
+        signed(false, true, true, false, "release", core + "," + core);
+        signed(false, true, true, false, "release", legacy + "," + core);
+        signed(false, true, true, false, "release", "!!," + core);
         System.out.println("session-engine-policy: " + checked + " checks passed");
     }
 }
