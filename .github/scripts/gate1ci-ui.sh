@@ -58,15 +58,16 @@ adb root > "$EV/adb-root.txt" 2>&1 || true; sleep 3; adb wait-for-device
 adb remount > "$EV/adb-remount.txt" 2>&1 || true
 printf '127.0.0.1 localhost\n::1 ip6-localhost\n10.0.2.2 app.qfremote.top\n' > /tmp/gate1ci-hosts
 adb push /tmp/gate1ci-hosts /data/local/tmp/hosts > "$EV/hosts-push.txt" 2>&1
-adb shell 'mount --bind /data/local/tmp/hosts /system/etc/hosts; cat /system/etc/hosts' > "$EV/hosts.txt" 2>&1 || true
+adb shell 'nsenter -t 1 -m mount --bind /data/local/tmp/hosts /system/etc/hosts; cat /system/etc/hosts' > "$EV/hosts.txt" 2>&1 || true
 cat "$EV/hosts.txt"
 HASH=$(openssl x509 -inform PEM -subject_hash_old -in "$S/ca.pem" | head -1)
 cp "$S/ca.pem" "/tmp/$HASH.0"
 adb push "/tmp/$HASH.0" "/data/local/tmp/$HASH.0" > "$EV/ca-push.txt" 2>&1
-adb shell "mkdir -p /data/local/tmp/cacerts && cp /apex/com.android.conscrypt/cacerts/* /data/local/tmp/cacerts/ 2>/dev/null; cp /data/local/tmp/$HASH.0 /data/local/tmp/cacerts/ && chmod 644 /data/local/tmp/cacerts/* && chown root:root /data/local/tmp/cacerts/* && mount -t tmpfs tmpfs /apex/com.android.conscrypt/cacerts && cp /data/local/tmp/cacerts/* /apex/com.android.conscrypt/cacerts/ && chmod 644 /apex/com.android.conscrypt/cacerts/* && ls /apex/com.android.conscrypt/cacerts/ | grep $HASH" > "$EV/ca-inject.txt" 2>&1 || true
+adb shell "mkdir -p /data/local/tmp/cacerts && cp /apex/com.android.conscrypt/cacerts/* /data/local/tmp/cacerts/ 2>/dev/null; cp /data/local/tmp/$HASH.0 /data/local/tmp/cacerts/ && chmod 644 /data/local/tmp/cacerts/* && chown root:root /data/local/tmp/cacerts/* && nsenter -t 1 -m mount -t tmpfs tmpfs /apex/com.android.conscrypt/cacerts && cp /data/local/tmp/cacerts/* /apex/com.android.conscrypt/cacerts/ && chmod 644 /apex/com.android.conscrypt/cacerts/* && ls /apex/com.android.conscrypt/cacerts/ | grep $HASH" > "$EV/ca-inject.txt" 2>&1 || true
 cat "$EV/ca-inject.txt"
 grep -q "$HASH" "$EV/ca-inject.txt" && verdict ca-injected 1 "$HASH" || verdict ca-injected 0 "$HASH"
 adb shell ping -c1 -W3 app.qfremote.top > "$EV/ping.txt" 2>&1 || true; cat "$EV/ping.txt"
+adb shell "toybox wget -qO- https://app.qfremote.top/health; echo rc=$?" > "$EV/wget-health.txt" 2>&1 || true; cat "$EV/wget-health.txt"
 # --- install + launch ---
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 OUT=$(adb install apks/gate1ci.apk 2>&1); echo "$OUT" | tee "$EV/install.txt"
