@@ -52,7 +52,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { loadConfig, saveConfigPatch, isValidNodeId, DEFAULTS } = require('./config');
+const { loadConfig, saveConfigPatch, isValidNodeId, sanitizeMcBase, DEFAULTS } = require('./config');
 const { TokenStore, extractToken } = require('./tokens');
 const { AuditLog, textDetail, keyDetail, mouseDetail, snapshotDetail } = require('./audit');
 const { Outbox } = require('./notify');
@@ -278,6 +278,9 @@ class Bridge {
         // hand (tests, minimal config files) must never leave a path
         // undefined — _persistCooling would silently write nowhere.
         this.cfg = Object.assign({}, DEFAULTS, cfg);
+        // mcBase 只认 https 回环（config.js isValidMcBase）；直构 Bridge
+        // 绕过 loadConfig 时同样 fail-closed 回落默认 8443。
+        this.cfg.mcBase = sanitizeMcBase(this.cfg.mcBase);
         this.tokens = new TokenStore(cfg.tokensPath);
         const grantFile=cfg.leaControlGrantsFile || process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
         if (grantFile) {
@@ -1200,6 +1203,7 @@ class Bridge {
             const headerHash = replay.writeMeta({ sessionId, nodeId, openedBy: a.rec.id, credFingerprint: creds.fingerprint });
             const kvm = this.kvmFactory({
                 nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
+                base: this.cfg.mcBase,
                 // GAP-A: epoch provider for delayed-move capture (contract
                 // §1.4 capture-value rule). The KVM forwards it to the
                 // InputChannel so each move records its creation-time
@@ -1989,7 +1993,9 @@ class Bridge {
             return this._err(res, 409, 'control-disabled', { reason: 'P5 gate: 0d has not passed' });
         }
         let body;
-        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        // 文本上限 262144 字节；JSON 转义最坏约 6 倍，请求体上限须覆盖，
+        // 否则合法上限文本在状态机校验前就被 64KiB 默认体限拒掉。
+        try { body = await this._readBody(req, 2 * 1024 * 1024); } catch (e) { return this._err(res, 400, e.message); }
         const origin = body && body.origin === 'remote' ? 'remote' : 'local';
         const out = origin === 'remote'
             ? ch.remotePushed({ type: 'clipboard', text: body && body.text, sha256: body && body.sha256 })

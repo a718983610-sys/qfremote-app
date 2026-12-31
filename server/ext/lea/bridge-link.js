@@ -126,6 +126,9 @@ function localBridge({socketPath, bindingsFile, ownsDevice, grants, resolveLicen
       (Number.isSafeInteger(after)?'&afterSeq='+after:'')),
     input: (s,body,ticket,signal)=>request(s.binding,s.path+(ticket?'/fast/input':'/ai/op'),body,{ticket,signal}),
     receipt: (s,opId,ticket)=>request(s.binding,s.path+'/fast/receipt?opId='+encodeURIComponent(opId),null,{ticket}),
+    // Clipboard: no body reads (GET), a {text} body writes (POST) — the
+    // bridge route is GET|POST /session/:id/clipboard either way.
+    clipboard: (s,body)=>request(s.binding,s.path+'/clipboard',body===undefined?null:body),
     destroy() {
       agent.destroy();
       if (live.size) {live.clear();publish(true);}

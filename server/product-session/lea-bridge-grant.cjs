@@ -65,8 +65,8 @@ function createGrantFile(file,secret) {
         const method=req.method;
         const endpoint=String(req.url).split('?')[0];
         const allowed=method==='POST' ? (endpoint==='/session/open' ||
-            /^\/session\/sess_[a-f0-9]{16}\/(lease|close|ai\/op|fast\/(open|input))$/.test(endpoint)) :
-            method==='GET' && /^\/session\/sess_[a-f0-9]{16}\/(frame\/latest|fast\/(stream|receipt))$/.test(endpoint);
+            /^\/session\/sess_[a-f0-9]{16}\/(lease|close|clipboard|ai\/op|fast\/(open|input))$/.test(endpoint)) :
+            method==='GET' && /^\/session\/sess_[a-f0-9]{16}\/(clipboard|frame\/latest|fast\/(stream|receipt))$/.test(endpoint);
         if (!allowed) return null;
         const grant=find(token.split('.')[0]);
         return grant && equal(Buffer.from(grant.plaintextHash),Buffer.from(digest(token))) ? grant : null;

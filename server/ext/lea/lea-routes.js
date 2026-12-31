@@ -1928,7 +1928,9 @@ function createLeaRoutes(core, channel, deps) {
         const action=p.slice('/api/lea/v1/control/'.length);
         const auth=bearerAuth(req,action==='receipt' || action==='close');
         if (!auth.ok) { fail(res,auth.status,auth.code,auth.msg); return true; }
-        const body=req.method==='POST' ? await readJsonBody(req,16384) : {};
+        // Clipboard text may reach 262144 bytes (JSON escaping inflates
+        // it several-fold); other control actions keep the tight limit.
+        const body=req.method==='POST' ? await readJsonBody(req,action==='clipboard' ? 2*1024*1024 : 16384) : {};
         await controls.handle({req,res,url:u,action,key:auth.key,body});
         return true;
       }

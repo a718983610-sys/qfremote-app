@@ -8,7 +8,8 @@ const UNSENT = new Set(['OP_BUDGET','bad-pointer','bad-screen','display-outside-
 const RETIRE_TRANSPORT = new Set(['session-replaced','session-closing','transport-unhealthy','session-deadline-exceeded','no-input','send-failed']);
 const OP_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const OPENING = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-const PATHS = new Set(['POST connect','POST keepalive','POST input','GET receipt','GET frame','GET stream','POST close']);
+const PATHS = new Set(['POST connect','POST keepalive','POST input','GET receipt','GET frame','GET stream','POST close','GET clipboard','POST clipboard']);
+const CLIPBOARD_MAX_BYTES = 262144;
 function problem(status,code,msg=code,extra) {
   return Object.assign(new Error(code),{publicFailure:{status,code,msg,...extra}});
 }
@@ -443,6 +444,40 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       if (action==='close') { rememberStop(s); await close(s); return sendJson(res,200,{ok:true,closed:true}); }
       current(s,action==='receipt');
       if (action==='input') return await dispatch(s,body,res);
+      if (action==='clipboard') {
+        // GET reads, POST writes {text}; only text crosses — a caller-
+        // supplied origin/sha256 must never impersonate a remote push.
+        const write=req.method==='POST';
+        if (write && (typeof body.text!=='string' || body.text.includes('\0'))) {
+          throw problem(400,'QFR_BAD_CLIPBOARD');
+        }
+        if (write && Buffer.byteLength(body.text,'utf8')>CLIPBOARD_MAX_BYTES) {
+          throw problem(400,'QFR_CLIPBOARD_TOO_LARGE');
+        }
+        if (typeof link.clipboard!=='function') throw problem(503,'QFR_BRIDGE_UNAVAILABLE');
+        // Permission follows the input class (ui.clipboard maps to the
+        // input item, no keyboard/mouse sub-switch); quota follows the
+        // input/frame口径: one unit reserved up front, released only on
+        // an unambiguous pre-dispatch refusal (<500 from the bridge).
+        check(s.key,'ui.input',{params:{},permission:'ui.clipboard',confirmed:body.confirmed});
+        const charge=core.reserveControlInput(s.key.key_id);
+        if (!charge.ok) throw problem(charge.status,charge.code,charge.msg);
+        if (charge.record.quota_remaining===0) {
+          s.spent=true;
+          s.stream?.abort();
+        }
+        const reply=await link.clipboard(s,write?{text:body.text}:undefined);
+        if (reply.status>=400 && reply.status<500) {
+          charge.releaseUnsent();
+          s.spent=false;
+        }
+        validate(s,reply);
+        current(s,true);
+        check(s.key,'ui.input',{params:{},permission:'ui.clipboard',confirmed:body.confirmed,reserved:true});
+        const done=sendJson(res,reply.status,{...reply.json,quota_remaining:charge.record.quota_remaining});
+        if (s.spent && !s.inputs.size) void close(s);
+        return done;
+      }
       if (action==='keepalive') {
         const reply=await link.lease(s);
         validate(s,reply);

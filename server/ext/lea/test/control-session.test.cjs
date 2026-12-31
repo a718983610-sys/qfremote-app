@@ -412,3 +412,69 @@ test('channel choice reaches the bridge: video -> snapshot -> video on the same 
   assert.equal(back.channel,'video');
   assert.equal(b.session.fastSession.transportMode(),'frames');
 });
+
+test('clipboard write/read forward through the grant whitelist, charge like input, and obey the input switch',async t=>{
+  const {call,issue,b,binding}=await setup(t,{automatic:true});
+  assert.equal((await call('/devices/'+device+'/rebind',null,null,
+    {account_id:'alice',binding_epoch:1,license_pc_hash:binding.deviceId})).status,200);
+  const {key}=await issue();
+  // mcBase reaches the KVM factory as base (gate3 configurable MC base).
+  b.cfg.mcBase='https://localhost:9443';
+  const factory=b.kvmFactory;
+  let seenBase=null;
+  b.kvmFactory=opts=>{ seenBase=opts.base; return factory(opts); };
+  const id=(await call('/control/connect',key,null,{})).control_id;
+  assert.equal(seenBase,'https://localhost:9443');
+  assert.match(b.session.tokenId,/^lea_/); // grant-token path, not the registry
+  // POST write (origin spoofing is dropped, only text crosses).
+  const written=await call('/control/clipboard',key,id,{text:'hello-clip',origin:'remote',sha256:'deadbeef'});
+  assert.equal(written.status,200,JSON.stringify(written));
+  assert.equal(written.clipboard.bytes,Buffer.byteLength('hello-clip'));
+  assert.equal(written.clipboard.origin,'local');
+  assert.ok('quota_remaining' in written);
+  // GET read returns the bridge view (meta only, never the body).
+  const read=await call('/control/clipboard',key,id);
+  assert.equal(read.status,200,JSON.stringify(read));
+  assert.equal(read.clipboard.bytes,Buffer.byteLength('hello-clip'));
+  assert.equal(read.bodyIncluded,false);
+  assert.ok(!JSON.stringify(read).includes('hello-clip'));
+  assert.equal((await call('/me',key)).record.quota_used,2); // write+read, 1 each
+  // Illegal writes are refused before any charge or forwarding.
+  assert.equal((await call('/control/clipboard',key,id,{text:42})).status,400);
+  assert.equal((await call('/control/clipboard',key,id,{})).status,400);
+  assert.equal((await call('/control/clipboard',key,id,{text:'x'.repeat(262145)})).code,'QFR_CLIPBOARD_TOO_LARGE');
+  assert.equal((await call('/me',key)).record.quota_used,2);
+  // Exactly at the 262144-byte cap is accepted.
+  const max=await call('/control/clipboard',key,id,{text:'y'.repeat(262144)});
+  assert.equal(max.status,200,JSON.stringify(max).slice(0,200));
+  assert.equal(max.clipboard.bytes,262144);
+  assert.equal((await call('/me',key)).record.quota_used,3);
+  // Permission follows the input class: keyboard/clipboard switches do
+  // not block it, the input switch does (read and write alike).
+  const settings=items=>call('/permissions',null,null,{items});
+  assert.equal((await settings({keyboard:false,clipboard:false})).status,200);
+  assert.equal((await call('/control/clipboard',key,id)).status,200);
+  assert.equal((await settings({input:false})).status,200);
+  assert.equal((await call('/control/clipboard',key,id)).status,403);
+  assert.equal((await call('/control/clipboard',key,id,{text:'no'})).status,403);
+  assert.equal((await settings({input:true,keyboard:true,clipboard:true})).status,200);
+  assert.equal((await call('/control/clipboard',key,id,{text:'back'})).status,200);
+  assert.equal((await call('/control/close',key,id,{})).closed,true);
+  assert.equal((await call('/control/clipboard',key,id)).status,409);
+});
+
+test('grant whitelist admits clipboard GET|POST only on a session path',async t=>{
+  const {grants,binding}=await setup(t,{automatic:true});
+  const tokenId='lea_'+'d'.repeat(32);
+  const token=tokenId+'.'+'e'.repeat(64);
+  grants.publish([{...binding,tokenId,token,keyId:'k1'}]);
+  const sess='/session/sess_'+'a'.repeat(16);
+  const req=(method,url)=>({method,url,socket:{},headers:{authorization:'Bearer '+token}});
+  assert.equal(grants.verify(req('GET',sess+'/clipboard'),token).id,tokenId);
+  assert.equal(grants.verify(req('POST',sess+'/clipboard'),token).id,tokenId);
+  assert.equal(grants.verify(req('DELETE',sess+'/clipboard'),token),null);
+  assert.equal(grants.verify(req('PUT',sess+'/clipboard'),token),null);
+  assert.equal(grants.verify(req('GET',sess+'/clipboard/extra'),token),null);
+  assert.equal(grants.verify(req('POST','/session/open/clipboard'),token),null);
+  assert.equal(grants.verify(req('GET','/clipboard'),token),null);
+});
