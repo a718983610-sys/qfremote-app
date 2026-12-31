@@ -134,7 +134,19 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor
   const ai = adapter || createUnavailableAdapter();
   const clock = now || Date.now;
   const waiters = new Map();
-  function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return { jobs: {} }; } }
+  function load() {
+    // 批 4 G6：坏仓严格读回 null（旧版回空仓会覆盖他人任务与 _image 残留）；
+    // 仅真缺失才初始化空仓，与 theme-core fail-closed 一致。
+    let raw;
+    try { raw = fs.readFileSync(file, 'utf8'); }
+    catch (e) { return e.code === 'ENOENT' ? { jobs: {} } : null; }
+    try {
+      const state = JSON.parse(raw);
+      return state && typeof state.jobs === 'object' && state.jobs !== null &&
+        !Array.isArray(state.jobs) ? state : null;
+    } catch (_) { return null; }
+  }
+  const fencedUser = (user) => !!(themeCore && typeof themeCore.isFenced === 'function' && themeCore.isFenced(user));
   function save(state) {
     fs.mkdirSync(dataDir, { recursive: true });
     const tmp = file + '.tmp';
@@ -165,8 +177,10 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor
     return true;
   }
   async function run(jobId) {
-    const state = load(); const job = state.jobs[jobId];
+    const state = load(); if (!state) return;
+    const job = state.jobs[jobId];
     if (!job || job.state !== 'queued') return;
+    if (fencedUser(job.user)) return; // 注销围栏：放弃写回，不复活已删任务/记录
     job.state = 'running'; job.startedAt = clock(); save(state);
     try {
       requireCurrentPro(job.user);
@@ -182,23 +196,26 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor
       });
       const v = validateResult(raw);
       if (!v.ok) { const e = new Error(v.msg); e.code = v.code; throw e; }
+      if (fencedUser(job.user)) return; // await 后复核围栏
       const applied = themeCore.applyAiTheme(job.user, v.theme, requireCurrentPro(job.user));
       if (applied.status !== 200) { const e = new Error(applied.json.msg); e.code = applied.json.code; throw e; }
-      const s2 = load(); const j2 = s2.jobs[jobId];
+      const s2 = load(); const j2 = s2 && s2.jobs[jobId];
+      if (!j2 || fencedUser(job.user)) return;
       j2.state = 'succeeded'; j2.theme = applied.json.theme; j2.finishedAt = clock(); delete j2._image;
       prune(s2, job.user); save(s2);
     } catch (e) {
-      const s2 = load(); const j2 = s2.jobs[jobId];
+      const s2 = load(); const j2 = s2 && s2.jobs[jobId];
       if (j2) {
         j2.state = 'failed'; j2.error = { code: e.code || 'AI_FAILED', msg: String(e.message || e) };
         j2.finishedAt = clock(); delete j2._image; prune(s2, job.user); save(s2);
       }
     } finally {
       const w = waiters.get(jobId);
-      if (w) { waiters.delete(jobId); w(pub(load().jobs[jobId])); }
+      if (w) { waiters.delete(jobId); const cur = load(); w(pub(cur && cur.jobs[jobId])); }
     }
   }
   function submit(username, { dataUrl, prompt } = {}, proActive) {
+    if (fencedUser(username)) return { status: 403, json: { ok: false, code: 'ACCOUNT_FENCED', msg: '账号已进入注销处置，不可再提交生成任务。' } };
     if (proActive !== true) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: 'AI 生成主题为 Pro 专属。' } };
     const v = validateUpload(dataUrl);
     if (!v.ok) return { status: 400, json: { ok: false, code: v.code, msg: v.msg } };
@@ -206,6 +223,7 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor
     if (cleanPrompt.length > MAX_PROMPT) return { status: 400, json: { ok: false, code: 'VALIDATION', msg: '提示词须在 500 字内。' } };
     const user = String(username).toLowerCase();
     const state = load();
+    if (!state) return { status: 503, json: { ok: false, code: 'THEME_JOBS_UNAVAILABLE', msg: '生成任务记录暂不可用，未提交。' } };
     const active = Object.values(state.jobs).find((j) => j.user === user && (j.state === 'queued' || j.state === 'running'));
     if (active) return { status: 409, json: { ok: false, code: 'JOB_ACTIVE', msg: '已有生成任务进行中。', job: pub(active) } };
     const job = {
@@ -218,20 +236,20 @@ function createThemeAiCore({ dataDir, themeCore, adapter, moderator, now, proFor
     return { status: 202, json: { ok: true, job: pub(job) } };
   }
   function getJob(username, jobId) {
-    const job = load().jobs[String(jobId || '')];
+    const loaded = load(); const job = loaded && loaded.jobs[String(jobId || '')];
     if (!job || job.user !== String(username).toLowerCase()) {
       return { status: 404, json: { ok: false, code: 'NOT_FOUND', msg: '任务不存在。' } };
     }
     return { status: 200, json: { ok: true, job: pub(job) } };
   }
   function whenDone(jobId) {
-    const job = load().jobs[jobId];
+    const loaded = load(); const job = loaded && loaded.jobs[jobId];
     if (!job || job.state === 'succeeded' || job.state === 'failed') return Promise.resolve(pub(job));
     return new Promise((resolve) => waiters.set(jobId, resolve));
   }
   function status(username, proActive) {
     const user = String(username).toLowerCase();
-    const mine = Object.values(load().jobs).filter((j) => j.user === user).sort((a, b) => b.createdAt - a.createdAt);
+    const loaded = load(); const mine = Object.values(loaded ? loaded.jobs : {}).filter((j) => j.user === user).sort((a, b) => b.createdAt - a.createdAt);
     const view = themeCore.viewOf(user, proActive);
     return {
       adapter: { name: ai.name, configured: !!ai.configured, fixture: !!ai.fixture },

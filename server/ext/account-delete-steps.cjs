@@ -20,6 +20,24 @@
  *    清理双保留于 account-social-purge-local-legacy.cjs（未接线，
  *    anonymizeForum 改名留文口径不进处置链，去留待定夺）。
  * 缺落点一律 available=false + 明确拒绝码，绝不假报 DONE。
+ * 批 4（2026-12-30）骨架接线，默认关、诚实拒绝：
+ *  - delete-theme：theme-purge.cjs 入树；available 认
+ *    QFEXT_THEME_DELETE=1 + dataDir（或注入 themePurge 端口），
+ *    运行须 ctx.subject+operationId（G2 代次），缺一拒绝。
+ *    theme-core/theme-ai 写路径核墓碑围栏，purge 后不复活。
+ *  - clear-freeze-bans：freeze-purge.cjs 入树；available 只认注入
+ *    freezePurge 端口。生产组装未注入（license 侧属冻结模块独立
+ *    变更、loginshim 侧归属未定），故默认 unavailable，不直改
+ *    license state 文件绕冻结单写者。
+ *  - clear-registration：ledger-closed-issuer.cjs 入树；available
+ *    只认注入 registrationLedgerPurge 端口（签发方+消费者组合）。
+ *    G1 签发边界/G2 subject 权威未定版，生产未注入，默认拒绝。
+ *  - detach-retained：history-unlink.cjs 入树，policy 双口径
+ *    （retain-audit/full-detach）保留参数；available 只认注入
+ *    historyUnlink 端口 + 明确 policy。口径未定版不替定，默认拒绝。
+ *  - G3 g3-license-close.cjs 骨架入树但不接线：unbind/void 仍在
+ *    server.js 保持 unavailable，冻结模块不改。
+ *  - legacy 本地 JSON 件去留未定版，保持未接线登记（同批 3）。
  */
 function normUser(u) { return String(u || '').trim().toLowerCase(); }
 
@@ -145,12 +163,60 @@ function createDeleteSteps(read) {
       return port(u, ctx);
     });
 
+
+  // 批 4 骨架步通用形：端口/开关缺失 available=false；运行须
+  // ctx.subject（注册代次，G2）+ operationId，缺一诚实拒绝零副作用。
+  function skeletonStep(id, getPort, call, okCode) {
+    return makeStep(id,
+      () => { try { return !!getPort(deps()); } catch { return false; } },
+      async (u, ctx) => {
+        const port = getPort(deps());
+        if (!port) return { ok: false, code: 'NOT_RUN', noEffect: true };
+        if (!ctx || !ctx.subject || !ctx.operationId) {
+          return { ok: false, code: 'SUBJECT_AND_OPERATION_REQUIRED', noEffect: true };
+        }
+        const out = await call(port, u, ctx);
+        if (!out || out.ok !== true) {
+          return { ok: false, code: (out && out.code) || 'PURGE_FAILED',
+            removed: (out && out.removed) || undefined,
+            retained: (out && out.retained) || undefined };
+        }
+        return { ...out, ok: true, code: okCode };
+      });
+  }
+  const deleteTheme = skeletonStep('delete-theme',
+    (d) => {
+      if (d.themePurge && typeof d.themePurge.purgeTheme === 'function') return d.themePurge;
+      if (process.env.QFEXT_THEME_DELETE === '1' && d.dataDir) {
+        return require('./theme-purge.cjs').createThemePurge({ dataDir: d.dataDir });
+      }
+      return null;
+    },
+    (port, u, ctx) => port.purgeTheme({ username: u, subject: ctx.subject, operationId: ctx.operationId }),
+    'THEME_PURGED');
+  const clearFreezeBans = skeletonStep('clear-freeze-bans',
+    (d) => (d.freezePurge && typeof d.freezePurge.purgeFreezeResidue === 'function') ? d.freezePurge : null,
+    (port, u, ctx) => port.purgeFreezeResidue({ username: u, subject: ctx.subject, operationId: ctx.operationId }),
+    'FREEZE_RESIDUE_PURGED');
+  const clearRegistration = skeletonStep('clear-registration',
+    (d) => (typeof d.registrationLedgerPurge === 'function') ? d.registrationLedgerPurge : null,
+    (port, u, ctx) => port({ account: u, subject: ctx.subject, operationId: ctx.operationId }),
+    'REGISTRATION_LEDGER_CLEARED');
+  const detachRetained = skeletonStep('detach-retained',
+    (d) => (d.historyUnlink && typeof d.historyUnlink.unlinkAccountHistory === 'function' &&
+      ['retain-audit', 'full-detach'].includes(d.historyUnlinkPolicy))
+      ? { port: d.historyUnlink, policy: d.historyUnlinkPolicy, binding: d.historyUnlinkBinding } : null,
+    (w, u, ctx) => w.port.unlinkAccountHistory({
+      subject: ctx.subject, operationId: ctx.operationId, username: u,
+      policy: w.policy, binding: w.binding }),
+    'HISTORY_UNLINKED');
+
   return {
     'fence-account': missing('fence-account', 'ACCOUNT_FENCE_UNAVAILABLE'),
     'revoke-api-keys': revokeApiKeys,
     'revoke-automation': revokeAutomation,
     'delete-profile': storeStep('delete-profile', d => d.profileCore, (p, u) => p.purgeAccount(u)),
-    'delete-theme': missing('delete-theme', 'THEME_CLOSE_UNAVAILABLE'),
+    'delete-theme': deleteTheme,
     'delete-feedback': deleteFeedback,
     'delete-unattributed-feedback': missing('delete-unattributed-feedback', 'FEEDBACK_OWNERSHIP_UNAVAILABLE'),
     'delete-owned-files': storeStep('delete-owned-files', d => d.fileStage, async (p, u) => {
@@ -163,9 +229,9 @@ function createDeleteSteps(read) {
         : out;
     }),
     'delete-social': deleteSocial,
-    'clear-registration': missing('clear-registration', 'REGISTRATION_AUTHORITY_UNAVAILABLE'),
-    'clear-freeze-bans': missing('clear-freeze-bans', 'FREEZE_BAN_CLOSE_UNAVAILABLE'),
-    'detach-retained': missing('detach-retained', 'LICENSE_HISTORY_CLOSE_UNAVAILABLE'),
+    'clear-registration': clearRegistration,
+    'clear-freeze-bans': clearFreezeBans,
+    'detach-retained': detachRetained,
   };
 }
 

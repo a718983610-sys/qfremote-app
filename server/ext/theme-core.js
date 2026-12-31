@@ -32,6 +32,20 @@ function resolveTheme(rec, id) {
 function createThemeCore({ dataDir }) {
   const file = path.join(dataDir, 'theme.json');
   const customDir = path.join(dataDir, 'theme-custom');
+  // 批 4 G6 围栏：注销 theme-purge 先落墓碑，写路径核墓碑防复活。
+  // 墓碑仓损坏 fail-closed（恒围栏）；无墓碑文件 = 未围栏。
+  const tombFile = path.join(dataDir, 'theme-purge-tombstones.json');
+  function isFenced(username) {
+    let raw;
+    try { raw = fs.readFileSync(tombFile, 'utf8'); }
+    catch (e) { return e.code !== 'ENOENT'; }
+    try {
+      const t = JSON.parse(raw);
+      if (!t || typeof t.subjects !== 'object' || !t.subjects || Array.isArray(t.subjects)) return true;
+      return !!t.subjects[String(username).toLowerCase()];
+    } catch (_) { return true; }
+  }
+  const fenced = () => ({ status: 403, json: { ok: false, code: 'ACCOUNT_FENCED', msg: '账号已进入注销处置，主题不可再写入。' } });
   // Only a genuinely absent first-use store can be initialized. Never turn a
   // damaged or unreadable shared store into a valid empty write snapshot.
   function load() {
@@ -68,6 +82,7 @@ function createThemeCore({ dataDir }) {
     };
   }
   function select(username, themeId, proActive) {
+    if (isFenced(username)) return fenced();
     const state = load();
     if (state === null) return unavailable();
     const rec = state.users[String(username).toLowerCase()] || {};
@@ -81,6 +96,7 @@ function createThemeCore({ dataDir }) {
   }
   // Pro 自定义上传：dataUrl PNG/JPEG <=512KB，存文件并切到 custom。AI 生成未接。
   function uploadCustom(username, dataUrl, proActive) {
+    if (isFenced(username)) return fenced();
     if (!proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: '自定义主题为 Pro 专属。' } };
     const m = String(dataUrl || '').match(/^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/);
     if (!m) return { status: 400, json: { ok: false, code: 'VALIDATION', msg: '只接受 PNG/JPEG 图片。' } };
@@ -109,6 +125,7 @@ function createThemeCore({ dataDir }) {
   // AI 生成结果落目录：只存配色/模式/功能图标风格，brandIcon 强制标准商标图标，
   // 核心环点哈希必须与母本一致，否则拒绝（红线，AI 不得改核心标）。
   function applyAiTheme(username, def, proActive) {
+    if (isFenced(username)) return fenced();
     if (!proActive) return { status: 403, json: { ok: false, code: 'PRO_REQUIRED', msg: 'AI 生成主题为 Pro 专属。' } };
     if (!def || def.coreMarkHash !== CORE_MARK_SHA256) {
       return { status: 400, json: { ok: false, code: 'CORE_MARK_VIOLATION', msg: '核心商标环点校验未通过。' } };
@@ -130,6 +147,6 @@ function createThemeCore({ dataDir }) {
     save(state);
     return { status: 200, json: { ok: true, ...viewOf(u, proActive) } };
   }
-  return { THEMES, list, viewOf, select, uploadCustom, readCustomIcon, applyAiTheme };
+  return { THEMES, list, viewOf, select, uploadCustom, readCustomIcon, applyAiTheme, isFenced };
 }
 module.exports = { createThemeCore, THEMES, CORE_MARK_SHA256, AI_THEME_ID };
