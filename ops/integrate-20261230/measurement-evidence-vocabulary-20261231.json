@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "classification": "Evidence vocabulary; no product observation or approval.",
+  "pinned_review_base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
+  "categories": {
+    "response_record": "A response was recorded. No display or user action is demonstrated.",
+    "first_data_record": "Beginning of recorded data. No completed or displayed image demonstrated.",
+    "image_complete_reviewed": "An independent reviewer has evidence of a complete image; this alone is not proof of presentation.",
+    "presentation_reviewed": "Independent reviewer has evidence of user-visible presentation. Distinct from receipt of data.",
+    "execution_reviewed": "Independent reviewer has evidence of the declared outcome. Distinct from request acceptance."
+  },
+  "principles": [
+    "A response count must not be relabelled as displayed-frame count or confirmed execution.",
+    "Only records with the same pinned source identity, declared measurement meaning and stated measurement scope are comparable.",
+    "The numerator and denominator must belong to the very same continuous observation window; separate windows do not make one continuous run.",
+    "Historical, reported, missing and synthetic evidence cannot become current product observations by arithmetic or relabelling.",
+    "Independent review is still required; this vocabulary never grants formal acceptance."
+  ],
+  "current_review": [
+    {
+      "platform": "Windows",
+      "fixed_observation_receipt_sha256": null,
+      "current_evidence": "HOLD"
+    },
+    {
+      "platform": "Android",
+      "fixed_observation_receipt_sha256": null,
+      "current_evidence": "HOLD"
+    },
+    {
+      "platform": "Web",
+      "fixed_observation_receipt_sha256": null,
+      "current_evidence": "HOLD"
+    }
+  ],
+  "formal_acceptance": "0/8"
+}
