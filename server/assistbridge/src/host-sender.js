@@ -10,7 +10,7 @@
 // the sender saw pressed, but the sender cannot read physical hardware state and
 // therefore never claims a verified physical release.
 
-const { signReceipt, signAck, createOperationWindow } = require('./host-receipt');
+const { signReceipt, signAck, createOperationWindow, canonicalEncoded } = require('./host-receipt');
 
 const MAX_KEYS = 32;
 const CACHE_LIMIT = 512;
@@ -22,6 +22,7 @@ function createHostSender(options = {}) {
     const key = options.sharedSecret;
     const sessionId = options.sessionId;
     const generation = options.generation;
+    const deviceId = typeof options.deviceId === 'string' && options.deviceId.length > 0 ? options.deviceId : null;
     const onEvent = typeof options.onEvent === 'function' ? options.onEvent : null;
 
     if (!transport || typeof transport.send !== 'function' || typeof transport.on !== 'function') throw new TypeError('transport with send/on required');
@@ -90,6 +91,14 @@ function createHostSender(options = {}) {
             executedAtMs: Number.isSafeInteger(outcome.executedAtMs) ? outcome.executedAtMs : now(),
             resultCode: typeof outcome.resultCode === 'string' && outcome.resultCode.length > 0 ? outcome.resultCode.slice(0, 64) : (outcome.executed === true ? 'OK' : 'NOT_EXECUTED'),
         };
+        if (deviceId !== null) receipt.deviceId = deviceId;
+        // Read-back of the parameters the host actually encoded for the
+        // native call, as returned by injectInput. Never echo typed text:
+        // text/password fields are dropped before signing.
+        const rawEncoded = outcome.encoded && typeof outcome.encoded === 'object' ? { ...outcome.encoded } : null;
+        if (rawEncoded) { delete rawEncoded.text; delete rawEncoded.password; }
+        const encoded = canonicalEncoded(rawEncoded);
+        if (encoded) receipt.encoded = Object.freeze(encoded);
         return Object.freeze({ ...receipt, hmac: signReceipt(key, receipt) });
     }
 
@@ -105,6 +114,7 @@ function createHostSender(options = {}) {
     async function handleOp(op) {
         if (!op || typeof op !== 'object') return { accepted: false, reason: 'invalid-op' };
         if (op.sessionId !== sessionId || op.generation !== generation) return { accepted: false, reason: 'wrong-binding' };
+        if (deviceId !== null && op.deviceId !== undefined && op.deviceId !== null && op.deviceId !== deviceId) return { accepted: false, reason: 'wrong-device' };
         if (typeof op.opId !== 'string' || !op.opId.length || op.opId.length > 128 || typeof op.nonce !== 'string' || !/^[a-f0-9]{32}$/.test(op.nonce)) return { accepted: false, reason: 'malformed-op' };
         if (closed) return { accepted:false, reason:'transport-down' };
         const cached = receipts.get(op.opId);
@@ -146,6 +156,7 @@ function createHostSender(options = {}) {
             nonce: op.nonce,
             ackedAtMs: now(),
         };
+        if (deviceId !== null) ack.deviceId = deviceId;
         const signedAck = Object.freeze({ ...ack, hmac: signAck(key, ack) });
         // Start delivery before injection, but don't wait for a socket flush.
         // The bridge requires both signed messages, in either arrival order.
@@ -161,6 +172,7 @@ function createHostSender(options = {}) {
                     executed: raw.executed === true,
                     executedAtMs: raw.executedAtMs,
                     resultCode: raw.resultCode ?? (raw.executed === true ? 'OK' : 'HOST_REFUSED'),
+                    encoded: raw.encoded,
                 };
             }
         } catch {
@@ -247,6 +259,7 @@ function createHostSender(options = {}) {
             installed,
             sessionId,
             generation,
+            deviceId,
             executed,
             refused,
             cached: receipts.size,
