@@ -1,0 +1,110 @@
+# Evidence identity only. No checkout, build, package, product execution or deployment.
+# Source snapshot metadata does not certify the reported 85/85 product regression.
+name: Connect-pick evidence identity
+on:
+  push:
+    branches:
+      - candidate/connect-pick-evidence-20261231
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check immutable candidate identity and independent evidence availability
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import collections
+          import json
+          import os
+          import urllib.parse
+          import urllib.request
+
+          repo = os.environ["GITHUB_REPOSITORY"]
+          candidate = "bc798d4174071fc4152f199cf50bbc1acb0cb9a1"
+          baseline = "d779f9161ad60eab1374f5324e039a1414f31832"
+          locked_main = "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa"
+          pr22_source = "b7a1293b572952941ecb17786415091c6a7329dc"
+          audit_head = os.environ["GITHUB_SHA"]
+
+          def api(path):
+              request = urllib.request.Request(
+                  "https://api.github.com/repos/" + repo + "/" + path,
+                  headers={
+                      "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                  },
+              )
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  return json.load(response)
+
+          def comparison(base, head):
+              return api("compare/" + base + "..." + head)
+
+          def summary(label, data):
+              files = data["files"]
+              dirs = collections.Counter(item["filename"].split("/")[0] for item in files)
+              statuses = collections.Counter(item["status"] for item in files)
+              print(
+                  label + " comparison=" + data["status"]
+                  + " ahead=" + str(data["ahead_by"])
+                  + " behind=" + str(data["behind_by"])
+                  + " compare_files=" + str(len(files))
+                  + " base_common=" + data["merge_base_commit"]["sha"]
+                  + " directories=" + json.dumps(dirs, sort_keys=True)
+                  + " file_status=" + json.dumps(statuses, sort_keys=True)
+              )
+              return files, dirs, statuses
+
+          print("AUDIT_HEAD " + audit_head)
+          own = comparison(locked_main, audit_head)
+          assert own["ahead_by"] == 1 and own["behind_by"] == 0
+          assert [(row["filename"], row["status"]) for row in own["files"]] == [
+              (".github/workflows/connect-pick-evidence-20261231.yml", "added")
+          ]
+          print("AUDIT_ONLY_PATHS 1/1; PRODUCT_FILES_UNCHANGED PASS")
+
+          ref = api("git/ref/heads/candidate/connect-pick-20261231")["object"]["sha"]
+          print("REPORTED_CANDIDATE_HEAD " + candidate)
+          print("CURRENT_CANDIDATE_REF " + ref)
+          assert ref == candidate, "ref advanced; this audit pins the reported historical snapshot only"
+          historical = comparison(baseline, candidate)
+          files, dirs, statuses = summary("INTEGRATION_BASELINE", historical)
+          assert historical["ahead_by"] == 1 and historical["behind_by"] == 0
+          assert historical["merge_base_commit"]["sha"] == baseline
+          assert len(files) == 38
+          assert dirs == {"android-app": 5, "server": 31, "windows": 2}
+          assert statuses == {"added": 26, "modified": 12}
+          print("PICK_IDENTITY PASS; no semantic or test classification inferred from file status")
+          main = comparison(locked_main, candidate)
+          summary("LOCKED_MAIN", main)
+          assert main["ahead_by"] == 2 and main["behind_by"] == 1
+          pr22 = comparison(pr22_source, candidate)
+          rows, _, _ = summary("PR22_SOURCE", pr22)
+          assert pr22["ahead_by"] == 42 and pr22["behind_by"] == 1058
+          print("PR22_COMPARE_FILE_LIST " + ("CAPPED_AT_300" if len(rows) == 300 else "RETURNED"))
+
+          runs = api("actions/runs?" + urllib.parse.urlencode({"head_sha": candidate, "per_page": 100}))
+          reported = int(runs["total_count"])
+          statuses = api("commits/" + candidate + "/status")
+          print("CANDIDATE_ACTIONS_RUN_TOTAL " + str(reported))
+          print("CANDIDATE_COMBINED_STATUS_COUNT " + str(len(statuses["statuses"])))
+          for row in runs["workflow_runs"]:
+              print(
+                  "RUN_METADATA id=" + str(row["id"])
+                  + " head=" + str(row["head_sha"])
+                  + " event=" + str(row["event"])
+                  + " status=" + str(row["status"])
+                  + " conclusion=" + str(row["conclusion"])
+              )
+          print("REPORTED_85_OF_85 NOT_INDEPENDENTLY_VERIFIED_BY_THIS_METADATA_AUDIT")
+          print("FORMAL_ACCEPTANCE 0/8 (unchanged); DEPLOYMENT 0")
+          print("NO_CHECKOUT; NO_PRODUCT_REGRESSION; NO_ARTIFACT_EXECUTION; NO_DEPLOYMENT")
+          PY
