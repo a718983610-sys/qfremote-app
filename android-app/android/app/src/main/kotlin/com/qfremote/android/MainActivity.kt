@@ -273,14 +273,36 @@ class MainActivity : FlutterActivity() {
                                 val signature = Base64.decode(
                                     call.argument<String>("signature") ?: "",
                                     Base64.DEFAULT)
-                                val key = KeyFactory.getInstance("Ed25519")
-                                    .generatePublic(X509EncodedKeySpec(spki))
-                                val verifier = JcaSignature.getInstance("Ed25519")
+                                android.util.Log.i("qfremote.native",
+                                    "verifyEd25519 spki=" + spki.size +
+                                    " msg=" + message.size +
+                                    " sig=" + signature.size)
+                                val key = try {
+                                    KeyFactory.getInstance("Ed25519")
+                                        .generatePublic(X509EncodedKeySpec(spki))
+                                } catch (e: Exception) {
+                                    android.util.Log.i("qfremote.native",
+                                        "keyfactory default failed: " + e)
+                                    KeyFactory.getInstance("Ed25519", "Conscrypt")
+                                        .generatePublic(X509EncodedKeySpec(spki))
+                                }
+                                val verifier = try {
+                                    JcaSignature.getInstance("Ed25519")
+                                } catch (e: Exception) {
+                                    android.util.Log.i("qfremote.native",
+                                        "signature default failed: " + e)
+                                    JcaSignature.getInstance("Ed25519", "Conscrypt")
+                                }
                                 verifier.initVerify(key)
                                 verifier.update(message)
-                                result.success(verifier.verify(signature))
+                                val ok = verifier.verify(signature)
+                                android.util.Log.i("qfremote.native",
+                                    "verifyEd25519 result=" + ok)
+                                result.success(ok)
                             }
                         } catch (e: Exception) {
+                            android.util.Log.i("qfremote.native",
+                                "verifyEd25519 failed: " + e)
                             result.success(false)
                         }
                     }

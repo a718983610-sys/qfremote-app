@@ -16,6 +16,7 @@ on:
       - 'android-app/lib/ui/product_native_page.dart'
       - 'server/ext/server.js'
       - 'android-app/lib/app/session/qf_native_software_port.dart'
+      - 'android-app/android/app/src/main/kotlin/com/qfremote/android/MainActivity.kt'
 
 permissions:
   contents: read
