@@ -5,19 +5,22 @@
   "base": "f0a7fa3a1ad204740a3eaecb0a2bff1157a391aa",
   "observed_date": "2026-12-31",
   "current_owner_direction": {
-    "recorded": "13:36 CST：双入口由用户选择；用户可明确告诉AI偏好；Pro默认视频、普通默认快照；体验建议不擅自替换用户意图。",
-    "scope": "本候选仅展示偏好入口与状态说明；不接线、无真实会话、无AI操作。"
+    "recorded": "13:38 CST最新纠正优先：普通会员仅快照；Pro视频入口默认视频，Pro可表达快照偏好。用户向AI表达希望的入口不等于实际授权。体验建议不擅自替换用户意图。",
+    "scope": "本候选仅展示两类角色的偏好入口和不可用状态；不接线、无真实会话、无AI操作。"
   },
   "tiers": [
     {
       "id": "ordinary",
       "label": "普通",
       "visible_preferences": [
-        "snapshot",
+        "snapshot"
+      ],
+      "unavailable_preferences": [
         "video"
       ],
       "display_default": "snapshot",
-      "actual_entitlements": "PENDING_PRODUCT_POLICY_REVIEW"
+      "intended_entitlement_policy": "ORDINARY_SNAPSHOT_ONLY",
+      "actual_entitlement_verification": "UNVERIFIED"
     },
     {
       "id": "pro",
@@ -26,8 +29,10 @@
         "snapshot",
         "video"
       ],
+      "unavailable_preferences": [],
       "display_default": "video",
-      "actual_entitlements": "PENDING_PRODUCT_POLICY_REVIEW"
+      "intended_entitlement_policy": "PRO_VIDEO_WITH_SNAPSHOT_PREFERENCE",
+      "actual_entitlement_verification": "UNVERIFIED"
     }
   ],
   "preference_labels": {
@@ -37,16 +42,16 @@
   "explicit_preference": {
     "source": "用户主动选择或表达希望的显示方式",
     "examples": [
-      "我希望用快照",
-      "我希望用视频"
+      "普通：我希望用视频 → 视频对普通不可用，明确说明，不改成快照",
+      "Pro：我希望用快照 → 只表示偏好已表达，未连接"
     ],
-    "meaning": "只记录/显示用户意图；不会自动连接、切换、调度实际产品通道或改变权益。静态示例不解析自然语言。",
+    "meaning": "只显示用户意图。普通表达视频须直接说明该权益不可用，不静默改向、绕过、自动升级或执行。静态示例不解析自然语言。",
     "silently_override": false
   },
   "historical_entitlement_conflict": {
-    "previous": "历史产品口径为普通快照、Pro视频权益；既有授权、防护与计费边界不得由界面文案变更。",
-    "new": "双入口及不同默认偏好的新方向不等于已裁定双方实际通道权利。",
-    "actual_tier_rights": "REVIEW_HOLD",
+    "previous": "历史口径为普通仅快照、Pro视频权益。",
+    "final_direction": "13:38已明确普通只能快照，视频仅Pro；Pro默认视频，可表达快照偏好。此产品方向不代表真实权益代码、可用范围或会话已验证。",
+    "actual_entitlement_identity": "UNVERIFIED_HOLD",
     "actual_billing_change": false,
     "permission_or_license_change": false
   },
@@ -63,8 +68,8 @@
     },
     {
       "id": "ENTITLEMENT",
-      "visible_label": "实际权益待核验",
-      "description": "普通/Pro显示默认不同不授予额外权益；实际权限待明确产品决策。"
+      "visible_label": "普通仅快照 · 视频仅Pro",
+      "description": "普通表达视频须明确不可用，不静默改为快照或升级；Pro视频默认，快照可作为偏好。真实版本与授权仍须独立核验。"
     },
     {
       "id": "CONSENT_AUTHORITY",
@@ -88,8 +93,8 @@
     }
   ],
   "unavailable_examples": [
+    "普通会员的视频权益不可用",
     "当前固定版本能力未独立确认",
-    "权益政策尚未裁定",
     "同意未确认、拒绝或已撤销",
     "用户已主动断开"
   ],
@@ -102,11 +107,13 @@
     "diagnostics_are_not_authority": true,
     "actual_actions_require_explicit_consent": true,
     "deliberate_disconnect_stops_active_operation": true,
-    "unknown_not_success": true
+    "unknown_not_success": true,
+    "ordinary_snapshot_only": true,
+    "unavailable_choice_not_silently_rerouted": true
   },
   "demonstration": {
     "file": "docs/CHANNEL-PREFERENCE-DEMO-20261231.html",
-    "interactive_scope": "静态本地偏好单选展示；两个示例角色互不影响。无脚本、表单提交、外部链接、网络、真实AI或产品连接。实际使用按钮不可用。",
+    "interactive_scope": "仅本地显示偏好：普通只有快照单选，视频是不可用文字；Pro两个偏好选项且视频默认。无脚本、表单提交、外部链接、网络、真实AI或产品连接。实际使用按钮不可用。",
     "product_runtime_connection": false,
     "actual_channel_wired": false
   },
@@ -126,7 +133,7 @@
     "total": 8
   },
   "pending": [
-    "普通/Pro视频与快照实际权益、计费及版本范围需明确签认；不倒填历史政策。",
+    "产品权益方向已明确，仍需独立核实同版实际权益、身份与使用范围的对齐；本页不改费率或权限。",
     "实际授权、真实可用、设备同意及撤销证据仍须独立核验。",
     "本次不增加任何真实通道测试或正式验收。"
   ]
