@@ -50,6 +50,15 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
+; Gate6 实图修复：黑白灰欢迎/页眉位图（原 NSIS 默认深蓝位图违反黑白灰无蓝定版）；
+; 自定义欢迎文案此前只定义 LangString 未接 MUI 宏，实图显示的是 MUI 默认文案，一并接上。
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "installer-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "installer-header.bmp"
+!define MUI_WELCOMEPAGE_TITLE "$(WELCOME_TITLE)"
+!define MUI_WELCOMEPAGE_TEXT "$(WELCOME_TEXT)"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\QFRemote.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "启动 QFRemote"
 !insertmacro MUI_PAGE_WELCOME
