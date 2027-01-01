@@ -1,0 +1,203 @@
+{
+  "branch": "candidate/codex-video-deep-opt-20261231",
+  "scope": "candidate worktree workflow branch filters only; no dispatch or deployment",
+  "workflows": [
+    {
+      "workflow": ".github/workflows/android-apk-unsigned.yml",
+      "pushBranches": [
+        "ci/android-unsigned-gate-r1",
+        "ci/parent-integration-20261212"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/android-compile-only.yml",
+      "pushBranches": [
+        "ci/android-compile-20261221",
+        "bot/**"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/android-qfcore-lab-debug.yml",
+      "pushBranches": [
+        "ci/laojiang-android-qfcore-lab-20261218",
+        "ci/laojiang-qfr-owner-cohort-20261218"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/android.yml",
+      "pushBranches": [
+        "main",
+        "lea-local-agent",
+        "3.0"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/bot-ci-apple-unsigned.yml",
+      "pushBranches": [
+        "bot/**"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/bot-ci-web-server-candidate.yml",
+      "pushBranches": [
+        "bot/**"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/bot-ci-windows-unsigned.yml",
+      "pushBranches": [
+        "bot/**"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/candidate-offline-source-checks.yml",
+      "pushBranches": [
+        "ci/laojiang-all-repo-20261213"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/design-tokens.yml",
+      "pushBranches": [
+        "main",
+        "lea-local-agent"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/flash-android-truth-20261226.yml",
+      "pushBranches": [
+        "feat/qfr30-formal-eight-20261225"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/flash-android-truth2-20261226.yml",
+      "pushBranches": [
+        "feat/qfr30-formal-eight-20261225"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/flash-node-tests-20261226.yml",
+      "pushBranches": [
+        "feat/qfr30-formal-eight-20261225"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/flash-restore-green-20261226.yml",
+      "pushBranches": [
+        "feat/qfr30-formal-eight-20261225"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/flash-restore-green2-20261226.yml",
+      "pushBranches": [
+        "feat/qfr30-formal-eight-20261225"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/ios-build.yml",
+      "pushBranches": [
+        "ci/apple-iphone-scaffold"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/iphone-candidate-unsigned.yml",
+      "pushBranches": [
+        "ci/laojiang-iphone-build-check-20261213",
+        "ci/laojiang-qfr-owner-cohort-20261218",
+        "ci/laojiang-apple-qfcore-unsigned-20261219"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/qfr-cohort-server-candidate.yml",
+      "pushBranches": [
+        "ci/laojiang-qfr-owner-cohort-20261218"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/qfr-cohort-web-readonly.yml",
+      "pushBranches": [
+        "ci/laojiang-qfr-owner-cohort-20261218"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/release-check.yml",
+      "pushBranches": [
+        "3.0",
+        "ci/parent-integration10-20261213"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/swift-p47-real-wiring-ci.yml",
+      "pushBranches": [
+        "ci/p47-iphone-real-wiring",
+        "ci/p47-d01-followup"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/swift-remote-core-ci.yml",
+      "pushBranches": [
+        "ci/p38-remote-core-verification"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/ten-domain-candidate-ci.yml",
+      "pushBranches": [
+        "fix/laojiang-3.0-ten-domain-rollup-20261213",
+        "fix/laojiang-fourend-remote-proof-20261213"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/windows-integration2.yml",
+      "pushBranches": [
+        "ci/parent-integration*"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/windows-owner14-renderer.yml",
+      "pushBranches": [
+        "ci/windows-owner14-renderer"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/windows-owner14-smoke.yml",
+      "pushBranches": [
+        "ci/windows-owner14-smoke"
+      ],
+      "branchMatches": false
+    },
+    {
+      "workflow": ".github/workflows/windows-winpkg-build.yml",
+      "pushBranches": [
+        "ci/parent-nsis-ci-20261212",
+        "ci/parent-integration*",
+        "ci/laojiang-win-qfcore-lab-20261218",
+        "ci/laojiang-qfr-owner-cohort-20261218",
+        "ci/laojiang-win-qfcore-unsigned-20261219"
+      ],
+      "branchMatches": false
+    }
+  ]
+}

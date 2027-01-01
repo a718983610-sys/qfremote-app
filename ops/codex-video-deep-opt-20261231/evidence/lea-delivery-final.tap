@@ -1,0 +1,352 @@
+TAP version 13
+# Subtest: self-service issuance, current device and manual match; personal data stays account scoped
+ok 1 - self-service issuance, current device and manual match; personal data stays account scoped
+  ---
+  duration_ms: 40.62128
+  type: 'test'
+  ...
+# Subtest: legacy six-item settings migrate without silently enabling an old disabled control
+ok 2 - legacy six-item settings migrate without silently enabling an old disabled control
+  ---
+  duration_ms: 35.01714
+  type: 'test'
+  ...
+# Subtest: paid order cannot be claimed twice; quota exhaustion, final result, expiration and replacement
+ok 3 - paid order cannot be claimed twice; quota exhaustion, final result, expiration and replacement
+  ---
+  duration_ms: 44.754882
+  type: 'test'
+  ...
+# Subtest: concurrent requests sharing one idempotency key can only execute and charge once
+ok 4 - concurrent requests sharing one idempotency key can only execute and charge once
+  ---
+  duration_ms: 19.607735
+  type: 'test'
+  ...
+# Subtest: API 202 returns before host reply and polling stays scoped to the original key
+ok 5 - API 202 returns before host reply and polling stays scoped to the original key
+  ---
+  duration_ms: 34.595213
+  type: 'test'
+  ...
+# Subtest: during handshake: cancel prevents the queued click, leaves no debit
+ok 6 - during handshake: cancel prevents the queued click, leaves no debit
+  ---
+  duration_ms: 22.289729
+  type: 'test'
+  ...
+# Subtest: during handshake: permission prevents the queued click, leaves no debit
+ok 7 - during handshake: permission prevents the queued click, leaves no debit
+  ---
+  duration_ms: 25.677517
+  type: 'test'
+  ...
+# Subtest: during handshake: rotate prevents the queued click, leaves no debit
+ok 8 - during handshake: rotate prevents the queued click, leaves no debit
+  ---
+  duration_ms: 48.059435
+  type: 'test'
+  ...
+# Subtest: during handshake: expire prevents the queued click, leaves no debit
+ok 9 - during handshake: expire prevents the queued click, leaves no debit
+  ---
+  duration_ms: 11.374972
+  type: 'test'
+  ...
+# Subtest: during handshake: revoke prevents the queued click, leaves no debit
+ok 10 - during handshake: revoke prevents the queued click, leaves no debit
+  ---
+  duration_ms: 23.993988
+  type: 'test'
+  ...
+# Subtest: batch debit is per step and exhausted quota stops further sends
+ok 11 - batch debit is per step and exhausted quota stops further sends
+  ---
+  duration_ms: 50.940349
+  type: 'test'
+  ...
+# Subtest: a lost response or socket close does not cause a second click
+ok 12 - a lost response or socket close does not cause a second click
+  ---
+  duration_ms: 34.841234
+  type: 'test'
+  ...
+# Subtest: large image history stays out of both indexes and survives restart, dedup and independent expiry
+ok 13 - large image history stays out of both indexes and survives restart, dedup and independent expiry
+  ---
+  duration_ms: 28.46561
+  type: 'test'
+  ...
+# Subtest: legacy inline jobs are migrated without losing late replies or interpreting nested input as paths
+ok 14 - legacy inline jobs are migrated without losing late replies or interpreting nested input as paths
+  ---
+  duration_ms: 10.634325
+  type: 'test'
+  ...
+# Subtest: a verified login signs an immediately usable binding for the first key, without restoring revoked grants
+ok 15 - a verified login signs an immediately usable binding for the first key, without restoring revoked grants
+  ---
+  duration_ms: 20.980024
+  type: 'test'
+  ...
+# Subtest: owner sees only unspent exported orders, scoped to this device and the specified predecessor
+ok 16 - owner sees only unspent exported orders, scoped to this device and the specified predecessor
+  ---
+  duration_ms: 27.225441
+  type: 'test'
+  ...
+# Subtest: a delayed signed publisher and expired observation ticket retain the desktop and permit resubscription
+ok 17 - a delayed signed publisher and expired observation ticket retain the desktop and permit resubscription
+  ---
+  duration_ms: 201.848119
+  type: 'test'
+  ...
+# Subtest: a new numbered action can resume after publisher recovery and is sent exactly once
+ok 18 - a new numbered action can resume after publisher recovery and is sent exactly once
+  ---
+  duration_ms: 68.496068
+  type: 'test'
+  ...
+# Subtest: an explicit stop during publisher recovery wins over later fresh grants
+ok 19 - an explicit stop during publisher recovery wins over later fresh grants
+  ---
+  duration_ms: 37.056595
+  type: 'test'
+  ...
+# Subtest: a real authority removal is terminal even if the file is later restored
+ok 20 - a real authority removal is terminal even if the file is later restored
+  ---
+  duration_ms: 48.135478
+  type: 'test'
+  ...
+# Subtest: publisher stale: age is diagnostic, unavailable ownership is honest, and the final credit is charged once
+ok 21 - publisher stale: age is diagnostic, unavailable ownership is honest, and the final credit is charged once
+  ---
+  duration_ms: 41.985787
+  type: 'test'
+  ...
+# Subtest: publisher unavailable: age is diagnostic, unavailable ownership is honest, and the final credit is charged once
+ok 22 - publisher unavailable: age is diagnostic, unavailable ownership is honest, and the final credit is charged once
+  ---
+  duration_ms: 68.425307
+  type: 'test'
+  ...
+# Subtest: cold concurrent commands coalesce inventory, status is fresh and an offline result never sticks
+ok 23 - cold concurrent commands coalesce inventory, status is fresh and an offline result never sticks
+  ---
+  duration_ms: 17.658616
+  type: 'test'
+  ...
+# Subtest: a stalled inventory on a healthy connection reports unknown promptly and cannot claim online
+ok 24 - a stalled inventory on a healthy connection reports unknown promptly and cannot claim online
+  ---
+  duration_ms: 19.450352
+  type: 'test'
+  ...
+# Subtest: lost socket resolves outstanding commands as uncertain and reconnects with clean inventory
+ok 25 - lost socket resolves outstanding commands as uncertain and reconnects with clean inventory
+  ---
+  duration_ms: 932.440367
+  type: 'test'
+  ...
+# Subtest: missed pongs remain diagnostic, actual commands continue and explicit stop retires timers
+ok 26 - missed pongs remain diagnostic, actual commands continue and explicit stop retires timers
+  ---
+  duration_ms: 11.952161
+  type: 'test'
+  ...
+# Subtest: a key invalidated while reconnecting cannot send when the socket becomes ready
+ok 27 - a key invalidated while reconnecting cannot send when the socket becomes ready
+  ---
+  duration_ms: 6.221291
+  type: 'test'
+  ...
+# Subtest: LEA HTTP to a real bridge socket keeps the private credential inside the service, stops legacy replay and reuses a connection
+ok 28 - LEA HTTP to a real bridge socket keeps the private credential inside the service, stops legacy replay and reuses a connection
+  ---
+  duration_ms: 262.244685
+  type: 'test'
+  ...
+# Subtest: live Pro stream switches to ordinary frames at plan expiry and revocation terminates the old stream on rotation
+ok 29 - live Pro stream switches to ordinary frames at plan expiry and revocation terminates the old stream on rotation
+  ---
+  duration_ms: 169.032634
+  type: 'test'
+  ...
+# Subtest: permission changes apply to a live connection and release a held key
+ok 30 - permission changes apply to a live connection and release a held key
+  ---
+  duration_ms: 117.094476
+  type: 'test'
+  ...
+# Subtest: missing, ambiguous, insecure or cross-account bindings cannot reach the socket
+ok 31 - missing, ambiguous, insecure or cross-account bindings cannot reach the socket
+  ---
+  duration_ms: 33.449581
+  type: 'test'
+  ...
+# Subtest: API can use a verified live keyboard before first pixels, then receives the first actual picture
+ok 32 - API can use a verified live keyboard before first pixels, then receives the first actual picture
+  ---
+  duration_ms: 89.205885
+  type: 'test'
+  ...
+# Subtest: console login links a licensed PC without a token registry, rejects a wrong slot and tears down on expiry
+ok 33 - console login links a licensed PC without a token registry, rejects a wrong slot and tears down on expiry
+  ---
+  duration_ms: 65.010324
+  type: 'test'
+  ...
+# Subtest: a local lease works only on a private socket and is invalidated by file replacement or tampering
+ok 34 - a local lease works only on a private socket and is invalidated by file replacement or tampering
+  ---
+  duration_ms: 11.854334
+  type: 'test'
+  ...
+# Subtest: the last numbered operation stays queryable after its quota closes video and the host slot
+ok 35 - the last numbered operation stays queryable after its quota closes video and the host slot
+  ---
+  duration_ms: 87.077686
+  type: 'test'
+  ...
+# Subtest: the operation ceiling retires the full connection before reuse without charging or replaying
+ok 36 - the operation ceiling retires the full connection before reuse without charging or replaying
+  ---
+  duration_ms: 417.974034
+  type: 'test'
+  ...
+# Subtest: definite local refusal returns its reservation exactly once, unknown delivery stays charged
+ok 37 - definite local refusal returns its reservation exactly once, unknown delivery stays charged
+  ---
+  duration_ms: 116.242692
+  type: 'test'
+  ...
+# Subtest: screenshot command, frame snapshots and video each have an independent live switch
+ok 38 - screenshot command, frame snapshots and video each have an independent live switch
+  ---
+  duration_ms: 149.814733
+  type: 'test'
+  ...
+# Subtest: background tick does not request a full JPEG over a current composite stream but still repairs a missing baseline
+ok 39 - background tick does not request a full JPEG over a current composite stream but still repairs a missing baseline
+  ---
+  duration_ms: 98.724383
+  type: 'test'
+  ...
+# Subtest: conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response
+ok 40 - conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response
+  ---
+  duration_ms: 187.177707
+  type: 'test'
+  ...
+# Subtest: a Pro renewal while a fallback snapshot is in flight does not debit the old channel
+ok 41 - a Pro renewal while a fallback snapshot is in flight does not debit the old channel
+  ---
+  duration_ms: 48.07579
+  type: 'test'
+  ...
+# Subtest: an input that finds a retired bridge session never burns the last unit
+ok 42 - an input that finds a retired bridge session never burns the last unit
+  ---
+  duration_ms: 197.01416
+  type: 'test'
+  ...
+# Subtest: old snapshots and minute journals agree across restarts, late cleanup and the exact retention boundary
+ok 43 - old snapshots and minute journals agree across restarts, late cleanup and the exact retention boundary
+  ---
+  duration_ms: 23.837774
+  type: 'test'
+  ...
+# Subtest: broken or unwritable request history blocks a dispatch without charging, and recovers after repair
+ok 44 - broken or unwritable request history blocks a dispatch without charging, and recovers after repair
+  ---
+  duration_ms: 23.070706
+  type: 'test'
+  ...
+# Subtest: the active window stays bounded on disk and in memory during uninterrupted input
+ok 45 - the active window stays bounded on disk and in memory during uninterrupted input
+  ---
+  duration_ms: 45.847103
+  type: 'test'
+  ...
+# Subtest: offline downgrade preserves current requests in the old snapshot without logging credentials
+ok 46 - offline downgrade preserves current requests in the old snapshot without logging credentials
+  ---
+  duration_ms: 180.081147
+  type: 'test'
+  ...
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":1}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":2}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":3}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":4}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":5}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":6}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":7}
+# {"ev":"ban-mirror-chown-skip","why":"qffriends-not-in-passwd"}
+# {"ev":"ban-mirror-not-published","why":"chown-unavailable-kept-old-mirror","publishFailures":8}
+# Subtest: real product ledgers, issued but unsettled, wrong buyer, one completed order, exhaustion, repurchase and restart
+ok 47 - real product ledgers, issued but unsettled, wrong buyer, one completed order, exhaustion, repurchase and restart
+  ---
+  duration_ms: 249.685082
+  type: 'test'
+  ...
+# Subtest: multiple orders require an explicit choice, with no silent downgrade on missing or ambiguous plan data
+ok 48 - multiple orders require an explicit choice, with no silent downgrade on missing or ambiguous plan data
+  ---
+  duration_ms: 69.840844
+  type: 'test'
+  ...
+# Subtest: completed Pro orders use the account grant even though commerce issues no second device license
+ok 49 - completed Pro orders use the account grant even though commerce issues no second device license
+  ---
+  duration_ms: 213.261268
+  type: 'test'
+  ...
+# Subtest: revoked, mismatched, duplicate, foreign and expired Pro orders cannot be exchanged for fresh quota
+ok 50 - revoked, mismatched, duplicate, foreign and expired Pro orders cannot be exchanged for fresh quota
+  ---
+  duration_ms: 93.440085
+  type: 'test'
+  ...
+1..50
+# tests 50
+# suites 0
+# pass 50
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6026.75681

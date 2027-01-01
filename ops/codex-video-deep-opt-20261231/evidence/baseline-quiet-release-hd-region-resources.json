@@ -1,0 +1,15 @@
+{
+  "command": [
+    "node",
+    "--test",
+    "--test-reporter=tap",
+    "integrations/qfremote-ai/bench/hd-transport.cjs"
+  ],
+  "exitCode": 0,
+  "elapsedSeconds": 11.413168738999957,
+  "childUserSeconds": 4.878528,
+  "childSystemSeconds": 1.215752,
+  "maxChildRssKiB": 150144,
+  "simulatedHost": true,
+  "notes": "Includes local fixture setup and offline sample generation. See the corresponding run manifest for concurrent workload; not native host CPU."
+}

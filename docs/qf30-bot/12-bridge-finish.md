@@ -214,7 +214,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。
 
-然后对这 19 个都跑 `node --check`。有一个失败就停，按回滚把这 19 个盖回去，不要重启。
+然后按上表和实际依赖闭包逐文件跑 `node --check`（视频深优化候选的桥入口闭包为 25 个 JS，另含 product-session 与 codec 依赖）。有一个失败就停，按本次已核验的完整回滚集合恢复，不要重启。
 
 AI 接口新增依赖见 [3.0 视频控制部署补充](16-ai-control.md)。桥目录的 product-session 子目录中，server/product-session/lea-bridge-grant.cjs 须新增，channel-open.cjs 和 channel-choice.cjs 同步覆盖。扩展服务的 product-session 子目录也要包含同版授权模块。
 

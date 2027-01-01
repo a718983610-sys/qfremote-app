@@ -6,7 +6,11 @@ including its default natural 30-minute lifetime and one simulated stream drop.
 Usage: python3 soak-hd.py --out /absolute/evidence/directory [--duration-ms ...]
 The parent returns immediately. Inspect result.json and transport.tap; a PID or
 progress line is not a successful test. Resource samples describe the Node test
-process, not a real host's capture/encoder, browser, or physical device.
+visible process tree, not a real host's capture/encoder, browser, or physical device.
+Node --test has a runner and a separate test worker: sample both. Tree RSS is
+the sum of process RSS (shared pages can be counted more than once), not PSS.
+Some executor namespaces do not expose the child through /proc: authoritative
+Bridge/SDK memory samples are the in-process resources in transport.tap.
 """
 import argparse, datetime, hashlib, json, os, pathlib, resource, subprocess, sys, time
 
@@ -52,15 +56,40 @@ run = subprocess.Popen(['node', '--test', '--test-reporter=tap',
     'integrations/qfremote-ai/bench/hd-transport.cjs'], cwd=work, env=env)
 samples = []
 clock = os.sysconf('SC_CLK_TCK')
+def process_tree(pid):
+    pending = [pid]
+    seen = set()
+    rows = []
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        proc = pathlib.Path(f'/proc/{current}')
+        try:
+            stat = (proc / 'stat').read_text().rsplit(')', 1)[1].split()
+            status = dict(line.split(':', 1) for line in (proc / 'status').read_text().splitlines() if ':' in line)
+            kb = lambda key: int(status.get(key, '0 kB').strip().split()[0])
+            rows.append({'pid': current, 'name': status.get('Name', '').strip(),
+                'rssKiB': kb('VmRSS'), 'hwmKiB': kb('VmHWM'),
+                'cpuUserSeconds': int(stat[11]) / clock, 'cpuSystemSeconds': int(stat[12]) / clock,
+                'fds': len(list((proc / 'fd').iterdir()))})
+            for task in (proc / 'task').iterdir():
+                try: pending.extend(int(child) for child in (task / 'children').read_text().split())
+                except OSError: pass
+        except (OSError, ValueError, IndexError):
+            continue
+    return rows
+
 while run.poll() is None:
     try:
-        stat = pathlib.Path(f'/proc/{run.pid}/stat').read_text().rsplit(')', 1)[1].split()
-        status = dict(line.split(':', 1) for line in pathlib.Path(f'/proc/{run.pid}/status').read_text().splitlines() if ':' in line)
-        kb = lambda key: int(status.get(key, '0 kB').strip().split()[0])
-        sample = {'elapsedMs': round((time.monotonic() - start) * 1000),
-            'rssKiB': kb('VmRSS'), 'hwmKiB': kb('VmHWM'),
-            'cpuUserSeconds': int(stat[11]) / clock, 'cpuSystemSeconds': int(stat[12]) / clock,
-            'fds': len(list(pathlib.Path(f'/proc/{run.pid}/fd').iterdir()))}
+        members = process_tree(run.pid)
+        runner = next((row for row in members if row['pid'] == run.pid), {})
+        sample = {**runner, 'elapsedMs': round((time.monotonic() - start) * 1000),
+            'resourceSampling': 'process-tree-v2', 'processes': members,
+            'rssTreeKiB': sum(row['rssKiB'] for row in members),
+            'cpuUserTreeSeconds': sum(row['cpuUserSeconds'] for row in members),
+            'cpuSystemTreeSeconds': sum(row['cpuSystemSeconds'] for row in members)}
         samples.append(sample)
         with (root / 'resources.jsonl').open('a') as f:
             f.write(json.dumps(sample) + '\n')
@@ -73,9 +102,11 @@ while run.poll() is None:
 usage = resource.getrusage(resource.RUSAGE_CHILDREN)
 result = {**provenance, 'exitCode': run.returncode, 'elapsedSeconds': time.monotonic() - start,
     'finishedUtc': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-    'resourceScope': 'Node test process; offline FFmpeg initialization included only in child resource totals',
+    'resourceScope': 'externally visible process tree only; use transport.tap in-process resources for actual Bridge/SDK memory; child totals include offline FFmpeg initialization',
     'childUserSeconds': usage.ru_utime, 'childSystemSeconds': usage.ru_stime,
-    'maxRssKiB': usage.ru_maxrss, 'samples': len(samples)}
+    'maxRssKiB': usage.ru_maxrss, 'samples': len(samples),
+    'maxSampledTreeRssKiB': max((sample['rssTreeKiB'] for sample in samples), default=0)}
 tmp = root / 'result.tmp'
 tmp.write_text(json.dumps(result, indent=2))
 tmp.replace(root / 'result.json')
+raise SystemExit(run.returncode)

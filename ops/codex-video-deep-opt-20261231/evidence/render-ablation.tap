@@ -1,0 +1,17 @@
+TAP version 13
+# [{"cached":false,"elapsedMs":29281.799999998882,"decodeCalls":360,"decodeMs":25931.59999998845,"chromiumTaskSeconds":18.264719,"jsHeapUsedBytes":9756092,"simulatedHost":true,"realChromium":true,"realNativeClient":false,"referenceOnly":true,"decode":{"n":180,"p50":101.5,"p95":397.09999999962747,"p99":574.0999999996275},"submitAndRaf":{"n":180,"p50":117.39999999850988,"p95":423.40000000037253,"p99":771.1999999992549}},{"cached":true,"elapsedMs":10388.700000001118,"decodeCalls":19,"decodeMs":2505.1999999955297,"stats":{"submitted":180,"painted":180,"superseded":0,"decodes":19,"cacheHits":341,"maxPending":1,"decodedBytes":10211656,"cachedTiles":19},"chromiumTaskSeconds":7.780383,"jsHeapUsedBytes":3153608,"simulatedHost":true,"realChromium":true,"realNativeClient":false,"referenceOnly":true,"decode":{"n":180,"p50":0,"p95":58.899999998509884,"p99":654.9000000003725},"submitAndRaf":{"n":180,"p50":30.199999999254942,"p95":130,"p99":694.5}}]
+# Subtest: 1080p reference rendering ablation, unchanged JPEG bytes and resolution
+ok 1 - 1080p reference rendering ablation, unchanged JPEG bytes and resolution
+  ---
+  duration_ms: 50376.175425
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 53257.809911

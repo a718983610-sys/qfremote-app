@@ -1,0 +1,4431 @@
+{
+  "scope": "已执行 TAP 用例按公开名称筛选；组间重叠，不是新增独立测试或真机验收。未命名的相关检查不猜入组。长跑/性能独立测量另列。",
+  "nodeUniquePass": 438,
+  "groups": [
+    {
+      "requirement": "1",
+      "label": "分段计时合同与首帧",
+      "titlePattern": "latency|timing|first.?frame|first picture|transport.*accept|observed effect",
+      "pass": 7,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 7,
+          "title": "HTTP /ai/op returns 202 for legacy transport acceptance and never reports a fabricated ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 73,
+          "title": "local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 95,
+          "title": "fast lane timings are measured locally and do not invent a device speedup",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 96,
+          "title": "production host receipt is not a transport accept",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 119,
+          "title": "host sender does not treat transport accept as executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 163,
+          "title": "the authenticated HTTP batch endpoint returns 202 and never labels numbered transport accepts executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 23,
+          "title": "S-075 无 input 通道时停在 VIDEO_FIRST_FRAME，不假绿",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "2",
+      "label": "静态/小图/区域路径",
+      "titlePattern": "static|unchanged|JPEG lock|picture|region|tile",
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 1,
+          "title": "eight synchronous HTTP inputs on a static desktop need no visual feedback or leaked timers",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 46,
+          "title": "host cursor shape and hidden updates travel independently without inventing host coordinates or picture frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 62,
+          "title": "cmd7 invalidates a seeded picture before any replacement tile arrives",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 81,
+          "title": "recovery from fresh strips requires complete union, not area or a pre-gap tile",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 83,
+          "title": "retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 86,
+          "title": "rectangles compose by coordinate and a narrow strip never becomes the picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 89,
+          "title": "a tile without a readable SOF stays on the legacy full-frame path",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 97,
+          "title": "fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 153,
+          "title": "abort before the first tile cancels the proactive refresh and every waiter",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 199,
+          "title": "failed revocation is an error with unchanged persisted state; a later retry revokes durably",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 220,
+          "title": "without a native exit the complete composed JPEG is passed through as tile fallback",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 221,
+          "title": "the tile path can encode a bare raster when no JPEG was produced",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 223,
+          "title": "an unprovenanced or failing native exit degrades to tiles with an explicit reason",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 229,
+          "title": "experience profiles request a keyframe on stream open and after a rejected tile, rate limited",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 260,
+          "title": "pro stream accepts real keyframe and delta tiles, publishes only complete frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 268,
+          "title": "an unprovenanced native encoder degrades to JPEG tiles with a reason",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 271,
+          "title": "identical static images keep the transport alive without pretending to deliver new pictures",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 275,
+          "title": "a refused tile cannot advance the capture clock, and any sequence gap requires a new baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 279,
+          "title": "a real-tile sequence composes to the reference within lossy tolerances",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 282,
+          "title": "non-monotonic tile order is refused before composition",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 284,
+          "title": "duplicate and missing tile sequence cannot promote an old composite",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 285,
+          "title": "undersized and out-of-bounds tiles cannot be full frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 32,
+          "title": "API can use a verified live keyboard before first pixels, then receives the first actual picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 40,
+          "title": "conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 1,
+          "title": "real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 2,
+          "title": "bad coverage, corrupt JPEG and stale sequence never paint a false complete picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 4,
+          "title": "host cursor shapes and hidden state change the real pointer without drawing trails into picture pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 8,
+          "title": "late pictures cannot rewind the display (rect refs true)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 9,
+          "title": "late pictures cannot rewind the display (rect refs false)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 28,
+          "title": "opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "3",
+      "label": "光标/rect-refs/参考解码",
+      "titlePattern": "cursor|reference|rect|decoder|Chromium|paint",
+      "pass": 23,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 46,
+          "title": "host cursor shape and hidden updates travel independently without inventing host coordinates or picture frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 66,
+          "title": "opt-in references use only the last accepted write, never skipped intervals or a previous stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 83,
+          "title": "retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 86,
+          "title": "rectangles compose by coordinate and a narrow strip never becomes the picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 115,
+          "title": "host install refuses a missing, relative, bridge, or ext directory and does not mark executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 117,
+          "title": "installer command refuses the bridge directory and prints no executed success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 142,
+          "title": "logical rectangles describe crop, never stretching the last MCU or admitting an offset overrun",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 174,
+          "title": "a complete full-screen JPEG is complete immediately, including while the host is painting",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 180,
+          "title": "the direct lane drops an old frame, runs input first, and refuses a screenshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 243,
+          "title": "real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 279,
+          "title": "a real-tile sequence composes to the reference within lossy tolerances",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 1,
+          "title": "real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 2,
+          "title": "bad coverage, corrupt JPEG and stale sequence never paint a false complete picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 3,
+          "title": "a slow decoder keeps one pending recipe and disconnect discards in-flight pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 4,
+          "title": "host cursor shapes and hidden state change the real pointer without drawing trails into picture pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 7,
+          "title": "cursor-only updates reach the SDK without increasing real image frame count",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 8,
+          "title": "late pictures cannot rewind the display (rect refs true)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 9,
+          "title": "late pictures cannot rewind the display (rect refs false)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 14,
+          "title": "never send an action to a misidentified device, redirect or insecure origin",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 20,
+          "title": "a wrong replacement secret can be corrected without losing the previously verified predecessor",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 25,
+          "title": "JPEG references are response-local, immutable to consumers and discarded after an invalid baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 41,
+          "title": "SDK feeds expanded recipes to a renderer and a decoder failure leaves authorized input usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 1,
+          "title": "two independently measured sizes, optional paint and input, no payload or identity",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "4",
+      "label": "完整性/乱序/背压/预算",
+      "titlePattern": "sequence|coverage|frameComplete|backpressure|pressure|pace|budget|pending recipe|regressing|MCU",
+      "pass": 30,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 12,
+          "title": "persistent stream backpressure requests a lower source rate while authorized input remains usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 13,
+          "title": "all verified and acknowledged receipts confirm, with a newer current frame sequence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 45,
+          "title": "backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 50,
+          "title": "V2 execution evidence binds sequence and payload and is produced only after the injector completes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 55,
+          "title": "state writes have the frame backpressure deadline and old drains cannot unblock a replacement stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 61,
+          "title": "opt-in input and batch responses retain receipt and frame sequence without duplicate image bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 73,
+          "title": "local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 83,
+          "title": "retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 84,
+          "title": "a late subscriber seeds once from a matching KVM keyframe without resetting its age or sequence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 102,
+          "title": "a complete matching JPEG publishes and wakes a sequence waiter, duplicates never advance",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 142,
+          "title": "logical rectangles describe crop, never stretching the last MCU or admitting an offset overrun",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 144,
+          "title": "the full-frame hub preserves encoded geometry and rejects non-MCU overflow and short frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 168,
+          "title": "the approved verifier must attest exact session, generation, device, sequence and execution time",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 215,
+          "title": "sequence replay and duplicate delivery never advance the composed frame twice",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 227,
+          "title": "paced stream coalesces a burst of deltas into one complete encode and tick() flushes when due",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 235,
+          "title": "HTTP stream honours backpressure: stale queued frames are dropped, newest delivered, drops visible in health",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 245,
+          "title": "an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 257,
+          "title": "persistent measured write pressure paces full-quality frames and automatically returns to the original target",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 275,
+          "title": "a refused tile cannot advance the capture clock, and any sequence gap requires a new baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 278,
+          "title": "a failed paced encode reports failure and requests a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 279,
+          "title": "a real-tile sequence composes to the reference within lossy tolerances",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 281,
+          "title": "a narrow-only sequence is refused instead of being reported as a complete frame",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 284,
+          "title": "duplicate and missing tile sequence cannot promote an old composite",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 286,
+          "title": "resolution change invalidates old sequence history",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 1,
+          "title": "real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 2,
+          "title": "bad coverage, corrupt JPEG and stale sequence never paint a false complete picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 3,
+          "title": "a slow decoder keeps one pending recipe and disconnect discards in-flight pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 44,
+          "title": "identical host packets do not advance conditional snapshot sequence or spend another quota unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 39,
+          "title": "response, snapshot and multiple readers never share mutable pressure state",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 42,
+          "title": "hold and no-pressure recommendations remain non-actionable and no extra fields propagate",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "5",
+      "label": "长连/恢复/独立会话",
+      "titlePattern": "rollover|reconnect|resubscribe|continuity|disconnect|close|pong|same.node|same.session|session isolation",
+      "pass": 42,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 2,
+          "title": "open reuses only the fresh same-session full frame and telemetry remains truthful",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 5,
+          "title": "a same-session key shares the fast queue and explicit takeover still cancels input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 10,
+          "title": "lost input permission query is retried read-only and a lock reply or close disarms the timer",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 29,
+          "title": "explicit disconnect and revocation do not reconnect; a network drop stays on the same device",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 60,
+          "title": "disconnect then immediate reopen cannot replay queued work or accept prior-generation results",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 67,
+          "title": "fast close is final even if the client closed the stream socket first",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 68,
+          "title": "fast close while the publisher is unavailable cancels its pending retry",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 73,
+          "title": "local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 90,
+          "title": "a forged receipt is not success, and disconnect releases keys without replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 98,
+          "title": "stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 100,
+          "title": "pro opens stream; ordinary fast is downgraded to snapshot; expired and unknown tokens fail closed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 104,
+          "title": "waitFrame times out honestly and resolves closed sessions without hanging",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 107,
+          "title": "a new generation replaces the old session, closes its waiters and never reuses its frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 113,
+          "title": "legacy health flags and failed refresh diagnostics cannot close or veto a writable authorized session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 114,
+          "title": "an RTT diagnostic timeout cannot itself close the transport, while a real closed socket still rejects input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 130,
+          "title": "disconnect releases pressed keys by issuing key-up commands, physical state unverified",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 138,
+          "title": "close racing native key-down still releases that key and rejects a late ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 177,
+          "title": "one pending composition is bounded and disconnect rejects work without releasing late pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 209,
+          "title": "fragment limits span the whole message, close frees partial state",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 230,
+          "title": "reconnect policy backs off exponentially with jitter, caps attempts and stops on terminal codes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 232,
+          "title": "service.reconnect starts a new generation epoch: waiters close, old pixels/watermark are gone, seq restarts",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 246,
+          "title": "HTTP surface: fail-closed auth, snapshot downgrade, frame wait, run/frame streaming and batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 269,
+          "title": "revalidation loss closes an active stream before more frames are served",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 274,
+          "title": "a disconnected long poll removes its waiter immediately without touching the session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 300,
+          "title": "disconnect releases a held pointer button as well as keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 302,
+          "title": "missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 12,
+          "title": "a lost response or socket close does not cause a second click",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 25,
+          "title": "lost socket resolves outstanding commands as uncertain and reconnects with clean inventory",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 26,
+          "title": "missed pongs remain diagnostic, actual commands continue and explicit stop retires timers",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 27,
+          "title": "a key invalidated while reconnecting cannot send when the socket becomes ready",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 35,
+          "title": "the last numbered operation stays queryable after its quota closes video and the host slot",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 3,
+          "title": "a slow decoder keeps one pending recipe and disconnect discards in-flight pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 6,
+          "title": "API key to loopback video, lease renewal, dropped stream and same-node session rollover",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 12,
+          "title": "frame iterator resumes after transport loss and an explicit close stops reconnects",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 16,
+          "title": "a half-open frame response reconnects without replaying input, a quiet healthy desktop sends only heartbeats",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 21,
+          "title": "open retries transient identity lookups on the original key and stops on explicit close",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 24,
+          "title": "explicit key replacement resumes the last requested device after exhaustion, but never after manual close",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 26,
+          "title": "explicit close cancels a connect accepted by the server before the client received its ID",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 31,
+          "title": "input during natural rollover waits for the new ID on the original device and is sent once",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 32,
+          "title": "cancel or a slow reconnect never sends a stale waiting input after the close or deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 38,
+          "title": "a connected stream can resubscribe and replace an expired control without an artificial delay",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 30,
+          "title": "split header, stale or oversized frame, partial payload and invalid continuation fail closed",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "6",
+      "label": "独立回执与结果诚实",
+      "titlePattern": "receipt|ACK|hostAck|host evidence|execution evidence|execut|unconfirmed",
+      "pass": 93,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 1,
+          "title": "eight synchronous HTTP inputs on a static desktop need no visual feedback or leaked timers",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 7,
+          "title": "HTTP /ai/op returns 202 for legacy transport acceptance and never reports a fabricated ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 8,
+          "title": "Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and never replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 9,
+          "title": "missing asynchronous ACK leaves the outstanding press under user control and keeps the session usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 11,
+          "title": "a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 12,
+          "title": "persistent stream backpressure requests a lower source rate while authorized input remains usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 13,
+          "title": "all verified and acknowledged receipts confirm, with a newer current frame sequence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 14,
+          "title": "sent commands and executed-without-receipt never confirm",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 17,
+          "title": "a precondition that never becomes true times out without executing anything",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 20,
+          "title": "expired actions are refused before execution and cannot confirm a batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 25,
+          "title": "lightweight ack does not consume an agent run and unblocks opening",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 30,
+          "title": "backend stream keeps per-segment integrity and the browser stays auxiliary",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 39,
+          "title": "receipt classification stays distinct: executed is the only success, timeouts are not host ACKs",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 42,
+          "title": "2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 45,
+          "title": "backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 48,
+          "title": "a valid Pro ticket can open fast, but snapshot transport and a missing host receipt are not success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 49,
+          "title": "ordinary snapshot does not arm the 200ms host wait, and fast without a receipt is timeout",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 50,
+          "title": "V2 execution evidence binds sequence and payload and is produced only after the injector completes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 51,
+          "title": "missing execution evidence and a receipt timeout do not prevent later input dispatch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 55,
+          "title": "state writes have the frame backpressure deadline and old drains cannot unblock a replacement stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 58,
+          "title": "failed transport, synthetic rejection and mismatched opId are never a host ACK or effective input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 61,
+          "title": "opt-in input and batch responses retain receipt and frame sequence without duplicate image bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 73,
+          "title": "local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 74,
+          "title": "text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 90,
+          "title": "a forged receipt is not success, and disconnect releases keys without replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 91,
+          "title": "pro fast lane gives a receipt, then expiry drops it and releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 96,
+          "title": "production host receipt is not a transport accept",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 115,
+          "title": "host install refuses a missing, relative, bridge, or ext directory and does not mark executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 116,
+          "title": "copying the host file is not an executed receipt, and an update stays unloaded",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 117,
+          "title": "installer command refuses the bridge directory and prints no executed success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 118,
+          "title": "receipt delta checklist is executable and does not claim a live result",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 119,
+          "title": "host sender does not treat transport accept as executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 120,
+          "title": "simulated injector emits cmd 17, but unsigned cmd 17 and console claims stay unconfirmed at the bridge",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 121,
+          "title": "installed sender executes once and a verified receipt plus independent ACK confirms",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 122,
+          "title": "stock host without the sender never becomes success: no receipt means UNCONFIRMED",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 123,
+          "title": "receipt without independent ACK is executed-unacked, never confirmed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 124,
+          "title": "ACK alone is delivery evidence only and still times out without a receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 125,
+          "title": "forged, replayed and wrongly bound receipts are rejected",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 127,
+          "title": "expired receipt observation stays unconfirmed while input executes; a throwing injector is a failed receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 128,
+          "title": "a boolean host result is not execution evidence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 129,
+          "title": "late receipts are recorded but cannot flip an expired operation to success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 131,
+          "title": "release requests are safety-priority commands, still requiring verified receipts to count",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 133,
+          "title": "independent signed receipt before ACK completes as soon as both arrive, once",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 134,
+          "title": "local ACK and execution deadlines are enforced even before delayed timers fire",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 137,
+          "title": "slow ACK transport does not block the native operation or imply success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 138,
+          "title": "close racing native key-down still releases that key and rejects a late ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 141,
+          "title": "the default queue deadline does not inherit an ACK observation deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 146,
+          "title": "loopback console claims from the current device remain unconfirmed without independent signature verification",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 147,
+          "title": "local failures and timeouts cannot become host ACKs",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 149,
+          "title": "real loopback accepts reversed control replies and verifies refresh without waiting for desktop silence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 160,
+          "title": "an accepted batch without host execution evidence cannot report aggregate hostReceipt or effectVerified",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 161,
+          "title": "missing numbered receipts do not hold later ordered batch writes behind an observation promise",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 163,
+          "title": "the authenticated HTTP batch endpoint returns 202 and never labels numbered transport accepts executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 164,
+          "title": "receipt observation expiry cannot block an otherwise authorized input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 165,
+          "title": "a missing receipt cannot lift a held key or end a drag before the user releases it",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 166,
+          "title": "explicitly awaiting a missing host receipt still preserves a submitted held key",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 167,
+          "title": "an unsigned host claim is not independent execution evidence and never changes a missing receipt to executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 168,
+          "title": "the approved verifier must attest exact session, generation, device, sequence and execution time",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 178,
+          "title": "an ack appended during the poll wakes the waiter without waiting out the poll",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 190,
+          "title": "already bound elsewhere rolls the other two back",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 194,
+          "title": "a failed read-back restores the previous file and unbinds memory",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 197,
+          "title": "a live file with a bad sha256 or a failed read-back is left byte-identical",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 208,
+          "title": "split jumbo WS frames preserve data across following packets and interleaved ping",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 220,
+          "title": "without a native exit the complete composed JPEG is passed through as tile fallback",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 225,
+          "title": "forced fallback, missing codec and invalid frames are reported, not guessed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 230,
+          "title": "reconnect policy backs off exponentially with jitter, caps attempts and stops on terminal codes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 235,
+          "title": "HTTP stream honours backpressure: stale queued frames are dropped, newest delivered, drops visible in health",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 236,
+          "title": "wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 237,
+          "title": "InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 242,
+          "title": "host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 247,
+          "title": "local loopback proves the isolated wiring end to end, and says it is not field evidence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 252,
+          "title": "negative: a duplicate host operation is executed once and replayed from receipt cache",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 262,
+          "title": "no codec means snapshot-only, and a missing receipt channel never confirms a batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 263,
+          "title": "a verified receipt and independent ACK confirm a batch; pressed keys are visible",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 264,
+          "title": "without a host sender, batch commands stay unconfirmed even when transmitted",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 270,
+          "title": "loopback HTTP continuous frame fixture, normal and Pro revocation",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 277,
+          "title": "a native encode skips redundant JPEG work and failure falls back to an unmodified raster",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 290,
+          "title": "operation ID cannot execute twice",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 295,
+          "title": "a batch must not interleave with another request while waiting for host receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 296,
+          "title": "a numbered host receipt must explicitly identify the host",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 299,
+          "title": "batch timeout after first receipt does not report success or execute second action",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 4,
+          "title": "concurrent requests sharing one idempotency key can only execute and charge once",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 39,
+          "title": "background tick does not request a full JPEG over a current composite stream but still repairs a missing baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 41,
+          "title": "a Pro renewal while a fallback snapshot is in flight does not debit the old channel",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 6,
+          "title": "API key to loopback video, lease renewal, dropped stream and same-node session rollover",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 13,
+          "title": "numbered host input can be sent without blocking on ACK and checked afterward",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 39,
+          "title": "repeated short streams back off after the first immediate resubscription",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 44,
+          "title": "identical host packets do not advance conditional snapshot sequence or spend another quota unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 3,
+          "title": "render evidence never follows a different engine, callback, navigation or session",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 5,
+          "title": "one callback loop; baseline has no estimate, 1 s / 2 s / irregular use actual time",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 38,
+          "title": "probe and UI distinguish requested targets from readback at every nesting level",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 40,
+          "title": "manual upgrade reports a detached request, not host evidence; adapter accepts=true",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 41,
+          "title": "manual upgrade reports a detached request, not host evidence; adapter accepts=false",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "7",
+      "label": "普通快照/通道/Pro",
+      "titlePattern": "snapshot|\\bPro\\b|renewal|downgrade|channel|entitlement",
+      "pass": 60,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 3,
+          "title": "unverified RTT and a stale desktop do not kill authenticated input or lease renewal",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 4,
+          "title": "snapshot input touches idle only after a successful write, sends key-up and never replays",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 8,
+          "title": "Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and never replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 22,
+          "title": "ordinary fast and expired entitlements are denied before any action",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 40,
+          "title": "a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 44,
+          "title": "missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 48,
+          "title": "a valid Pro ticket can open fast, but snapshot transport and a missing host receipt are not success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 49,
+          "title": "ordinary snapshot does not arm the 200ms host wait, and fast without a receipt is timeout",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 53,
+          "title": "structural gaps and cross-generation snapshots cannot seed; age and health are diagnostics",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 70,
+          "title": "ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 72,
+          "title": "cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 75,
+          "title": "two independent Pro accounts/devices stream concurrently without cross frames or cross tickets",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 76,
+          "title": "snapshot reports only JPEG frame header observations, never a nominal or requested quality",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 80,
+          "title": "existing snapshot route carries header readings only for its current generation, without refresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 88,
+          "title": "ordinary control stays on the snapshot path and cannot open the fast lane",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 91,
+          "title": "pro fast lane gives a receipt, then expiry drops it and releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 92,
+          "title": "guides follow the live entitlement and the two gate files stay identical",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 94,
+          "title": "a valid pro ticket opens the fast lane and expiry releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 97,
+          "title": "fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 100,
+          "title": "pro opens stream; ordinary fast is downgraded to snapshot; expired and unknown tokens fail closed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 106,
+          "title": "entitlement loss on recheck stops the stream, releases pressed state and wakes waiters",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 111,
+          "title": "snapshot freshness keeps the existing 30 s window and rejects impossible clocks",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 169,
+          "title": "age alone cannot suppress a complete snapshot or pretend the old observation is fresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 170,
+          "title": "composed snapshot decode cache is bounded, validates cached dimensions and is released at session end",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 171,
+          "title": "missing codec and corrupt JPEG refuse a new snapshot instead of returning old pixels as current",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 172,
+          "title": "ordinary snapshot composes already received deltas when the host full-refresh path is unavailable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 173,
+          "title": "valid large delta snapshots compose without monopolizing the authorized input event loop",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 231,
+          "title": "resume requires the same binding, owner consent, a valid ticket and current unexpired entitlement",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 237,
+          "title": "InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 239,
+          "title": "wheel is accepted by batch validation and by the snapshot /ai/op emitter",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 243,
+          "title": "real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 244,
+          "title": "screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 245,
+          "title": "an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 246,
+          "title": "HTTP surface: fail-closed auth, snapshot downgrade, frame wait, run/frame streaming and batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 250,
+          "title": "negative: wrong device token cannot open, and expired entitlement cannot open a stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 255,
+          "title": "negative: ordinary snapshot cannot be upgraded to a fast batch through request fields",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 259,
+          "title": "the gate is off by default: no stream, no token use, snapshot path untouched",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 260,
+          "title": "pro stream accepts real keyframe and delta tiles, publishes only complete frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 261,
+          "title": "ordinary fast stream is served as snapshot and cannot run a fast batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 262,
+          "title": "no codec means snapshot-only, and a missing receipt channel never confirms a batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 270,
+          "title": "loopback HTTP continuous frame fixture, normal and Pro revocation",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 288,
+          "title": "expiring entitlement releases held input on next frame without another client request",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 294,
+          "title": "ordinary snapshot never labels a cached full JPEG current after a changed delta",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 29,
+          "title": "live Pro stream switches to ordinary frames at plan expiry and revocation terminates the old stream on rotation",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 38,
+          "title": "screenshot command, frame snapshots and video each have an independent live switch",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 40,
+          "title": "conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 41,
+          "title": "a Pro renewal while a fallback snapshot is in flight does not debit the old channel",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 43,
+          "title": "old snapshots and minute journals agree across restarts, late cleanup and the exact retention boundary",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 46,
+          "title": "offline downgrade preserves current requests in the old snapshot without logging credentials",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 48,
+          "title": "multiple orders require an explicit choice, with no silent downgrade on missing or ambiguous plan data",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 49,
+          "title": "completed Pro orders use the account grant even though commerce issues no second device license",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 50,
+          "title": "revoked, mismatched, duplicate, foreign and expired Pro orders cannot be exchanged for fresh quota",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 5,
+          "title": "Pro downgrade and renewal change media without injecting key-up or mouse-up into an authorized hold",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 6,
+          "title": "API key to loopback video, lease renewal, dropped stream and same-node session rollover",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 17,
+          "title": "an owner stop while using snapshots or another app closing the API session halts retries",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 28,
+          "title": "opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 29,
+          "title": "paid polling needs explicit opt-in, honors cancellation and never retries a lost snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 30,
+          "title": "a long snapshot interval wakes immediately for video and legacy endpoints are not polled for a fee",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 44,
+          "title": "identical host packets do not advance conditional snapshot sequence or spend another quota unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 39,
+          "title": "response, snapshot and multiple readers never share mutable pressure state",
+          "pass": true
+        }
+      ]
+    },
+    {
+      "requirement": "8",
+      "label": "已执行完整 Node 回归",
+      "pass": 438,
+      "fail": 0,
+      "skipped": 0,
+      "todo": 0,
+      "matches": [
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 1,
+          "title": "eight synchronous HTTP inputs on a static desktop need no visual feedback or leaked timers",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 2,
+          "title": "open reuses only the fresh same-session full frame and telemetry remains truthful",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 3,
+          "title": "unverified RTT and a stale desktop do not kill authenticated input or lease renewal",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 4,
+          "title": "snapshot input touches idle only after a successful write, sends key-up and never replays",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 5,
+          "title": "a same-session key shares the fast queue and explicit takeover still cancels input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 6,
+          "title": "video rate changes serialize, coalesce, reset to ordinary, and do not claim host FPS",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 7,
+          "title": "HTTP /ai/op returns 202 for legacy transport acceptance and never reports a fabricated ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 8,
+          "title": "Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and never replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 9,
+          "title": "missing asynchronous ACK leaves the outstanding press under user control and keeps the session usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 10,
+          "title": "lost input permission query is retried read-only and a lock reply or close disarms the timer",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 11,
+          "title": "a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 12,
+          "title": "persistent stream backpressure requests a lower source rate while authorized input remains usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 13,
+          "title": "all verified and acknowledged receipts confirm, with a newer current frame sequence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 14,
+          "title": "sent commands and executed-without-receipt never confirm",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 15,
+          "title": "onError stop refuses the rest; continue keeps going and reports partial",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 16,
+          "title": "batch waits for the explicit frame precondition before the first action",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 17,
+          "title": "a precondition that never becomes true times out without executing anything",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 18,
+          "title": "cancellation stops the remainder, marks the in-flight result and requests release",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 19,
+          "title": "overall deadline marks unstarted actions TIMEOUT and reports timeout, not success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 20,
+          "title": "expired actions are refused before execution and cannot confirm a batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 21,
+          "title": "frameSeqAfter is withheld for stale, older, or missing frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 22,
+          "title": "ordinary fast and expired entitlements are denied before any action",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 23,
+          "title": "the whole batch is validated before the first action",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 24,
+          "title": "a second run of the same active batch is refused, and completes once",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 25,
+          "title": "lightweight ack does not consume an agent run and unblocks opening",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 26,
+          "title": "open refuses a missing token, a bad node, another device, and a non-whitelist node",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 27,
+          "title": "expired, revoked, and wrong-role tokens cannot open or widen privilege",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 28,
+          "title": "manual is delivered with the secret once and the manual does not contain it",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 29,
+          "title": "explicit disconnect and revocation do not reconnect; a network drop stays on the same device",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 30,
+          "title": "backend stream keeps per-segment integrity and the browser stays auxiliary",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 31,
+          "title": "per-key text and file frames reach the real send only after the integrity check",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 32,
+          "title": "clipboard GET returns length and hash, never the body",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 33,
+          "title": "health beat records freeze and silent permission loss without changing session duration",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 34,
+          "title": "issued-token migration stays bound after reload and a failed write does not open",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 35,
+          "title": "bridge.js closure is complete and the deploy doc names each one",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 36,
+          "title": "opening failures are classified, bounded and leave no opening placeholder behind",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 37,
+          "title": "orphan cleanup is allowed only by its own token/owner or after a server-side expiry; active sessions cannot be taken over",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 38,
+          "title": "authority age is diagnostic, unreadable files get a short grace, and omission or bad signature revoke",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 39,
+          "title": "receipt classification stays distinct: executed is the only success, timeouts are not host ACKs",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 40,
+          "title": "a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 41,
+          "title": "fast stream resumes after an app-switch socket loss and requests a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 42,
+          "title": "2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 43,
+          "title": "2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 44,
+          "title": "missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 45,
+          "title": "backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 46,
+          "title": "host cursor shape and hidden updates travel independently without inventing host coordinates or picture frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 47,
+          "title": "ordinary, expired, revoked, and forged tickets are not a fast open",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 48,
+          "title": "a valid Pro ticket can open fast, but snapshot transport and a missing host receipt are not success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 49,
+          "title": "ordinary snapshot does not arm the 200ms host wait, and fast without a receipt is timeout",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 50,
+          "title": "V2 execution evidence binds sequence and payload and is produced only after the injector completes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 51,
+          "title": "missing execution evidence and a receipt timeout do not prevent later input dispatch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 52,
+          "title": "first subscription reuses the precise KVM baseline once, without an extra refresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 53,
+          "title": "structural gaps and cross-generation snapshots cannot seed; age and health are diagnostics",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 54,
+          "title": "500ms refresh retry preserves a partially assembled first image",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 55,
+          "title": "state writes have the frame backpressure deadline and old drains cannot unblock a replacement stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 56,
+          "title": "real admission-ticket expiry on a pinned lane keeps exact live authority, but never admits a new lane",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 57,
+          "title": "revocation still ends a previously opened lane after its own ticket expired",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 58,
+          "title": "failed transport, synthetic rejection and mismatched opId are never a host ACK or effective input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 59,
+          "title": "queued stale clicks, aborted requests and batches past their original timeout never reach the host",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 60,
+          "title": "disconnect then immediate reopen cannot replay queued work or accept prior-generation results",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 61,
+          "title": "opt-in input and batch responses retain receipt and frame sequence without duplicate image bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 62,
+          "title": "cmd7 invalidates a seeded picture before any replacement tile arrives",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 63,
+          "title": "expired open retry is refused but does not evict the authorized stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 64,
+          "title": "uncertain press is released once, a known unsent press is never released",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 65,
+          "title": "an expired release batch cleans up held inputs without sending its other actions",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 66,
+          "title": "opt-in references use only the last accepted write, never skipped intervals or a previous stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 67,
+          "title": "fast close is final even if the client closed the stream socket first",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 68,
+          "title": "fast close while the publisher is unavailable cancels its pending retry",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 69,
+          "title": "an app switch must not release a deliberate input pause",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 70,
+          "title": "ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 71,
+          "title": "authority matrix: token/device/account mismatch, revocation, bad signature and expiry refuse; bounded source outage only",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 72,
+          "title": "cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 73,
+          "title": "local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 74,
+          "title": "text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 75,
+          "title": "two independent Pro accounts/devices stream concurrently without cross frames or cross tickets",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 76,
+          "title": "snapshot reports only JPEG frame header observations, never a nominal or requested quality",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 77,
+          "title": "DQT is read from the frame itself; no previous observation survives a table change",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 78,
+          "title": "no live parameter claim for missing, stale, partial, unbound or wrong-sized frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 79,
+          "title": "incomplete, oversized and unsupported markers leave the existing response usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 80,
+          "title": "existing snapshot route carries header readings only for its current generation, without refresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 81,
+          "title": "recovery from fresh strips requires complete union, not area or a pre-gap tile",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 82,
+          "title": "deferred Base64 owns its input and history remains a stable, ordered recipe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 83,
+          "title": "retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 84,
+          "title": "a late subscriber seeds once from a matching KVM keyframe without resetting its age or sequence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 85,
+          "title": "a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 86,
+          "title": "rectangles compose by coordinate and a narrow strip never becomes the picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 87,
+          "title": "pointer mapping respects client scale and a second display",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 88,
+          "title": "ordinary control stays on the snapshot path and cannot open the fast lane",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 89,
+          "title": "a tile without a readable SOF stays on the legacy full-frame path",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 90,
+          "title": "a forged receipt is not success, and disconnect releases keys without replay",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 91,
+          "title": "pro fast lane gives a receipt, then expiry drops it and releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 92,
+          "title": "guides follow the live entitlement and the two gate files stay identical",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 93,
+          "title": "ordinary routes refuse a strip immediately and cannot open the fast lane",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 94,
+          "title": "a valid pro ticket opens the fast lane and expiry releases keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 95,
+          "title": "fast lane timings are measured locally and do not invent a device speedup",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 96,
+          "title": "production host receipt is not a transport accept",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 97,
+          "title": "fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 98,
+          "title": "stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 99,
+          "title": "real signed authority file binds API key and exact bridge token, then revoke stops lane",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 100,
+          "title": "pro opens stream; ordinary fast is downgraded to snapshot; expired and unknown tokens fail closed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 101,
+          "title": "authorization exceptions never open a session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 102,
+          "title": "a complete matching JPEG publishes and wakes a sequence waiter, duplicates never advance",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 103,
+          "title": "a narrow strip or mismatched JPEG is refused as incomplete even if labelled complete",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 104,
+          "title": "waitFrame times out honestly and resolves closed sessions without hanging",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 105,
+          "title": "stall is raised once from the frame clock and cleared by a newer frame",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 106,
+          "title": "entitlement loss on recheck stops the stream, releases pressed state and wakes waiters",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 107,
+          "title": "a new generation replaces the old session, closes its waiters and never reuses its frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 108,
+          "title": "session views never expose the token",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 109,
+          "title": "stream staleness escalates keyframe request then FRAME_STALE abort, never silently hanging",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 110,
+          "title": "a newer frame clears stall and blocks abort; duplicates do not fake freshness",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 111,
+          "title": "snapshot freshness keeps the existing 30 s window and rejects impossible clocks",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 112,
+          "title": "invalid watchdog thresholds are rejected instead of silently clamped",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 113,
+          "title": "legacy health flags and failed refresh diagnostics cannot close or veto a writable authorized session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 114,
+          "title": "an RTT diagnostic timeout cannot itself close the transport, while a real closed socket still rejects input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 115,
+          "title": "host install refuses a missing, relative, bridge, or ext directory and does not mark executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 116,
+          "title": "copying the host file is not an executed receipt, and an update stays unloaded",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 117,
+          "title": "installer command refuses the bridge directory and prints no executed success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 118,
+          "title": "receipt delta checklist is executable and does not claim a live result",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 119,
+          "title": "host sender does not treat transport accept as executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 120,
+          "title": "simulated injector emits cmd 17, but unsigned cmd 17 and console claims stay unconfirmed at the bridge",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 121,
+          "title": "installed sender executes once and a verified receipt plus independent ACK confirms",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 122,
+          "title": "stock host without the sender never becomes success: no receipt means UNCONFIRMED",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 123,
+          "title": "receipt without independent ACK is executed-unacked, never confirmed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 124,
+          "title": "ACK alone is delivery evidence only and still times out without a receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 125,
+          "title": "forged, replayed and wrongly bound receipts are rejected",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 126,
+          "title": "duplicate operations are replayed from cache and never injected twice",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 127,
+          "title": "expired receipt observation stays unconfirmed while input executes; a throwing injector is a failed receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 128,
+          "title": "a boolean host result is not execution evidence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 129,
+          "title": "late receipts are recorded but cannot flip an expired operation to success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 130,
+          "title": "disconnect releases pressed keys by issuing key-up commands, physical state unverified",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 131,
+          "title": "release requests are safety-priority commands, still requiring verified receipts to count",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 132,
+          "title": "settled operations are pruned so a long session never exhausts the pending cap",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 133,
+          "title": "independent signed receipt before ACK completes as soon as both arrive, once",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 134,
+          "title": "local ACK and execution deadlines are enforced even before delayed timers fire",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 135,
+          "title": "a busy minute of 600 distinct operations cannot exhaust two available in-flight slots",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 136,
+          "title": "duplicate while the native call is in progress shares the result and never reinjects",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 137,
+          "title": "slow ACK transport does not block the native operation or imply success",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 138,
+          "title": "close racing native key-down still releases that key and rejects a late ACK",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 139,
+          "title": "a small valid desktop JPEG is diagnostic and does not veto authorized input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 140,
+          "title": "explicit host input lock and user control switch remain enforced",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 141,
+          "title": "the default queue deadline does not inherit an ACK observation deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 142,
+          "title": "logical rectangles describe crop, never stretching the last MCU or admitting an offset overrun",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 143,
+          "title": "compositor crops padded bottom rows before applying logical deltas and publishing",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 144,
+          "title": "the full-frame hub preserves encoded geometry and rejects non-MCU overflow and short frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 145,
+          "title": "host waits for async completion, handles cmd17 and raw bytes, duplicate never repeats the operation",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 146,
+          "title": "loopback console claims from the current device remain unconfirmed without independent signature verification",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 147,
+          "title": "local failures and timeouts cannot become host ACKs",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 148,
+          "title": "a complete quiet desktop remains observable with honest age instead of terminating its stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 149,
+          "title": "real loopback accepts reversed control replies and verifies refresh without waiting for desktop silence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 150,
+          "title": "control loss during opening immediately cancels remaining work",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 151,
+          "title": "relay loss during opening immediately cancels remaining work",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 152,
+          "title": "a quiet agent gets exactly one refresh, and an origin strip cannot verify it",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 153,
+          "title": "abort before the first tile cancels the proactive refresh and every waiter",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 154,
+          "title": "a complete refresh overtaking socket drain verifies only once the write succeeds",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 155,
+          "title": "failed send, dirty frame and pre-request frame cannot verify a deferred refresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 156,
+          "title": "fragmented jumbo and coalesced command retain independent buffers",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 157,
+          "title": "token never appears in argv",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 158,
+          "title": "program carries the token on line 1 and parses as Python",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 159,
+          "title": "empty token yields an empty TOKEN assignment",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 160,
+          "title": "an accepted batch without host execution evidence cannot report aggregate hostReceipt or effectVerified",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 161,
+          "title": "missing numbered receipts do not hold later ordered batch writes behind an observation promise",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 162,
+          "title": "a known independent host rejection still stops later batch actions",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 163,
+          "title": "the authenticated HTTP batch endpoint returns 202 and never labels numbered transport accepts executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 164,
+          "title": "receipt observation expiry cannot block an otherwise authorized input",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 165,
+          "title": "a missing receipt cannot lift a held key or end a drag before the user releases it",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 166,
+          "title": "explicitly awaiting a missing host receipt still preserves a submitted held key",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 167,
+          "title": "an unsigned host claim is not independent execution evidence and never changes a missing receipt to executed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 168,
+          "title": "the approved verifier must attest exact session, generation, device, sequence and execution time",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 169,
+          "title": "age alone cannot suppress a complete snapshot or pretend the old observation is fresh",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 170,
+          "title": "composed snapshot decode cache is bounded, validates cached dimensions and is released at session end",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 171,
+          "title": "missing codec and corrupt JPEG refuse a new snapshot instead of returning old pixels as current",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 172,
+          "title": "ordinary snapshot composes already received deltas when the host full-refresh path is unavailable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 173,
+          "title": "valid large delta snapshots compose without monopolizing the authorized input event loop",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 174,
+          "title": "a complete full-screen JPEG is complete immediately, including while the host is painting",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 175,
+          "title": "missing codec returns a real unavailable error without starting a worker",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 176,
+          "title": "worker initialization failure is honest and restoring its codec permits a successful retry",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 177,
+          "title": "one pending composition is bounded and disconnect rejects work without releasing late pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 178,
+          "title": "an ack appended during the poll wakes the waiter without waiting out the poll",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 179,
+          "title": "a second click and a second key are not held for the old trial floor, and a failed send is not retried",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 180,
+          "title": "the direct lane drops an old frame, runs input first, and refuses a screenshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 181,
+          "title": "idle time is telemetry: retain complete pixels and apply the next small delta",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 182,
+          "title": "three assistants survive reload with node and expiry; a fourth stays unbound",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 183,
+          "title": "a view id changes nothing",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 184,
+          "title": "two or four ids are refused",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 185,
+          "title": "duplicate ids are refused",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 186,
+          "title": "eight-day ttl is refused",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 187,
+          "title": "a bad node id is refused",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 188,
+          "title": "memory-only migration does not pretend the tokens are bound",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 189,
+          "title": "a blocked token path leaves memory unbound",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 190,
+          "title": "already bound elsewhere rolls the other two back",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 191,
+          "title": "single-id migrateIssuedToken still does not set expiry",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 192,
+          "title": "after expiry the open is 401 token-expired",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 193,
+          "title": "expect-count mismatch writes nothing",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 194,
+          "title": "a failed read-back restores the previous file and unbinds memory",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 195,
+          "title": "the cli prints no plaintext and no plaintextHash",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 196,
+          "title": "a 174-row tokens/sha256 file binds three assistants and a changed count writes nothing",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 197,
+          "title": "a live file with a bad sha256 or a failed read-back is left byte-identical",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 198,
+          "title": "failed credential creation cannot report success or authorize an in-memory ghost; retry commits once",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 199,
+          "title": "failed revocation is an error with unchanged persisted state; a later retry revokes durably",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 200,
+          "title": "a failed file sync is reported before replacement and leaves neither a ghost token nor a temporary file",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 201,
+          "title": "bad JSON, invalid root and ambiguous credential envelopes cannot be replaced or authorize a newly added token",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 202,
+          "title": "damage after load is preserved, existing authorization is not health-gated, and restoration permits a retry",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 203,
+          "title": "a stale writer cannot erase a token another store has already committed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 204,
+          "title": "damage during connect cannot produce a successful connection response or overwrite the damaged file",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 205,
+          "title": "credential-file damage during an existing authorized session does not veto actual input dispatch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 206,
+          "title": "the heartbeat survives unsigned timestamp and counter wrap, one deadline per probe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 207,
+          "title": "pair and size delivered with the upgrade are preserved in order exactly once",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 208,
+          "title": "split jumbo WS frames preserve data across following packets and interleaved ping",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 209,
+          "title": "fragment limits span the whole message, close frees partial state",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 210,
+          "title": "dimension parser reads real JPEG SOF and rejects garbage",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 211,
+          "title": "a narrow strip at the origin is never a complete frame and cannot establish a baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 212,
+          "title": "keyframe plus ordered delta composes full pixels, overlap wins, untouched pixels survive",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 213,
+          "title": "out-of-bounds delta loses the baseline and an old keyframe cannot revive it",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 214,
+          "title": "corrupt JPEG is refused without destroying the last good frame; resize rebuilds",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 215,
+          "title": "sequence replay and duplicate delivery never advance the composed frame twice",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 216,
+          "title": "encode happens once per accepted frame and dirty reports are consumed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 217,
+          "title": "without an injected codec the compositor stays inert and says why",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 218,
+          "title": "raw raster is available for a native exit while the composed JPEG stays intact",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 219,
+          "title": "explicit reset starts a new epoch; invalidate keeps the watermark",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 220,
+          "title": "without a native exit the complete composed JPEG is passed through as tile fallback",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 221,
+          "title": "the tile path can encode a bare raster when no JPEG was produced",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 222,
+          "title": "native output is only used with explicit host provenance, and never reports kernelConnected",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 223,
+          "title": "an unprovenanced or failing native exit degrades to tiles with an explicit reason",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 224,
+          "title": "native needs a raster: a JPEG-only frame cannot be handed to a native encoder",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 225,
+          "title": "forced fallback, missing codec and invalid frames are reported, not guessed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 226,
+          "title": "experience profiles resolve explicitly; legacy stays the default synchronous profile",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 227,
+          "title": "paced stream coalesces a burst of deltas into one complete encode and tick() flushes when due",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 228,
+          "title": "flush() drains buffered deltas deterministically and then becomes a no-op",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 229,
+          "title": "experience profiles request a keyframe on stream open and after a rejected tile, rate limited",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 230,
+          "title": "reconnect policy backs off exponentially with jitter, caps attempts and stops on terminal codes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 231,
+          "title": "resume requires the same binding, owner consent, a valid ticket and current unexpired entitlement",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 232,
+          "title": "service.reconnect starts a new generation epoch: waiters close, old pixels/watermark are gone, seq restarts",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 233,
+          "title": "health() reports frame age, coalescing, encode cost, queues and slow-consumer drops",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 234,
+          "title": "dispose releases sessions, clears pending flush timers and refuses further work",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 235,
+          "title": "HTTP stream honours backpressure: stale queued frames are dropped, newest delivered, drops visible in health",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 236,
+          "title": "wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 237,
+          "title": "InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 238,
+          "title": "Ctrl+T is an approved combo; unapproved combos stay refused",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 239,
+          "title": "wheel is accepted by batch validation and by the snapshot /ai/op emitter",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 240,
+          "title": "rapid fast inputs serialize instead of answering 409 INPUT_BUSY",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 241,
+          "title": "expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 242,
+          "title": "host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 243,
+          "title": "real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 244,
+          "title": "screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 245,
+          "title": "an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 246,
+          "title": "HTTP surface: fail-closed auth, snapshot downgrade, frame wait, run/frame streaming and batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 247,
+          "title": "local loopback proves the isolated wiring end to end, and says it is not field evidence",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 248,
+          "title": "negative: a narrow strip is never accepted as a complete frame by the stream hub",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 249,
+          "title": "negative: older frames never advance a session and stop/recover requires a newer frame",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 250,
+          "title": "negative: wrong device token cannot open, and expired entitlement cannot open a stream",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 251,
+          "title": "negative: two batches never interleave on one session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 252,
+          "title": "negative: a duplicate host operation is executed once and replayed from receipt cache",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 253,
+          "title": "negative: a stop is followed by recovery only on a newer frame, not on a duplicate",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 254,
+          "title": "negative: revoke and expiry stop the session and request release without claiming physical keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 255,
+          "title": "negative: ordinary snapshot cannot be upgraded to a fast batch through request fields",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 256,
+          "title": "short ordinary buffer drains never reduce the fast source target",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 257,
+          "title": "persistent measured write pressure paces full-quality frames and automatically returns to the original target",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 258,
+          "title": "rate changes alter only the existing compression interval, retaining quality and scale bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 259,
+          "title": "the gate is off by default: no stream, no token use, snapshot path untouched",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 260,
+          "title": "pro stream accepts real keyframe and delta tiles, publishes only complete frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 261,
+          "title": "ordinary fast stream is served as snapshot and cannot run a fast batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 262,
+          "title": "no codec means snapshot-only, and a missing receipt channel never confirms a batch",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 263,
+          "title": "a verified receipt and independent ACK confirm a batch; pressed keys are visible",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 264,
+          "title": "without a host sender, batch commands stay unconfirmed even when transmitted",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 265,
+          "title": "revoke stops the stream, releases pressed state and keeps physical verification false",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 266,
+          "title": "a stalled stream requests a keyframe and abort ends with FRAME_STALE, not a silent hang",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 267,
+          "title": "native encoder output flows through with provenance while the kernel stays unclaimed",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 268,
+          "title": "an unprovenanced native encoder degrades to JPEG tiles with a reason",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 269,
+          "title": "revalidation loss closes an active stream before more frames are served",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 270,
+          "title": "loopback HTTP continuous frame fixture, normal and Pro revocation",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 271,
+          "title": "identical static images keep the transport alive without pretending to deliver new pictures",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 272,
+          "title": "HTTP sends headers immediately and keeps the same stream across a soft stall until the hard deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 273,
+          "title": "MJPEG drain skips a stale pending frame and never inserts a JSON image",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 274,
+          "title": "a disconnected long poll removes its waiter immediately without touching the session",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 275,
+          "title": "a refused tile cannot advance the capture clock, and any sequence gap requires a new baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 276,
+          "title": "queued frames retain their capture time and cannot reappear in an immediate same-ID reopen",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 277,
+          "title": "a native encode skips redundant JPEG work and failure falls back to an unmodified raster",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 278,
+          "title": "a failed paced encode reports failure and requests a fresh keyframe",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 279,
+          "title": "a real-tile sequence composes to the reference within lossy tolerances",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 280,
+          "title": "a misplaced delta produces a pixel mismatch that the tool reports",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 281,
+          "title": "a narrow-only sequence is refused instead of being reported as a complete frame",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 282,
+          "title": "non-monotonic tile order is refused before composition",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 283,
+          "title": "watchdog reports age while retaining complete pixels and accepting the next ordered delta",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 284,
+          "title": "duplicate and missing tile sequence cannot promote an old composite",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 285,
+          "title": "undersized and out-of-bounds tiles cannot be full frames",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 286,
+          "title": "resolution change invalidates old sequence history",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 287,
+          "title": "keyframe request does not let a delta refresh an old base",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 288,
+          "title": "expiring entitlement releases held input on next frame without another client request",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 289,
+          "title": "user takeover blocks all remote input and releases held keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 290,
+          "title": "operation ID cannot execute twice",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 291,
+          "title": "host operation is sent on exactly one transport",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 292,
+          "title": "bridge rejects fast input when numbered host transport is unavailable, without legacy injection",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 293,
+          "title": "bridge sends only the numbered host operation, not a second legacy click",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 294,
+          "title": "ordinary snapshot never labels a cached full JPEG current after a changed delta",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 295,
+          "title": "a batch must not interleave with another request while waiting for host receipt",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 296,
+          "title": "a numbered host receipt must explicitly identify the host",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 297,
+          "title": "watchdog detects missing initial frame and requests keyframe recovery",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 298,
+          "title": "signed authority rejects wrong tuples and tampering while observation age remains diagnostic",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 299,
+          "title": "batch timeout after first receipt does not report success or execute second action",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 300,
+          "title": "disconnect releases a held pointer button as well as keys",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 301,
+          "title": "client supplied display cannot expand trusted screen bounds",
+          "pass": true
+        },
+        {
+          "log": "evidence/bridge-delivery-final.tap",
+          "tapId": 302,
+          "title": "missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 1,
+          "title": "self-service issuance, current device and manual match; personal data stays account scoped",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 2,
+          "title": "legacy six-item settings migrate without silently enabling an old disabled control",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 3,
+          "title": "paid order cannot be claimed twice; quota exhaustion, final result, expiration and replacement",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 4,
+          "title": "concurrent requests sharing one idempotency key can only execute and charge once",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 5,
+          "title": "API 202 returns before host reply and polling stays scoped to the original key",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 6,
+          "title": "during handshake: cancel prevents the queued click, leaves no debit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 7,
+          "title": "during handshake: permission prevents the queued click, leaves no debit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 8,
+          "title": "during handshake: rotate prevents the queued click, leaves no debit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 9,
+          "title": "during handshake: expire prevents the queued click, leaves no debit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 10,
+          "title": "during handshake: revoke prevents the queued click, leaves no debit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 11,
+          "title": "batch debit is per step and exhausted quota stops further sends",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 12,
+          "title": "a lost response or socket close does not cause a second click",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 13,
+          "title": "large image history stays out of both indexes and survives restart, dedup and independent expiry",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 14,
+          "title": "legacy inline jobs are migrated without losing late replies or interpreting nested input as paths",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 15,
+          "title": "a verified login signs an immediately usable binding for the first key, without restoring revoked grants",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 16,
+          "title": "owner sees only unspent exported orders, scoped to this device and the specified predecessor",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 17,
+          "title": "a delayed signed publisher and expired observation ticket retain the desktop and permit resubscription",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 18,
+          "title": "a new numbered action can resume after publisher recovery and is sent exactly once",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 19,
+          "title": "an explicit stop during publisher recovery wins over later fresh grants",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 20,
+          "title": "a real authority removal is terminal even if the file is later restored",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 21,
+          "title": "publisher stale: age is diagnostic, unavailable ownership is honest, and the final credit is charged once",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 22,
+          "title": "publisher unavailable: age is diagnostic, unavailable ownership is honest, and the final credit is charged once",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 23,
+          "title": "cold concurrent commands coalesce inventory, status is fresh and an offline result never sticks",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 24,
+          "title": "a stalled inventory on a healthy connection reports unknown promptly and cannot claim online",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 25,
+          "title": "lost socket resolves outstanding commands as uncertain and reconnects with clean inventory",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 26,
+          "title": "missed pongs remain diagnostic, actual commands continue and explicit stop retires timers",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 27,
+          "title": "a key invalidated while reconnecting cannot send when the socket becomes ready",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 28,
+          "title": "LEA HTTP to a real bridge socket keeps the private credential inside the service, stops legacy replay and reuses a connection",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 29,
+          "title": "live Pro stream switches to ordinary frames at plan expiry and revocation terminates the old stream on rotation",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 30,
+          "title": "permission changes apply to a live connection and release a held key",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 31,
+          "title": "missing, ambiguous, insecure or cross-account bindings cannot reach the socket",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 32,
+          "title": "API can use a verified live keyboard before first pixels, then receives the first actual picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 33,
+          "title": "console login links a licensed PC without a token registry, rejects a wrong slot and tears down on expiry",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 34,
+          "title": "a local lease works only on a private socket and is invalidated by file replacement or tampering",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 35,
+          "title": "the last numbered operation stays queryable after its quota closes video and the host slot",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 36,
+          "title": "the operation ceiling retires the full connection before reuse without charging or replaying",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 37,
+          "title": "definite local refusal returns its reservation exactly once, unknown delivery stays charged",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 38,
+          "title": "screenshot command, frame snapshots and video each have an independent live switch",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 39,
+          "title": "background tick does not request a full JPEG over a current composite stream but still repairs a missing baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 40,
+          "title": "conditional snapshots charge for new pictures only, without consuming quota on a missing base or historical response",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 41,
+          "title": "a Pro renewal while a fallback snapshot is in flight does not debit the old channel",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 42,
+          "title": "an input that finds a retired bridge session never burns the last unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 43,
+          "title": "old snapshots and minute journals agree across restarts, late cleanup and the exact retention boundary",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 44,
+          "title": "broken or unwritable request history blocks a dispatch without charging, and recovers after repair",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 45,
+          "title": "the active window stays bounded on disk and in memory during uninterrupted input",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 46,
+          "title": "offline downgrade preserves current requests in the old snapshot without logging credentials",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 47,
+          "title": "real product ledgers, issued but unsettled, wrong buyer, one completed order, exhaustion, repurchase and restart",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 48,
+          "title": "multiple orders require an explicit choice, with no silent downgrade on missing or ambiguous plan data",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 49,
+          "title": "completed Pro orders use the account grant even though commerce issues no second device license",
+          "pass": true
+        },
+        {
+          "log": "evidence/lea-delivery-final.tap",
+          "tapId": 50,
+          "title": "revoked, mismatched, duplicate, foreign and expired Pro orders cannot be exchanged for fresh quota",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 1,
+          "title": "real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 2,
+          "title": "bad coverage, corrupt JPEG and stale sequence never paint a false complete picture",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 3,
+          "title": "a slow decoder keeps one pending recipe and disconnect discards in-flight pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 4,
+          "title": "host cursor shapes and hidden state change the real pointer without drawing trails into picture pixels",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 5,
+          "title": "Pro downgrade and renewal change media without injecting key-up or mouse-up into an authorized hold",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 6,
+          "title": "API key to loopback video, lease renewal, dropped stream and same-node session rollover",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 7,
+          "title": "cursor-only updates reach the SDK without increasing real image frame count",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 8,
+          "title": "late pictures cannot rewind the display (rect refs true)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 9,
+          "title": "late pictures cannot rewind the display (rect refs false)",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 10,
+          "title": "bearer-only connect, command, read-only job polling and automatic session reuse",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 11,
+          "title": "a replacement must name the same device and supersede the exact previous key",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 12,
+          "title": "frame iterator resumes after transport loss and an explicit close stops reconnects",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 13,
+          "title": "numbered host input can be sent without blocking on ACK and checked afterward",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 14,
+          "title": "never send an action to a misidentified device, redirect or insecure origin",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 15,
+          "title": "an ambiguous command is never submitted twice, all nonces are fresh and errors contain no secret",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 16,
+          "title": "a half-open frame response reconnects without replaying input, a quiet healthy desktop sends only heartbeats",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 17,
+          "title": "an owner stop while using snapshots or another app closing the API session halts retries",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 18,
+          "title": "an expired lease is not a user stop, even if the renew request arrives before the bridge clock tick",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 19,
+          "title": "cancelled opens release their bridge slot even before an API id exists",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 20,
+          "title": "a wrong replacement secret can be corrected without losing the previously verified predecessor",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 21,
+          "title": "open retries transient identity lookups on the original key and stops on explicit close",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 22,
+          "title": "the SDK will not accept a successful connect with the wrong identity or incomplete data",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 23,
+          "title": "after an ambiguous input the SDK probes the lease promptly without replaying the action",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 24,
+          "title": "explicit key replacement resumes the last requested device after exhaustion, but never after manual close",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 25,
+          "title": "JPEG references are response-local, immutable to consumers and discarded after an invalid baseline",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 26,
+          "title": "explicit close cancels a connect accepted by the server before the client received its ID",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 27,
+          "title": "opening cancellations are key-bound, fence delayed opens and cannot evict a reused session",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 28,
+          "title": "opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 29,
+          "title": "paid polling needs explicit opt-in, honors cancellation and never retries a lost snapshot",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 30,
+          "title": "a long snapshot interval wakes immediately for video and legacy endpoints are not polled for a fee",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 31,
+          "title": "input during natural rollover waits for the new ID on the original device and is sent once",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 32,
+          "title": "cancel or a slow reconnect never sends a stale waiting input after the close or deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 33,
+          "title": "a delayed frame or terminal line from a retired stream cannot replace or stop its successor",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 34,
+          "title": "the SDK validates the wait bound and never opens a control implicitly before first use",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 35,
+          "title": "the first input to discover a natural expiry reaches the original device once and consumes one unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 36,
+          "title": "a manual stop, a missing non-dispatch proof, and opting out all prevent a second submission",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 37,
+          "title": "input hitting the bridge duration limit before its cleanup tick is delivered once",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 38,
+          "title": "a connected stream can resubscribe and replace an expired control without an artificial delay",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 39,
+          "title": "repeated short streams back off after the first immediate resubscription",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 40,
+          "title": "the printed example and both distributed examples run with only the new bearer, never the owner cookie",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 41,
+          "title": "SDK feeds expanded recipes to a renderer and a decoder failure leaves authorized input usable",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 42,
+          "title": "sdk sends bearer and parses json",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 43,
+          "title": "sdk requires key",
+          "pass": true
+        },
+        {
+          "log": "evidence/sdk-delivery-final.tap",
+          "tapId": 44,
+          "title": "identical host packets do not advance conditional snapshot sequence or spend another quota unit",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 1,
+          "title": "two independently measured sizes, optional paint and input, no payload or identity",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 2,
+          "title": "no stale session, navigation, hidden, foreign or unbound canvas data",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 3,
+          "title": "render evidence never follows a different engine, callback, navigation or session",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 4,
+          "title": "keyboard unavailable, disabled and unsupported are not reported as enabled",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 5,
+          "title": "one callback loop; baseline has no estimate, 1 s / 2 s / irregular use actual time",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 6,
+          "title": "stale or hidden intervals do not create a fabricated rate",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 7,
+          "title": "without rAF, page status is still read; no FPS is supplied",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 8,
+          "title": "RC-04 issue：服务端 404（端点未实现）→ endpointMissing，不伪造票据",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 9,
+          "title": "RC-04 issue：200 合法票据存内存；非法票据拒绝",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 10,
+          "title": "RC-04 resume 成功：200 ok → restored，票据单次消费后丢弃",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 11,
+          "title": "RC-04 凭据失败立即停：吊销后 1 次即停，不刷屏",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 12,
+          "title": "RC-04 凭据失败立即停：QFR_TICKET_INVALID 亦 1 次即停，不走 legacy",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 13,
+          "title": "RC-04 纯网络错误重试 5 次耗尽：每次间隔 5000ms，耗尽即停",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 14,
+          "title": "RC-04 取消即停：cancel 后不再重试；重连期间输入短路",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 15,
+          "title": "RC-04 无票据时走 legacy：5 次内 legacy 成功即恢复",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 16,
+          "title": "RC-04 接收恢复回执后仍等画面，末次也留完整观察窗",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 17,
+          "title": "RC-04 网络不可用时不消耗重试或恢复证据；取消后不补发",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 18,
+          "title": "RC-04 已取消的旧申领成功不得覆盖停机；申领未返回不得抢跑",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 19,
+          "title": "RC-04 申领拒绝或非当前目标/会话不得走兼容路径",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 20,
+          "title": "RC-04 目标、代次、会话必须全部相同；拒绝和模糊成功均不放开",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 21,
+          "title": "RC-04 旧网络回调不得激活已停控制器或触发新的连接",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 22,
+          "title": "S-075 正常路径：binding→videopending→connected 两次 → HEALTHY",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 23,
+          "title": "S-075 无 input 通道时停在 VIDEO_FIRST_FRAME，不假绿",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 24,
+          "title": "S-075 每段独立 timeout 与诊断码",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 25,
+          "title": "S-075 reset 回到 CONNECTING；阶段名映射覆盖 input-ready",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 26,
+          "title": "S-075 duplicate positives may not straddle a missing signal or an unrelated observation",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 27,
+          "title": "S-075 interrupted samples and repeated wait signals do not extend the stage deadline",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 28,
+          "title": "two full RGBA records can share one large fetch chunk without a frame copy",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 29,
+          "title": "split records reuse one operation-local scratch buffer while preserving exact pixels and dimensions",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 30,
+          "title": "split header, stale or oversized frame, partial payload and invalid continuation fail closed",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 31,
+          "title": "1. 真恢复：掉线后页面可见且锁定设备在线，受控退避后成功重连该锁定设备",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 32,
+          "title": "2. 退避耗尽：连续 3 次重连失败后停止重试并提示手动刷新",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 33,
+          "title": "3. 页面隐藏不重连：hidden 时 online 不触发重连，visibilitychange 回到 visible 后才受控重连",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 34,
+          "title": "4. 目标被撤权/防误开错设备：锁定设备被撤权或不存在时中止重连，绝不自动打开其他已授权设备",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 35,
+          "title": "5. 设备列表为空或格式异常兜底：null/非数组/缺字段元素不崩溃且不开错设备",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 36,
+          "title": "6. 手动断开与退出登录：手动 stop 或 onReset(unavailable/logout) 后掉线再上线绝不自动重连",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 37,
+          "title": "7. 连续两次 offline 回归：双 offline 不清空重连目标，恢复后仍锁定原设备",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 38,
+          "title": "probe and UI distinguish requested targets from readback at every nesting level",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 39,
+          "title": "response, snapshot and multiple readers never share mutable pressure state",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 40,
+          "title": "manual upgrade reports a detached request, not host evidence; adapter accepts=true",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 41,
+          "title": "manual upgrade reports a detached request, not host evidence; adapter accepts=false",
+          "pass": true
+        },
+        {
+          "log": "evidence/platform-reference-regression.tap",
+          "tapId": 42,
+          "title": "hold and no-pressure recommendations remain non-actionable and no extra fields propagate",
+          "pass": true
+        }
+      ]
+    }
+  ]
+}

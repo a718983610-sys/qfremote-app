@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: age alone cannot suppress a complete snapshot or pretend the old observation is fresh
+ok 1 - age alone cannot suppress a complete snapshot or pretend the old observation is fresh
+  ---
+  duration_ms: 58.337643
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 307.10469

@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: the default queue deadline does not inherit an ACK observation deadline
+ok 1 - the default queue deadline does not inherit an ACK observation deadline
+  ---
+  duration_ms: 1246.505633
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1584.784211

@@ -1,0 +1,262 @@
+TAP version 13
+# Subtest: two independently measured sizes, optional paint and input, no payload or identity
+ok 1 - two independently measured sizes, optional paint and input, no payload or identity
+  ---
+  duration_ms: 87.424073
+  type: 'test'
+  ...
+# Subtest: no stale session, navigation, hidden, foreign or unbound canvas data
+ok 2 - no stale session, navigation, hidden, foreign or unbound canvas data
+  ---
+  duration_ms: 40.215354
+  type: 'test'
+  ...
+# Subtest: render evidence never follows a different engine, callback, navigation or session
+ok 3 - render evidence never follows a different engine, callback, navigation or session
+  ---
+  duration_ms: 76.155283
+  type: 'test'
+  ...
+# Subtest: keyboard unavailable, disabled and unsupported are not reported as enabled
+ok 4 - keyboard unavailable, disabled and unsupported are not reported as enabled
+  ---
+  duration_ms: 82.792379
+  type: 'test'
+  ...
+# Subtest: one callback loop; baseline has no estimate, 1 s / 2 s / irregular use actual time
+ok 5 - one callback loop; baseline has no estimate, 1 s / 2 s / irregular use actual time
+  ---
+  duration_ms: 11.435055
+  type: 'test'
+  ...
+# Subtest: stale or hidden intervals do not create a fabricated rate
+ok 6 - stale or hidden intervals do not create a fabricated rate
+  ---
+  duration_ms: 3.291307
+  type: 'test'
+  ...
+# Subtest: without rAF, page status is still read; no FPS is supplied
+ok 7 - without rAF, page status is still read; no FPS is supplied
+  ---
+  duration_ms: 3.766542
+  type: 'test'
+  ...
+# Subtest: RC-04 issue：服务端 404（端点未实现）→ endpointMissing，不伪造票据
+ok 8 - RC-04 issue：服务端 404（端点未实现）→ endpointMissing，不伪造票据
+  ---
+  duration_ms: 196.142417
+  type: 'test'
+  ...
+# Subtest: RC-04 issue：200 合法票据存内存；非法票据拒绝
+ok 9 - RC-04 issue：200 合法票据存内存；非法票据拒绝
+  ---
+  duration_ms: 32.379588
+  type: 'test'
+  ...
+# Subtest: RC-04 resume 成功：200 ok → restored，票据单次消费后丢弃
+ok 10 - RC-04 resume 成功：200 ok → restored，票据单次消费后丢弃
+  ---
+  duration_ms: 148.563836
+  type: 'test'
+  ...
+# Subtest: RC-04 凭据失败立即停：吊销后 1 次即停，不刷屏
+ok 11 - RC-04 凭据失败立即停：吊销后 1 次即停，不刷屏
+  ---
+  duration_ms: 78.846681
+  type: 'test'
+  ...
+# Subtest: RC-04 凭据失败立即停：QFR_TICKET_INVALID 亦 1 次即停，不走 legacy
+ok 12 - RC-04 凭据失败立即停：QFR_TICKET_INVALID 亦 1 次即停，不走 legacy
+  ---
+  duration_ms: 27.01314
+  type: 'test'
+  ...
+# Subtest: RC-04 纯网络错误重试 5 次耗尽：每次间隔 5000ms，耗尽即停
+ok 13 - RC-04 纯网络错误重试 5 次耗尽：每次间隔 5000ms，耗尽即停
+  ---
+  duration_ms: 34.779668
+  type: 'test'
+  ...
+# Subtest: RC-04 取消即停：cancel 后不再重试；重连期间输入短路
+ok 14 - RC-04 取消即停：cancel 后不再重试；重连期间输入短路
+  ---
+  duration_ms: 86.008062
+  type: 'test'
+  ...
+# Subtest: RC-04 无票据时走 legacy：5 次内 legacy 成功即恢复
+ok 15 - RC-04 无票据时走 legacy：5 次内 legacy 成功即恢复
+  ---
+  duration_ms: 49.610757
+  type: 'test'
+  ...
+# Subtest: RC-04 接收恢复回执后仍等画面，末次也留完整观察窗
+ok 16 - RC-04 接收恢复回执后仍等画面，末次也留完整观察窗
+  ---
+  duration_ms: 11.947455
+  type: 'test'
+  ...
+# Subtest: RC-04 网络不可用时不消耗重试或恢复证据；取消后不补发
+ok 17 - RC-04 网络不可用时不消耗重试或恢复证据；取消后不补发
+  ---
+  duration_ms: 21.664985
+  type: 'test'
+  ...
+# Subtest: RC-04 已取消的旧申领成功不得覆盖停机；申领未返回不得抢跑
+ok 18 - RC-04 已取消的旧申领成功不得覆盖停机；申领未返回不得抢跑
+  ---
+  duration_ms: 51.539015
+  type: 'test'
+  ...
+# Subtest: RC-04 申领拒绝或非当前目标/会话不得走兼容路径
+ok 19 - RC-04 申领拒绝或非当前目标/会话不得走兼容路径
+  ---
+  duration_ms: 219.625034
+  type: 'test'
+  ...
+# Subtest: RC-04 目标、代次、会话必须全部相同；拒绝和模糊成功均不放开
+ok 20 - RC-04 目标、代次、会话必须全部相同；拒绝和模糊成功均不放开
+  ---
+  duration_ms: 135.053712
+  type: 'test'
+  ...
+# Subtest: RC-04 旧网络回调不得激活已停控制器或触发新的连接
+ok 21 - RC-04 旧网络回调不得激活已停控制器或触发新的连接
+  ---
+  duration_ms: 9.726163
+  type: 'test'
+  ...
+# Subtest: S-075 正常路径：binding→videopending→connected 两次 → HEALTHY
+ok 22 - S-075 正常路径：binding→videopending→connected 两次 → HEALTHY
+  ---
+  duration_ms: 2.715223
+  type: 'test'
+  ...
+# Subtest: S-075 无 input 通道时停在 VIDEO_FIRST_FRAME，不假绿
+ok 23 - S-075 无 input 通道时停在 VIDEO_FIRST_FRAME，不假绿
+  ---
+  duration_ms: 0.507743
+  type: 'test'
+  ...
+# Subtest: S-075 每段独立 timeout 与诊断码
+ok 24 - S-075 每段独立 timeout 与诊断码
+  ---
+  duration_ms: 0.550766
+  type: 'test'
+  ...
+# Subtest: S-075 reset 回到 CONNECTING；阶段名映射覆盖 input-ready
+ok 25 - S-075 reset 回到 CONNECTING；阶段名映射覆盖 input-ready
+  ---
+  duration_ms: 0.406542
+  type: 'test'
+  ...
+# Subtest: S-075 duplicate positives may not straddle a missing signal or an unrelated observation
+ok 26 - S-075 duplicate positives may not straddle a missing signal or an unrelated observation
+  ---
+  duration_ms: 0.657424
+  type: 'test'
+  ...
+# Subtest: S-075 interrupted samples and repeated wait signals do not extend the stage deadline
+ok 27 - S-075 interrupted samples and repeated wait signals do not extend the stage deadline
+  ---
+  duration_ms: 0.359673
+  type: 'test'
+  ...
+# Subtest: two full RGBA records can share one large fetch chunk without a frame copy
+ok 28 - two full RGBA records can share one large fetch chunk without a frame copy
+  ---
+  duration_ms: 201.262453
+  type: 'test'
+  ...
+# Subtest: split records reuse one operation-local scratch buffer while preserving exact pixels and dimensions
+ok 29 - split records reuse one operation-local scratch buffer while preserving exact pixels and dimensions
+  ---
+  duration_ms: 247.551914
+  type: 'test'
+  ...
+# Subtest: split header, stale or oversized frame, partial payload and invalid continuation fail closed
+ok 30 - split header, stale or oversized frame, partial payload and invalid continuation fail closed
+  ---
+  duration_ms: 40.18598
+  type: 'test'
+  ...
+# Subtest: 1. 真恢复：掉线后页面可见且锁定设备在线，受控退避后成功重连该锁定设备
+ok 31 - 1. 真恢复：掉线后页面可见且锁定设备在线，受控退避后成功重连该锁定设备
+  ---
+  duration_ms: 100.295644
+  type: 'test'
+  ...
+# Subtest: 2. 退避耗尽：连续 3 次重连失败后停止重试并提示手动刷新
+ok 32 - 2. 退避耗尽：连续 3 次重连失败后停止重试并提示手动刷新
+  ---
+  duration_ms: 20.786683
+  type: 'test'
+  ...
+# Subtest: 3. 页面隐藏不重连：hidden 时 online 不触发重连，visibilitychange 回到 visible 后才受控重连
+ok 33 - 3. 页面隐藏不重连：hidden 时 online 不触发重连，visibilitychange 回到 visible 后才受控重连
+  ---
+  duration_ms: 7.622976
+  type: 'test'
+  ...
+# Subtest: 4. 目标被撤权/防误开错设备：锁定设备被撤权或不存在时中止重连，绝不自动打开其他已授权设备
+ok 34 - 4. 目标被撤权/防误开错设备：锁定设备被撤权或不存在时中止重连，绝不自动打开其他已授权设备
+  ---
+  duration_ms: 7.256824
+  type: 'test'
+  ...
+# Subtest: 5. 设备列表为空或格式异常兜底：null/非数组/缺字段元素不崩溃且不开错设备
+ok 35 - 5. 设备列表为空或格式异常兜底：null/非数组/缺字段元素不崩溃且不开错设备
+  ---
+  duration_ms: 82.210425
+  type: 'test'
+  ...
+# Subtest: 6. 手动断开与退出登录：手动 stop 或 onReset(unavailable/logout) 后掉线再上线绝不自动重连
+ok 36 - 6. 手动断开与退出登录：手动 stop 或 onReset(unavailable/logout) 后掉线再上线绝不自动重连
+  ---
+  duration_ms: 21.221458
+  type: 'test'
+  ...
+# Subtest: 7. 连续两次 offline 回归：双 offline 不清空重连目标，恢复后仍锁定原设备
+ok 37 - 7. 连续两次 offline 回归：双 offline 不清空重连目标，恢复后仍锁定原设备
+  ---
+  duration_ms: 8.109537
+  type: 'test'
+  ...
+# Subtest: probe and UI distinguish requested targets from readback at every nesting level
+ok 38 - probe and UI distinguish requested targets from readback at every nesting level
+  ---
+  duration_ms: 96.664554
+  type: 'test'
+  ...
+# Subtest: response, snapshot and multiple readers never share mutable pressure state
+ok 39 - response, snapshot and multiple readers never share mutable pressure state
+  ---
+  duration_ms: 14.003942
+  type: 'test'
+  ...
+# Subtest: manual upgrade reports a detached request, not host evidence; adapter accepts=true
+ok 40 - manual upgrade reports a detached request, not host evidence; adapter accepts=true
+  ---
+  duration_ms: 8.141714
+  type: 'test'
+  ...
+# Subtest: manual upgrade reports a detached request, not host evidence; adapter accepts=false
+ok 41 - manual upgrade reports a detached request, not host evidence; adapter accepts=false
+  ---
+  duration_ms: 2.018071
+  type: 'test'
+  ...
+# Subtest: hold and no-pressure recommendations remain non-actionable and no extra fields propagate
+ok 42 - hold and no-pressure recommendations remain non-actionable and no extra fields propagate
+  ---
+  duration_ms: 40.815914
+  type: 'test'
+  ...
+1..42
+# tests 42
+# suites 0
+# pass 42
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 6512.520792

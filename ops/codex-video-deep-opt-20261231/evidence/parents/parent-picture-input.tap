@@ -1,0 +1,39 @@
+TAP version 13
+# Subtest: a small valid desktop JPEG is diagnostic and does not veto authorized input
+not ok 1 - a small valid desktop JPEG is diagnostic and does not veto authorized input
+  ---
+  duration_ms: 381.337575
+  type: 'test'
+  location: '/workspace/qfremote-video-reproduce-worker-final/server/assistbridge/tests/qfr-task-repro-0.cjs:7:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":false,"status":"rejected","reason":"screen-state-untrusted","transport":null}
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/qfremote-video-reproduce-worker-final/server/assistbridge/tests/qfr-task-repro-0.cjs:15:10)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: explicit host input lock and user control switch remain enforced
+ok 2 - explicit host input lock and user control switch remain enforced
+  ---
+  duration_ms: 15.267725
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 1
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 819.084053

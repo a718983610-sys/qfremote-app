@@ -31,6 +31,7 @@ cases=[
  ('legacy-health','fix(connect): keep legacy health telemetry out of dispatch and lifecycle',['server/assistbridge/tests/health-display-only.test.cjs']),
  ('authority-age','fix(video): keep signed authority age diagnostic without bypassing permissions',['server/assistbridge/tests/authority-age-observation.test.cjs']),
  ('websocket-observation','fix(transport): observe missing pongs without closing writable sockets',['server/assistbridge/tests/ws-observation-only.test.cjs','server/ext/lea/test/channel-continuity.test.cjs']),
+ ('batch-unconfirmed','fix(input): keep batch execution evidence honest without delaying writes',['server/assistbridge/tests/receipt-batch-unconfirmed.test.cjs']),
 ]
 if a.only:cases=[case for case in cases if case[0] in a.only.split(',')]
 subprocess.run(['git','worktree','add','--detach',str(work),base],cwd=repo,check=True,stdout=subprocess.DEVNULL)

@@ -1,0 +1,90 @@
+{
+  "codeHead": "a233b4785631a309b6893451b9507c74bebaa2fc",
+  "checks": [
+    {
+      "file": "integrations/qfremote-ai/canvas-renderer.js",
+      "exitCode": 0
+    },
+    {
+      "file": "integrations/qfremote-ai/sdk.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/ai-fast-routes.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/bridge.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/fast-lane-gate.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/fast-session.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/frame-assembler.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/frame-plane.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/host-receipt.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/host-sender.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/kvm.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/snapshot-composite.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/snapshot-worker.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/tokens.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/video-pacer.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/video-service.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/assistbridge/src/ws-client.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/ext/lea/lea-channel.js",
+      "exitCode": 0
+    },
+    {
+      "file": "server/product-session/fast-lane-gate.js",
+      "exitCode": 0
+    },
+    {
+      "file": "integrations/qfremote-ai/bench/hd-transport.cjs",
+      "exitCode": 0
+    },
+    {
+      "file": "ops/codex-video-deep-opt-20261231/bench-snapshot-input.cjs",
+      "exitCode": 0
+    }
+  ],
+  "notAdditionalProductTests": true
+}

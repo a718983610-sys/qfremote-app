@@ -1,0 +1,2525 @@
+{
+  "tree": "/workspace/qfremote-video-baseline",
+  "simulatedHost": true,
+  "actualHost": false,
+  "realChromium": true,
+  "nativeClient": false,
+  "source": "pre-encoded FFmpeg testsrc2 JPEG q=3, unchanged for both trees",
+  "renderer": "candidate reference renderer held fixed; browser automation handoff is INCLUDED in presented latency",
+  "windowManager": false,
+  "connectionColdNewId": {
+    "n": 12,
+    "p50": 40.301375999999436,
+    "p95": 885.4601479999992,
+    "p99": 885.4601479999992,
+    "max": 885.4601479999992
+  },
+  "connectionWarmReuse": {
+    "n": 12,
+    "p50": 14.41485399999965,
+    "p95": 100.02649999999994,
+    "p99": 100.02649999999994,
+    "max": 100.02649999999994
+  },
+  "firstPresented": {
+    "n": 12,
+    "p50": 71.767699,
+    "p95": 1209.4727819999998,
+    "p99": 1209.4727819999998,
+    "max": 1209.4727819999998
+  },
+  "reconnect": {
+    "n": 12,
+    "p50": 168.7479830000011,
+    "p95": 186.6387829999985,
+    "p99": 186.6387829999985,
+    "max": 186.6387829999985
+  },
+  "staticResult": {
+    "elapsedMs": 1204.5231120000008,
+    "protocolFrames": 60,
+    "streamBytes": 731160
+  },
+  "groups": {
+    "mouse-small": {
+      "inputResponseMs": {
+        "n": 30,
+        "p50": 9.017471000000114,
+        "p95": 28.633456999999908,
+        "p99": 35.12761500000124,
+        "max": 35.12761500000124
+      },
+      "simulatedHostDispatchMs": {
+        "n": 30,
+        "p50": 6.655221000000893,
+        "p95": 21.374980999999025,
+        "p99": 25.702062999999725,
+        "max": 25.702062999999725
+      },
+      "simulatedCaptureWaitMs": {
+        "n": 30,
+        "p50": 17.217039999999542,
+        "p95": 22.264474999999948,
+        "p99": 25.5779849999999,
+        "max": 25.5779849999999
+      },
+      "tileParsePlaneMs": {
+        "n": 30,
+        "p50": 0.65822499999922,
+        "p95": 2.5787209999998595,
+        "p99": 3.092132000001584,
+        "max": 3.092132000001584
+      },
+      "wireSdkMs": {
+        "n": 30,
+        "p50": 1.7672679999996035,
+        "p95": 4.934631000000081,
+        "p99": 15.17639699999927,
+        "max": 15.17639699999927
+      },
+      "browserHandoffAndPaintMs": {
+        "n": 30,
+        "p50": 18.719271999998455,
+        "p95": 28.79359900000054,
+        "p99": 30.258323999999448,
+        "max": 30.258323999999448
+      },
+      "inputToPresentedMs": {
+        "n": 30,
+        "p50": 48.76247699999931,
+        "p95": 59.413338999998814,
+        "p99": 68.93286500000067,
+        "max": 68.93286500000067
+      }
+    },
+    "key": {
+      "inputResponseMs": {
+        "n": 30,
+        "p50": 8.364528000000064,
+        "p95": 25.47966400000041,
+        "p99": 36.31637099999898,
+        "max": 36.31637099999898
+      },
+      "simulatedHostDispatchMs": {
+        "n": 30,
+        "p50": 6.494683000000805,
+        "p95": 23.037450000001627,
+        "p99": 31.75718500000039,
+        "max": 31.75718500000039
+      },
+      "simulatedCaptureWaitMs": {
+        "n": 30,
+        "p50": 17.309667999999874,
+        "p95": 18.793415999998615,
+        "p99": 23.725674999999683,
+        "max": 23.725674999999683
+      },
+      "tileParsePlaneMs": {
+        "n": 30,
+        "p50": 0.6136000000005879,
+        "p95": 2.0623560000003636,
+        "p99": 6.3436039999996865,
+        "max": 6.3436039999996865
+      },
+      "wireSdkMs": {
+        "n": 30,
+        "p50": 1.5055699999993521,
+        "p95": 5.175999999999476,
+        "p99": 8.407280999999784,
+        "max": 8.407280999999784
+      },
+      "browserHandoffAndPaintMs": {
+        "n": 30,
+        "p50": 12.012759000001097,
+        "p95": 27.5165020000004,
+        "p99": 27.60828699999911,
+        "max": 27.60828699999911
+      },
+      "inputToPresentedMs": {
+        "n": 30,
+        "p50": 38.723566000000574,
+        "p95": 55.43354200000067,
+        "p99": 80.779661999999,
+        "max": 80.779661999999
+      }
+    },
+    "wheel": {
+      "inputResponseMs": {
+        "n": 30,
+        "p50": 10.600377000000663,
+        "p95": 26.221575999999914,
+        "p99": 120.5019710000015,
+        "max": 120.5019710000015
+      },
+      "simulatedHostDispatchMs": {
+        "n": 30,
+        "p50": 8.079722999998921,
+        "p95": 17.222741999999926,
+        "p99": 77.6047350000008,
+        "max": 77.6047350000008
+      },
+      "simulatedCaptureWaitMs": {
+        "n": 30,
+        "p50": 17.469575999999506,
+        "p95": 18.83055299999978,
+        "p99": 35.92866900000081,
+        "max": 35.92866900000081
+      },
+      "tileParsePlaneMs": {
+        "n": 30,
+        "p50": 1.095923999999286,
+        "p95": 2.871245000000272,
+        "p99": 3.0951569999997446,
+        "max": 3.0951569999997446
+      },
+      "wireSdkMs": {
+        "n": 30,
+        "p50": 2.477100000000064,
+        "p95": 9.924697000000378,
+        "p99": 18.347091999999975,
+        "max": 18.347091999999975
+      },
+      "browserHandoffAndPaintMs": {
+        "n": 30,
+        "p50": 15.117572000001019,
+        "p95": 25.554417999999714,
+        "p99": 25.910814000000755,
+        "max": 25.910814000000755
+      },
+      "inputToPresentedMs": {
+        "n": 30,
+        "p50": 47.96694699999898,
+        "p95": 54.20901799999956,
+        "p99": 128.32384100000127,
+        "max": 128.32384100000127
+      }
+    },
+    "drag": {
+      "inputResponseMs": {
+        "n": 30,
+        "p50": 21.24535199999991,
+        "p95": 41.85245300000133,
+        "p99": 71.65130800000043,
+        "max": 71.65130800000043
+      },
+      "simulatedHostDispatchMs": {
+        "n": 30,
+        "p50": 4.453008999998929,
+        "p95": 10.446960000001127,
+        "p99": 12.275840000000244,
+        "max": 12.275840000000244
+      },
+      "simulatedCaptureWaitMs": {
+        "n": 30,
+        "p50": 17.45908099999906,
+        "p95": 20.138331000000107,
+        "p99": 20.17764900000111,
+        "max": 20.17764900000111
+      },
+      "tileParsePlaneMs": {
+        "n": 30,
+        "p50": 0.5524379999988014,
+        "p95": 1.2241240000003017,
+        "p99": 1.4150270000009186,
+        "max": 1.4150270000009186
+      },
+      "wireSdkMs": {
+        "n": 30,
+        "p50": 1.852313999999751,
+        "p95": 9.92804200000137,
+        "p99": 13.957883000000948,
+        "max": 13.957883000000948
+      },
+      "browserHandoffAndPaintMs": {
+        "n": 30,
+        "p50": 14.195935000001555,
+        "p95": 26.403354000000036,
+        "p99": 26.687305999999808,
+        "max": 26.687305999999808
+      },
+      "inputToPresentedMs": {
+        "n": 30,
+        "p50": 40.967977000000246,
+        "p95": 52.56793599999946,
+        "p99": 67.70838600000025,
+        "max": 67.70838600000025
+      }
+    },
+    "window-switch-simulated": {
+      "inputResponseMs": {
+        "n": 30,
+        "p50": 9.811788999999408,
+        "p95": 48.65265400000135,
+        "p99": 140.9220580000001,
+        "max": 140.9220580000001
+      },
+      "simulatedHostDispatchMs": {
+        "n": 30,
+        "p50": 7.26317200000085,
+        "p95": 45.488634999999704,
+        "p99": 137.4868580000002,
+        "max": 137.4868580000002
+      },
+      "simulatedCaptureWaitMs": {
+        "n": 30,
+        "p50": 17.187738000000536,
+        "p95": 18.55878499999926,
+        "p99": 19.175232999999935,
+        "max": 19.175232999999935
+      },
+      "tileParsePlaneMs": {
+        "n": 30,
+        "p50": 0.7612980000012612,
+        "p95": 4.262606000000233,
+        "p99": 5.971488999999565,
+        "max": 5.971488999999565
+      },
+      "wireSdkMs": {
+        "n": 30,
+        "p50": 1.8243430000002263,
+        "p95": 5.903628000000026,
+        "p99": 6.967814999999973,
+        "max": 6.967814999999973
+      },
+      "browserHandoffAndPaintMs": {
+        "n": 30,
+        "p50": 18.03225999999995,
+        "p95": 102.3138629999994,
+        "p99": 110.43216500000017,
+        "max": 110.43216500000017
+      },
+      "inputToPresentedMs": {
+        "n": 30,
+        "p50": 49.414693000000625,
+        "p95": 147.31222799999887,
+        "p99": 162.7834210000001,
+        "max": 162.7834210000001
+      }
+    }
+  },
+  "rows": [
+    {
+      "kind": "mouse-small",
+      "sample": 0,
+      "inputResponseMs": 20.93521099999998,
+      "simulatedHostDispatchMs": 16.112144000000626,
+      "simulatedCaptureWaitMs": 18.020541999999296,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.4450419999993755,
+      "wireSdkMs": 2.128404000000046,
+      "browserHandoffAndPaintMs": 19.625597999999627,
+      "inputToPresentedMs": 55.92581599999994
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 1,
+      "inputResponseMs": 9.237267000000429,
+      "simulatedHostDispatchMs": 6.718926000000465,
+      "simulatedCaptureWaitMs": 16.80391299999974,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8789429999997083,
+      "wireSdkMs": 1.8636209999995117,
+      "browserHandoffAndPaintMs": 20.32214699999986,
+      "inputToPresentedMs": 45.71953300000041
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 2,
+      "inputResponseMs": 8.326086999999461,
+      "simulatedHostDispatchMs": 5.286417999999685,
+      "simulatedCaptureWaitMs": 17.558697999999822,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.403508999999758,
+      "wireSdkMs": 2.369690999999875,
+      "browserHandoffAndPaintMs": 28.79359900000054,
+      "inputToPresentedMs": 54.02579100000003
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 3,
+      "inputResponseMs": 13.51306300000033,
+      "simulatedHostDispatchMs": 11.994212000000516,
+      "simulatedCaptureWaitMs": 17.78729099999964,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7466859999994995,
+      "wireSdkMs": 1.6468299999996816,
+      "browserHandoffAndPaintMs": 18.47349800000029,
+      "inputToPresentedMs": 49.91185500000029
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 4,
+      "inputResponseMs": 6.778143000000455,
+      "simulatedHostDispatchMs": 4.575709000000643,
+      "simulatedCaptureWaitMs": 16.813191999999617,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.556985999999597,
+      "wireSdkMs": 1.8360509999993155,
+      "browserHandoffAndPaintMs": 25.48996899999929,
+      "inputToPresentedMs": 48.72330299999976
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 5,
+      "inputResponseMs": 28.633456999999908,
+      "simulatedHostDispatchMs": 25.702062999999725,
+      "simulatedCaptureWaitMs": 17.516334000000825,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.5397720000000845,
+      "wireSdkMs": 2.160402000000431,
+      "browserHandoffAndPaintMs": 12.514321999999993,
+      "inputToPresentedMs": 57.90571900000032
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 6,
+      "inputResponseMs": 9.017471000000114,
+      "simulatedHostDispatchMs": 6.886843999999655,
+      "simulatedCaptureWaitMs": 17.42911600000025,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6575439999996888,
+      "wireSdkMs": 1.7672679999996035,
+      "browserHandoffAndPaintMs": 12.807537000000593,
+      "inputToPresentedMs": 38.90196199999991
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 7,
+      "inputResponseMs": 8.313331999999718,
+      "simulatedHostDispatchMs": 4.5850030000001425,
+      "simulatedCaptureWaitMs": 17.226310000000012,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6367339999997057,
+      "wireSdkMs": 1.27657199999976,
+      "browserHandoffAndPaintMs": 24.056344999999965,
+      "inputToPresentedMs": 47.20707200000015
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 8,
+      "inputResponseMs": 11.555768000000171,
+      "simulatedHostDispatchMs": 6.398551000000225,
+      "simulatedCaptureWaitMs": 16.47596799999974,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0800410000001648,
+      "wireSdkMs": 2.116621000000123,
+      "browserHandoffAndPaintMs": 26.02048999999988,
+      "inputToPresentedMs": 51.02350800000022
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 9,
+      "inputResponseMs": 5.56876099999954,
+      "simulatedHostDispatchMs": 3.771878999999899,
+      "simulatedCaptureWaitMs": 17.103431999999884,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7471269999996366,
+      "wireSdkMs": 1.3791339999997945,
+      "browserHandoffAndPaintMs": 30.258323999999448,
+      "inputToPresentedMs": 52.53515199999947
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 10,
+      "inputResponseMs": 9.349428000000444,
+      "simulatedHostDispatchMs": 6.817312000000129,
+      "simulatedCaptureWaitMs": 16.96083499999986,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.9143050000002404,
+      "wireSdkMs": 1.6043170000002647,
+      "browserHandoffAndPaintMs": 23.374554999999418,
+      "inputToPresentedMs": 48.76247699999931
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 11,
+      "inputResponseMs": 35.12761500000124,
+      "simulatedHostDispatchMs": 9.757017000001724,
+      "simulatedCaptureWaitMs": 25.5779849999999,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.45221999999921536,
+      "wireSdkMs": 15.17639699999927,
+      "browserHandoffAndPaintMs": 18.41750999999931,
+      "inputToPresentedMs": 68.93286500000067
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 12,
+      "inputResponseMs": 9.483170999999857,
+      "simulatedHostDispatchMs": 5.009556999999404,
+      "simulatedCaptureWaitMs": 16.899760000000242,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 3.092132000001584,
+      "wireSdkMs": 3.9677390000015293,
+      "browserHandoffAndPaintMs": 18.719271999998455,
+      "inputToPresentedMs": 44.60278799999833
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 13,
+      "inputResponseMs": 6.1024710000001505,
+      "simulatedHostDispatchMs": 5.019497000001138,
+      "simulatedCaptureWaitMs": 17.509808999999223,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5484830000004877,
+      "wireSdkMs": 1.184675000000425,
+      "browserHandoffAndPaintMs": 25.436078999999154,
+      "inputToPresentedMs": 49.16072600000007
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 14,
+      "inputResponseMs": 9.14221600000019,
+      "simulatedHostDispatchMs": 7.817514000000301,
+      "simulatedCaptureWaitMs": 18.359231999998883,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4703170000011596,
+      "wireSdkMs": 1.2407579999999143,
+      "browserHandoffAndPaintMs": 21.627952000000732,
+      "inputToPresentedMs": 49.050084000000425
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 15,
+      "inputResponseMs": 8.156666000000769,
+      "simulatedHostDispatchMs": 5.824590000000171,
+      "simulatedCaptureWaitMs": 17.56836199999998,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.65822499999922,
+      "wireSdkMs": 1.3078179999993154,
+      "browserHandoffAndPaintMs": 26.11306700000023,
+      "inputToPresentedMs": 50.81983500000024
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 16,
+      "inputResponseMs": 12.675712000000203,
+      "simulatedHostDispatchMs": 7.158717000000252,
+      "simulatedCaptureWaitMs": 22.264474999999948,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.1247309999998834,
+      "wireSdkMs": 1.719773000000714,
+      "browserHandoffAndPaintMs": 16.77455000000009,
+      "inputToPresentedMs": 47.921080000000075
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 17,
+      "inputResponseMs": 7.803813000000446,
+      "simulatedHostDispatchMs": 6.098817000000054,
+      "simulatedCaptureWaitMs": 16.707977000000028,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7597359999999753,
+      "wireSdkMs": 1.340385999999853,
+      "browserHandoffAndPaintMs": 16.89893899999879,
+      "inputToPresentedMs": 41.05135599999994
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 18,
+      "inputResponseMs": 22.626266000001124,
+      "simulatedHostDispatchMs": 13.04115400000046,
+      "simulatedCaptureWaitMs": 16.853941999999734,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.6304960000015853,
+      "wireSdkMs": 4.1731480000016745,
+      "browserHandoffAndPaintMs": 17.92081800000051,
+      "inputToPresentedMs": 51.99536200000148
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 19,
+      "inputResponseMs": 6.844646999999895,
+      "simulatedHostDispatchMs": 5.269252000000051,
+      "simulatedCaptureWaitMs": 18.497067999998762,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4968960000005609,
+      "wireSdkMs": 1.031117999998969,
+      "browserHandoffAndPaintMs": 17.053584000001138,
+      "inputToPresentedMs": 41.85561899999993
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 20,
+      "inputResponseMs": 11.865345000000161,
+      "simulatedHostDispatchMs": 8.079766999999265,
+      "simulatedCaptureWaitMs": 16.712021999999706,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7463459999999031,
+      "wireSdkMs": 1.2621699999999691,
+      "browserHandoffAndPaintMs": 23.291967999999542,
+      "inputToPresentedMs": 49.34872099999848
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 21,
+      "inputResponseMs": 7.924536000000444,
+      "simulatedHostDispatchMs": 6.844836000000214,
+      "simulatedCaptureWaitMs": 17.394734999999855,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5135709999995015,
+      "wireSdkMs": 2.0750299999999697,
+      "browserHandoffAndPaintMs": 25.971832999999606,
+      "inputToPresentedMs": 52.292301999999836
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 22,
+      "inputResponseMs": 5.874415000000226,
+      "simulatedHostDispatchMs": 4.609325000001263,
+      "simulatedCaptureWaitMs": 16.652383999999074,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6104240000004211,
+      "wireSdkMs": 1.8063360000014654,
+      "browserHandoffAndPaintMs": 25.413760999999795,
+      "inputToPresentedMs": 48.48612300000059
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 23,
+      "inputResponseMs": 10.333926000001156,
+      "simulatedHostDispatchMs": 6.412586000000374,
+      "simulatedCaptureWaitMs": 17.217039999999542,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5461990000003425,
+      "wireSdkMs": 3.155635999999504,
+      "browserHandoffAndPaintMs": 3.499050000000352,
+      "inputToPresentedMs": 30.290071000001262
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 24,
+      "inputResponseMs": 7.431161000000429,
+      "simulatedHostDispatchMs": 5.239574000001085,
+      "simulatedCaptureWaitMs": 17.464686999999685,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5743410000013682,
+      "wireSdkMs": 1.2532769999997981,
+      "browserHandoffAndPaintMs": 6.563884999999573,
+      "inputToPresentedMs": 30.527092000000266
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 25,
+      "inputResponseMs": 9.814448000000993,
+      "simulatedHostDispatchMs": 7.768496000000596,
+      "simulatedCaptureWaitMs": 17.079157000000123,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.532508999998754,
+      "wireSdkMs": 1.261778999998569,
+      "browserHandoffAndPaintMs": 10.75425499999983,
+      "inputToPresentedMs": 36.86899500000072
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 26,
+      "inputResponseMs": 7.558635000001232,
+      "simulatedHostDispatchMs": 5.408989999999903,
+      "simulatedCaptureWaitMs": 16.774059000001216,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.9408039999998437,
+      "wireSdkMs": 2.6442580000002636,
+      "browserHandoffAndPaintMs": 7.130290000000969,
+      "inputToPresentedMs": 31.96286500000133
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 27,
+      "inputResponseMs": 8.980657000000065,
+      "simulatedHostDispatchMs": 7.828921000000264,
+      "simulatedCaptureWaitMs": 17.417897999999695,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5727679999999964,
+      "wireSdkMs": 1.3622080000004644,
+      "browserHandoffAndPaintMs": 9.835999000000811,
+      "inputToPresentedMs": 36.45020400000067
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 28,
+      "inputResponseMs": 8.28856100000121,
+      "simulatedHostDispatchMs": 6.655221000000893,
+      "simulatedCaptureWaitMs": 16.929243999999017,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5733600000003207,
+      "wireSdkMs": 3.273420999999871,
+      "browserHandoffAndPaintMs": 24.3560379999999,
+      "inputToPresentedMs": 51.22005300000092
+    },
+    {
+      "kind": "mouse-small",
+      "sample": 29,
+      "inputResponseMs": 23.13903499999833,
+      "simulatedHostDispatchMs": 21.374980999999025,
+      "simulatedCaptureWaitMs": 17.03500200000053,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.5787209999998595,
+      "wireSdkMs": 4.934631000000081,
+      "browserHandoffAndPaintMs": 16.06158399999913,
+      "inputToPresentedMs": 59.413338999998814
+    },
+    {
+      "kind": "key",
+      "sample": 0,
+      "inputResponseMs": 25.47966400000041,
+      "simulatedHostDispatchMs": 23.037450000001627,
+      "simulatedCaptureWaitMs": 16.74097999999867,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.560139999999592,
+      "wireSdkMs": 2.6382589999993797,
+      "browserHandoffAndPaintMs": 8.03495599999951,
+      "inputToPresentedMs": 50.457674000001134
+    },
+    {
+      "kind": "key",
+      "sample": 1,
+      "inputResponseMs": 13.301612999999634,
+      "simulatedHostDispatchMs": 11.683494999999311,
+      "simulatedCaptureWaitMs": 17.309667999999874,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5401899999997113,
+      "wireSdkMs": 1.2517840000000433,
+      "browserHandoffAndPaintMs": 8.473721000000296,
+      "inputToPresentedMs": 38.723566000000574
+    },
+    {
+      "kind": "key",
+      "sample": 2,
+      "inputResponseMs": 8.017620000000534,
+      "simulatedHostDispatchMs": 6.263129999999364,
+      "simulatedCaptureWaitMs": 17.14195000000109,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7673070000000735,
+      "wireSdkMs": 1.2096120000005612,
+      "browserHandoffAndPaintMs": 11.710601000000679,
+      "inputToPresentedMs": 36.32962000000043
+    },
+    {
+      "kind": "key",
+      "sample": 3,
+      "inputResponseMs": 11.02038900000116,
+      "simulatedHostDispatchMs": 8.234662000000753,
+      "simulatedCaptureWaitMs": 17.08790399999998,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8798639999986335,
+      "wireSdkMs": 5.175999999999476,
+      "browserHandoffAndPaintMs": 5.5637189999997645,
+      "inputToPresentedMs": 36.067762000000585
+    },
+    {
+      "kind": "key",
+      "sample": 4,
+      "inputResponseMs": 8.83374399999957,
+      "simulatedHostDispatchMs": 6.295132999999623,
+      "simulatedCaptureWaitMs": 16.789466000000175,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6768630000005942,
+      "wireSdkMs": 1.2281590000002325,
+      "browserHandoffAndPaintMs": 27.5165020000004,
+      "inputToPresentedMs": 51.83390800000052
+    },
+    {
+      "kind": "key",
+      "sample": 5,
+      "inputResponseMs": 11.687036999999691,
+      "simulatedHostDispatchMs": 7.043906999999308,
+      "simulatedCaptureWaitMs": 17.75626000000011,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5839949999990495,
+      "wireSdkMs": 1.4088879999999335,
+      "browserHandoffAndPaintMs": 16.044607999998334,
+      "inputToPresentedMs": 42.25775899999826
+    },
+    {
+      "kind": "key",
+      "sample": 6,
+      "inputResponseMs": 7.319596000001184,
+      "simulatedHostDispatchMs": 4.194054999999935,
+      "simulatedCaptureWaitMs": 17.537295000000086,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.582602999998926,
+      "wireSdkMs": 1.1466889999992418,
+      "browserHandoffAndPaintMs": 4.504382999999507,
+      "inputToPresentedMs": 27.388050999999905
+    },
+    {
+      "kind": "key",
+      "sample": 7,
+      "inputResponseMs": 8.05932699999903,
+      "simulatedHostDispatchMs": 4.917787000000317,
+      "simulatedCaptureWaitMs": 23.725674999999683,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 6.3436039999996865,
+      "wireSdkMs": 8.407280999999784,
+      "browserHandoffAndPaintMs": 13.055851000000985,
+      "inputToPresentedMs": 50.112833999999566
+    },
+    {
+      "kind": "key",
+      "sample": 8,
+      "inputResponseMs": 36.31637099999898,
+      "simulatedHostDispatchMs": 31.75718500000039,
+      "simulatedCaptureWaitMs": 18.793415999998615,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.0483450000010635,
+      "wireSdkMs": 3.6366290000005392,
+      "browserHandoffAndPaintMs": 26.58689400000003,
+      "inputToPresentedMs": 80.779661999999
+    },
+    {
+      "kind": "key",
+      "sample": 9,
+      "inputResponseMs": 23.87022900000011,
+      "simulatedHostDispatchMs": 18.964100000001054,
+      "simulatedCaptureWaitMs": 17.187315999999555,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.5914479999992182,
+      "wireSdkMs": 2.758857999999236,
+      "browserHandoffAndPaintMs": 12.012759000001097,
+      "inputToPresentedMs": 50.92816100000164
+    },
+    {
+      "kind": "key",
+      "sample": 10,
+      "inputResponseMs": 9.412462000000232,
+      "simulatedHostDispatchMs": 7.69593900000109,
+      "simulatedCaptureWaitMs": 17.129320000000007,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5910149999999703,
+      "wireSdkMs": 1.5055699999993521,
+      "browserHandoffAndPaintMs": 13.287176999998337,
+      "inputToPresentedMs": 39.6240259999995
+    },
+    {
+      "kind": "key",
+      "sample": 11,
+      "inputResponseMs": 7.8208880000001955,
+      "simulatedHostDispatchMs": 6.494683000000805,
+      "simulatedCaptureWaitMs": 17.472469000000274,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5797390000006999,
+      "wireSdkMs": 1.1796680000006745,
+      "browserHandoffAndPaintMs": 21.95368899999994,
+      "inputToPresentedMs": 47.105005999999776
+    },
+    {
+      "kind": "key",
+      "sample": 12,
+      "inputResponseMs": 10.500710000000254,
+      "simulatedHostDispatchMs": 7.110265999999683,
+      "simulatedCaptureWaitMs": 17.10135900000023,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5989270000009128,
+      "wireSdkMs": 1.1882500000010623,
+      "browserHandoffAndPaintMs": 27.60828699999911,
+      "inputToPresentedMs": 53.01350099999945
+    },
+    {
+      "kind": "key",
+      "sample": 13,
+      "inputResponseMs": 10.17491599999994,
+      "simulatedHostDispatchMs": 8.945574999999735,
+      "simulatedCaptureWaitMs": 17.505737999999837,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5733099999997648,
+      "wireSdkMs": 1.4076459999996587,
+      "browserHandoffAndPaintMs": 8.351966000000175,
+      "inputToPresentedMs": 36.216652999999496
+    },
+    {
+      "kind": "key",
+      "sample": 14,
+      "inputResponseMs": 7.723071999998865,
+      "simulatedHostDispatchMs": 6.0704640000003565,
+      "simulatedCaptureWaitMs": 17.018425999998726,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.0623560000003636,
+      "wireSdkMs": 2.7153629999993427,
+      "browserHandoffAndPaintMs": 16.87239000000045,
+      "inputToPresentedMs": 42.68249199999991
+    },
+    {
+      "kind": "key",
+      "sample": 15,
+      "inputResponseMs": 6.7212799999997515,
+      "simulatedHostDispatchMs": 4.72914800000035,
+      "simulatedCaptureWaitMs": 17.269578999999794,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6136000000005879,
+      "wireSdkMs": 3.057220000000598,
+      "browserHandoffAndPaintMs": 10.803857999999309,
+      "inputToPresentedMs": 35.86535299999923
+    },
+    {
+      "kind": "key",
+      "sample": 16,
+      "inputResponseMs": 19.82374300000083,
+      "simulatedHostDispatchMs": 15.13245199999983,
+      "simulatedCaptureWaitMs": 17.205313000000388,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.0067139999991923,
+      "wireSdkMs": 2.5302890000002662,
+      "browserHandoffAndPaintMs": 14.58919699999933,
+      "inputToPresentedMs": 49.46104700000069
+    },
+    {
+      "kind": "key",
+      "sample": 17,
+      "inputResponseMs": 4.132072000000335,
+      "simulatedHostDispatchMs": 3.2388389999996434,
+      "simulatedCaptureWaitMs": 17.135600000001432,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4834760000012466,
+      "wireSdkMs": 0.9780890000001818,
+      "browserHandoffAndPaintMs": 6.023976000000403,
+      "inputToPresentedMs": 27.382062000000587
+    },
+    {
+      "kind": "key",
+      "sample": 18,
+      "inputResponseMs": 6.705735999999888,
+      "simulatedHostDispatchMs": 4.137150000000474,
+      "simulatedCaptureWaitMs": 17.991759999998976,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8483070000002044,
+      "wireSdkMs": 2.1330309999993915,
+      "browserHandoffAndPaintMs": 13.070306999999957,
+      "inputToPresentedMs": 37.3358819999994
+    },
+    {
+      "kind": "key",
+      "sample": 19,
+      "inputResponseMs": 5.989745000000767,
+      "simulatedHostDispatchMs": 4.672363000001496,
+      "simulatedCaptureWaitMs": 17.43541499999992,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7755989999986923,
+      "wireSdkMs": 1.3320329999987734,
+      "browserHandoffAndPaintMs": 4.560967999999775,
+      "inputToPresentedMs": 28.00565600000118
+    },
+    {
+      "kind": "key",
+      "sample": 20,
+      "inputResponseMs": 7.826415999999881,
+      "simulatedHostDispatchMs": 6.803200000000288,
+      "simulatedCaptureWaitMs": 17.777690999999322,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4629959999983839,
+      "wireSdkMs": 0.9225069999993138,
+      "browserHandoffAndPaintMs": 16.08635100000174,
+      "inputToPresentedMs": 41.59586800000034
+    },
+    {
+      "kind": "key",
+      "sample": 21,
+      "inputResponseMs": 8.364528000000064,
+      "simulatedHostDispatchMs": 4.199055999999473,
+      "simulatedCaptureWaitMs": 17.453761999999188,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4859500000002299,
+      "wireSdkMs": 0.9809129999994184,
+      "browserHandoffAndPaintMs": 3.8545520000006945,
+      "inputToPresentedMs": 26.493860999999015
+    },
+    {
+      "kind": "key",
+      "sample": 22,
+      "inputResponseMs": 7.250131999999212,
+      "simulatedHostDispatchMs": 6.052476999999271,
+      "simulatedCaptureWaitMs": 17.531796999999642,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5495339999997668,
+      "wireSdkMs": 1.0973360000007233,
+      "browserHandoffAndPaintMs": 13.115324000000328,
+      "inputToPresentedMs": 37.80202199999985
+    },
+    {
+      "kind": "key",
+      "sample": 23,
+      "inputResponseMs": 8.085461000000578,
+      "simulatedHostDispatchMs": 6.4454509999995935,
+      "simulatedCaptureWaitMs": 16.894062000001213,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5349220000007335,
+      "wireSdkMs": 3.05865200000153,
+      "browserHandoffAndPaintMs": 9.87697499999922,
+      "inputToPresentedMs": 36.28086799999983
+    },
+    {
+      "kind": "key",
+      "sample": 24,
+      "inputResponseMs": 6.168300000001182,
+      "simulatedHostDispatchMs": 4.829346000000442,
+      "simulatedCaptureWaitMs": 17.825172000000748,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0081440000012662,
+      "wireSdkMs": 1.651878000000579,
+      "browserHandoffAndPaintMs": 8.100483000000168,
+      "inputToPresentedMs": 32.411535000001095
+    },
+    {
+      "kind": "key",
+      "sample": 25,
+      "inputResponseMs": 10.64893999999913,
+      "simulatedHostDispatchMs": 8.472214999999778,
+      "simulatedCaptureWaitMs": 17.32700599999953,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5818920000001526,
+      "wireSdkMs": 1.0610219999998662,
+      "browserHandoffAndPaintMs": 21.44359500000064,
+      "inputToPresentedMs": 48.309196000000156
+    },
+    {
+      "kind": "key",
+      "sample": 26,
+      "inputResponseMs": 12.680309000001216,
+      "simulatedHostDispatchMs": 9.84070100000099,
+      "simulatedCaptureWaitMs": 17.365271999999095,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.672497999999905,
+      "wireSdkMs": 2.6113789999999426,
+      "browserHandoffAndPaintMs": 25.60967999999957,
+      "inputToPresentedMs": 55.43354200000067
+    },
+    {
+      "kind": "key",
+      "sample": 27,
+      "inputResponseMs": 9.115653000000748,
+      "simulatedHostDispatchMs": 6.557893000001059,
+      "simulatedCaptureWaitMs": 18.0571719999989,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.9732750000002852,
+      "wireSdkMs": 4.631112999999459,
+      "browserHandoffAndPaintMs": 15.676794999999402,
+      "inputToPresentedMs": 44.998483999999735
+    },
+    {
+      "kind": "key",
+      "sample": 28,
+      "inputResponseMs": 6.856180000000677,
+      "simulatedHostDispatchMs": 5.812974000000395,
+      "simulatedCaptureWaitMs": 17.298412999998618,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0421339999993506,
+      "wireSdkMs": 2.5101399999985006,
+      "browserHandoffAndPaintMs": 6.225965999999971,
+      "inputToPresentedMs": 31.924707000000126
+    },
+    {
+      "kind": "key",
+      "sample": 29,
+      "inputResponseMs": 9.99258700000064,
+      "simulatedHostDispatchMs": 8.48240000000078,
+      "simulatedCaptureWaitMs": 17.025512999998682,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7419449999997596,
+      "wireSdkMs": 1.6598649999996269,
+      "browserHandoffAndPaintMs": 8.138800000000629,
+      "inputToPresentedMs": 35.31171499999982
+    },
+    {
+      "kind": "wheel",
+      "sample": 0,
+      "inputResponseMs": 10.393060999998852,
+      "simulatedHostDispatchMs": 8.022657999999865,
+      "simulatedCaptureWaitMs": 16.868516000000454,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8987919999999576,
+      "wireSdkMs": 2.857884999999442,
+      "browserHandoffAndPaintMs": 20.6640550000011,
+      "inputToPresentedMs": 48.41902300000038
+    },
+    {
+      "kind": "wheel",
+      "sample": 1,
+      "inputResponseMs": 7.7562030000008235,
+      "simulatedHostDispatchMs": 6.338923000001159,
+      "simulatedCaptureWaitMs": 17.2877069999995,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5409609999987879,
+      "wireSdkMs": 1.062633999999889,
+      "browserHandoffAndPaintMs": 7.207695999999487,
+      "inputToPresentedMs": 31.90187800000058
+    },
+    {
+      "kind": "wheel",
+      "sample": 2,
+      "inputResponseMs": 9.712748999998439,
+      "simulatedHostDispatchMs": 7.064002999999502,
+      "simulatedCaptureWaitMs": 17.469575999999506,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7634420000013051,
+      "wireSdkMs": 2.147753000001103,
+      "browserHandoffAndPaintMs": 25.397525000000314,
+      "inputToPresentedMs": 52.085315999998784
+    },
+    {
+      "kind": "wheel",
+      "sample": 3,
+      "inputResponseMs": 18.47117099999923,
+      "simulatedHostDispatchMs": 9.453107999999702,
+      "simulatedCaptureWaitMs": 16.850469000000885,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.268180000000939,
+      "wireSdkMs": 9.924697000000378,
+      "browserHandoffAndPaintMs": 15.117572000001019,
+      "inputToPresentedMs": 51.35216500000024
+    },
+    {
+      "kind": "wheel",
+      "sample": 4,
+      "inputResponseMs": 10.600377000000663,
+      "simulatedHostDispatchMs": 9.180342999999993,
+      "simulatedCaptureWaitMs": 16.918900999999096,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8360590000011143,
+      "wireSdkMs": 1.368587999999363,
+      "browserHandoffAndPaintMs": 23.97967299999982,
+      "inputToPresentedMs": 51.45246199999929
+    },
+    {
+      "kind": "wheel",
+      "sample": 5,
+      "inputResponseMs": 9.094606000000567,
+      "simulatedHostDispatchMs": 7.2453349999996135,
+      "simulatedCaptureWaitMs": 18.79147600000033,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.3277880000005098,
+      "wireSdkMs": 2.8884800000014366,
+      "browserHandoffAndPaintMs": 19.036678999998912,
+      "inputToPresentedMs": 47.96694699999898
+    },
+    {
+      "kind": "wheel",
+      "sample": 6,
+      "inputResponseMs": 12.059910999998465,
+      "simulatedHostDispatchMs": 9.407470000000103,
+      "simulatedCaptureWaitMs": 17.04645999999957,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.1615510000010545,
+      "wireSdkMs": 1.8897000000015396,
+      "browserHandoffAndPaintMs": 25.25844699999834,
+      "inputToPresentedMs": 53.607725999998365
+    },
+    {
+      "kind": "wheel",
+      "sample": 7,
+      "inputResponseMs": 23.97128099999827,
+      "simulatedHostDispatchMs": 11.988393999999971,
+      "simulatedCaptureWaitMs": 17.47946099999899,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.871245000000272,
+      "wireSdkMs": 4.212461999999505,
+      "browserHandoffAndPaintMs": 15.940269999999146,
+      "inputToPresentedMs": 49.62584499999866
+    },
+    {
+      "kind": "wheel",
+      "sample": 8,
+      "inputResponseMs": 26.221575999999914,
+      "simulatedHostDispatchMs": 17.222741999999926,
+      "simulatedCaptureWaitMs": 17.66917199999989,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5694640000001527,
+      "wireSdkMs": 2.7326390000016545,
+      "browserHandoffAndPaintMs": 10.594538999999713,
+      "inputToPresentedMs": 48.224669999999605
+    },
+    {
+      "kind": "wheel",
+      "sample": 9,
+      "inputResponseMs": 17.311713000000964,
+      "simulatedHostDispatchMs": 9.717640000000756,
+      "simulatedCaptureWaitMs": 17.143702999999732,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.4211159999995289,
+      "wireSdkMs": 2.718708999998853,
+      "browserHandoffAndPaintMs": 17.43844100000024,
+      "inputToPresentedMs": 47.02418100000068
+    },
+    {
+      "kind": "wheel",
+      "sample": 10,
+      "inputResponseMs": 10.036011000000144,
+      "simulatedHostDispatchMs": 6.193026999999347,
+      "simulatedCaptureWaitMs": 17.610655000000406,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.461475000000064,
+      "wireSdkMs": 2.510360000000219,
+      "browserHandoffAndPaintMs": 25.910814000000755,
+      "inputToPresentedMs": 52.22981400000026
+    },
+    {
+      "kind": "wheel",
+      "sample": 11,
+      "inputResponseMs": 8.979135999999926,
+      "simulatedHostDispatchMs": 7.23064499999964,
+      "simulatedCaptureWaitMs": 17.446572000000742,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0445880000006582,
+      "wireSdkMs": 1.8879380000016681,
+      "browserHandoffAndPaintMs": 19.269052999999985,
+      "inputToPresentedMs": 45.84035700000095
+    },
+    {
+      "kind": "wheel",
+      "sample": 12,
+      "inputResponseMs": 6.730673000000024,
+      "simulatedHostDispatchMs": 4.644612000000052,
+      "simulatedCaptureWaitMs": 16.539228000001458,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.5775780000003579,
+      "wireSdkMs": 2.9726950000003853,
+      "browserHandoffAndPaintMs": 7.260658999999578,
+      "inputToPresentedMs": 31.422402000000147
+    },
+    {
+      "kind": "wheel",
+      "sample": 13,
+      "inputResponseMs": 12.892584999999599,
+      "simulatedHostDispatchMs": 8.079722999998921,
+      "simulatedCaptureWaitMs": 17.79930500000046,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0565449999994598,
+      "wireSdkMs": 2.477100000000064,
+      "browserHandoffAndPaintMs": 13.648213999998916,
+      "inputToPresentedMs": 42.0095599999986
+    },
+    {
+      "kind": "wheel",
+      "sample": 14,
+      "inputResponseMs": 7.37896499999988,
+      "simulatedHostDispatchMs": 5.933562999998685,
+      "simulatedCaptureWaitMs": 17.27239400000144,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.3210089999993215,
+      "wireSdkMs": 2.9459459999998217,
+      "browserHandoffAndPaintMs": 17.63937799999985,
+      "inputToPresentedMs": 43.79509599999983
+    },
+    {
+      "kind": "wheel",
+      "sample": 15,
+      "inputResponseMs": 11.289348000000246,
+      "simulatedHostDispatchMs": 9.724549999998999,
+      "simulatedCaptureWaitMs": 18.585039000001416,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7121150000002672,
+      "wireSdkMs": 1.5717180000010558,
+      "browserHandoffAndPaintMs": 22.906371999999465,
+      "inputToPresentedMs": 52.79277799999909
+    },
+    {
+      "kind": "wheel",
+      "sample": 16,
+      "inputResponseMs": 9.021359000000302,
+      "simulatedHostDispatchMs": 6.193788000000495,
+      "simulatedCaptureWaitMs": 17.105587000000014,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.877130999999281,
+      "wireSdkMs": 18.347091999999975,
+      "browserHandoffAndPaintMs": 12.557292999999845,
+      "inputToPresentedMs": 54.20901799999956
+    },
+    {
+      "kind": "wheel",
+      "sample": 17,
+      "inputResponseMs": 18.578279000001203,
+      "simulatedHostDispatchMs": 15.41468200000054,
+      "simulatedCaptureWaitMs": 17.698715999998967,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7342779999999038,
+      "wireSdkMs": 1.619289000000208,
+      "browserHandoffAndPaintMs": 7.344892999999502,
+      "inputToPresentedMs": 42.083308999999645
+    },
+    {
+      "kind": "wheel",
+      "sample": 18,
+      "inputResponseMs": 9.318882999999914,
+      "simulatedHostDispatchMs": 8.39299100000062,
+      "simulatedCaptureWaitMs": 17.261404000000766,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 2.8395979999986594,
+      "wireSdkMs": 3.4505129999997735,
+      "browserHandoffAndPaintMs": 20.258364000001166,
+      "inputToPresentedMs": 49.368900000001304
+    },
+    {
+      "kind": "wheel",
+      "sample": 19,
+      "inputResponseMs": 120.5019710000015,
+      "simulatedHostDispatchMs": 77.6047350000008,
+      "simulatedCaptureWaitMs": 35.92866900000081,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6258569999990868,
+      "wireSdkMs": 8.015927999998894,
+      "browserHandoffAndPaintMs": 6.746316000000661,
+      "inputToPresentedMs": 128.32384100000127
+    },
+    {
+      "kind": "wheel",
+      "sample": 20,
+      "inputResponseMs": 16.06923199999983,
+      "simulatedHostDispatchMs": 6.8049339999997756,
+      "simulatedCaptureWaitMs": 18.83055299999978,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.3914310000000114,
+      "wireSdkMs": 2.8244549999999435,
+      "browserHandoffAndPaintMs": 11.562910000000556,
+      "inputToPresentedMs": 40.029701999999816
+    },
+    {
+      "kind": "wheel",
+      "sample": 21,
+      "inputResponseMs": 16.389015000000654,
+      "simulatedHostDispatchMs": 9.78123300000152,
+      "simulatedCaptureWaitMs": 17.663625999999567,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.1374850000011065,
+      "wireSdkMs": 1.8038930000002438,
+      "browserHandoffAndPaintMs": 19.478807999999844,
+      "inputToPresentedMs": 48.73446000000149
+    },
+    {
+      "kind": "wheel",
+      "sample": 22,
+      "inputResponseMs": 6.633265000000392,
+      "simulatedHostDispatchMs": 3.773196000000098,
+      "simulatedCaptureWaitMs": 17.774532999999792,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.095923999999286,
+      "wireSdkMs": 2.120872999999847,
+      "browserHandoffAndPaintMs": 25.554417999999714,
+      "inputToPresentedMs": 49.23033100000066
+    },
+    {
+      "kind": "wheel",
+      "sample": 23,
+      "inputResponseMs": 16.57848600000034,
+      "simulatedHostDispatchMs": 14.455330000000686,
+      "simulatedCaptureWaitMs": 17.522774999999456,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.6919770000004064,
+      "wireSdkMs": 2.7253290000007837,
+      "browserHandoffAndPaintMs": 5.909817000001567,
+      "inputToPresentedMs": 40.61992100000134
+    },
+    {
+      "kind": "wheel",
+      "sample": 24,
+      "inputResponseMs": 14.07897199999934,
+      "simulatedHostDispatchMs": 9.053044000000227,
+      "simulatedCaptureWaitMs": 17.585838999999396,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0840459999999439,
+      "wireSdkMs": 1.801618999999846,
+      "browserHandoffAndPaintMs": 12.13668399999915,
+      "inputToPresentedMs": 40.58521899999869
+    },
+    {
+      "kind": "wheel",
+      "sample": 25,
+      "inputResponseMs": 6.823460999999952,
+      "simulatedHostDispatchMs": 4.127215000000433,
+      "simulatedCaptureWaitMs": 17.12181199999941,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 3.0951569999997446,
+      "wireSdkMs": 3.553867000000537,
+      "browserHandoffAndPaintMs": 6.3523519999998825,
+      "inputToPresentedMs": 31.162146000000575
+    },
+    {
+      "kind": "wheel",
+      "sample": 26,
+      "inputResponseMs": 6.3869940000004135,
+      "simulatedHostDispatchMs": 5.4637260000017704,
+      "simulatedCaptureWaitMs": 17.262399999999616,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4756649999999354,
+      "wireSdkMs": 0.9452810000002501,
+      "browserHandoffAndPaintMs": 10.857389000000694,
+      "inputToPresentedMs": 34.56748300000072
+    },
+    {
+      "kind": "wheel",
+      "sample": 27,
+      "inputResponseMs": 4.059354999999414,
+      "simulatedHostDispatchMs": 3.228853999999046,
+      "simulatedCaptureWaitMs": 17.18915200000083,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.066750999998476,
+      "wireSdkMs": 1.8298609999983455,
+      "browserHandoffAndPaintMs": 7.392855000000054,
+      "inputToPresentedMs": 29.64698099999987
+    },
+    {
+      "kind": "wheel",
+      "sample": 28,
+      "inputResponseMs": 10.893181999999797,
+      "simulatedHostDispatchMs": 8.199309999999969,
+      "simulatedCaptureWaitMs": 18.069134999999733,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.4937229999995907,
+      "wireSdkMs": 2.3760609999990265,
+      "browserHandoffAndPaintMs": 9.919818999998824,
+      "inputToPresentedMs": 38.57124499999918
+    },
+    {
+      "kind": "wheel",
+      "sample": 29,
+      "inputResponseMs": 12.95467699999972,
+      "simulatedHostDispatchMs": 9.667726000001494,
+      "simulatedCaptureWaitMs": 17.58791199999905,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7831800000003568,
+      "wireSdkMs": 1.557598000001235,
+      "browserHandoffAndPaintMs": 24.531741999999213,
+      "inputToPresentedMs": 53.35270900000069
+    },
+    {
+      "kind": "drag",
+      "sample": 0,
+      "inputResponseMs": 41.85245300000133,
+      "simulatedHostDispatchMs": 6.127540000001318,
+      "simulatedCaptureWaitMs": 17.080179999999018,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.4150270000009186,
+      "wireSdkMs": 9.92804200000137,
+      "browserHandoffAndPaintMs": 13.75579900000048,
+      "inputToPresentedMs": 46.91044800000054
+    },
+    {
+      "kind": "drag",
+      "sample": 1,
+      "inputResponseMs": 14.584661999999298,
+      "simulatedHostDispatchMs": 3.367039000000659,
+      "simulatedCaptureWaitMs": 17.45908099999906,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5556329999999434,
+      "wireSdkMs": 1.1648260000001756,
+      "browserHandoffAndPaintMs": 4.955782999999428,
+      "inputToPresentedMs": 26.953919999999925
+    },
+    {
+      "kind": "drag",
+      "sample": 2,
+      "inputResponseMs": 14.152881999998499,
+      "simulatedHostDispatchMs": 3.8279529999999795,
+      "simulatedCaptureWaitMs": 17.611204999999245,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.41571599999952014,
+      "wireSdkMs": 0.8847509999995964,
+      "browserHandoffAndPaintMs": 16.552818999998635,
+      "inputToPresentedMs": 38.88550099999884
+    },
+    {
+      "kind": "drag",
+      "sample": 3,
+      "inputResponseMs": 28.615802999998778,
+      "simulatedHostDispatchMs": 3.8594190000003437,
+      "simulatedCaptureWaitMs": 19.701483999999255,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5121390000003885,
+      "wireSdkMs": 2.0540839999994205,
+      "browserHandoffAndPaintMs": 23.03802899999937,
+      "inputToPresentedMs": 48.65864299999885
+    },
+    {
+      "kind": "drag",
+      "sample": 4,
+      "inputResponseMs": 23.930059999998775,
+      "simulatedHostDispatchMs": 7.4682059999995545,
+      "simulatedCaptureWaitMs": 17.67258799999945,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5514969999985624,
+      "wireSdkMs": 0.9578590000000986,
+      "browserHandoffAndPaintMs": 7.724575999998706,
+      "inputToPresentedMs": 33.827314999998634
+    },
+    {
+      "kind": "drag",
+      "sample": 5,
+      "inputResponseMs": 41.37399899999946,
+      "simulatedHostDispatchMs": 8.095796999999948,
+      "simulatedCaptureWaitMs": 20.138331000000107,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4244889999990846,
+      "wireSdkMs": 2.360527999999249,
+      "browserHandoffAndPaintMs": 18.24671699999999,
+      "inputToPresentedMs": 48.84605999999985
+    },
+    {
+      "kind": "drag",
+      "sample": 6,
+      "inputResponseMs": 41.782264000001305,
+      "simulatedHostDispatchMs": 12.275840000000244,
+      "simulatedCaptureWaitMs": 17.304642000000968,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.38687300000128744,
+      "wireSdkMs": 7.577618999999686,
+      "browserHandoffAndPaintMs": 8.576037999999244,
+      "inputToPresentedMs": 45.73782500000016
+    },
+    {
+      "kind": "drag",
+      "sample": 7,
+      "inputResponseMs": 71.65130800000043,
+      "simulatedHostDispatchMs": 8.580219000001307,
+      "simulatedCaptureWaitMs": 18.477890999998635,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6906040000012581,
+      "wireSdkMs": 13.957883000000948,
+      "browserHandoffAndPaintMs": 26.687305999999808,
+      "inputToPresentedMs": 67.70838600000025
+    },
+    {
+      "kind": "drag",
+      "sample": 8,
+      "inputResponseMs": 38.53645900000083,
+      "simulatedHostDispatchMs": 10.446960000001127,
+      "simulatedCaptureWaitMs": 19.92533099999855,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4096270000009099,
+      "wireSdkMs": 3.1764170000005834,
+      "browserHandoffAndPaintMs": 11.933827999999266,
+      "inputToPresentedMs": 45.48701299999993
+    },
+    {
+      "kind": "drag",
+      "sample": 9,
+      "inputResponseMs": 22.391560000000027,
+      "simulatedHostDispatchMs": 6.152758000000176,
+      "simulatedCaptureWaitMs": 16.387683000000834,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.2241240000003017,
+      "wireSdkMs": 1.6381380000002537,
+      "browserHandoffAndPaintMs": 13.378803999999946,
+      "inputToPresentedMs": 37.560316999999486
+    },
+    {
+      "kind": "drag",
+      "sample": 10,
+      "inputResponseMs": 12.513032000000749,
+      "simulatedHostDispatchMs": 4.34725200000139,
+      "simulatedCaptureWaitMs": 17.424841000000015,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5193900000012945,
+      "wireSdkMs": 1.0593500000013591,
+      "browserHandoffAndPaintMs": 3.6733729999996285,
+      "inputToPresentedMs": 26.540619000001243
+    },
+    {
+      "kind": "drag",
+      "sample": 11,
+      "inputResponseMs": 13.594585000000734,
+      "simulatedHostDispatchMs": 3.733222000000751,
+      "simulatedCaptureWaitMs": 17.31018099999892,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7594449999996868,
+      "wireSdkMs": 1.431441000000632,
+      "browserHandoffAndPaintMs": 18.484990999999354,
+      "inputToPresentedMs": 40.967977000000246
+    },
+    {
+      "kind": "drag",
+      "sample": 12,
+      "inputResponseMs": 11.805583999999726,
+      "simulatedHostDispatchMs": 3.277116000001115,
+      "simulatedCaptureWaitMs": 17.75590099999863,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7513929999986431,
+      "wireSdkMs": 1.3883869999990566,
+      "browserHandoffAndPaintMs": 4.085875000000669,
+      "inputToPresentedMs": 26.51412900000105
+    },
+    {
+      "kind": "drag",
+      "sample": 13,
+      "inputResponseMs": 21.24535199999991,
+      "simulatedHostDispatchMs": 5.3924000000006345,
+      "simulatedCaptureWaitMs": 17.637715999999273,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.33074000000124215,
+      "wireSdkMs": 1.1556620000010298,
+      "browserHandoffAndPaintMs": 16.33572600000116,
+      "inputToPresentedMs": 40.525761000000784
+    },
+    {
+      "kind": "drag",
+      "sample": 14,
+      "inputResponseMs": 18.323652000000948,
+      "simulatedHostDispatchMs": 7.409660000001168,
+      "simulatedCaptureWaitMs": 17.150642999999036,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5679619999991701,
+      "wireSdkMs": 1.0391599999984464,
+      "browserHandoffAndPaintMs": 4.168406999999206,
+      "inputToPresentedMs": 29.775041000000783
+    },
+    {
+      "kind": "drag",
+      "sample": 15,
+      "inputResponseMs": 35.007463999998436,
+      "simulatedHostDispatchMs": 4.403584999998202,
+      "simulatedCaptureWaitMs": 18.866085999999996,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4010440000001836,
+      "wireSdkMs": 3.0996030000005703,
+      "browserHandoffAndPaintMs": 10.073937999999544,
+      "inputToPresentedMs": 36.44869999999901
+    },
+    {
+      "kind": "drag",
+      "sample": 16,
+      "inputResponseMs": 13.10562100000061,
+      "simulatedHostDispatchMs": 3.0376610000002984,
+      "simulatedCaptureWaitMs": 17.31481800000074,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7133369999992283,
+      "wireSdkMs": 2.125118999998449,
+      "browserHandoffAndPaintMs": 4.092232999999396,
+      "inputToPresentedMs": 26.575800000000527
+    },
+    {
+      "kind": "drag",
+      "sample": 17,
+      "inputResponseMs": 14.715605999999752,
+      "simulatedHostDispatchMs": 4.453008999998929,
+      "simulatedCaptureWaitMs": 17.65126500000042,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.43804999999883876,
+      "wireSdkMs": 0.9107399999993504,
+      "browserHandoffAndPaintMs": 20.390574000000925,
+      "inputToPresentedMs": 43.41207799999938
+    },
+    {
+      "kind": "drag",
+      "sample": 18,
+      "inputResponseMs": 22.76527399999941,
+      "simulatedHostDispatchMs": 4.480319000000236,
+      "simulatedCaptureWaitMs": 17.04844299999968,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5293739999997342,
+      "wireSdkMs": 1.852313999999751,
+      "browserHandoffAndPaintMs": 23.05546399999912,
+      "inputToPresentedMs": 46.44181899999967
+    },
+    {
+      "kind": "drag",
+      "sample": 19,
+      "inputResponseMs": 12.851102999999057,
+      "simulatedHostDispatchMs": 3.5523840000005293,
+      "simulatedCaptureWaitMs": 16.750049999998737,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5524379999988014,
+      "wireSdkMs": 1.1856769999994867,
+      "browserHandoffAndPaintMs": 4.285729999999603,
+      "inputToPresentedMs": 25.781071999999767
+    },
+    {
+      "kind": "drag",
+      "sample": 20,
+      "inputResponseMs": 18.19754600000124,
+      "simulatedHostDispatchMs": 4.517444000000978,
+      "simulatedCaptureWaitMs": 16.933342000000266,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5906149999991612,
+      "wireSdkMs": 1.014272999998866,
+      "browserHandoffAndPaintMs": 16.620968999999604,
+      "inputToPresentedMs": 39.09144600000036
+    },
+    {
+      "kind": "drag",
+      "sample": 21,
+      "inputResponseMs": 17.24016699999993,
+      "simulatedHostDispatchMs": 4.124162000000069,
+      "simulatedCaptureWaitMs": 17.36175600000024,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8510210000004008,
+      "wireSdkMs": 1.4639690000003611,
+      "browserHandoffAndPaintMs": 4.119544999999562,
+      "inputToPresentedMs": 27.074969999999666
+    },
+    {
+      "kind": "drag",
+      "sample": 22,
+      "inputResponseMs": 14.212750999999116,
+      "simulatedHostDispatchMs": 4.229788000000553,
+      "simulatedCaptureWaitMs": 17.449095999998463,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5028349999993225,
+      "wireSdkMs": 1.0418040000004112,
+      "browserHandoffAndPaintMs": 18.267479000000094,
+      "inputToPresentedMs": 40.99396499999966
+    },
+    {
+      "kind": "drag",
+      "sample": 23,
+      "inputResponseMs": 19.48582400000123,
+      "simulatedHostDispatchMs": 3.9258370000006835,
+      "simulatedCaptureWaitMs": 16.723400999999285,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6504530000001978,
+      "wireSdkMs": 2.8868169999987003,
+      "browserHandoffAndPaintMs": 5.411448000000746,
+      "inputToPresentedMs": 28.95209100000102
+    },
+    {
+      "kind": "drag",
+      "sample": 24,
+      "inputResponseMs": 34.33989499999916,
+      "simulatedHostDispatchMs": 7.9274160000004485,
+      "simulatedCaptureWaitMs": 17.954314999999042,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.32704499999999825,
+      "wireSdkMs": 3.1065029999990657,
+      "browserHandoffAndPaintMs": 14.195935000001555,
+      "inputToPresentedMs": 43.188146000000415
+    },
+    {
+      "kind": "drag",
+      "sample": 25,
+      "inputResponseMs": 28.55344200000036,
+      "simulatedHostDispatchMs": 4.693616000000475,
+      "simulatedCaptureWaitMs": 18.561233999998876,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.067191999998613,
+      "wireSdkMs": 2.9063069999992877,
+      "browserHandoffAndPaintMs": 26.403354000000036,
+      "inputToPresentedMs": 52.56793599999946
+    },
+    {
+      "kind": "drag",
+      "sample": 26,
+      "inputResponseMs": 18.68648899999971,
+      "simulatedHostDispatchMs": 3.6812040000004345,
+      "simulatedCaptureWaitMs": 17.229331000000457,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5697540000001027,
+      "wireSdkMs": 2.569187000000966,
+      "browserHandoffAndPaintMs": 23.304032000000007,
+      "inputToPresentedMs": 46.78981300000123
+    },
+    {
+      "kind": "drag",
+      "sample": 27,
+      "inputResponseMs": 26.202526999999463,
+      "simulatedHostDispatchMs": 4.160764999998719,
+      "simulatedCaptureWaitMs": 17.642773999999918,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5330899999989924,
+      "wireSdkMs": 5.392249999998967,
+      "browserHandoffAndPaintMs": 18.523459000000003,
+      "inputToPresentedMs": 45.72448499999882
+    },
+    {
+      "kind": "drag",
+      "sample": 28,
+      "inputResponseMs": 33.42785399999957,
+      "simulatedHostDispatchMs": 8.290414999999484,
+      "simulatedCaptureWaitMs": 20.17764900000111,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6832920000015292,
+      "wireSdkMs": 2.7850070000004052,
+      "browserHandoffAndPaintMs": 19.356542999999874,
+      "inputToPresentedMs": 50.61362999999983
+    },
+    {
+      "kind": "drag",
+      "sample": 29,
+      "inputResponseMs": 36.23500299999978,
+      "simulatedHostDispatchMs": 8.767861999998786,
+      "simulatedCaptureWaitMs": 18.443250000000262,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5935389999995095,
+      "wireSdkMs": 3.2061699999994744,
+      "browserHandoffAndPaintMs": 19.068246000000727,
+      "inputToPresentedMs": 49.49012500000026
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 0,
+      "inputResponseMs": 10.99160800000027,
+      "simulatedHostDispatchMs": 9.455872000000454,
+      "simulatedCaptureWaitMs": 17.82278000000042,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6886809999996331,
+      "wireSdkMs": 1.8967909999992116,
+      "browserHandoffAndPaintMs": 21.743169000001217,
+      "inputToPresentedMs": 50.9256830000013
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 1,
+      "inputResponseMs": 9.53804300000047,
+      "simulatedHostDispatchMs": 6.133408000001509,
+      "simulatedCaptureWaitMs": 16.72698599999967,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 4.262606000000233,
+      "wireSdkMs": 5.903628000000026,
+      "browserHandoffAndPaintMs": 18.23548099999971,
+      "inputToPresentedMs": 47.00660400000015
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 2,
+      "inputResponseMs": 10.731462000001557,
+      "simulatedHostDispatchMs": 9.137120000001232,
+      "simulatedCaptureWaitMs": 17.013840999999957,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.32735700000012,
+      "wireSdkMs": 1.896150000000489,
+      "browserHandoffAndPaintMs": 21.339351000000534,
+      "inputToPresentedMs": 49.414693000000625
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 3,
+      "inputResponseMs": 9.78217500000028,
+      "simulatedHostDispatchMs": 8.929271000000881,
+      "simulatedCaptureWaitMs": 17.64093999999932,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.47979099999975006,
+      "wireSdkMs": 0.9213049999998475,
+      "browserHandoffAndPaintMs": 22.485489000000598,
+      "inputToPresentedMs": 49.98268400000052
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 4,
+      "inputResponseMs": 22.929927999999563,
+      "simulatedHostDispatchMs": 19.453326000000743,
+      "simulatedCaptureWaitMs": 17.054320999999618,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6228429999991931,
+      "wireSdkMs": 1.0532299999995303,
+      "browserHandoffAndPaintMs": 12.026630000000296,
+      "inputToPresentedMs": 49.59471900000062
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 5,
+      "inputResponseMs": 14.526566000000457,
+      "simulatedHostDispatchMs": 11.50064200000088,
+      "simulatedCaptureWaitMs": 18.348879999999554,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6021619999992254,
+      "wireSdkMs": 1.1599089999999705,
+      "browserHandoffAndPaintMs": 24.448879000001398,
+      "inputToPresentedMs": 55.46592100000089
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 6,
+      "inputResponseMs": 12.182832000000417,
+      "simulatedHostDispatchMs": 7.26317200000085,
+      "simulatedCaptureWaitMs": 17.873735999999553,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6816199999993842,
+      "wireSdkMs": 3.8069109999996726,
+      "browserHandoffAndPaintMs": 20.045885000001363,
+      "inputToPresentedMs": 48.99625300000116
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 7,
+      "inputResponseMs": 19.31430100000034,
+      "simulatedHostDispatchMs": 14.289534999999887,
+      "simulatedCaptureWaitMs": 16.763450000000375,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.031898999999612,
+      "wireSdkMs": 1.7193270000007033,
+      "browserHandoffAndPaintMs": 14.08091500000046,
+      "inputToPresentedMs": 46.859276000001046
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 8,
+      "inputResponseMs": 9.811788999999408,
+      "simulatedHostDispatchMs": 7.434827000000951,
+      "simulatedCaptureWaitMs": 17.028693000000203,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.9388010000002396,
+      "wireSdkMs": 2.3128670000005513,
+      "browserHandoffAndPaintMs": 43.860923999998704,
+      "inputToPresentedMs": 70.67529699999977
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 9,
+      "inputResponseMs": 11.306023000001005,
+      "simulatedHostDispatchMs": 9.278578999999809,
+      "simulatedCaptureWaitMs": 17.363970000000336,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.1331690000006347,
+      "wireSdkMs": 1.6819820000000618,
+      "browserHandoffAndPaintMs": 6.9421259999999165,
+      "inputToPresentedMs": 35.273377999999866
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 10,
+      "inputResponseMs": 32.59529500000099,
+      "simulatedHostDispatchMs": 12.902423999999883,
+      "simulatedCaptureWaitMs": 17.631251000000702,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.8780960000003688,
+      "wireSdkMs": 2.7105909999991127,
+      "browserHandoffAndPaintMs": 7.338803999999072,
+      "inputToPresentedMs": 40.58781799999997
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 11,
+      "inputResponseMs": 6.675301999999647,
+      "simulatedHostDispatchMs": 5.225764000000709,
+      "simulatedCaptureWaitMs": 17.13069799999903,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.5855799999990268,
+      "wireSdkMs": 2.280589999998483,
+      "browserHandoffAndPaintMs": 6.914472000000387,
+      "inputToPresentedMs": 31.78743300000133
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 12,
+      "inputResponseMs": 10.457836000001407,
+      "simulatedHostDispatchMs": 5.621790000001056,
+      "simulatedCaptureWaitMs": 17.131084999999075,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.9335529999989376,
+      "wireSdkMs": 1.8532560000003286,
+      "browserHandoffAndPaintMs": 10.168518000000404,
+      "inputToPresentedMs": 34.782171000000744
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 13,
+      "inputResponseMs": 7.55380200000036,
+      "simulatedHostDispatchMs": 5.825881999999183,
+      "simulatedCaptureWaitMs": 17.383960000001025,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.7612980000012612,
+      "wireSdkMs": 2.803754000000481,
+      "browserHandoffAndPaintMs": 28.283720999999787,
+      "inputToPresentedMs": 54.30456799999956
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 14,
+      "inputResponseMs": 22.976737000000867,
+      "simulatedHostDispatchMs": 18.076114999999845,
+      "simulatedCaptureWaitMs": 17.570927000000665,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6474900000011985,
+      "wireSdkMs": 1.8243430000002263,
+      "browserHandoffAndPaintMs": 16.65016199999991,
+      "inputToPresentedMs": 54.12847800000054
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 15,
+      "inputResponseMs": 16.378559999999197,
+      "simulatedHostDispatchMs": 10.09041199999956,
+      "simulatedCaptureWaitMs": 16.720366999999897,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.6562639999992825,
+      "wireSdkMs": 2.950381999999081,
+      "browserHandoffAndPaintMs": 18.03225999999995,
+      "inputToPresentedMs": 47.80040100000042
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 16,
+      "inputResponseMs": 48.65265400000135,
+      "simulatedHostDispatchMs": 45.488634999999704,
+      "simulatedCaptureWaitMs": 16.425850000001446,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6631619999989198,
+      "wireSdkMs": 1.3082180000001244,
+      "browserHandoffAndPaintMs": 4.999437999998918,
+      "inputToPresentedMs": 68.22841100000005
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 17,
+      "inputResponseMs": 4.893600999999762,
+      "simulatedHostDispatchMs": 3.8049279999995633,
+      "simulatedCaptureWaitMs": 16.719474999999875,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5921379999999772,
+      "wireSdkMs": 1.067322000000786,
+      "browserHandoffAndPaintMs": 31.45225600000049,
+      "inputToPresentedMs": 53.05087099999946
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 18,
+      "inputResponseMs": 140.9220580000001,
+      "simulatedHostDispatchMs": 137.4868580000002,
+      "simulatedCaptureWaitMs": 17.694625000000087,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6561619999993127,
+      "wireSdkMs": 1.2020009999996546,
+      "browserHandoffAndPaintMs": 6.393448000000717,
+      "inputToPresentedMs": 162.7834210000001
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 19,
+      "inputResponseMs": 7.036968000000343,
+      "simulatedHostDispatchMs": 4.787915000000794,
+      "simulatedCaptureWaitMs": 17.592302999999447,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.0093049999995856,
+      "wireSdkMs": 1.9397339999995893,
+      "browserHandoffAndPaintMs": 20.185233999998673,
+      "inputToPresentedMs": 44.511835999999676
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 20,
+      "inputResponseMs": 9.769557000001441,
+      "simulatedHostDispatchMs": 6.548494000000574,
+      "simulatedCaptureWaitMs": 17.281322999999247,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.5428960000008374,
+      "wireSdkMs": 3.619222000001173,
+      "browserHandoffAndPaintMs": 22.467201999999816,
+      "inputToPresentedMs": 49.923382000000856
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 21,
+      "inputResponseMs": 9.109779000000344,
+      "simulatedHostDispatchMs": 6.107130000000325,
+      "simulatedCaptureWaitMs": 16.98084199999903,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 3.564832000000024,
+      "wireSdkMs": 5.64410400000088,
+      "browserHandoffAndPaintMs": 110.43216500000017,
+      "inputToPresentedMs": 139.17181299999902
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 22,
+      "inputResponseMs": 7.005219999999099,
+      "simulatedHostDispatchMs": 5.169018999999025,
+      "simulatedCaptureWaitMs": 17.187738000000536,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 1.4680659999994532,
+      "wireSdkMs": 2.5966979999993782,
+      "browserHandoffAndPaintMs": 17.526364999999714,
+      "inputToPresentedMs": 43.40721399999893
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 23,
+      "inputResponseMs": 42.59353900000133,
+      "simulatedHostDispatchMs": 34.92124100000001,
+      "simulatedCaptureWaitMs": 16.5530490000001,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5348619999986113,
+      "wireSdkMs": 0.965039999999135,
+      "browserHandoffAndPaintMs": 30.52114100000108,
+      "inputToPresentedMs": 82.96698000000106
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 24,
+      "inputResponseMs": 21.15595899999971,
+      "simulatedHostDispatchMs": 19.465063999999984,
+      "simulatedCaptureWaitMs": 18.55878499999926,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 5.971488999999565,
+      "wireSdkMs": 6.967814999999973,
+      "browserHandoffAndPaintMs": 102.3138629999994,
+      "inputToPresentedMs": 147.31222799999887
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 25,
+      "inputResponseMs": 5.654518999999709,
+      "simulatedHostDispatchMs": 4.3290649999999005,
+      "simulatedCaptureWaitMs": 16.66673599999922,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5565549999992072,
+      "wireSdkMs": 1.0782080000008136,
+      "browserHandoffAndPaintMs": 15.271704000000682,
+      "inputToPresentedMs": 37.35260299999936
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 26,
+      "inputResponseMs": 7.984169999999722,
+      "simulatedHostDispatchMs": 6.705294999999751,
+      "simulatedCaptureWaitMs": 16.614187999999558,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.9005539999998291,
+      "wireSdkMs": 1.5371169999998529,
+      "browserHandoffAndPaintMs": 3.971895000000586,
+      "inputToPresentedMs": 28.835026000000653
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 27,
+      "inputResponseMs": 7.889014999998835,
+      "simulatedHostDispatchMs": 6.531642999998439,
+      "simulatedCaptureWaitMs": 17.781404000001203,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.5243870000012976,
+      "wireSdkMs": 1.6558029999996506,
+      "browserHandoffAndPaintMs": 67.91338499999983,
+      "inputToPresentedMs": 93.88887499999873
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 28,
+      "inputResponseMs": 6.656452999999601,
+      "simulatedHostDispatchMs": 5.291509999999107,
+      "simulatedCaptureWaitMs": 17.713096999999834,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.4026059999996505,
+      "wireSdkMs": 0.9016259999989416,
+      "browserHandoffAndPaintMs": 15.342554000000746,
+      "inputToPresentedMs": 39.25522699999965
+    },
+    {
+      "kind": "window-switch-simulated",
+      "sample": 29,
+      "inputResponseMs": 8.009464000000662,
+      "simulatedHostDispatchMs": 5.619903000000704,
+      "simulatedCaptureWaitMs": 19.175232999999935,
+      "preencodedSource": true,
+      "sourceEncoderMs": null,
+      "tileParsePlaneMs": 0.6736689999997907,
+      "wireSdkMs": 1.107771999999386,
+      "browserHandoffAndPaintMs": 6.145807999999306,
+      "inputToPresentedMs": 32.05454400000053
+    }
+  ],
+  "streamBytes": 2986066,
+  "memoryStart": {
+    "rss": 147664896,
+    "heapTotal": 86228992,
+    "heapUsed": 50213240,
+    "external": 5903583,
+    "arrayBuffers": 1415072
+  },
+  "memoryEnd": {
+    "rss": 185151488,
+    "heapTotal": 130936832,
+    "heapUsed": 81680544,
+    "external": 14174489,
+    "arrayBuffers": 9685938
+  },
+  "cpu": {
+    "user": 3646293,
+    "system": 898120
+  },
+  "events": [
+    {
+      "at": 4206.781648,
+      "state": "verified"
+    },
+    {
+      "at": 5029.736404,
+      "state": "connected"
+    },
+    {
+      "at": 5413.762727,
+      "state": "connected"
+    },
+    {
+      "at": 5424.930944,
+      "state": "closed"
+    },
+    {
+      "at": 5505.013813,
+      "state": "verified"
+    },
+    {
+      "at": 5563.790828,
+      "state": "connected"
+    },
+    {
+      "at": 5677.7068,
+      "state": "connected"
+    },
+    {
+      "at": 5679.088778,
+      "state": "closed"
+    },
+    {
+      "at": 5724.283934,
+      "state": "verified"
+    },
+    {
+      "at": 5900.010104,
+      "state": "connected"
+    },
+    {
+      "at": 6123.857301,
+      "state": "connected"
+    },
+    {
+      "at": 6132.988121,
+      "state": "closed"
+    },
+    {
+      "at": 6273.320903,
+      "state": "verified"
+    },
+    {
+      "at": 6429.240932,
+      "state": "connected"
+    },
+    {
+      "at": 6821.309836,
+      "state": "connected"
+    },
+    {
+      "at": 6823.027831,
+      "state": "closed"
+    },
+    {
+      "at": 6851.926064,
+      "state": "verified"
+    },
+    {
+      "at": 6900.23515,
+      "state": "connected"
+    },
+    {
+      "at": 6927.6758,
+      "state": "connected"
+    },
+    {
+      "at": 6928.246085,
+      "state": "closed"
+    },
+    {
+      "at": 6940.60007,
+      "state": "verified"
+    },
+    {
+      "at": 6956.211081,
+      "state": "connected"
+    },
+    {
+      "at": 7030.41589,
+      "state": "connected"
+    },
+    {
+      "at": 7031.062258,
+      "state": "closed"
+    },
+    {
+      "at": 7047.333898,
+      "state": "verified"
+    },
+    {
+      "at": 7059.00465,
+      "state": "connected"
+    },
+    {
+      "at": 7081.2148,
+      "state": "connected"
+    },
+    {
+      "at": 7082.253128,
+      "state": "closed"
+    },
+    {
+      "at": 7092.928717,
+      "state": "verified"
+    },
+    {
+      "at": 7106.353398,
+      "state": "connected"
+    },
+    {
+      "at": 7126.270689,
+      "state": "connected"
+    },
+    {
+      "at": 7126.667668,
+      "state": "closed"
+    },
+    {
+      "at": 7138.431017,
+      "state": "verified"
+    },
+    {
+      "at": 7155.013884,
+      "state": "connected"
+    },
+    {
+      "at": 7205.282908,
+      "state": "connected"
+    },
+    {
+      "at": 7206.280807,
+      "state": "closed"
+    },
+    {
+      "at": 7236.573712,
+      "state": "verified"
+    },
+    {
+      "at": 7282.986142,
+      "state": "connected"
+    },
+    {
+      "at": 7436.565018,
+      "state": "connected"
+    },
+    {
+      "at": 7437.812456,
+      "state": "closed"
+    },
+    {
+      "at": 7475.800846,
+      "state": "verified"
+    },
+    {
+      "at": 7500.645629,
+      "state": "connected"
+    },
+    {
+      "at": 7543.609746,
+      "state": "connected"
+    },
+    {
+      "at": 7544.164839,
+      "state": "closed"
+    },
+    {
+      "at": 7566.957626,
+      "state": "verified"
+    },
+    {
+      "at": 7581.721722,
+      "state": "connected"
+    },
+    {
+      "at": 7610.401797,
+      "state": "connected"
+    },
+    {
+      "at": 7610.969097,
+      "state": "closed"
+    },
+    {
+      "at": 7629.417955,
+      "state": "verified"
+    },
+    {
+      "at": 7651.1536,
+      "state": "connected"
+    },
+    {
+      "at": 15995.101279,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16014.850634,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16187.18174,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16359.295019,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16525.007083,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16694.250019,
+      "state": "reconnecting"
+    },
+    {
+      "at": 16862.69401,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17047.467425,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17084.344073,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17255.036367,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17417.679352,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17602.621657,
+      "state": "reconnecting"
+    },
+    {
+      "at": 17789.505378,
+      "state": "closed"
+    }
+  ]
+}

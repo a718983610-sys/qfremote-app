@@ -1,0 +1,56 @@
+TAP version 13
+# {"elapsedMs":60008,"count":3601,"leases":2,"largestGapMs":406.4492279999977}
+# {"elapsedMs":120009,"count":7201,"leases":4,"largestGapMs":406.4492279999977}
+# {"elapsedMs":180008,"count":10801,"leases":6,"largestGapMs":406.4492279999977}
+# {"elapsedMs":240009,"count":14401,"leases":8,"largestGapMs":406.4492279999977}
+# {"elapsedMs":300009,"count":18001,"leases":10,"largestGapMs":406.4492279999977}
+# {"elapsedMs":360010,"count":21601,"leases":12,"largestGapMs":406.4492279999977}
+# {"elapsedMs":420011,"count":25201,"leases":14,"largestGapMs":406.4492279999977}
+# {"elapsedMs":480012,"count":28801,"leases":16,"largestGapMs":406.4492279999977}
+# {"elapsedMs":540011,"count":32401,"leases":18,"largestGapMs":406.4492279999977}
+# {"elapsedMs":600013,"count":36001,"leases":20,"largestGapMs":406.4492279999977}
+# {"elapsedMs":660012,"count":39601,"leases":22,"largestGapMs":406.4492279999977}
+# {"elapsedMs":720012,"count":43201,"leases":24,"largestGapMs":406.4492279999977}
+# {"elapsedMs":780013,"count":46801,"leases":26,"largestGapMs":406.4492279999977}
+# {"elapsedMs":840017,"count":50400,"leases":28,"largestGapMs":406.4492279999977}
+# {"elapsedMs":900017,"count":54001,"leases":30,"largestGapMs":406.4492279999977}
+# {"elapsedMs":960019,"count":57602,"leases":32,"largestGapMs":406.4492279999977}
+# {"elapsedMs":1020019,"count":61202,"leases":34,"largestGapMs":406.4492279999977}
+# {"elapsedMs":1080020,"count":64802,"leases":36,"largestGapMs":531.2939100000076}
+# {"elapsedMs":1140035,"count":68401,"leases":38,"largestGapMs":531.2939100000076}
+# {"elapsedMs":1200036,"count":72003,"leases":40,"largestGapMs":531.2939100000076}
+# {"elapsedMs":1260035,"count":75603,"leases":42,"largestGapMs":531.2939100000076}
+# {"elapsedMs":1320218,"count":79196,"leases":44,"largestGapMs":531.2939100000076}
+# {"elapsedMs":1380219,"count":82813,"leases":46,"largestGapMs":531.2939100000076}
+# Subtest: API key to loopback video, lease renewal, dropped stream and same-node session rollover
+not ok 1 - API key to loopback video, lease renewal, dropped stream and same-node session rollover
+  ---
+  duration_ms: 1420529.349309
+  type: 'test'
+  location: '/workspace/qfremote-video/integrations/qfremote-ai/tests/continuity.test.mjs:10:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    {"ok":false,"code":"QFR_INPUT_UNKNOWN","msg":"操作结果不明，请先核对画面，不要自动重试。","replayed":false}
+    
+    502 !== 202
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 202
+  actual: 502
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///workspace/qfremote-video/integrations/qfremote-ai/tests/continuity.test.mjs:68:16)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1421437.621779

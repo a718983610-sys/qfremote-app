@@ -1,0 +1,82 @@
+[
+  {
+    "label": "baseline-final-a",
+    "tree": "/workspace/qfremote-video-baseline",
+    "head": "b7a1293b572952941ecb17786415091c6a7329dc",
+    "started": 1798703506.89046,
+    "loadStart": [
+      0.80908203125,
+      0.62890625,
+      0.5791015625
+    ],
+    "exitCode": 0,
+    "wallSeconds": 22.625700625998434,
+    "cpuUserSeconds": 11.854848,
+    "cpuSystemSeconds": 4.6920269999999995,
+    "loadEnd": [
+      1.52392578125,
+      0.80078125,
+      0.63720703125
+    ]
+  },
+  {
+    "label": "candidate-final-a",
+    "tree": "/workspace/qfremote-video",
+    "head": "0814dd6a98726ab1b4f28430831a0c46a2fde665",
+    "started": 1798703529.5210006,
+    "loadStart": [
+      1.52392578125,
+      0.80078125,
+      0.63720703125
+    ],
+    "exitCode": 0,
+    "wallSeconds": 16.666492495998682,
+    "cpuUserSeconds": 8.259073,
+    "cpuSystemSeconds": 2.4975379999999996,
+    "loadEnd": [
+      2.5537109375,
+      1.087890625,
+      0.736328125
+    ]
+  },
+  {
+    "label": "baseline-final-b",
+    "tree": "/workspace/qfremote-video-baseline",
+    "head": "b7a1293b572952941ecb17786415091c6a7329dc",
+    "started": 1798703546.19178,
+    "loadStart": [
+      2.5537109375,
+      1.087890625,
+      0.736328125
+    ],
+    "exitCode": 0,
+    "wallSeconds": 15.850126993998856,
+    "cpuUserSeconds": 8.448710000000002,
+    "cpuSystemSeconds": 2.394227,
+    "loadEnd": [
+      2.4677734375,
+      1.1474609375,
+      0.76171875
+    ]
+  },
+  {
+    "label": "candidate-final-b",
+    "tree": "/workspace/qfremote-video",
+    "head": "0814dd6a98726ab1b4f28430831a0c46a2fde665",
+    "started": 1798703562.0475223,
+    "loadStart": [
+      2.4677734375,
+      1.1474609375,
+      0.76171875
+    ],
+    "exitCode": 0,
+    "wallSeconds": 16.87139783999737,
+    "cpuUserSeconds": 8.311644000000001,
+    "cpuSystemSeconds": 2.624547999999999,
+    "loadEnd": [
+      2.13623046875,
+      1.1396484375,
+      0.765625
+    ]
+  }
+]

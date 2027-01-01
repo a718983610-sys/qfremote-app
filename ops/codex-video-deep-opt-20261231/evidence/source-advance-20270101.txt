@@ -1,0 +1,41 @@
+760d0a4c103b51f4e91c1e6b2808ea5b9459c461 fix(W35): confirm the Windows startup setting and preserve explicit opt-outs
+f8db53a69e0e748893e3c3f53afe7e956dc29eb0 test(W12): distinguish bounded list refreshes from automatic confirmation expiry
+f95b1247cf31ceeb326de3b6d1caab2fbdb097ca fix(W11,W12,W28): preserve partial device results, verify local registration and surface failed repairs
+35ee978d4e919b94e17dbcf033bce104a274bd00 test(W09): cover observed install exits and the final service state in the LEA integration suite
+740dae7fd5790396904967428a946551fac6cf88 fix(W09,W10): verify Windows service installation, preserve registration and wait for the real exit
+
+ .github/workflows/bridge-video-regressions.yml |   6 +-
+ server/ext/lea/test/test-lea.js                |  20 +-
+ server/webapp/tests/windows-panel.test.cjs     | 306 +++++++++++++
+ windows/about-preload.js                       |   2 +-
+ windows/about.html                             |  30 +-
+ windows/agent-heal.js                          |  16 +
+ windows/install-system-services.ps1            |  85 +++-
+ windows/lock-preload.js                        |   2 +-
+ windows/lock.html                              | 279 +++++++-----
+ windows/lock.js                                |  58 ++-
+ windows/main.js                                | 608 +++++++++++++------------
+ windows/package.json                           |   1 +
+ windows/privacy-lock/install.ps1               |  71 ++-
+ windows/service-install.js                     | 181 ++++++++
+ windows/syshelper/QFSysHelper.c                |   4 +
+ windows/syshelper/QFSysHelper.exe              | Bin 273272 -> 265619 bytes
+ windows/syshelper/build.sh                     |   2 +-
+ windows/syshelper/gen_whitelist.py             |  17 +
+ windows/syshelper/whitelist.h                  |   2 +-
+ windows/syshelper/whitelist.json               |   6 +-
+ windows/test/account-lifetime.test.cjs         |   2 +-
+ windows/test/auto-launch.test.cjs              | 112 +++++
+ windows/test/d10-settings-test.js              |   4 +-
+ windows/test/ipc-sender-test.js                |   2 +-
+ windows/test/lea-firstinstall-a1-test.js       | 101 ++--
+ windows/test/lea-install-report.ps1            |  65 +++
+ windows/test/lock-modal-dom-test.js            |   8 +-
+ windows/test/mc-midgroup-test.js               |  23 +-
+ windows/test/service-install.test.cjs          | 251 ++++++++++
+ windows/test/test-mode-gates-test.js           |   8 +-
+ windows/test/theme-catalog-sync-test.js        |   3 +-
+ windows/test/update-lea-backfill-test.js       | 119 ++---
+ windows/toolbar-preload.js                     |   2 +-
+ windows/toolbar.html                           |  35 +-
+ 34 files changed, 1850 insertions(+), 581 deletions(-)

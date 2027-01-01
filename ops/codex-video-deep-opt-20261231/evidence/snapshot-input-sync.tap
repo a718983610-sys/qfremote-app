@@ -1,0 +1,17 @@
+TAP version 13
+# {"actualHost":false,"actualCodec":true,"actualUi":false,"tree":"/workspace/qfremote-video-reproduce-final","head":"47200a0cf8cef46c6371bda13e9f289c7878985e","size":[1280,720],"source":"same valid JPEG base and alternating 32x32 deltas; q95 composition, no quality/scale change","wallMs":13720.420689,"cpu":{"user":2987694,"system":1129962},"memoryStart":{"rss":113684480,"heapTotal":97525760,"heapUsed":52612880,"external":6919015,"arrayBuffers":3932672},"memoryEnd":{"rss":281358336,"heapTotal":162852864,"heapUsed":59846472,"external":19262103,"arrayBuffers":16275722},"maxRssKiB":276608,"inputQueueToResponseMs":{"n":20,"p50":115.2495799999997,"p95":433.8527720000002,"p99":519.0475759999999,"max":519.0475759999999},"snapshotMs":{"n":20,"p50":115.26459199999954,"p95":433.8811139999998,"p99":519.260632,"max":519.260632}}
+# Subtest: snapshot encoder contention with independently authorized keyboard dispatch
+ok 1 - snapshot encoder contention with independently authorized keyboard dispatch
+  ---
+  duration_ms: 15179.57402
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 15772.171304

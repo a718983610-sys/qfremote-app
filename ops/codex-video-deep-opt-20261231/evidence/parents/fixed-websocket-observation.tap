@@ -1,0 +1,46 @@
+TAP version 13
+# Subtest: missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes
+ok 1 - missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes
+  ---
+  duration_ms: 73.36751
+  type: 'test'
+  ...
+# Subtest: cold concurrent commands coalesce inventory, status is fresh and an offline result never sticks
+ok 2 - cold concurrent commands coalesce inventory, status is fresh and an offline result never sticks
+  ---
+  duration_ms: 12.873072
+  type: 'test'
+  ...
+# Subtest: a stalled inventory on a healthy connection reports unknown promptly and cannot claim online
+ok 3 - a stalled inventory on a healthy connection reports unknown promptly and cannot claim online
+  ---
+  duration_ms: 18.849066
+  type: 'test'
+  ...
+# Subtest: lost socket resolves outstanding commands as uncertain and reconnects with clean inventory
+ok 4 - lost socket resolves outstanding commands as uncertain and reconnects with clean inventory
+  ---
+  duration_ms: 825.712276
+  type: 'test'
+  ...
+# Subtest: missed pongs remain diagnostic, actual commands continue and explicit stop retires timers
+ok 5 - missed pongs remain diagnostic, actual commands continue and explicit stop retires timers
+  ---
+  duration_ms: 9.355336
+  type: 'test'
+  ...
+# Subtest: a key invalidated while reconnecting cannot send when the socket becomes ready
+ok 6 - a key invalidated while reconnecting cannot send when the socket becomes ready
+  ---
+  duration_ms: 17.514037
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1819.631424

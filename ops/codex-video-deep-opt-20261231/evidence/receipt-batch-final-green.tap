@@ -1,0 +1,239 @@
+TAP version 13
+# {"latestCompleteMs":{"median":0.05862899999999627,"p95":0.2626359999999863,"n":31,"fail":0},"receiptMs":{"median":0.09967000000000326,"p95":5.150936999999999,"n":31,"fail":0},"batch8Ms":{"median":0.445632000000046,"p95":5.566041999999982,"n":11,"fail":0},"recoverMs":{"median":0.0007410000000049877,"p95":0.03883899999999585,"n":31,"fail":0}}
+# Subtest: a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+ok 1 - a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+  ---
+  duration_ms: 11.158396
+  type: 'test'
+  ...
+# Subtest: rectangles compose by coordinate and a narrow strip never becomes the picture
+ok 2 - rectangles compose by coordinate and a narrow strip never becomes the picture
+  ---
+  duration_ms: 8.315759
+  type: 'test'
+  ...
+# Subtest: pointer mapping respects client scale and a second display
+ok 3 - pointer mapping respects client scale and a second display
+  ---
+  duration_ms: 2.598889
+  type: 'test'
+  ...
+# Subtest: ordinary control stays on the snapshot path and cannot open the fast lane
+ok 4 - ordinary control stays on the snapshot path and cannot open the fast lane
+  ---
+  duration_ms: 16.84707
+  type: 'test'
+  ...
+# Subtest: a tile without a readable SOF stays on the legacy full-frame path
+ok 5 - a tile without a readable SOF stays on the legacy full-frame path
+  ---
+  duration_ms: 4.521478
+  type: 'test'
+  ...
+# Subtest: a forged receipt is not success, and disconnect releases keys without replay
+ok 6 - a forged receipt is not success, and disconnect releases keys without replay
+  ---
+  duration_ms: 3.470172
+  type: 'test'
+  ...
+# Subtest: pro fast lane gives a receipt, then expiry drops it and releases keys
+ok 7 - pro fast lane gives a receipt, then expiry drops it and releases keys
+  ---
+  duration_ms: 8.685847
+  type: 'test'
+  ...
+# Subtest: guides follow the live entitlement and the two gate files stay identical
+ok 8 - guides follow the live entitlement and the two gate files stay identical
+  ---
+  duration_ms: 7.08276
+  type: 'test'
+  ...
+# Subtest: ordinary routes refuse a strip immediately and cannot open the fast lane
+ok 9 - ordinary routes refuse a strip immediately and cannot open the fast lane
+  ---
+  duration_ms: 43.572136
+  type: 'test'
+  ...
+# Subtest: a valid pro ticket opens the fast lane and expiry releases keys
+ok 10 - a valid pro ticket opens the fast lane and expiry releases keys
+  ---
+  duration_ms: 25.822918
+  type: 'test'
+  ...
+# Subtest: fast lane timings are measured locally and do not invent a device speedup
+ok 11 - fast lane timings are measured locally and do not invent a device speedup
+  ---
+  duration_ms: 48.029118
+  type: 'test'
+  ...
+# Subtest: production host receipt is not a transport accept
+ok 12 - production host receipt is not a transport accept
+  ---
+  duration_ms: 364.120977
+  type: 'test'
+  ...
+# Subtest: fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+ok 13 - fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+  ---
+  duration_ms: 57.177377
+  type: 'test'
+  ...
+# Subtest: stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+ok 14 - stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+  ---
+  duration_ms: 30.83804
+  type: 'test'
+  ...
+# Subtest: real signed authority file binds API key and exact bridge token, then revoke stops lane
+ok 15 - real signed authority file binds API key and exact bridge token, then revoke stops lane
+  ---
+  duration_ms: 340.844635
+  type: 'test'
+  ...
+# Subtest: an accepted batch without host execution evidence cannot report aggregate hostReceipt or effectVerified
+ok 16 - an accepted batch without host execution evidence cannot report aggregate hostReceipt or effectVerified
+  ---
+  duration_ms: 14.463724
+  type: 'test'
+  ...
+# Subtest: missing numbered receipts do not hold later ordered batch writes behind an observation promise
+ok 17 - missing numbered receipts do not hold later ordered batch writes behind an observation promise
+  ---
+  duration_ms: 26.241774
+  type: 'test'
+  ...
+# Subtest: a known independent host rejection still stops later batch actions
+ok 18 - a known independent host rejection still stops later batch actions
+  ---
+  duration_ms: 1.684971
+  type: 'test'
+  ...
+# Subtest: the authenticated HTTP batch endpoint returns 202 and never labels numbered transport accepts executed
+ok 19 - the authenticated HTTP batch endpoint returns 202 and never labels numbered transport accepts executed
+  ---
+  duration_ms: 73.898541
+  type: 'test'
+  ...
+# Subtest: watchdog reports age while retaining complete pixels and accepting the next ordered delta
+ok 20 - watchdog reports age while retaining complete pixels and accepting the next ordered delta
+  ---
+  duration_ms: 6.288243
+  type: 'test'
+  ...
+# Subtest: duplicate and missing tile sequence cannot promote an old composite
+ok 21 - duplicate and missing tile sequence cannot promote an old composite
+  ---
+  duration_ms: 0.851884
+  type: 'test'
+  ...
+# Subtest: undersized and out-of-bounds tiles cannot be full frames
+ok 22 - undersized and out-of-bounds tiles cannot be full frames
+  ---
+  duration_ms: 0.281425
+  type: 'test'
+  ...
+# Subtest: resolution change invalidates old sequence history
+ok 23 - resolution change invalidates old sequence history
+  ---
+  duration_ms: 0.712805
+  type: 'test'
+  ...
+# Subtest: keyframe request does not let a delta refresh an old base
+ok 24 - keyframe request does not let a delta refresh an old base
+  ---
+  duration_ms: 0.948951
+  type: 'test'
+  ...
+# Subtest: expiring entitlement releases held input on next frame without another client request
+ok 25 - expiring entitlement releases held input on next frame without another client request
+  ---
+  duration_ms: 2.574693
+  type: 'test'
+  ...
+# Subtest: user takeover blocks all remote input and releases held keys
+ok 26 - user takeover blocks all remote input and releases held keys
+  ---
+  duration_ms: 1.088472
+  type: 'test'
+  ...
+# Subtest: operation ID cannot execute twice
+ok 27 - operation ID cannot execute twice
+  ---
+  duration_ms: 1.704
+  type: 'test'
+  ...
+# Subtest: host operation is sent on exactly one transport
+ok 28 - host operation is sent on exactly one transport
+  ---
+  duration_ms: 1.973116
+  type: 'test'
+  ...
+# Subtest: bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+ok 29 - bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+  ---
+  duration_ms: 19.73258
+  type: 'test'
+  ...
+# Subtest: bridge sends only the numbered host operation, not a second legacy click
+ok 30 - bridge sends only the numbered host operation, not a second legacy click
+  ---
+  duration_ms: 0.966167
+  type: 'test'
+  ...
+# Subtest: ordinary snapshot never labels a cached full JPEG current after a changed delta
+ok 31 - ordinary snapshot never labels a cached full JPEG current after a changed delta
+  ---
+  duration_ms: 1.822739
+  type: 'test'
+  ...
+# Subtest: a batch must not interleave with another request while waiting for host receipt
+ok 32 - a batch must not interleave with another request while waiting for host receipt
+  ---
+  duration_ms: 26.229696
+  type: 'test'
+  ...
+# Subtest: a numbered host receipt must explicitly identify the host
+ok 33 - a numbered host receipt must explicitly identify the host
+  ---
+  duration_ms: 0.380524
+  type: 'test'
+  ...
+# Subtest: watchdog detects missing initial frame and requests keyframe recovery
+ok 34 - watchdog detects missing initial frame and requests keyframe recovery
+  ---
+  duration_ms: 0.29881
+  type: 'test'
+  ...
+# Subtest: signed authority rejects wrong tuples and tampering while observation age remains diagnostic
+ok 35 - signed authority rejects wrong tuples and tampering while observation age remains diagnostic
+  ---
+  duration_ms: 1.887927
+  type: 'test'
+  ...
+# Subtest: batch timeout after first receipt does not report success or execute second action
+ok 36 - batch timeout after first receipt does not report success or execute second action
+  ---
+  duration_ms: 20.717945
+  type: 'test'
+  ...
+# Subtest: disconnect releases a held pointer button as well as keys
+ok 37 - disconnect releases a held pointer button as well as keys
+  ---
+  duration_ms: 0.962452
+  type: 'test'
+  ...
+# Subtest: client supplied display cannot expand trusted screen bounds
+ok 38 - client supplied display cannot expand trusted screen bounds
+  ---
+  duration_ms: 1.923871
+  type: 'test'
+  ...
+1..38
+# tests 38
+# suites 0
+# pass 38
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2129.672003

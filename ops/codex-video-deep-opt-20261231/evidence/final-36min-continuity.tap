@@ -1,0 +1,23 @@
+TAP version 13
+# {"elapsedMs":60004,"count":3599,"leases":2,"largestGapMs":625.7429860000047,"streamBytes":5809770,"rssBytes":168886272,"heapUsedBytes":45937032,"cpuUserUs":14961205,"cpuSystemUs":3167722}
+# {"elapsedMs":120003,"count":7199,"leases":4,"largestGapMs":644.2622569999949,"streamBytes":11616570,"rssBytes":162664448,"heapUsedBytes":34663392,"cpuUserUs":27016220,"cpuSystemUs":5298113}
+# {"elapsedMs":180002,"count":10799,"leases":6,"largestGapMs":644.2622569999949,"streamBytes":17424174,"rssBytes":163246080,"heapUsedBytes":23301872,"cpuUserUs":37141267,"cpuSystemUs":6798378}
+# {"elapsedMs":240003,"count":14398,"leases":8,"largestGapMs":644.2622569999949,"streamBytes":23232958,"rssBytes":167456768,"heapUsedBytes":26849088,"cpuUserUs":47837259,"cpuSystemUs":8536695}
+# {"elapsedMs":300004,"count":17999,"leases":10,"largestGapMs":644.2622569999949,"streamBytes":29044974,"rssBytes":165765120,"heapUsedBytes":27818032,"cpuUserUs":56643163,"cpuSystemUs":10066774}
+# {"elapsedMs":360003,"count":21599,"leases":12,"largestGapMs":644.2622569999949,"streamBytes":34855374,"rssBytes":166907904,"heapUsedBytes":27220816,"cpuUserUs":66111687,"cpuSystemUs":11703233}
+# {"elapsedMs":420003,"count":25199,"leases":14,"largestGapMs":644.2622569999949,"streamBytes":40665774,"rssBytes":167587840,"heapUsedBytes":26857584,"cpuUserUs":76265776,"cpuSystemUs":13172872}
+# {"elapsedMs":480003,"count":28799,"leases":16,"largestGapMs":644.2622569999949,"streamBytes":46476174,"rssBytes":168312832,"heapUsedBytes":30934616,"cpuUserUs":83927671,"cpuSystemUs":14519667}
+# {"elapsedMs":540003,"count":32399,"leases":18,"largestGapMs":644.2622569999949,"streamBytes":52286574,"rssBytes":170307584,"heapUsedBytes":38143968,"cpuUserUs":95510663,"cpuSystemUs":16530296}
+# {"elapsedMs":600034,"count":35998,"leases":20,"largestGapMs":644.2622569999949,"streamBytes":58095358,"rssBytes":169263104,"heapUsedBytes":40968720,"cpuUserUs":105261025,"cpuSystemUs":18349371}
+# {"elapsedMs":660034,"count":39601,"leases":22,"largestGapMs":644.2622569999949,"streamBytes":63910602,"rssBytes":194404352,"heapUsedBytes":31606496,"cpuUserUs":114560515,"cpuSystemUs":20438135}
+# {"elapsedMs":720042,"count":43199,"leases":24,"largestGapMs":644.2622569999949,"streamBytes":69717774,"rssBytes":203100160,"heapUsedBytes":30367912,"cpuUserUs":123318228,"cpuSystemUs":22484147}
+# {"elapsedMs":780038,"count":46800,"leases":26,"largestGapMs":737.4151649998967,"streamBytes":75529786,"rssBytes":241242112,"heapUsedBytes":85268976,"cpuUserUs":132430813,"cpuSystemUs":24715338}
+# {"elapsedMs":840059,"count":50399,"leases":28,"largestGapMs":737.4151649998967,"streamBytes":81338574,"rssBytes":241491968,"heapUsedBytes":75498720,"cpuUserUs":143855048,"cpuSystemUs":26751843}
+# {"elapsedMs":900057,"count":54002,"leases":30,"largestGapMs":788.7634649999673,"streamBytes":87153814,"rssBytes":124100608,"heapUsedBytes":18718192,"cpuUserUs":157237610,"cpuSystemUs":29122757}
+# {"elapsedMs":960058,"count":57602,"leases":32,"largestGapMs":788.7634649999673,"streamBytes":92964214,"rssBytes":139436032,"heapUsedBytes":32546168,"cpuUserUs":168630965,"cpuSystemUs":31298170}
+# {"elapsedMs":1020076,"count":61201,"leases":34,"largestGapMs":788.7634649999673,"streamBytes":98773002,"rssBytes":171941888,"heapUsedBytes":58784408,"cpuUserUs":183350241,"cpuSystemUs":33649606}
+# {"elapsedMs":1080075,"count":64803,"leases":36,"largestGapMs":788.7634649999673,"streamBytes":104586630,"rssBytes":133685248,"heapUsedBytes":16029496,"cpuUserUs":197242754,"cpuSystemUs":35947605}
+# {"elapsedMs":1140074,"count":68403,"leases":38,"largestGapMs":788.7634649999673,"streamBytes":110397030,"rssBytes":146956288,"heapUsedBytes":26352440,"cpuUserUs":206108766,"cpuSystemUs":37827856}
+# {"elapsedMs":1200075,"count":72003,"leases":40,"largestGapMs":788.7634649999673,"streamBytes":116207430,"rssBytes":147460096,"heapUsedBytes":26532720,"cpuUserUs":216120856,"cpuSystemUs":39857943}
+# {"elapsedMs":1260075,"count":75603,"leases":42,"largestGapMs":788.7634649999673,"streamBytes":122017830,"rssBytes":162496512,"heapUsedBytes":23754616,"cpuUserUs":223356006,"cpuSystemUs":41714960}
+# {"elapsedMs":1320075,"count":79203,"leases":44,"largestGapMs":788.7634649999673,"streamBytes":127828230,"rssBytes":170487808,"heapUsedBytes":23978224,"cpuUserUs":231860393,"cpuSystemUs":43332720}

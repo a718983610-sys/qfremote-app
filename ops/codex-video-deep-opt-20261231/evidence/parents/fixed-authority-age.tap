@@ -1,0 +1,16 @@
+TAP version 13
+# Subtest: a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment
+ok 1 - a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment
+  ---
+  duration_ms: 15.746759
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 207.514656

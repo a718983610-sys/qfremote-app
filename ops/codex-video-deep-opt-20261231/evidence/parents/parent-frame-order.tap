@@ -1,0 +1,56 @@
+TAP version 13
+# Subtest: late pictures cannot rewind the display (rect refs true)
+not ok 1 - late pictures cannot rewind the display (rect refs true)
+  ---
+  duration_ms: 195.793819
+  type: 'test'
+  location: '/workspace/qfremote-video-reproduce-worker-final/integrations/qfremote-ai/tests/qfr-task-repro-0.mjs:6:38'
+  failureType: 'testCodeFailure'
+  error: |-
+    old picture must trigger resubscription instead of being painted
+    
+    4 !== 6
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 6
+  actual: 4
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///workspace/qfremote-video-reproduce-worker-final/integrations/qfremote-ai/tests/qfr-task-repro-0.mjs:19:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# Subtest: late pictures cannot rewind the display (rect refs false)
+not ok 2 - late pictures cannot rewind the display (rect refs false)
+  ---
+  duration_ms: 221.846578
+  type: 'test'
+  location: '/workspace/qfremote-video-reproduce-worker-final/integrations/qfremote-ai/tests/qfr-task-repro-0.mjs:6:38'
+  failureType: 'testCodeFailure'
+  error: |-
+    old picture must trigger resubscription instead of being painted
+    
+    4 !== 6
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: 6
+  actual: 4
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (file:///workspace/qfremote-video-reproduce-worker-final/integrations/qfremote-ai/tests/qfr-task-repro-0.mjs:19:12)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async Test.processPendingSubtests (node:internal/test_runner/test:974:7)
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 0
+# fail 2
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 585.282208

@@ -1,0 +1,18 @@
+{
+  "startedUtc": "2026-12-31T07:07:36.511462+00:00",
+  "head": "f5b8565f54d0c517861c3c74ac6faaaf14e3ee55",
+  "files": {
+    "server/assistbridge/src/bridge.js": "2a2eefaf497cfbd8acf05830408805ad77f9ab7c05110a6d1f6068f6a6aa2687",
+    "server/assistbridge/src/kvm.js": "008a7a8c90fce82b615886690285c55e8d54deafd6920aaeae845d7e1cb535b0",
+    "server/assistbridge/src/frame-plane.js": "a3da6a22abf15f26c628bd199863a9082a005a6a9f0605733fab2715c0eae505",
+    "server/assistbridge/src/fast-session.js": "149d27898c03fea682486096674375f6b2d49e58442a9e9436233d57e9314094",
+    "server/assistbridge/src/ai-fast-routes.js": "07c47bf238edf4171085af91b9e30eefe0d1f009561048ef863baec55e753a27",
+    "integrations/qfremote-ai/sdk.js": "fdf6da0efaa77f611b1f93c4ee0442730c1daf3da0c600d55221f5eb5d8bc314",
+    "integrations/qfremote-ai/tests/continuity.test.mjs": "235927a536cbae22e8cea9f7f3962123c7e6fcf544a5d8a14a0cd11add9fa834"
+  },
+  "actualHost": false,
+  "durationMs": 2160000,
+  "exitCode": 0,
+  "elapsedSeconds": 2161.245294327997,
+  "finishedUtc": "2026-12-31T07:43:37.762885+00:00"
+}

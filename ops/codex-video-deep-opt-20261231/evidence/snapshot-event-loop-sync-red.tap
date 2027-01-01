@@ -1,0 +1,34 @@
+TAP version 13
+# Subtest: valid large delta snapshots compose without monopolizing the authorized input event loop
+not ok 1 - valid large delta snapshots compose without monopolizing the authorized input event loop
+  ---
+  duration_ms: 1735.92608
+  type: 'test'
+  location: '/workspace/qfremote-video/server/assistbridge/tests/snapshot-event-loop.test.cjs:6:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    snapshot composition must yield the control event loop
+    
+    false !== true
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected: true
+  actual: false
+  operator: 'strictEqual'
+  stack: |-
+    TestContext.<anonymous> (/workspace/qfremote-video/server/assistbridge/tests/snapshot-event-loop.test.cjs:19:9)
+    process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+    async Test.run (node:internal/test_runner/test:1409:7)
+    async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3)
+  ...
+# {"actualHost":false,"validJpeg":true,"inputMs":5.266793000000007,"snapshotMs":1227.040196,"pendingAtInput":false,"stillComposing":false}
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2135.810998

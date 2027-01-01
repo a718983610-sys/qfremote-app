@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: a small valid desktop JPEG is diagnostic and does not veto authorized input
+ok 1 - a small valid desktop JPEG is diagnostic and does not veto authorized input
+  ---
+  duration_ms: 114.472832
+  type: 'test'
+  ...
+# Subtest: explicit host input lock and user control switch remain enforced
+ok 2 - explicit host input lock and user control switch remain enforced
+  ---
+  duration_ms: 7.549282
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 334.187132

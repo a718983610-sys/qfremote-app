@@ -129,6 +129,16 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
     }
   })().catch(e=>{error=e;});
   const phase=performance.now();
+  const resources=[];
+  function resourceSample(){
+    const memory=process.memoryUsage(),cpu=process.cpuUsage();
+    const row={elapsedMs:performance.now()-phase,pid:process.pid,
+      scope:'actual HD test worker containing Bridge and SDK; not a native host',
+      rssBytes:memory.rss,heapUsedBytes:memory.heapUsed,externalBytes:memory.external,
+      cpuUserUs:cpu.user,cpuSystemUs:cpu.system};
+    resources.push(row);return row;
+  }
+  resourceSample();
   let attempted=0,timer,finished=false,lastSession;
   function countEnds(session) {
     for (const [code,n] of Object.entries(session?.fastMetrics?.streamEnds || {})) {
@@ -147,7 +157,7 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
     timer=setTimeout(produce,Math.max(0,phase+(++attempted)*1000/fps-performance.now()));
   }
   const tick=setInterval(()=>b._tick(),1000);
-  const progress=setInterval(()=>console.log(JSON.stringify({elapsed:performance.now()-phase,...metrics})),60000);
+  const progress=setInterval(()=>console.log(JSON.stringify({elapsed:performance.now()-phase,...metrics,resource:resourceSample()})),60000);
   const drop=setTimeout(()=>b.session?.fastStreamEnd?.('WRITE_FAILED'),Math.min(2500,duration/3));
   // Delay signed status publication after the short-lived ticket expires.
   // A legitimate suspension must recover without waiting for the 30m rollover.
@@ -196,12 +206,13 @@ test('1920x1080 JPEG '+(keyInterval===1?'full screen':'changing 160x120 region')
     await client.close();await watch;
   }
   if(error)throw error;
+  resourceSample();
   const elapsed=performance.now()-phase;
   timing.sort((a,b)=>a-b);
   const q=p=>timing[Math.ceil(timing.length*p)-1];
   console.log(JSON.stringify({...metrics,attempted,elapsed,fpsReceived:metrics.frames*1000/elapsed,
     scheduledFps:(metrics.frames-metrics.bootstrapFrames)*1000/elapsed,
-    Mbps:metrics.streamBytes*8/elapsed/1000,p50Ms:q(.5),p95Ms:q(.95),p99Ms:q(.99),maxMs:q(1),manualClose:b.session===null}));
+    Mbps:metrics.streamBytes*8/elapsed/1000,p50Ms:q(.5),p95Ms:q(.95),p99Ms:q(.99),maxMs:q(1),manualClose:b.session===null,resources}));
   assert.equal(metrics.inputSamples,metrics.submitted);
   if (metrics.stalls) {
     assert.ok(metrics.streams>=2+metrics.stalls, 'stalled publisher must trigger an independent fresh subscription');

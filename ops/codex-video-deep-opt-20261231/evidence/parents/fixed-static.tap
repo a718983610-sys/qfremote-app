@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: identical host packets do not advance conditional snapshot sequence or spend another quota unit
+ok 1 - identical host packets do not advance conditional snapshot sequence or spend another quota unit
+  ---
+  duration_ms: 623.828577
+  type: 'test'
+  ...
+# Subtest: identical static images keep the transport alive without pretending to deliver new pictures
+ok 2 - identical static images keep the transport alive without pretending to deliver new pictures
+  ---
+  duration_ms: 121.736702
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1554.100617

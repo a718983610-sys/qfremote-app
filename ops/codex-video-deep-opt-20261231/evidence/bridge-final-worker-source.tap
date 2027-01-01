@@ -1,0 +1,1813 @@
+TAP version 13
+# Subtest: eight synchronous HTTP inputs on a static desktop need no visual feedback or leaked timers
+ok 1 - eight synchronous HTTP inputs on a static desktop need no visual feedback or leaked timers
+  ---
+  duration_ms: 241.271288
+  type: 'test'
+  ...
+# 8 route calls, synthetic socket, no visual feedback: 99.4 ms
+# Subtest: open reuses only the fresh same-session full frame and telemetry remains truthful
+ok 2 - open reuses only the fresh same-session full frame and telemetry remains truthful
+  ---
+  duration_ms: 79.712435
+  type: 'test'
+  ...
+# Subtest: unverified RTT and a stale desktop do not kill authenticated input or lease renewal
+ok 3 - unverified RTT and a stale desktop do not kill authenticated input or lease renewal
+  ---
+  duration_ms: 101.572581
+  type: 'test'
+  ...
+# Subtest: snapshot input touches idle only after a successful write, sends key-up and never replays
+ok 4 - snapshot input touches idle only after a successful write, sends key-up and never replays
+  ---
+  duration_ms: 79.512515
+  type: 'test'
+  ...
+# Subtest: a same-session key shares the fast queue and explicit takeover still cancels input
+ok 5 - a same-session key shares the fast queue and explicit takeover still cancels input
+  ---
+  duration_ms: 170.000063
+  type: 'test'
+  ...
+# Subtest: video rate changes serialize, coalesce, reset to ordinary, and do not claim host FPS
+ok 6 - video rate changes serialize, coalesce, reset to ordinary, and do not claim host FPS
+  ---
+  duration_ms: 13.388699
+  type: 'test'
+  ...
+# Subtest: HTTP /ai/op returns 202 for legacy transport acceptance and never reports a fabricated ACK
+ok 7 - HTTP /ai/op returns 202 for legacy transport acceptance and never reports a fabricated ACK
+  ---
+  duration_ms: 207.810236
+  type: 'test'
+  ...
+# Subtest: Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and never replay
+ok 8 - Pro asynchronous HTTP writes stay ordered, ACKs may arrive in reverse and never replay
+  ---
+  duration_ms: 163.776736
+  type: 'test'
+  ...
+# Subtest: missing asynchronous ACK leaves the outstanding press under user control and keeps the session usable
+ok 9 - missing asynchronous ACK leaves the outstanding press under user control and keeps the session usable
+  ---
+  duration_ms: 255.139156
+  type: 'test'
+  ...
+# Subtest: lost input permission query is retried read-only and a lock reply or close disarms the timer
+ok 10 - lost input permission query is retried read-only and a lock reply or close disarms the timer
+  ---
+  duration_ms: 603.082237
+  type: 'test'
+  ...
+# Subtest: a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment
+ok 11 - a signed exact binding is not revoked by publisher age or a backward wall-clock adjustment
+  ---
+  duration_ms: 41.860886
+  type: 'test'
+  ...
+# Subtest: persistent stream backpressure requests a lower source rate while authorized input remains usable
+ok 12 - persistent stream backpressure requests a lower source rate while authorized input remains usable
+  ---
+  duration_ms: 710.746169
+  type: 'test'
+  ...
+# Subtest: all verified and acknowledged receipts confirm, with a newer current frame sequence
+ok 13 - all verified and acknowledged receipts confirm, with a newer current frame sequence
+  ---
+  duration_ms: 3.280148
+  type: 'test'
+  ...
+# Subtest: sent commands and executed-without-receipt never confirm
+ok 14 - sent commands and executed-without-receipt never confirm
+  ---
+  duration_ms: 3.588104
+  type: 'test'
+  ...
+# Subtest: onError stop refuses the rest; continue keeps going and reports partial
+ok 15 - onError stop refuses the rest; continue keeps going and reports partial
+  ---
+  duration_ms: 0.592347
+  type: 'test'
+  ...
+# Subtest: batch waits for the explicit frame precondition before the first action
+ok 16 - batch waits for the explicit frame precondition before the first action
+  ---
+  duration_ms: 10.853124
+  type: 'test'
+  ...
+# Subtest: a precondition that never becomes true times out without executing anything
+ok 17 - a precondition that never becomes true times out without executing anything
+  ---
+  duration_ms: 1.808899
+  type: 'test'
+  ...
+# Subtest: cancellation stops the remainder, marks the in-flight result and requests release
+ok 18 - cancellation stops the remainder, marks the in-flight result and requests release
+  ---
+  duration_ms: 2.915708
+  type: 'test'
+  ...
+# Subtest: overall deadline marks unstarted actions TIMEOUT and reports timeout, not success
+ok 19 - overall deadline marks unstarted actions TIMEOUT and reports timeout, not success
+  ---
+  duration_ms: 1.089233
+  type: 'test'
+  ...
+# Subtest: expired actions are refused before execution and cannot confirm a batch
+ok 20 - expired actions are refused before execution and cannot confirm a batch
+  ---
+  duration_ms: 0.379132
+  type: 'test'
+  ...
+# Subtest: frameSeqAfter is withheld for stale, older, or missing frames
+ok 21 - frameSeqAfter is withheld for stale, older, or missing frames
+  ---
+  duration_ms: 0.24994
+  type: 'test'
+  ...
+# Subtest: ordinary fast and expired entitlements are denied before any action
+ok 22 - ordinary fast and expired entitlements are denied before any action
+  ---
+  duration_ms: 0.251523
+  type: 'test'
+  ...
+# Subtest: the whole batch is validated before the first action
+ok 23 - the whole batch is validated before the first action
+  ---
+  duration_ms: 0.846093
+  type: 'test'
+  ...
+# Subtest: a second run of the same active batch is refused, and completes once
+ok 24 - a second run of the same active batch is refused, and completes once
+  ---
+  duration_ms: 3.103807
+  type: 'test'
+  ...
+# Subtest: lightweight ack does not consume an agent run and unblocks opening
+ok 25 - lightweight ack does not consume an agent run and unblocks opening
+  ---
+  duration_ms: 83.451615
+  type: 'test'
+  ...
+# Subtest: open refuses a missing token, a bad node, another device, and a non-whitelist node
+ok 26 - open refuses a missing token, a bad node, another device, and a non-whitelist node
+  ---
+  duration_ms: 133.200828
+  type: 'test'
+  ...
+# Subtest: expired, revoked, and wrong-role tokens cannot open or widen privilege
+ok 27 - expired, revoked, and wrong-role tokens cannot open or widen privilege
+  ---
+  duration_ms: 25.771533
+  type: 'test'
+  ...
+# Subtest: manual is delivered with the secret once and the manual does not contain it
+ok 28 - manual is delivered with the secret once and the manual does not contain it
+  ---
+  duration_ms: 8.208942
+  type: 'test'
+  ...
+# Subtest: explicit disconnect and revocation do not reconnect; a network drop stays on the same device
+ok 29 - explicit disconnect and revocation do not reconnect; a network drop stays on the same device
+  ---
+  duration_ms: 3.106482
+  type: 'test'
+  ...
+# Subtest: backend stream keeps per-segment integrity and the browser stays auxiliary
+ok 30 - backend stream keeps per-segment integrity and the browser stays auxiliary
+  ---
+  duration_ms: 19.799315
+  type: 'test'
+  ...
+# Subtest: per-key text and file frames reach the real send only after the integrity check
+ok 31 - per-key text and file frames reach the real send only after the integrity check
+  ---
+  duration_ms: 60.068175
+  type: 'test'
+  ...
+# Subtest: clipboard GET returns length and hash, never the body
+ok 32 - clipboard GET returns length and hash, never the body
+  ---
+  duration_ms: 40.306638
+  type: 'test'
+  ...
+# Subtest: health beat records freeze and silent permission loss without changing session duration
+ok 33 - health beat records freeze and silent permission loss without changing session duration
+  ---
+  duration_ms: 46.844504
+  type: 'test'
+  ...
+# Subtest: issued-token migration stays bound after reload and a failed write does not open
+ok 34 - issued-token migration stays bound after reload and a failed write does not open
+  ---
+  duration_ms: 95.378315
+  type: 'test'
+  ...
+# Subtest: bridge.js closure is complete and the deploy doc names each one
+ok 35 - bridge.js closure is complete and the deploy doc names each one
+  ---
+  duration_ms: 50.787846
+  type: 'test'
+  ...
+# Subtest: opening failures are classified, bounded and leave no opening placeholder behind
+ok 36 - opening failures are classified, bounded and leave no opening placeholder behind
+  ---
+  duration_ms: 368.023462
+  type: 'test'
+  ...
+# Subtest: orphan cleanup is allowed only by its own token/owner or after a server-side expiry; active sessions cannot be taken over
+ok 37 - orphan cleanup is allowed only by its own token/owner or after a server-side expiry; active sessions cannot be taken over
+  ---
+  duration_ms: 31.314766
+  type: 'test'
+  ...
+# Subtest: authority age is diagnostic, unreadable files get a short grace, and omission or bad signature revoke
+ok 38 - authority age is diagnostic, unreadable files get a short grace, and omission or bad signature revoke
+  ---
+  duration_ms: 92.450102
+  type: 'test'
+  ...
+# Subtest: receipt classification stays distinct: executed is the only success, timeouts are not host ACKs
+ok 39 - receipt classification stays distinct: executed is the only success, timeouts are not host ACKs
+  ---
+  duration_ms: 29.928512
+  type: 'test'
+  ...
+# Subtest: a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline
+ok 40 - a busy snapshot queue answers fast, and a wedged shared refresh has its own deadline
+  ---
+  duration_ms: 79.394239
+  type: 'test'
+  ...
+# Subtest: fast stream resumes after an app-switch socket loss and requests a fresh keyframe
+ok 41 - fast stream resumes after an app-switch socket loss and requests a fresh keyframe
+  ---
+  duration_ms: 24.998848
+  type: 'test'
+  ...
+# Subtest: 2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable
+ok 42 - 2026-12-25 default-open: opening auto-ACKs, whitelist and recovery gates are opt-in, settings default usable
+  ---
+  duration_ms: 84.810954
+  type: 'test'
+  ...
+# Subtest: 2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation
+ok 43 - 2026-12-25 default-open authority is advisory for stale/unreadable/reissued keys, but a fresh omission is still revocation
+  ---
+  duration_ms: 49.380111
+  type: 'test'
+  ...
+# Subtest: missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever
+ok 44 - missing authority keeps a recently verified Pro lane through bounded grace, but never opens a new lane forever
+  ---
+  duration_ms: 2738.083375
+  type: 'test'
+  ...
+# Subtest: backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe
+ok 45 - backpressure drops old frames, resets a stalled stream and a returning/new GET resumes with a fresh keyframe
+  ---
+  duration_ms: 431.840841
+  type: 'test'
+  ...
+# Subtest: host cursor shape and hidden updates travel independently without inventing host coordinates or picture frames
+ok 46 - host cursor shape and hidden updates travel independently without inventing host coordinates or picture frames
+  ---
+  duration_ms: 2.697146
+  type: 'test'
+  ...
+# Subtest: ordinary, expired, revoked, and forged tickets are not a fast open
+ok 47 - ordinary, expired, revoked, and forged tickets are not a fast open
+  ---
+  duration_ms: 3.589016
+  type: 'test'
+  ...
+# Subtest: a valid Pro ticket can open fast, but snapshot transport and a missing host receipt are not success
+ok 48 - a valid Pro ticket can open fast, but snapshot transport and a missing host receipt are not success
+  ---
+  duration_ms: 2.151427
+  type: 'test'
+  ...
+# Subtest: ordinary snapshot does not arm the 200ms host wait, and fast without a receipt is timeout
+ok 49 - ordinary snapshot does not arm the 200ms host wait, and fast without a receipt is timeout
+  ---
+  duration_ms: 43.627638
+  type: 'test'
+  ...
+# Subtest: V2 execution evidence binds sequence and payload and is produced only after the injector completes
+ok 50 - V2 execution evidence binds sequence and payload and is produced only after the injector completes
+  ---
+  duration_ms: 27.691261
+  type: 'test'
+  ...
+# Subtest: missing execution evidence and a receipt timeout do not prevent later input dispatch
+ok 51 - missing execution evidence and a receipt timeout do not prevent later input dispatch
+  ---
+  duration_ms: 124.431857
+  type: 'test'
+  ...
+# Subtest: first subscription reuses the precise KVM baseline once, without an extra refresh
+ok 52 - first subscription reuses the precise KVM baseline once, without an extra refresh
+  ---
+  duration_ms: 58.8548
+  type: 'test'
+  ...
+# Subtest: structural gaps and cross-generation snapshots cannot seed; age and health are diagnostics
+ok 53 - structural gaps and cross-generation snapshots cannot seed; age and health are diagnostics
+  ---
+  duration_ms: 4.60365
+  type: 'test'
+  ...
+# Subtest: 500ms refresh retry preserves a partially assembled first image
+ok 54 - 500ms refresh retry preserves a partially assembled first image
+  ---
+  duration_ms: 576.535828
+  type: 'test'
+  ...
+# Subtest: state writes have the frame backpressure deadline and old drains cannot unblock a replacement stream
+ok 55 - state writes have the frame backpressure deadline and old drains cannot unblock a replacement stream
+  ---
+  duration_ms: 314.717835
+  type: 'test'
+  ...
+# Subtest: real admission-ticket expiry on a pinned lane keeps exact live authority, but never admits a new lane
+ok 56 - real admission-ticket expiry on a pinned lane keeps exact live authority, but never admits a new lane
+  ---
+  duration_ms: 23.12373
+  type: 'test'
+  ...
+# Subtest: revocation still ends a previously opened lane after its own ticket expired
+ok 57 - revocation still ends a previously opened lane after its own ticket expired
+  ---
+  duration_ms: 2.735001
+  type: 'test'
+  ...
+# Subtest: failed transport, synthetic rejection and mismatched opId are never a host ACK or effective input
+ok 58 - failed transport, synthetic rejection and mismatched opId are never a host ACK or effective input
+  ---
+  duration_ms: 6.623743
+  type: 'test'
+  ...
+# Subtest: queued stale clicks, aborted requests and batches past their original timeout never reach the host
+ok 59 - queued stale clicks, aborted requests and batches past their original timeout never reach the host
+  ---
+  duration_ms: 25.629876
+  type: 'test'
+  ...
+# Subtest: disconnect then immediate reopen cannot replay queued work or accept prior-generation results
+ok 60 - disconnect then immediate reopen cannot replay queued work or accept prior-generation results
+  ---
+  duration_ms: 46.445762
+  type: 'test'
+  ...
+# Subtest: opt-in input and batch responses retain receipt and frame sequence without duplicate image bytes
+ok 61 - opt-in input and batch responses retain receipt and frame sequence without duplicate image bytes
+  ---
+  duration_ms: 9.670625
+  type: 'test'
+  ...
+# Subtest: cmd7 invalidates a seeded picture before any replacement tile arrives
+ok 62 - cmd7 invalidates a seeded picture before any replacement tile arrives
+  ---
+  duration_ms: 1.146137
+  type: 'test'
+  ...
+# Subtest: expired open retry is refused but does not evict the authorized stream
+ok 63 - expired open retry is refused but does not evict the authorized stream
+  ---
+  duration_ms: 2.309151
+  type: 'test'
+  ...
+# Subtest: uncertain press is released once, a known unsent press is never released
+ok 64 - uncertain press is released once, a known unsent press is never released
+  ---
+  duration_ms: 1.648472
+  type: 'test'
+  ...
+# Subtest: an expired release batch cleans up held inputs without sending its other actions
+ok 65 - an expired release batch cleans up held inputs without sending its other actions
+  ---
+  duration_ms: 0.552328
+  type: 'test'
+  ...
+# Subtest: opt-in references use only the last accepted write, never skipped intervals or a previous stream
+ok 66 - opt-in references use only the last accepted write, never skipped intervals or a previous stream
+  ---
+  duration_ms: 6.544254
+  type: 'test'
+  ...
+# Subtest: fast close is final even if the client closed the stream socket first
+ok 67 - fast close is final even if the client closed the stream socket first
+  ---
+  duration_ms: 2.818686
+  type: 'test'
+  ...
+# Subtest: fast close while the publisher is unavailable cancels its pending retry
+ok 68 - fast close while the publisher is unavailable cancels its pending retry
+  ---
+  duration_ms: 4.223907
+  type: 'test'
+  ...
+# Subtest: an app switch must not release a deliberate input pause
+ok 69 - an app switch must not release a deliberate input pause
+  ---
+  duration_ms: 1.227628
+  type: 'test'
+  ...
+# Subtest: ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast
+ok 70 - ordinary members keep snapshot and basic input; local flags, headers or body claims never open fast
+  ---
+  duration_ms: 106.82185
+  type: 'test'
+  ...
+# Subtest: authority matrix: token/device/account mismatch, revocation, bad signature and expiry refuse; bounded source outage only
+ok 71 - authority matrix: token/device/account mismatch, revocation, bad signature and expiry refuse; bounded source outage only
+  ---
+  duration_ms: 32.623877
+  type: 'test'
+  ...
+# Subtest: cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys
+ok 72 - cross-account/device tickets are refused without kicking an active Pro lane; expiry of its own ticket stops and releases keys
+  ---
+  duration_ms: 35.216948
+  type: 'test'
+  ...
+# FAST_ISOLATION_METRICS {"beforeAppSwitch":{"ok":true,"transportPacing":{"active":true,"requestedFps":60,"targetFps":60,"localWriteBlocked":false,"reductions":0,"recoveries":0,"hostRateApplied":false,"qualityChanged":false},"gate":{"requests":4,"ms":{"samples":4,"meanMs":0.124,"p95Ms":0.17,"maxMs":0.176,"lastMs":0.091},"lastMs":0.09132499992847443},"open":{"count":1,"lastMs":0.516,"failures":0,"phasesMs":{"body":{"samples":1,"meanMs":0.323,"p95Ms":0.323,"maxMs":0.323,"lastMs":0.323},"exec":{"samples":1,"meanMs":0.059,"p95Ms":0.059,"maxMs":0.059,"lastMs":0.059},"total":{"samples":1,"meanMs":0.516,"p95Ms":0.516,"maxMs":0.516,"lastMs":0.516}},"lastPhases":{"gateMs":0.135,"bodyMs":0.323,"execMs":0.059,"totalMs":0.516}},"rateRequest":{"targetFps":60,"status":"NOT_SENT_CLOSED","intervalMs":17},"stream":{"starts":1,"resumes":0,"active":true,"firstFrameMs":{"samples":1,"meanMs":317.076,"p95Ms":317.076,"maxMs":317.076,"lastMs":317.076384998858},"frameCount":3,"encodeMs":{"samples":3,"meanMs":0.046,"p95Ms":0.055,"maxMs":0.056,"lastMs":0.056},"serverDeliveryMs":{"samples":3,"meanMs":0.345,"p95Ms":0.434,"maxMs":0.435,"lastMs":0.177},"intervalMs":{"samples":2,"meanMs":38.561,"p50Ms":38.561,"p95Ms":64.309,"p99Ms":66.598,"maxMs":67.17,"jitterMs":57.219},"droppedOldFrames":0,"backpressureResets":0,"ends":{},"unexpectedEnds":0,"lastEndCode":null},"recovery":{"count":0,"lastMs":null,"meanMs":null,"maxMs":null},"input":{"ops":1,"ok":1,"asyncAccepted":0,"frameChanged":1,"receiptMs":{"samples":1,"meanMs":1.154,"p95Ms":1.154,"maxMs":1.154},"queueMs":{"samples":1,"meanMs":0.022,"p95Ms":0.022,"maxMs":0.022,"lastMs":0.022},"sendMs":{"samples":1,"meanMs":0.065,"p95Ms":0.065,"maxMs":0.065,"lastMs":0.065},"hostReceiptWaitMs":{"samples":1,"meanMs":0.675,"p95Ms":0.675,"maxMs":0.675,"lastMs":0.675},"totalMs":{"samples":1,"meanMs":3.692,"p95Ms":3.692,"maxMs":3.692,"lastMs":3.692},"lastPhases":{"gateMs":0.176,"bodyMs":2.344,"runMs":1.154,"queueMs":0.022,"sendMs":0.065,"hostReceiptWaitMs":0.675,"totalMs":3.692}},"batch":{"count":0,"ok":0,"actions":0,"lastCode":null,"totalMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"runMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"lastPhases":null},"text":null,"authority":{"drops":0,"lastDrop":null}},"afterAppSwitchResume":{"ok":true,"transportPacing":{"active":true,"requestedFps":60,"targetFps":60,"localWriteBlocked":false,"reductions":0,"recoveries":0,"hostRateApplied":false,"qualityChanged":false},"gate":{"requests":6,"ms":{"samples":6,"meanMs":0.208,"p95Ms":0.481,"maxMs":0.582,"lastMs":0.582},"lastMs":0.5824129991233349},"open":{"count":1,"lastMs":0.516,"failures":0,"phasesMs":{"body":{"samples":1,"meanMs":0.323,"p95Ms":0.323,"maxMs":0.323,"lastMs":0.323},"exec":{"samples":1,"meanMs":0.059,"p95Ms":0.059,"maxMs":0.059,"lastMs":0.059},"total":{"samples":1,"meanMs":0.516,"p95Ms":0.516,"maxMs":0.516,"lastMs":0.516}},"lastPhases":{"gateMs":0.135,"bodyMs":0.323,"execMs":0.059,"totalMs":0.516}},"rateRequest":{"targetFps":60,"status":"PENDING"},"stream":{"starts":2,"resumes":1,"active":true,"firstFrameMs":{"samples":2,"meanMs":163.593,"p95Ms":301.728,"maxMs":317.076,"lastMs":10.108874000608921},"frameCount":4,"encodeMs":{"samples":4,"meanMs":0.047,"p95Ms":0.056,"maxMs":0.056,"lastMs":0.053},"serverDeliveryMs":{"samples":4,"meanMs":0.396,"p95Ms":0.531,"maxMs":0.548,"lastMs":0.548},"intervalMs":{"samples":2,"meanMs":38.561,"p50Ms":38.561,"p95Ms":64.309,"p99Ms":66.598,"maxMs":67.17,"jitterMs":57.219},"droppedOldFrames":0,"backpressureResets":0,"ends":{"CLIENT_CLOSE":1},"unexpectedEnds":1,"lastEndCode":"CLIENT_CLOSE"},"recovery":{"count":1,"lastMs":10.603227000683546,"meanMs":10.603,"maxMs":10.603},"input":{"ops":1,"ok":1,"asyncAccepted":0,"frameChanged":1,"receiptMs":{"samples":1,"meanMs":1.154,"p95Ms":1.154,"maxMs":1.154},"queueMs":{"samples":1,"meanMs":0.022,"p95Ms":0.022,"maxMs":0.022,"lastMs":0.022},"sendMs":{"samples":1,"meanMs":0.065,"p95Ms":0.065,"maxMs":0.065,"lastMs":0.065},"hostReceiptWaitMs":{"samples":1,"meanMs":0.675,"p95Ms":0.675,"maxMs":0.675,"lastMs":0.675},"totalMs":{"samples":1,"meanMs":3.692,"p95Ms":3.692,"maxMs":3.692,"lastMs":3.692},"lastPhases":{"gateMs":0.176,"bodyMs":2.344,"runMs":1.154,"queueMs":0.022,"sendMs":0.065,"hostReceiptWaitMs":0.675,"totalMs":3.692}},"batch":{"count":0,"ok":0,"actions":0,"lastCode":null,"totalMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"runMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"lastPhases":null},"text":null,"authority":{"drops":0,"lastDrop":null}}}
+# FAST_BATCH_METRICS {"count":1,"ok":1,"actions":2,"lastCode":"ok","totalMs":{"samples":1,"meanMs":17.667,"p95Ms":17.667,"maxMs":17.667,"lastMs":17.667},"runMs":{"samples":1,"meanMs":12.718,"p95Ms":12.718,"maxMs":12.718,"lastMs":12.718},"lastPhases":{"gateMs":0.235,"bodyMs":4.683,"runMs":12.718,"totalMs":17.667,"actions":2}}
+# Subtest: local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction
+ok 73 - local stream metrics: open, first frame, intervals/jitter, input echo, recovery, backpressure and explicit disconnect distinction
+  ---
+  duration_ms: 817.073878
+  type: 'test'
+  ...
+# FAST_TEXT_METRICS {"ops":1,"changed":1,"totalMs":{"samples":1,"meanMs":12.254,"p95Ms":12.254,"maxMs":12.254,"lastMs":12.254},"queueMs":{"samples":1,"meanMs":11.113,"p95Ms":11.113,"maxMs":11.113,"lastMs":11.113},"echoWaitMs":{"samples":1,"meanMs":0.018,"p95Ms":0.018,"maxMs":0.018,"lastMs":0.018},"last":{"totalMs":12.254,"queueMs":11.113,"echoWaitMs":0.018,"changed":true,"scalars":2}}
+# Subtest: text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback
+ok 74 - text echo waiter is registered before enqueue so a fast renderer does not pay the 800ms fallback
+  ---
+  duration_ms: 31.207569
+  type: 'test'
+  ...
+# Subtest: two independent Pro accounts/devices stream concurrently without cross frames or cross tickets
+ok 75 - two independent Pro accounts/devices stream concurrently without cross frames or cross tickets
+  ---
+  duration_ms: 61.482968
+  type: 'test'
+  ...
+# Subtest: snapshot reports only JPEG frame header observations, never a nominal or requested quality
+ok 76 - snapshot reports only JPEG frame header observations, never a nominal or requested quality
+  ---
+  duration_ms: 2.233278
+  type: 'test'
+  ...
+# Subtest: DQT is read from the frame itself; no previous observation survives a table change
+ok 77 - DQT is read from the frame itself; no previous observation survives a table change
+  ---
+  duration_ms: 0.534472
+  type: 'test'
+  ...
+# Subtest: no live parameter claim for missing, stale, partial, unbound or wrong-sized frames
+ok 78 - no live parameter claim for missing, stale, partial, unbound or wrong-sized frames
+  ---
+  duration_ms: 0.941705
+  type: 'test'
+  ...
+# Subtest: incomplete, oversized and unsupported markers leave the existing response usable
+ok 79 - incomplete, oversized and unsupported markers leave the existing response usable
+  ---
+  duration_ms: 29.219733
+  type: 'test'
+  ...
+# Subtest: existing snapshot route carries header readings only for its current generation, without refresh
+ok 80 - existing snapshot route carries header readings only for its current generation, without refresh
+  ---
+  duration_ms: 94.802395
+  type: 'test'
+  ...
+# Subtest: recovery from fresh strips requires complete union, not area or a pre-gap tile
+ok 81 - recovery from fresh strips requires complete union, not area or a pre-gap tile
+  ---
+  duration_ms: 447.67425
+  type: 'test'
+  ...
+# Subtest: deferred Base64 owns its input and history remains a stable, ordered recipe
+ok 82 - deferred Base64 owns its input and history remains a stable, ordered recipe
+  ---
+  duration_ms: 538.377192
+  type: 'test'
+  ...
+# Subtest: retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget
+ok 83 - retained 1080p recipes stay complete through overlapping tiles, then respect the rectangle budget
+  ---
+  duration_ms: 1207.59956
+  type: 'test'
+  ...
+# Subtest: a late subscriber seeds once from a matching KVM keyframe without resetting its age or sequence
+ok 84 - a late subscriber seeds once from a matching KVM keyframe without resetting its age or sequence
+  ---
+  duration_ms: 115.066873
+  type: 'test'
+  ...
+# {"latestCompleteMs":{"median":0.06135099999994509,"p95":2.9058449999999993,"n":31,"fail":0},"receiptMs":{"median":0.04207199999996192,"p95":1.0100969999999734,"n":31,"fail":0},"batch8Ms":{"median":0.24045699999999215,"p95":32.45127600000001,"n":11,"fail":0},"recoverMs":{"median":0.0003010000000358559,"p95":0.0077310000000352375,"n":31,"fail":0}}
+# Subtest: a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+ok 85 - a 1920x32 or 1024x64 strip is not a full frame and does not replace a keyframe
+  ---
+  duration_ms: 7.785034
+  type: 'test'
+  ...
+# Subtest: rectangles compose by coordinate and a narrow strip never becomes the picture
+ok 86 - rectangles compose by coordinate and a narrow strip never becomes the picture
+  ---
+  duration_ms: 43.42016
+  type: 'test'
+  ...
+# Subtest: pointer mapping respects client scale and a second display
+ok 87 - pointer mapping respects client scale and a second display
+  ---
+  duration_ms: 7.948886
+  type: 'test'
+  ...
+# Subtest: ordinary control stays on the snapshot path and cannot open the fast lane
+ok 88 - ordinary control stays on the snapshot path and cannot open the fast lane
+  ---
+  duration_ms: 18.81027
+  type: 'test'
+  ...
+# Subtest: a tile without a readable SOF stays on the legacy full-frame path
+ok 89 - a tile without a readable SOF stays on the legacy full-frame path
+  ---
+  duration_ms: 2.239468
+  type: 'test'
+  ...
+# Subtest: a forged receipt is not success, and disconnect releases keys without replay
+ok 90 - a forged receipt is not success, and disconnect releases keys without replay
+  ---
+  duration_ms: 61.658761
+  type: 'test'
+  ...
+# Subtest: pro fast lane gives a receipt, then expiry drops it and releases keys
+ok 91 - pro fast lane gives a receipt, then expiry drops it and releases keys
+  ---
+  duration_ms: 16.916663
+  type: 'test'
+  ...
+# Subtest: guides follow the live entitlement and the two gate files stay identical
+ok 92 - guides follow the live entitlement and the two gate files stay identical
+  ---
+  duration_ms: 20.529195
+  type: 'test'
+  ...
+# Subtest: ordinary routes refuse a strip immediately and cannot open the fast lane
+ok 93 - ordinary routes refuse a strip immediately and cannot open the fast lane
+  ---
+  duration_ms: 78.527112
+  type: 'test'
+  ...
+# Subtest: a valid pro ticket opens the fast lane and expiry releases keys
+ok 94 - a valid pro ticket opens the fast lane and expiry releases keys
+  ---
+  duration_ms: 121.849837
+  type: 'test'
+  ...
+# Subtest: fast lane timings are measured locally and do not invent a device speedup
+ok 95 - fast lane timings are measured locally and do not invent a device speedup
+  ---
+  duration_ms: 70.684593
+  type: 'test'
+  ...
+# Subtest: production host receipt is not a transport accept
+ok 96 - production host receipt is not a transport accept
+  ---
+  duration_ms: 483.475679
+  type: 'test'
+  ...
+# Subtest: fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+ok 97 - fast stream subscribes to actual tile events, not a snapshot timer; denies ordinary and wrong device
+  ---
+  duration_ms: 26.662761
+  type: 'test'
+  ...
+# Subtest: stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+ok 98 - stream socket loss releases held keys; a still-valid pinned ticket auto-resumes on input; explicit close does not
+  ---
+  duration_ms: 11.406318
+  type: 'test'
+  ...
+# Subtest: real signed authority file binds API key and exact bridge token, then revoke stops lane
+ok 99 - real signed authority file binds API key and exact bridge token, then revoke stops lane
+  ---
+  duration_ms: 316.58357
+  type: 'test'
+  ...
+# Subtest: pro opens stream; ordinary fast is downgraded to snapshot; expired and unknown tokens fail closed
+ok 100 - pro opens stream; ordinary fast is downgraded to snapshot; expired and unknown tokens fail closed
+  ---
+  duration_ms: 5.54852
+  type: 'test'
+  ...
+# Subtest: authorization exceptions never open a session
+ok 101 - authorization exceptions never open a session
+  ---
+  duration_ms: 0.663323
+  type: 'test'
+  ...
+# Subtest: a complete matching JPEG publishes and wakes a sequence waiter, duplicates never advance
+ok 102 - a complete matching JPEG publishes and wakes a sequence waiter, duplicates never advance
+  ---
+  duration_ms: 91.924195
+  type: 'test'
+  ...
+# Subtest: a narrow strip or mismatched JPEG is refused as incomplete even if labelled complete
+ok 103 - a narrow strip or mismatched JPEG is refused as incomplete even if labelled complete
+  ---
+  duration_ms: 280.162797
+  type: 'test'
+  ...
+# Subtest: waitFrame times out honestly and resolves closed sessions without hanging
+ok 104 - waitFrame times out honestly and resolves closed sessions without hanging
+  ---
+  duration_ms: 123.669777
+  type: 'test'
+  ...
+# Subtest: stall is raised once from the frame clock and cleared by a newer frame
+ok 105 - stall is raised once from the frame clock and cleared by a newer frame
+  ---
+  duration_ms: 100.080249
+  type: 'test'
+  ...
+# Subtest: entitlement loss on recheck stops the stream, releases pressed state and wakes waiters
+ok 106 - entitlement loss on recheck stops the stream, releases pressed state and wakes waiters
+  ---
+  duration_ms: 348.019894
+  type: 'test'
+  ...
+# Subtest: a new generation replaces the old session, closes its waiters and never reuses its frames
+ok 107 - a new generation replaces the old session, closes its waiters and never reuses its frames
+  ---
+  duration_ms: 201.637715
+  type: 'test'
+  ...
+# Subtest: session views never expose the token
+ok 108 - session views never expose the token
+  ---
+  duration_ms: 4.50146
+  type: 'test'
+  ...
+# Subtest: stream staleness escalates keyframe request then FRAME_STALE abort, never silently hanging
+ok 109 - stream staleness escalates keyframe request then FRAME_STALE abort, never silently hanging
+  ---
+  duration_ms: 1.400464
+  type: 'test'
+  ...
+# Subtest: a newer frame clears stall and blocks abort; duplicates do not fake freshness
+ok 110 - a newer frame clears stall and blocks abort; duplicates do not fake freshness
+  ---
+  duration_ms: 0.311692
+  type: 'test'
+  ...
+# Subtest: snapshot freshness keeps the existing 30 s window and rejects impossible clocks
+ok 111 - snapshot freshness keeps the existing 30 s window and rejects impossible clocks
+  ---
+  duration_ms: 0.185985
+  type: 'test'
+  ...
+# Subtest: invalid watchdog thresholds are rejected instead of silently clamped
+ok 112 - invalid watchdog thresholds are rejected instead of silently clamped
+  ---
+  duration_ms: 0.536404
+  type: 'test'
+  ...
+# Subtest: legacy health flags and failed refresh diagnostics cannot close or veto a writable authorized session
+ok 113 - legacy health flags and failed refresh diagnostics cannot close or veto a writable authorized session
+  ---
+  duration_ms: 236.663782
+  type: 'test'
+  ...
+# Subtest: an RTT diagnostic timeout cannot itself close the transport, while a real closed socket still rejects input
+ok 114 - an RTT diagnostic timeout cannot itself close the transport, while a real closed socket still rejects input
+  ---
+  duration_ms: 50.087695
+  type: 'test'
+  ...
+# Subtest: host install refuses a missing, relative, bridge, or ext directory and does not mark executed
+ok 115 - host install refuses a missing, relative, bridge, or ext directory and does not mark executed
+  ---
+  duration_ms: 42.207901
+  type: 'test'
+  ...
+# Subtest: copying the host file is not an executed receipt, and an update stays unloaded
+ok 116 - copying the host file is not an executed receipt, and an update stays unloaded
+  ---
+  duration_ms: 13.085897
+  type: 'test'
+  ...
+# Subtest: installer command refuses the bridge directory and prints no executed success
+ok 117 - installer command refuses the bridge directory and prints no executed success
+  ---
+  duration_ms: 232.938999
+  type: 'test'
+  ...
+# Subtest: receipt delta checklist is executable and does not claim a live result
+ok 118 - receipt delta checklist is executable and does not claim a live result
+  ---
+  duration_ms: 42.121943
+  type: 'test'
+  ...
+# Subtest: host sender does not treat transport accept as executed
+ok 119 - host sender does not treat transport accept as executed
+  ---
+  duration_ms: 4.355042
+  type: 'test'
+  ...
+# Subtest: simulated injector emits cmd 17, but unsigned cmd 17 and console claims stay unconfirmed at the bridge
+ok 120 - simulated injector emits cmd 17, but unsigned cmd 17 and console claims stay unconfirmed at the bridge
+  ---
+  duration_ms: 103.624705
+  type: 'test'
+  ...
+# Subtest: installed sender executes once and a verified receipt plus independent ACK confirms
+ok 121 - installed sender executes once and a verified receipt plus independent ACK confirms
+  ---
+  duration_ms: 7.453202
+  type: 'test'
+  ...
+# Subtest: stock host without the sender never becomes success: no receipt means UNCONFIRMED
+ok 122 - stock host without the sender never becomes success: no receipt means UNCONFIRMED
+  ---
+  duration_ms: 3.128826
+  type: 'test'
+  ...
+# Subtest: receipt without independent ACK is executed-unacked, never confirmed
+ok 123 - receipt without independent ACK is executed-unacked, never confirmed
+  ---
+  duration_ms: 10.135295
+  type: 'test'
+  ...
+# Subtest: ACK alone is delivery evidence only and still times out without a receipt
+ok 124 - ACK alone is delivery evidence only and still times out without a receipt
+  ---
+  duration_ms: 0.859012
+  type: 'test'
+  ...
+# Subtest: forged, replayed and wrongly bound receipts are rejected
+ok 125 - forged, replayed and wrongly bound receipts are rejected
+  ---
+  duration_ms: 1.190234
+  type: 'test'
+  ...
+# Subtest: duplicate operations are replayed from cache and never injected twice
+ok 126 - duplicate operations are replayed from cache and never injected twice
+  ---
+  duration_ms: 2.620042
+  type: 'test'
+  ...
+# Subtest: expired receipt observation stays unconfirmed while input executes; a throwing injector is a failed receipt
+ok 127 - expired receipt observation stays unconfirmed while input executes; a throwing injector is a failed receipt
+  ---
+  duration_ms: 1.888408
+  type: 'test'
+  ...
+# Subtest: a boolean host result is not execution evidence
+ok 128 - a boolean host result is not execution evidence
+  ---
+  duration_ms: 2.014494
+  type: 'test'
+  ...
+# Subtest: late receipts are recorded but cannot flip an expired operation to success
+ok 129 - late receipts are recorded but cannot flip an expired operation to success
+  ---
+  duration_ms: 0.690483
+  type: 'test'
+  ...
+# Subtest: disconnect releases pressed keys by issuing key-up commands, physical state unverified
+ok 130 - disconnect releases pressed keys by issuing key-up commands, physical state unverified
+  ---
+  duration_ms: 1.909119
+  type: 'test'
+  ...
+# Subtest: release requests are safety-priority commands, still requiring verified receipts to count
+ok 131 - release requests are safety-priority commands, still requiring verified receipts to count
+  ---
+  duration_ms: 0.474763
+  type: 'test'
+  ...
+# Subtest: settled operations are pruned so a long session never exhausts the pending cap
+ok 132 - settled operations are pruned so a long session never exhausts the pending cap
+  ---
+  duration_ms: 1.448967
+  type: 'test'
+  ...
+# Subtest: independent signed receipt before ACK completes as soon as both arrive, once
+ok 133 - independent signed receipt before ACK completes as soon as both arrive, once
+  ---
+  duration_ms: 0.557126
+  type: 'test'
+  ...
+# Subtest: local ACK and execution deadlines are enforced even before delayed timers fire
+ok 134 - local ACK and execution deadlines are enforced even before delayed timers fire
+  ---
+  duration_ms: 3.241793
+  type: 'test'
+  ...
+# Subtest: a busy minute of 600 distinct operations cannot exhaust two available in-flight slots
+ok 135 - a busy minute of 600 distinct operations cannot exhaust two available in-flight slots
+  ---
+  duration_ms: 217.527311
+  type: 'test'
+  ...
+# Subtest: duplicate while the native call is in progress shares the result and never reinjects
+ok 136 - duplicate while the native call is in progress shares the result and never reinjects
+  ---
+  duration_ms: 0.780536
+  type: 'test'
+  ...
+# Subtest: slow ACK transport does not block the native operation or imply success
+ok 137 - slow ACK transport does not block the native operation or imply success
+  ---
+  duration_ms: 31.512773
+  type: 'test'
+  ...
+# Subtest: close racing native key-down still releases that key and rejects a late ACK
+ok 138 - close racing native key-down still releases that key and rejects a late ACK
+  ---
+  duration_ms: 28.915327
+  type: 'test'
+  ...
+# Subtest: a small valid desktop JPEG is diagnostic and does not veto authorized input
+ok 139 - a small valid desktop JPEG is diagnostic and does not veto authorized input
+  ---
+  duration_ms: 121.983243
+  type: 'test'
+  ...
+# Subtest: explicit host input lock and user control switch remain enforced
+ok 140 - explicit host input lock and user control switch remain enforced
+  ---
+  duration_ms: 40.895257
+  type: 'test'
+  ...
+# Subtest: the default queue deadline does not inherit an ACK observation deadline
+ok 141 - the default queue deadline does not inherit an ACK observation deadline
+  ---
+  duration_ms: 1388.394321
+  type: 'test'
+  ...
+# Subtest: logical rectangles describe crop, never stretching the last MCU or admitting an offset overrun
+ok 142 - logical rectangles describe crop, never stretching the last MCU or admitting an offset overrun
+  ---
+  duration_ms: 23.096388
+  type: 'test'
+  ...
+# Subtest: compositor crops padded bottom rows before applying logical deltas and publishing
+ok 143 - compositor crops padded bottom rows before applying logical deltas and publishing
+  ---
+  duration_ms: 269.005676
+  type: 'test'
+  ...
+# Subtest: the full-frame hub preserves encoded geometry and rejects non-MCU overflow and short frames
+ok 144 - the full-frame hub preserves encoded geometry and rejects non-MCU overflow and short frames
+  ---
+  duration_ms: 318.881297
+  type: 'test'
+  ...
+# Subtest: host waits for async completion, handles cmd17 and raw bytes, duplicate never repeats the operation
+ok 145 - host waits for async completion, handles cmd17 and raw bytes, duplicate never repeats the operation
+  ---
+  duration_ms: 5.180417
+  type: 'test'
+  ...
+# Subtest: loopback console claims from the current device remain unconfirmed without independent signature verification
+ok 146 - loopback console claims from the current device remain unconfirmed without independent signature verification
+  ---
+  duration_ms: 1731.707915
+  type: 'test'
+  ...
+# Subtest: local failures and timeouts cannot become host ACKs
+ok 147 - local failures and timeouts cannot become host ACKs
+  ---
+  duration_ms: 12.313289
+  type: 'test'
+  ...
+# Subtest: a complete quiet desktop remains observable with honest age instead of terminating its stream
+ok 148 - a complete quiet desktop remains observable with honest age instead of terminating its stream
+  ---
+  duration_ms: 1166.44925
+  type: 'test'
+  ...
+# Subtest: real loopback accepts reversed control replies and verifies refresh without waiting for desktop silence
+ok 149 - real loopback accepts reversed control replies and verifies refresh without waiting for desktop silence
+  ---
+  duration_ms: 476.675925
+  type: 'test'
+  ...
+# Subtest: control loss during opening immediately cancels remaining work
+ok 150 - control loss during opening immediately cancels remaining work
+  ---
+  duration_ms: 244.536653
+  type: 'test'
+  ...
+# Subtest: relay loss during opening immediately cancels remaining work
+ok 151 - relay loss during opening immediately cancels remaining work
+  ---
+  duration_ms: 246.64254
+  type: 'test'
+  ...
+# Subtest: a quiet agent gets exactly one refresh, and an origin strip cannot verify it
+ok 152 - a quiet agent gets exactly one refresh, and an origin strip cannot verify it
+  ---
+  duration_ms: 364.286606
+  type: 'test'
+  ...
+# Subtest: abort before the first tile cancels the proactive refresh and every waiter
+ok 153 - abort before the first tile cancels the proactive refresh and every waiter
+  ---
+  duration_ms: 1.986122
+  type: 'test'
+  ...
+# Subtest: a complete refresh overtaking socket drain verifies only once the write succeeds
+ok 154 - a complete refresh overtaking socket drain verifies only once the write succeeds
+  ---
+  duration_ms: 0.664365
+  type: 'test'
+  ...
+# Subtest: failed send, dirty frame and pre-request frame cannot verify a deferred refresh
+ok 155 - failed send, dirty frame and pre-request frame cannot verify a deferred refresh
+  ---
+  duration_ms: 82.376415
+  type: 'test'
+  ...
+# Subtest: fragmented jumbo and coalesced command retain independent buffers
+ok 156 - fragmented jumbo and coalesced command retain independent buffers
+  ---
+  duration_ms: 5.03584
+  type: 'test'
+  ...
+# Subtest: token never appears in argv
+ok 157 - token never appears in argv
+  ---
+  duration_ms: 1.973324
+  type: 'test'
+  ...
+# Subtest: program carries the token on line 1 and parses as Python
+ok 158 - program carries the token on line 1 and parses as Python
+  ---
+  duration_ms: 62.749081
+  type: 'test'
+  ...
+# Subtest: empty token yields an empty TOKEN assignment
+ok 159 - empty token yields an empty TOKEN assignment
+  ---
+  duration_ms: 11.338869
+  type: 'test'
+  ...
+# Subtest: receipt observation expiry cannot block an otherwise authorized input
+ok 160 - receipt observation expiry cannot block an otherwise authorized input
+  ---
+  duration_ms: 11.203998
+  type: 'test'
+  ...
+# Subtest: a missing receipt cannot lift a held key or end a drag before the user releases it
+ok 161 - a missing receipt cannot lift a held key or end a drag before the user releases it
+  ---
+  duration_ms: 9.393848
+  type: 'test'
+  ...
+# Subtest: explicitly awaiting a missing host receipt still preserves a submitted held key
+ok 162 - explicitly awaiting a missing host receipt still preserves a submitted held key
+  ---
+  duration_ms: 1.515356
+  type: 'test'
+  ...
+# Subtest: an unsigned host claim is not independent execution evidence and never changes a missing receipt to executed
+ok 163 - an unsigned host claim is not independent execution evidence and never changes a missing receipt to executed
+  ---
+  duration_ms: 22.19284
+  type: 'test'
+  ...
+# Subtest: the approved verifier must attest exact session, generation, device, sequence and execution time
+ok 164 - the approved verifier must attest exact session, generation, device, sequence and execution time
+  ---
+  duration_ms: 3.445645
+  type: 'test'
+  ...
+# Subtest: age alone cannot suppress a complete snapshot or pretend the old observation is fresh
+ok 165 - age alone cannot suppress a complete snapshot or pretend the old observation is fresh
+  ---
+  duration_ms: 26.726195
+  type: 'test'
+  ...
+# Subtest: composed snapshot decode cache is bounded, validates cached dimensions and is released at session end
+ok 166 - composed snapshot decode cache is bounded, validates cached dimensions and is released at session end
+  ---
+  duration_ms: 3178.034345
+  type: 'test'
+  ...
+# Subtest: missing codec and corrupt JPEG refuse a new snapshot instead of returning old pixels as current
+ok 167 - missing codec and corrupt JPEG refuse a new snapshot instead of returning old pixels as current
+  ---
+  duration_ms: 8.080802
+  type: 'test'
+  ...
+# Subtest: ordinary snapshot composes already received deltas when the host full-refresh path is unavailable
+ok 168 - ordinary snapshot composes already received deltas when the host full-refresh path is unavailable
+  ---
+  duration_ms: 764.626937
+  type: 'test'
+  ...
+# Subtest: valid large delta snapshots compose without monopolizing the authorized input event loop
+ok 169 - valid large delta snapshots compose without monopolizing the authorized input event loop
+  ---
+  duration_ms: 1164.29827
+  type: 'test'
+  ...
+# {"actualHost":false,"validJpeg":true,"inputMs":4.209235999999976,"snapshotMs":842.2105969999999,"pendingAtInput":true,"stillComposing":true}
+# Subtest: a complete full-screen JPEG is complete immediately, including while the host is painting
+ok 170 - a complete full-screen JPEG is complete immediately, including while the host is painting
+  ---
+  duration_ms: 85.426471
+  type: 'test'
+  ...
+# Subtest: missing codec returns a real unavailable error without starting a worker
+ok 171 - missing codec returns a real unavailable error without starting a worker
+  ---
+  duration_ms: 105.051285
+  type: 'test'
+  ...
+# Subtest: worker initialization failure is honest and restoring its codec permits a successful retry
+ok 172 - worker initialization failure is honest and restoring its codec permits a successful retry
+  ---
+  duration_ms: 805.4833
+  type: 'test'
+  ...
+# Subtest: one pending composition is bounded and disconnect rejects work without releasing late pixels
+ok 173 - one pending composition is bounded and disconnect rejects work without releasing late pixels
+  ---
+  duration_ms: 215.198865
+  type: 'test'
+  ...
+# Subtest: an ack appended during the poll wakes the waiter without waiting out the poll
+ok 174 - an ack appended during the poll wakes the waiter without waiting out the poll
+  ---
+  duration_ms: 28.11291
+  type: 'test'
+  ...
+# Subtest: a second click and a second key are not held for the old trial floor, and a failed send is not retried
+ok 175 - a second click and a second key are not held for the old trial floor, and a failed send is not retried
+  ---
+  duration_ms: 13.797331
+  type: 'test'
+  ...
+# Subtest: the direct lane drops an old frame, runs input first, and refuses a screenshot
+ok 176 - the direct lane drops an old frame, runs input first, and refuses a screenshot
+  ---
+  duration_ms: 1.920315
+  type: 'test'
+  ...
+# Subtest: idle time is telemetry: retain complete pixels and apply the next small delta
+ok 177 - idle time is telemetry: retain complete pixels and apply the next small delta
+  ---
+  duration_ms: 138.337649
+  type: 'test'
+  ...
+# [tokens] cannot read token file /tmp/qf-mig3-block-tsNmHd/blocker/tokens.json: ENOTDIR: not a directory, open '/tmp/qf-mig3-block-tsNmHd/blocker/tokens.json'; starting with an empty store
+# [tokens] cannot confirm token file /tmp/qf-mig3-bOfhI4/tokens.json: short-read
+# [tokens] cannot confirm token file /tmp/qf-mig3-hbDkGp/tokens.json: short-read
+# Subtest: three assistants survive reload with node and expiry; a fourth stays unbound
+ok 178 - three assistants survive reload with node and expiry; a fourth stays unbound
+  ---
+  duration_ms: 20.255979
+  type: 'test'
+  ...
+# Subtest: a view id changes nothing
+ok 179 - a view id changes nothing
+  ---
+  duration_ms: 141.886207
+  type: 'test'
+  ...
+# Subtest: two or four ids are refused
+ok 180 - two or four ids are refused
+  ---
+  duration_ms: 94.064447
+  type: 'test'
+  ...
+# Subtest: duplicate ids are refused
+ok 181 - duplicate ids are refused
+  ---
+  duration_ms: 11.416754
+  type: 'test'
+  ...
+# Subtest: eight-day ttl is refused
+ok 182 - eight-day ttl is refused
+  ---
+  duration_ms: 5.502332
+  type: 'test'
+  ...
+# Subtest: a bad node id is refused
+ok 183 - a bad node id is refused
+  ---
+  duration_ms: 6.253855
+  type: 'test'
+  ...
+# Subtest: memory-only migration does not pretend the tokens are bound
+ok 184 - memory-only migration does not pretend the tokens are bound
+  ---
+  duration_ms: 1.49205
+  type: 'test'
+  ...
+# Subtest: a blocked token path leaves memory unbound
+ok 185 - a blocked token path leaves memory unbound
+  ---
+  duration_ms: 2.600854
+  type: 'test'
+  ...
+# Subtest: already bound elsewhere rolls the other two back
+ok 186 - already bound elsewhere rolls the other two back
+  ---
+  duration_ms: 127.534198
+  type: 'test'
+  ...
+# Subtest: single-id migrateIssuedToken still does not set expiry
+ok 187 - single-id migrateIssuedToken still does not set expiry
+  ---
+  duration_ms: 69.898615
+  type: 'test'
+  ...
+# Subtest: after expiry the open is 401 token-expired
+ok 188 - after expiry the open is 401 token-expired
+  ---
+  duration_ms: 73.74231
+  type: 'test'
+  ...
+# Subtest: expect-count mismatch writes nothing
+ok 189 - expect-count mismatch writes nothing
+  ---
+  duration_ms: 32.438268
+  type: 'test'
+  ...
+# Subtest: a failed read-back restores the previous file and unbinds memory
+ok 190 - a failed read-back restores the previous file and unbinds memory
+  ---
+  duration_ms: 67.00815
+  type: 'test'
+  ...
+# Subtest: the cli prints no plaintext and no plaintextHash
+ok 191 - the cli prints no plaintext and no plaintextHash
+  ---
+  duration_ms: 389.293211
+  type: 'test'
+  ...
+# Subtest: a 174-row tokens/sha256 file binds three assistants and a changed count writes nothing
+ok 192 - a 174-row tokens/sha256 file binds three assistants and a changed count writes nothing
+  ---
+  duration_ms: 318.893942
+  type: 'test'
+  ...
+# Subtest: a live file with a bad sha256 or a failed read-back is left byte-identical
+ok 193 - a live file with a bad sha256 or a failed read-back is left byte-identical
+  ---
+  duration_ms: 33.144605
+  type: 'test'
+  ...
+# [tokens] cannot persist token file /tmp/qfr-token-eio-WfYSnI/tokens.json: simulated disk rename failure
+# [tokens] cannot persist token file /tmp/qfr-token-eio-HBoFON/tokens.json: simulated disk rename failure
+# [tokens] cannot persist token file /tmp/qfr-token-eio-SHy61M/tokens.json: simulated sync failure
+# Subtest: failed credential creation cannot report success or authorize an in-memory ghost; retry commits once
+ok 194 - failed credential creation cannot report success or authorize an in-memory ghost; retry commits once
+  ---
+  duration_ms: 16.676066
+  type: 'test'
+  ...
+# Subtest: failed revocation is an error with unchanged persisted state; a later retry revokes durably
+ok 195 - failed revocation is an error with unchanged persisted state; a later retry revokes durably
+  ---
+  duration_ms: 12.747231
+  type: 'test'
+  ...
+# Subtest: a failed file sync is reported before replacement and leaves neither a ghost token nor a temporary file
+ok 196 - a failed file sync is reported before replacement and leaves neither a ghost token nor a temporary file
+  ---
+  duration_ms: 7.497317
+  type: 'test'
+  ...
+# [tokens] token file /tmp/qfr-token-state-BolXyg/tokens.json is not valid JSON; starting with an empty store (fail-closed)
+# [tokens] token file /tmp/qfr-token-state-B6vBDr/tokens.json has no token list; starting with an empty store (fail-closed)
+# Subtest: bad JSON, invalid root and ambiguous credential envelopes cannot be replaced or authorize a newly added token
+ok 197 - bad JSON, invalid root and ambiguous credential envelopes cannot be replaced or authorize a newly added token
+  ---
+  duration_ms: 19.662771
+  type: 'test'
+  ...
+# Subtest: damage after load is preserved, existing authorization is not health-gated, and restoration permits a retry
+ok 198 - damage after load is preserved, existing authorization is not health-gated, and restoration permits a retry
+  ---
+  duration_ms: 26.592518
+  type: 'test'
+  ...
+# Subtest: a stale writer cannot erase a token another store has already committed
+ok 199 - a stale writer cannot erase a token another store has already committed
+  ---
+  duration_ms: 20.237223
+  type: 'test'
+  ...
+# Subtest: damage during connect cannot produce a successful connection response or overwrite the damaged file
+ok 200 - damage during connect cannot produce a successful connection response or overwrite the damaged file
+  ---
+  duration_ms: 102.09052
+  type: 'test'
+  ...
+# Subtest: credential-file damage during an existing authorized session does not veto actual input dispatch
+ok 201 - credential-file damage during an existing authorized session does not veto actual input dispatch
+  ---
+  duration_ms: 33.030987
+  type: 'test'
+  ...
+# Subtest: the heartbeat survives unsigned timestamp and counter wrap, one deadline per probe
+ok 202 - the heartbeat survives unsigned timestamp and counter wrap, one deadline per probe
+  ---
+  duration_ms: 8.230503
+  type: 'test'
+  ...
+# Subtest: pair and size delivered with the upgrade are preserved in order exactly once
+ok 203 - pair and size delivered with the upgrade are preserved in order exactly once
+  ---
+  duration_ms: 5.903617
+  type: 'test'
+  ...
+# Subtest: split jumbo WS frames preserve data across following packets and interleaved ping
+ok 204 - split jumbo WS frames preserve data across following packets and interleaved ping
+  ---
+  duration_ms: 11.486568
+  type: 'test'
+  ...
+# Subtest: fragment limits span the whole message, close frees partial state
+ok 205 - fragment limits span the whole message, close frees partial state
+  ---
+  duration_ms: 4.186712
+  type: 'test'
+  ...
+# Subtest: dimension parser reads real JPEG SOF and rejects garbage
+ok 206 - dimension parser reads real JPEG SOF and rejects garbage
+  ---
+  duration_ms: 67.975007
+  type: 'test'
+  ...
+# Subtest: a narrow strip at the origin is never a complete frame and cannot establish a baseline
+ok 207 - a narrow strip at the origin is never a complete frame and cannot establish a baseline
+  ---
+  duration_ms: 16.526735
+  type: 'test'
+  ...
+# Subtest: keyframe plus ordered delta composes full pixels, overlap wins, untouched pixels survive
+ok 208 - keyframe plus ordered delta composes full pixels, overlap wins, untouched pixels survive
+  ---
+  duration_ms: 208.815988
+  type: 'test'
+  ...
+# Subtest: out-of-bounds delta loses the baseline and an old keyframe cannot revive it
+ok 209 - out-of-bounds delta loses the baseline and an old keyframe cannot revive it
+  ---
+  duration_ms: 92.219707
+  type: 'test'
+  ...
+# Subtest: corrupt JPEG is refused without destroying the last good frame; resize rebuilds
+ok 210 - corrupt JPEG is refused without destroying the last good frame; resize rebuilds
+  ---
+  duration_ms: 522.033561
+  type: 'test'
+  ...
+# Subtest: sequence replay and duplicate delivery never advance the composed frame twice
+ok 211 - sequence replay and duplicate delivery never advance the composed frame twice
+  ---
+  duration_ms: 340.444675
+  type: 'test'
+  ...
+# Subtest: encode happens once per accepted frame and dirty reports are consumed
+ok 212 - encode happens once per accepted frame and dirty reports are consumed
+  ---
+  duration_ms: 77.486484
+  type: 'test'
+  ...
+# Subtest: without an injected codec the compositor stays inert and says why
+ok 213 - without an injected codec the compositor stays inert and says why
+  ---
+  duration_ms: 58.596063
+  type: 'test'
+  ...
+# Subtest: raw raster is available for a native exit while the composed JPEG stays intact
+ok 214 - raw raster is available for a native exit while the composed JPEG stays intact
+  ---
+  duration_ms: 11.90653
+  type: 'test'
+  ...
+# Subtest: explicit reset starts a new epoch; invalidate keeps the watermark
+ok 215 - explicit reset starts a new epoch; invalidate keeps the watermark
+  ---
+  duration_ms: 179.592357
+  type: 'test'
+  ...
+# Subtest: without a native exit the complete composed JPEG is passed through as tile fallback
+ok 216 - without a native exit the complete composed JPEG is passed through as tile fallback
+  ---
+  duration_ms: 57.377622
+  type: 'test'
+  ...
+# Subtest: the tile path can encode a bare raster when no JPEG was produced
+ok 217 - the tile path can encode a bare raster when no JPEG was produced
+  ---
+  duration_ms: 20.725606
+  type: 'test'
+  ...
+# Subtest: native output is only used with explicit host provenance, and never reports kernelConnected
+ok 218 - native output is only used with explicit host provenance, and never reports kernelConnected
+  ---
+  duration_ms: 0.336869
+  type: 'test'
+  ...
+# Subtest: an unprovenanced or failing native exit degrades to tiles with an explicit reason
+ok 219 - an unprovenanced or failing native exit degrades to tiles with an explicit reason
+  ---
+  duration_ms: 96.056782
+  type: 'test'
+  ...
+# Subtest: native needs a raster: a JPEG-only frame cannot be handed to a native encoder
+ok 220 - native needs a raster: a JPEG-only frame cannot be handed to a native encoder
+  ---
+  duration_ms: 21.431061
+  type: 'test'
+  ...
+# Subtest: forced fallback, missing codec and invalid frames are reported, not guessed
+ok 221 - forced fallback, missing codec and invalid frames are reported, not guessed
+  ---
+  duration_ms: 12.273883
+  type: 'test'
+  ...
+# Subtest: experience profiles resolve explicitly; legacy stays the default synchronous profile
+ok 222 - experience profiles resolve explicitly; legacy stays the default synchronous profile
+  ---
+  duration_ms: 3.728154
+  type: 'test'
+  ...
+# Subtest: paced stream coalesces a burst of deltas into one complete encode and tick() flushes when due
+ok 223 - paced stream coalesces a burst of deltas into one complete encode and tick() flushes when due
+  ---
+  duration_ms: 1071.01434
+  type: 'test'
+  ...
+# Subtest: flush() drains buffered deltas deterministically and then becomes a no-op
+ok 224 - flush() drains buffered deltas deterministically and then becomes a no-op
+  ---
+  duration_ms: 302.992499
+  type: 'test'
+  ...
+# Subtest: experience profiles request a keyframe on stream open and after a rejected tile, rate limited
+ok 225 - experience profiles request a keyframe on stream open and after a rejected tile, rate limited
+  ---
+  duration_ms: 169.626382
+  type: 'test'
+  ...
+# Subtest: reconnect policy backs off exponentially with jitter, caps attempts and stops on terminal codes
+ok 226 - reconnect policy backs off exponentially with jitter, caps attempts and stops on terminal codes
+  ---
+  duration_ms: 8.128873
+  type: 'test'
+  ...
+# Subtest: resume requires the same binding, owner consent, a valid ticket and current unexpired entitlement
+ok 227 - resume requires the same binding, owner consent, a valid ticket and current unexpired entitlement
+  ---
+  duration_ms: 0.452059
+  type: 'test'
+  ...
+# Subtest: service.reconnect starts a new generation epoch: waiters close, old pixels/watermark are gone, seq restarts
+ok 228 - service.reconnect starts a new generation epoch: waiters close, old pixels/watermark are gone, seq restarts
+  ---
+  duration_ms: 245.094156
+  type: 'test'
+  ...
+# Subtest: health() reports frame age, coalescing, encode cost, queues and slow-consumer drops
+ok 229 - health() reports frame age, coalescing, encode cost, queues and slow-consumer drops
+  ---
+  duration_ms: 139.837714
+  type: 'test'
+  ...
+# Subtest: dispose releases sessions, clears pending flush timers and refuses further work
+ok 230 - dispose releases sessions, clears pending flush timers and refuses further work
+  ---
+  duration_ms: 127.251953
+  type: 'test'
+  ...
+# Subtest: HTTP stream honours backpressure: stale queued frames are dropped, newest delivered, drops visible in health
+ok 231 - HTTP stream honours backpressure: stale queued frames are dropped, newest delivered, drops visible in health
+  ---
+  duration_ms: 181.942384
+  type: 'test'
+  ...
+# Subtest: wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet
+ok 232 - wheel normalization: browser deltaY sign/units -> MeshCentral signed delta and exact 12-byte packet
+  ---
+  duration_ms: 6.304
+  type: 'test'
+  ...
+# Subtest: InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases
+ok 233 - InputChannel.wheel emits the 12-byte wheel packet; click places pointer then presses and releases
+  ---
+  duration_ms: 1.872514
+  type: 'test'
+  ...
+# Subtest: Ctrl+T is an approved combo; unapproved combos stay refused
+ok 234 - Ctrl+T is an approved combo; unapproved combos stay refused
+  ---
+  duration_ms: 0.37165
+  type: 'test'
+  ...
+# Subtest: wheel is accepted by batch validation and by the snapshot /ai/op emitter
+ok 235 - wheel is accepted by batch validation and by the snapshot /ai/op emitter
+  ---
+  duration_ms: 2.422298
+  type: 'test'
+  ...
+# Subtest: rapid fast inputs serialize instead of answering 409 INPUT_BUSY
+ok 236 - rapid fast inputs serialize instead of answering 409 INPUT_BUSY
+  ---
+  duration_ms: 13.527232
+  type: 'test'
+  ...
+# Subtest: expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse
+ok 237 - expired ticket keeps an already pinned fast lane alive while live signed authority allows; new identity/revocation still refuse
+  ---
+  duration_ms: 34.250323
+  type: 'test'
+  ...
+# Subtest: host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable
+ok 238 - host receipt deadline default is raised from 200 ms to 1200 ms and remains cfg-overridable
+  ---
+  duration_ms: 8.517904
+  type: 'test'
+  ...
+# Subtest: real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly
+ok 239 - real /fast/open enforces channel choice: Pro asks, Pro chooses snapshot/video, ordinary/expired/revoked go snapshot directly
+  ---
+  duration_ms: 25.498586
+  type: 'test'
+  ...
+# Subtest: screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot
+ok 240 - screen height growing by 96 px never relabels the old shorter JPEG as a complete snapshot
+  ---
+  duration_ms: 6.030104
+  type: 'test'
+  ...
+# Subtest: an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot
+ok 241 - an MCU-padded 1088-row JPEG opens the logical 1080 desktop and preserves the binary snapshot
+  ---
+  duration_ms: 3.379467
+  type: 'test'
+  ...
+# Subtest: HTTP surface: fail-closed auth, snapshot downgrade, frame wait, run/frame streaming and batch
+ok 242 - HTTP surface: fail-closed auth, snapshot downgrade, frame wait, run/frame streaming and batch
+  ---
+  duration_ms: 1279.712462
+  type: 'test'
+  ...
+# Subtest: local loopback proves the isolated wiring end to end, and says it is not field evidence
+ok 243 - local loopback proves the isolated wiring end to end, and says it is not field evidence
+  ---
+  duration_ms: 850.880508
+  type: 'test'
+  ...
+# Subtest: negative: a narrow strip is never accepted as a complete frame by the stream hub
+ok 244 - negative: a narrow strip is never accepted as a complete frame by the stream hub
+  ---
+  duration_ms: 62.871915
+  type: 'test'
+  ...
+# Subtest: negative: older frames never advance a session and stop/recover requires a newer frame
+ok 245 - negative: older frames never advance a session and stop/recover requires a newer frame
+  ---
+  duration_ms: 277.914511
+  type: 'test'
+  ...
+# Subtest: negative: wrong device token cannot open, and expired entitlement cannot open a stream
+ok 246 - negative: wrong device token cannot open, and expired entitlement cannot open a stream
+  ---
+  duration_ms: 0.564707
+  type: 'test'
+  ...
+# Subtest: negative: two batches never interleave on one session
+ok 247 - negative: two batches never interleave on one session
+  ---
+  duration_ms: 990.057657
+  type: 'test'
+  ...
+# Subtest: negative: a duplicate host operation is executed once and replayed from receipt cache
+ok 248 - negative: a duplicate host operation is executed once and replayed from receipt cache
+  ---
+  duration_ms: 14.174651
+  type: 'test'
+  ...
+# Subtest: negative: a stop is followed by recovery only on a newer frame, not on a duplicate
+ok 249 - negative: a stop is followed by recovery only on a newer frame, not on a duplicate
+  ---
+  duration_ms: 1.30246
+  type: 'test'
+  ...
+# Subtest: negative: revoke and expiry stop the session and request release without claiming physical keys
+ok 250 - negative: revoke and expiry stop the session and request release without claiming physical keys
+  ---
+  duration_ms: 360.019046
+  type: 'test'
+  ...
+# Subtest: negative: ordinary snapshot cannot be upgraded to a fast batch through request fields
+ok 251 - negative: ordinary snapshot cannot be upgraded to a fast batch through request fields
+  ---
+  duration_ms: 0.865963
+  type: 'test'
+  ...
+# Subtest: short ordinary buffer drains never reduce the fast source target
+ok 252 - short ordinary buffer drains never reduce the fast source target
+  ---
+  duration_ms: 5.375575
+  type: 'test'
+  ...
+# Subtest: persistent measured write pressure paces full-quality frames and automatically returns to the original target
+ok 253 - persistent measured write pressure paces full-quality frames and automatically returns to the original target
+  ---
+  duration_ms: 0.816951
+  type: 'test'
+  ...
+# Subtest: rate changes alter only the existing compression interval, retaining quality and scale bytes
+ok 254 - rate changes alter only the existing compression interval, retaining quality and scale bytes
+  ---
+  duration_ms: 46.519492
+  type: 'test'
+  ...
+# Subtest: the gate is off by default: no stream, no token use, snapshot path untouched
+ok 255 - the gate is off by default: no stream, no token use, snapshot path untouched
+  ---
+  duration_ms: 108.241
+  type: 'test'
+  ...
+# Subtest: pro stream accepts real keyframe and delta tiles, publishes only complete frames
+ok 256 - pro stream accepts real keyframe and delta tiles, publishes only complete frames
+  ---
+  duration_ms: 170.605723
+  type: 'test'
+  ...
+# Subtest: ordinary fast stream is served as snapshot and cannot run a fast batch
+ok 257 - ordinary fast stream is served as snapshot and cannot run a fast batch
+  ---
+  duration_ms: 1.959213
+  type: 'test'
+  ...
+# Subtest: no codec means snapshot-only, and a missing receipt channel never confirms a batch
+ok 258 - no codec means snapshot-only, and a missing receipt channel never confirms a batch
+  ---
+  duration_ms: 145.342073
+  type: 'test'
+  ...
+# Subtest: a verified receipt and independent ACK confirm a batch; pressed keys are visible
+ok 259 - a verified receipt and independent ACK confirm a batch; pressed keys are visible
+  ---
+  duration_ms: 356.980925
+  type: 'test'
+  ...
+# Subtest: without a host sender, batch commands stay unconfirmed even when transmitted
+ok 260 - without a host sender, batch commands stay unconfirmed even when transmitted
+  ---
+  duration_ms: 927.568388
+  type: 'test'
+  ...
+# Subtest: revoke stops the stream, releases pressed state and keeps physical verification false
+ok 261 - revoke stops the stream, releases pressed state and keeps physical verification false
+  ---
+  duration_ms: 344.215337
+  type: 'test'
+  ...
+# Subtest: a stalled stream requests a keyframe and abort ends with FRAME_STALE, not a silent hang
+ok 262 - a stalled stream requests a keyframe and abort ends with FRAME_STALE, not a silent hang
+  ---
+  duration_ms: 55.789974
+  type: 'test'
+  ...
+# Subtest: native encoder output flows through with provenance while the kernel stays unclaimed
+ok 263 - native encoder output flows through with provenance while the kernel stays unclaimed
+  ---
+  duration_ms: 323.921539
+  type: 'test'
+  ...
+# Subtest: an unprovenanced native encoder degrades to JPEG tiles with a reason
+ok 264 - an unprovenanced native encoder degrades to JPEG tiles with a reason
+  ---
+  duration_ms: 163.248182
+  type: 'test'
+  ...
+# Subtest: revalidation loss closes an active stream before more frames are served
+ok 265 - revalidation loss closes an active stream before more frames are served
+  ---
+  duration_ms: 13.977469
+  type: 'test'
+  ...
+# {"fixture":true,"requestedFps":10,"loopbackFps":8.000482898480442,"ordinary":{"feedbackMs":159.96272900000002,"firstFrameMs":724.762532,"inputReceiptMs":19.16319299999998},"pro":{"feedbackMs":11.81904099999997,"firstFrameMs":21.049117000000024,"inputReceiptMs":15.671699999999987,"authorityRecoveryMs":79.35862099999986,"continuousMs":2249.864193,"frames":18,"metrics":{"ok":true,"transportPacing":{"active":true,"requestedFps":60,"targetFps":60,"localWriteBlocked":false,"reductions":0,"recoveries":0,"hostRateApplied":false,"qualityChanged":false},"gate":{"requests":4,"ms":{"samples":4,"meanMs":1.029,"p95Ms":3.009,"maxMs":3.489,"lastMs":0.286},"lastMs":0.28633400052785873},"open":{"count":1,"lastMs":4.673,"failures":0,"phasesMs":{"body":{"samples":1,"meanMs":0.291,"p95Ms":0.291,"maxMs":0.291,"lastMs":0.291},"exec":{"samples":1,"meanMs":0.894,"p95Ms":0.894,"maxMs":0.894,"lastMs":0.894},"total":{"samples":1,"meanMs":4.673,"p95Ms":4.673,"maxMs":4.673,"lastMs":4.673}},"lastPhases":{"gateMs":3.489,"bodyMs":0.291,"execMs":0.894,"totalMs":4.673}},"rateRequest":{"targetFps":60,"status":"NOT_SENT_CLOSED","intervalMs":17},"stream":{"starts":1,"resumes":0,"active":true,"firstFrameMs":{"samples":1,"meanMs":0.986,"p95Ms":0.986,"maxMs":0.986,"lastMs":0.9861110001802444},"frameCount":18,"encodeMs":{"samples":18,"meanMs":0.209,"p95Ms":1.285,"maxMs":1.906,"lastMs":0.045},"serverDeliveryMs":{"samples":17,"meanMs":2.593,"p95Ms":10.233,"maxMs":12.115,"lastMs":6.187},"intervalMs":{"samples":17,"meanMs":133.445,"p50Ms":100.055,"p95Ms":273.13,"p99Ms":568.511,"maxMs":642.356,"jitterMs":62.68},"droppedOldFrames":0,"backpressureResets":0,"ends":{},"unexpectedEnds":0,"lastEndCode":null},"recovery":{"count":0,"lastMs":null,"meanMs":null,"maxMs":null},"input":{"ops":1,"ok":1,"asyncAccepted":0,"frameChanged":0,"receiptMs":{"samples":1,"meanMs":0.964,"p95Ms":0.964,"maxMs":0.964},"queueMs":{"samples":1,"meanMs":0.061,"p95Ms":0.061,"maxMs":0.061,"lastMs":0.061},"sendMs":{"samples":1,"meanMs":0.037,"p95Ms":0.037,"maxMs":0.037,"lastMs":0.037},"hostReceiptWaitMs":{"samples":1,"meanMs":0.122,"p95Ms":0.122,"maxMs":0.122,"lastMs":0.122},"totalMs":{"samples":1,"meanMs":2.995,"p95Ms":2.995,"maxMs":2.995,"lastMs":2.995},"lastPhases":{"gateMs":0.189,"bodyMs":1.82,"runMs":0.964,"queueMs":0.061,"sendMs":0.037,"hostReceiptWaitMs":0.122,"totalMs":2.995}},"batch":{"count":0,"ok":0,"actions":0,"lastCode":null,"totalMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"runMs":{"samples":0,"meanMs":null,"p95Ms":null,"maxMs":null,"lastMs":null},"lastPhases":null},"text":null,"authority":{"drops":0,"lastDrop":null}}},"expiredOrRevoked":"403, stream ended","actualHost":false,"nativeVideo":false}
+# Subtest: loopback HTTP continuous frame fixture, normal and Pro revocation
+ok 266 - loopback HTTP continuous frame fixture, normal and Pro revocation
+  ---
+  duration_ms: 3484.774654
+  type: 'test'
+  ...
+# Subtest: identical static images keep the transport alive without pretending to deliver new pictures
+ok 267 - identical static images keep the transport alive without pretending to deliver new pictures
+  ---
+  duration_ms: 98.538609
+  type: 'test'
+  ...
+# Subtest: HTTP sends headers immediately and keeps the same stream across a soft stall until the hard deadline
+ok 268 - HTTP sends headers immediately and keeps the same stream across a soft stall until the hard deadline
+  ---
+  duration_ms: 208.008005
+  type: 'test'
+  ...
+# Subtest: MJPEG drain skips a stale pending frame and never inserts a JSON image
+ok 269 - MJPEG drain skips a stale pending frame and never inserts a JSON image
+  ---
+  duration_ms: 173.895487
+  type: 'test'
+  ...
+# Subtest: a disconnected long poll removes its waiter immediately without touching the session
+ok 270 - a disconnected long poll removes its waiter immediately without touching the session
+  ---
+  duration_ms: 3.080785
+  type: 'test'
+  ...
+# Subtest: a refused tile cannot advance the capture clock, and any sequence gap requires a new baseline
+ok 271 - a refused tile cannot advance the capture clock, and any sequence gap requires a new baseline
+  ---
+  duration_ms: 20.564369
+  type: 'test'
+  ...
+# Subtest: queued frames retain their capture time and cannot reappear in an immediate same-ID reopen
+ok 272 - queued frames retain their capture time and cannot reappear in an immediate same-ID reopen
+  ---
+  duration_ms: 156.481015
+  type: 'test'
+  ...
+# Subtest: a native encode skips redundant JPEG work and failure falls back to an unmodified raster
+ok 273 - a native encode skips redundant JPEG work and failure falls back to an unmodified raster
+  ---
+  duration_ms: 311.166719
+  type: 'test'
+  ...
+# Subtest: a failed paced encode reports failure and requests a fresh keyframe
+ok 274 - a failed paced encode reports failure and requests a fresh keyframe
+  ---
+  duration_ms: 4.375718
+  type: 'test'
+  ...
+# Subtest: a real-tile sequence composes to the reference within lossy tolerances
+ok 275 - a real-tile sequence composes to the reference within lossy tolerances
+  ---
+  duration_ms: 361.091665
+  type: 'test'
+  ...
+# Subtest: a misplaced delta produces a pixel mismatch that the tool reports
+ok 276 - a misplaced delta produces a pixel mismatch that the tool reports
+  ---
+  duration_ms: 940.725327
+  type: 'test'
+  ...
+# Subtest: a narrow-only sequence is refused instead of being reported as a complete frame
+ok 277 - a narrow-only sequence is refused instead of being reported as a complete frame
+  ---
+  duration_ms: 50.05524
+  type: 'test'
+  ...
+# Subtest: non-monotonic tile order is refused before composition
+ok 278 - non-monotonic tile order is refused before composition
+  ---
+  duration_ms: 17.092653
+  type: 'test'
+  ...
+# Subtest: watchdog reports age while retaining complete pixels and accepting the next ordered delta
+ok 279 - watchdog reports age while retaining complete pixels and accepting the next ordered delta
+  ---
+  duration_ms: 7.860073
+  type: 'test'
+  ...
+# Subtest: duplicate and missing tile sequence cannot promote an old composite
+ok 280 - duplicate and missing tile sequence cannot promote an old composite
+  ---
+  duration_ms: 2.871505
+  type: 'test'
+  ...
+# Subtest: undersized and out-of-bounds tiles cannot be full frames
+ok 281 - undersized and out-of-bounds tiles cannot be full frames
+  ---
+  duration_ms: 0.806936
+  type: 'test'
+  ...
+# Subtest: resolution change invalidates old sequence history
+ok 282 - resolution change invalidates old sequence history
+  ---
+  duration_ms: 0.484287
+  type: 'test'
+  ...
+# Subtest: keyframe request does not let a delta refresh an old base
+ok 283 - keyframe request does not let a delta refresh an old base
+  ---
+  duration_ms: 0.51961
+  type: 'test'
+  ...
+# Subtest: expiring entitlement releases held input on next frame without another client request
+ok 284 - expiring entitlement releases held input on next frame without another client request
+  ---
+  duration_ms: 2.910393
+  type: 'test'
+  ...
+# Subtest: user takeover blocks all remote input and releases held keys
+ok 285 - user takeover blocks all remote input and releases held keys
+  ---
+  duration_ms: 0.932532
+  type: 'test'
+  ...
+# Subtest: operation ID cannot execute twice
+ok 286 - operation ID cannot execute twice
+  ---
+  duration_ms: 0.51282
+  type: 'test'
+  ...
+# Subtest: host operation is sent on exactly one transport
+ok 287 - host operation is sent on exactly one transport
+  ---
+  duration_ms: 0.835869
+  type: 'test'
+  ...
+# Subtest: bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+ok 288 - bridge rejects fast input when numbered host transport is unavailable, without legacy injection
+  ---
+  duration_ms: 15.971623
+  type: 'test'
+  ...
+# Subtest: bridge sends only the numbered host operation, not a second legacy click
+ok 289 - bridge sends only the numbered host operation, not a second legacy click
+  ---
+  duration_ms: 0.70238
+  type: 'test'
+  ...
+# Subtest: ordinary snapshot never labels a cached full JPEG current after a changed delta
+ok 290 - ordinary snapshot never labels a cached full JPEG current after a changed delta
+  ---
+  duration_ms: 2.90164
+  type: 'test'
+  ...
+# Subtest: a batch must not interleave with another request while waiting for host receipt
+ok 291 - a batch must not interleave with another request while waiting for host receipt
+  ---
+  duration_ms: 59.673368
+  type: 'test'
+  ...
+# Subtest: a numbered host receipt must explicitly identify the host
+ok 292 - a numbered host receipt must explicitly identify the host
+  ---
+  duration_ms: 2.96947
+  type: 'test'
+  ...
+# Subtest: watchdog detects missing initial frame and requests keyframe recovery
+ok 293 - watchdog detects missing initial frame and requests keyframe recovery
+  ---
+  duration_ms: 0.9375
+  type: 'test'
+  ...
+# Subtest: signed authority rejects wrong tuples and tampering while observation age remains diagnostic
+ok 294 - signed authority rejects wrong tuples and tampering while observation age remains diagnostic
+  ---
+  duration_ms: 5.572818
+  type: 'test'
+  ...
+# Subtest: batch timeout after first receipt does not report success or execute second action
+ok 295 - batch timeout after first receipt does not report success or execute second action
+  ---
+  duration_ms: 24.054481
+  type: 'test'
+  ...
+# Subtest: disconnect releases a held pointer button as well as keys
+ok 296 - disconnect releases a held pointer button as well as keys
+  ---
+  duration_ms: 2.09872
+  type: 'test'
+  ...
+# Subtest: client supplied display cannot expand trusted screen bounds
+ok 297 - client supplied display cannot expand trusted screen bounds
+  ---
+  duration_ms: 0.321797
+  type: 'test'
+  ...
+# Subtest: missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes
+ok 298 - missing pong and socket inactivity are diagnostics; a writable connection can still carry input bytes
+  ---
+  duration_ms: 7.114963
+  type: 'test'
+  ...
+1..298
+# tests 298
+# suites 0
+# pass 298
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 73847.812978

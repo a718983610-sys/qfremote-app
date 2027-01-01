@@ -1,0 +1,72 @@
+{
+  "branch": "candidate/codex-video-deep-opt-20261231",
+  "testedCodeHead": "a233b4785631a309b6893451b9507c74bebaa2fc",
+  "appBase": "b7a1293b572952941ecb17786415091c6a7329dc",
+  "coreBase": "1be20e378a2dfbb79a832ad05161ded79e91e291",
+  "coreCodeHead": "3ccd848c684fe3523f98aa85397d5bf318b205c5",
+  "actualHost": false,
+  "productionBytesAvailable": false,
+  "formalAcceptance": "0/8",
+  "runtimeSourceSha256": {
+    "integrations/qfremote-ai/canvas-renderer.js": "91bcb553f8536b6f4a4ed9031255362283eb413064e7d1c7da0d3fbb30a53839",
+    "integrations/qfremote-ai/sdk.js": "fdf6da0efaa77f611b1f93c4ee0442730c1daf3da0c600d55221f5eb5d8bc314",
+    "server/assistbridge/src/ai-fast-routes.js": "3812ddd828a2b362854cc0137d978ebb07ec488d2a5852ec0254831116a933f4",
+    "server/assistbridge/src/bridge.js": "659fded939d67b1b0f6c22a6e4c82e66db69c22440f5a99e72d83c02244f040c",
+    "server/assistbridge/src/fast-lane-gate.js": "ba39d3dd997f1f0a8abc392e34f98bb4ea7c6eb906ecf99626cb3b13ee5cb828",
+    "server/assistbridge/src/fast-session.js": "7d5aa7e73d6028aca6f95693e6f5d66b50155603c40f0d4230c828897729fe5d",
+    "server/assistbridge/src/frame-assembler.js": "090ce9f67696b1268e10e456185b8e298bd73ee9c2708fbd91617e802fa6ac90",
+    "server/assistbridge/src/frame-plane.js": "a3da6a22abf15f26c628bd199863a9082a005a6a9f0605733fab2715c0eae505",
+    "server/assistbridge/src/host-receipt.js": "c0db694354e01b141294d048f55dcc7ede3e4eb0368fcb48ea02db6cbc30706d",
+    "server/assistbridge/src/host-sender.js": "d0b5f78b81b3ef02c3b90efa00db698a358994c27ea0982be238875487c82df8",
+    "server/assistbridge/src/kvm.js": "3c543d9fab63931f1885849cd1a6430d60b95be0e27df0947c247119d90ca58d",
+    "server/assistbridge/src/snapshot-composite.js": "f53d3f860ea6f4bb0c2d3ea7d2d135ec0419052a5c91d3312463139827619955",
+    "server/assistbridge/src/snapshot-worker.js": "8b9eacc405677f4755c62e654f742654aa4e543e995bcf778766ec16f602d287",
+    "server/assistbridge/src/tokens.js": "1cd817b63a7567e151576393938101488fdedc1152fbf751272f7be7bec1af9d",
+    "server/assistbridge/src/video-pacer.js": "be3dac6ffbee2aa574afd79126ca66296e8b7e5415e7f8623d1184c13efb0dcd",
+    "server/assistbridge/src/video-service.js": "1903eaad92c3bb927c03343d3b783c592e45eb5142b305c237cc20c8739cdd59",
+    "server/assistbridge/src/ws-client.js": "ed978369803bdb8185221f0beb58929671a0df2033fda06fd9a95a276ecb31d1",
+    "server/ext/lea/lea-channel.js": "f19a466045f027eda222e571a930e0d3cc995786baee1d46d4092890bdbf1cd9",
+    "server/product-session/fast-lane-gate.js": "ba39d3dd997f1f0a8abc392e34f98bb4ea7c6eb906ecf99626cb3b13ee5cb828"
+  },
+  "tools": {
+    "node": "v24.22.3",
+    "chromium": "Chromium 156.0.8078.79 built on Debian GNU/Linux 13 (trixie)",
+    "ffmpeg": "ffmpeg version 7.1.5-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers",
+    "testOnlyNodeDependencies": {
+      "jpeg-js": "0.4.4",
+      "ws": "8.18.3",
+      "playwright": "1.66.1",
+      "jsdom": "29.1.1"
+    },
+    "cpuQuota": "200000/100000 = 2 CPUs",
+    "memoryLimitBytes": 8589934592
+  },
+  "dependencySha256": {
+    "server/assistbridge/deps/package.json": "7e80ab90b3e1c7432253c8fbc358ed9bb1905c79b35e077e775e681ca8427593",
+    "server/assistbridge/deps/package-lock.json": "50ccbffecd78df8a23d0d4602626830724a96bc8d134ab2a050e9a563380e8be"
+  },
+  "coreDeliveryHead": "a087ddee9ab0e7aadca121ebf0ccb2caf9f98c9e",
+  "finalSoak": "evidence/hd-release-final-36min/result.json",
+  "resourceSampling": "HD test-worker process.memoryUsage/process.cpuUsage in transport.tap; external runner curves not used as Bridge/SDK memory",
+  "measurementOnlySha256": {
+    "integrations/qfremote-ai/bench/hd-transport.cjs": "296902a531b56168e8bcbb7171af1ca0694509d6e766e9a0f5f638c8616bf3b3",
+    "ops/codex-video-deep-opt-20261231/soak-hd.py": "7d3aee5a03f119aedb48cbaf77d66b5383c6176edbc16fa741dcc10cc462bea0"
+  },
+  "knownUpstreamHead": "760d0a4c103b51f4e91c1e6b2808ea5b9459c461",
+  "officialNativeUiConnected": false,
+  "issueCounts": {
+    "originalApp": 19,
+    "originalCore": 1,
+    "candidateRegression": 1
+  },
+  "readOnlyEntrypointEvidenceSha256": {
+    "windows/product-desktop.js": "ae8573fb59827e6e923424c7384c0a2ab10a0c0820b823999ee26a07424f1b3d",
+    "android-app/lib/app/session/qf_native_product_contract.dart": "2f8354f03fbf7b4fdfaf1bc505bb255774bb427c5067beeba4173c994241ea90",
+    "android-app/lib/app/session/qf_native_android_bootstrap.dart": "1b3b3d973d0f6162b82cdeb7934173203efbc05c12d8f79b686619a366f7269e",
+    "server/webapp/app-a83b8652.js": "a83b86520bda6be614491999684afff191f5b160c41c171012d36f051b557325",
+    "server/webapp/index.html": "269b1d92567b19d7d776b5e9ad1e515502504e38f12246dfae307ec13245b616",
+    "server/webapp/ASSETS.json": "dd67111224b288e2527e4e8cfd6def47307e98cc2907558ca5a1f3232a0b7181",
+    "server/product-session/NATIVE-SOFTWARE-VIEW.zh-Hans.md": "14944e398114e48bc261db12237bcbd6dcb49824f702ed7ecbf713e18b75bf56"
+  },
+  "upstreamAdditionalCommitsNotIncluded": 5
+}

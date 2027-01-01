@@ -1,0 +1,1824 @@
+{
+  "scope": "Original logs retained, including red, incomplete and measurement-invalid runs. Only TEST-RESULTS.json defines distinct regression totals.",
+  "entries": [
+    {
+      "file": "evidence/BASELINE.json",
+      "bytes": 1454,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/ab-delivery-segment-runs.json",
+      "bytes": 1937,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/ab-final-release-runs.json",
+      "bytes": 1670,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/ab-final-segment-runs.json",
+      "bytes": 1913,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/ab-quiet-release-runs.json",
+      "bytes": 1317,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/ab-quiet-runs.json",
+      "bytes": 1305,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-36min-continuity.tap",
+      "bytes": 3019,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "RECORDED_FAILURE: see report; never counted as pass"
+    },
+    {
+      "file": "evidence/baseline-a-segments.json",
+      "bytes": 80788,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-b-segments.json",
+      "bytes": 80835,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-bridge.tap",
+      "bytes": 68738,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 259,
+        "pass": 259,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-core-compact.log",
+      "bytes": 95777,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-delivery-a-segments.json",
+      "bytes": 82034,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-delivery-b-segments.json",
+      "bytes": 82022,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-delivery-hd-region-resources.json",
+      "bytes": 439,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-delivery-hd-region.tap",
+      "bytes": 1132,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-delivery-hd-whole-resources.json",
+      "bytes": 428,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-delivery-hd-whole.tap",
+      "bytes": 1095,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-final-a-segments.json",
+      "bytes": 81970,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-final-b-segments.json",
+      "bytes": 81996,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-final-release-a-segments.json",
+      "bytes": 82008,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-final-release-a-segments.tap",
+      "bytes": 7048,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-final-release-b-segments.json",
+      "bytes": 82034,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-final-release-b-segments.tap",
+      "bytes": 7056,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-a-segments.json",
+      "bytes": 81988,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-a-segments.tap",
+      "bytes": 7036,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-b-segments.json",
+      "bytes": 81978,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-b-segments.tap",
+      "bytes": 7030,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-hd-region-resources.json",
+      "bytes": 430,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-hd-region.tap",
+      "bytes": 1137,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-hd-whole-resources.json",
+      "bytes": 440,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-hd-whole.tap",
+      "bytes": 1119,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-release-a-segments.json",
+      "bytes": 81999,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-release-a-segments.tap",
+      "bytes": 7017,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-release-b-segments.json",
+      "bytes": 81968,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-release-b-segments.tap",
+      "bytes": 7028,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-release-hd-region-resources.json",
+      "bytes": 460,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-release-hd-region.tap",
+      "bytes": 1140,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-quiet-release-hd-whole-resources.json",
+      "bytes": 469,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/baseline-quiet-release-hd-whole.tap",
+      "bytes": 1117,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/baseline-segments.json",
+      "bytes": 80773,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/bridge-delivery-final.tap",
+      "bytes": 79897,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 302,
+        "pass": 302,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/bridge-final-worker-source.tap",
+      "bytes": 78933,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 298,
+        "pass": 298,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-36min-continuity.tap",
+      "bytes": 7747,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-a-segments.json",
+      "bytes": 80706,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-b-segments.json",
+      "bytes": 80796,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-ci-branch-check.json",
+      "bytes": 5360,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-core-final.log",
+      "bytes": 90760,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-delivery-a-segments.json",
+      "bytes": 82008,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-delivery-b-segments.json",
+      "bytes": 81960,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-delivery-hd-region-resources.json",
+      "bytes": 430,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-delivery-hd-region.tap",
+      "bytes": 1164,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-delivery-hd-whole-resources.json",
+      "bytes": 440,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-delivery-hd-whole.tap",
+      "bytes": 1140,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-final-a-segments.json",
+      "bytes": 81948,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-final-b-segments.json",
+      "bytes": 81978,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-final-release-a-segments.json",
+      "bytes": 81917,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-final-release-a-segments.tap",
+      "bytes": 7025,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-final-release-b-segments.json",
+      "bytes": 81989,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-final-release-b-segments.tap",
+      "bytes": 7008,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-a-segments.json",
+      "bytes": 82007,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-a-segments.tap",
+      "bytes": 7053,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-b-segments.json",
+      "bytes": 82000,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-b-segments.tap",
+      "bytes": 7034,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-hd-region-resources.json",
+      "bytes": 440,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-hd-region.tap",
+      "bytes": 1170,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-hd-whole-resources.json",
+      "bytes": 429,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-hd-whole.tap",
+      "bytes": 1130,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-release-a-segments.json",
+      "bytes": 81925,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-release-a-segments.tap",
+      "bytes": 7013,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-release-b-segments.json",
+      "bytes": 81894,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-release-b-segments.tap",
+      "bytes": 6942,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-release-hd-region-resources.json",
+      "bytes": 459,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-release-hd-region.tap",
+      "bytes": 1641,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/candidate-quiet-release-hd-whole-resources.json",
+      "bytes": 460,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/candidate-quiet-release-hd-whole.tap",
+      "bytes": 1616,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/core-late-chunks-green.log",
+      "bytes": 3735,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/core-late-chunks-red.log",
+      "bytes": 1207,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/core-quic-120s.log",
+      "bytes": 1506,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-36min-provenance.json",
+      "bytes": 967,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-36min-result.json",
+      "bytes": 1076,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-36min.tap",
+      "bytes": 18888,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/delivery-complete-36min-provenance.json",
+      "bytes": 4760,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-complete-36min-result.json",
+      "bytes": 4869,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-complete-36min.tap",
+      "bytes": 19248,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/delivery-final-36min-provenance.json",
+      "bytes": 4760,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-final-36min-result.json",
+      "bytes": 4870,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/delivery-final-36min.tap",
+      "bytes": 18806,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/expected-worker-source-hashes.json",
+      "bytes": 4718,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/final-36min-continuity.tap",
+      "bytes": 4317,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {},
+      "status": "INCOMPLETE: not a passing test record"
+    },
+    {
+      "file": "evidence/final-segmented-aggregate.json",
+      "bytes": 15601,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/frozen-files-final.json",
+      "bytes": 1413,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-final-36min/provenance.json",
+      "bytes": 5150,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-final-36min/resources.jsonl",
+      "bytes": 25443,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-final-36min/result.json",
+      "bytes": 5480,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-final-36min/transport.tap",
+      "bytes": 23615,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-delivery-source-36min/provenance.json",
+      "bytes": 4811,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-source-36min/resources.jsonl",
+      "bytes": 25455,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-source-36min/result.json",
+      "bytes": 5139,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-delivery-source-36min/transport.tap",
+      "bytes": 23462,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-final-36min/provenance.json",
+      "bytes": 4772,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-final-36min/resources.jsonl",
+      "bytes": 25447,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-final-36min/result.json",
+      "bytes": 5102,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-final-36min/transport.tap",
+      "bytes": 22552,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-inprocess-final-36min/provenance.json",
+      "bytes": 5150,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-final-36min/resources.jsonl",
+      "bytes": 90067,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-final-36min/result.json",
+      "bytes": 5579,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-final-36min/transport.tap",
+      "bytes": 40764,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-inprocess-probe-10s/provenance.json",
+      "bytes": 5145,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-probe-10s/resources.jsonl",
+      "bytes": 799,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-probe-10s/result.json",
+      "bytes": 5573,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-inprocess-probe-10s/transport.tap",
+      "bytes": 1631,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-release-final-36min/provenance.json",
+      "bytes": 5150,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-release-final-36min/resources.jsonl",
+      "bytes": 90494,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-release-final-36min/result.json",
+      "bytes": 5583,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-release-final-36min/transport.tap",
+      "bytes": 40625,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/hd-shipped-source-36min/provenance.json",
+      "bytes": 4927,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-shipped-source-36min/resources.jsonl",
+      "bytes": 25435,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-shipped-source-36min/result.json",
+      "bytes": 5256,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/hd-shipped-source-36min/transport.tap",
+      "bytes": 23639,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/invalid-resource-runs/STATUS.json",
+      "bytes": 523,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-process-tree-36min/provenance.json",
+      "bytes": 5150,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-process-tree-36min/resources.jsonl",
+      "bytes": 89914,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-process-tree-36min/result.json",
+      "bytes": 5560,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-process-tree-36min/transport.tap",
+      "bytes": 23135,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-resource-probe-10s/provenance.json",
+      "bytes": 5145,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-resource-probe-10s/resources.jsonl",
+      "bytes": 794,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-resource-probe-10s/result.json",
+      "bytes": 5554,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/invalid-resource-runs/hd-resource-probe-10s/transport.tap",
+      "bytes": 1168,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/lea-baseline.tap",
+      "bytes": 15973,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 50,
+        "pass": 50,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/lea-delivery-final.tap",
+      "bytes": 16107,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 50,
+        "pass": 50,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/lea-final-worker-source.tap",
+      "bytes": 16124,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 50,
+        "pass": 50,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parent-repros-final-delivery.log",
+      "bytes": 14276,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/parents/fixed-authority-age.tap",
+      "bytes": 371,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-backpressure-pacing.tap",
+      "bytes": 385,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-credential-commit.tap",
+      "bytes": 1233,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 3,
+        "pass": 3,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-credential-state.tap",
+      "bytes": 1687,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 5,
+        "pass": 5,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-cursor.tap",
+      "bytes": 411,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-frame-order.tap",
+      "bytes": 491,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-held-input.tap",
+      "bytes": 584,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-legacy-health.tap",
+      "bytes": 679,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-observe-age.tap",
+      "bytes": 380,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-picture-input.tap",
+      "bytes": 541,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-queue.tap",
+      "bytes": 336,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-receipt-deadline.tap",
+      "bytes": 330,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-snapshot-age.tap",
+      "bytes": 360,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-snapshot-compose.tap",
+      "bytes": 781,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-static-idle.tap",
+      "bytes": 346,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-static.tap",
+      "bytes": 638,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-structural.tap",
+      "bytes": 370,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-verified-execution.tap",
+      "bytes": 669,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 2,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/fixed-websocket-observation.tap",
+      "bytes": 1641,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents/parent-authority-age.tap",
+      "bytes": 1085,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-backpressure-pacing.tap",
+      "bytes": 8191,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-credential-commit.tap",
+      "bytes": 3464,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 3,
+        "pass": 0,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-credential-state.tap",
+      "bytes": 4556,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 5,
+        "pass": 1,
+        "fail": 4,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-cursor.tap",
+      "bytes": 1130,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-frame-order.tap",
+      "bytes": 1959,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-held-input.tap",
+      "bytes": 1897,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-legacy-health.tap",
+      "bytes": 2085,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-observe-age.tap",
+      "bytes": 1012,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-picture-input.tap",
+      "bytes": 1292,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 1,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-queue.tap",
+      "bytes": 998,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-receipt-deadline.tap",
+      "bytes": 959,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-snapshot-age.tap",
+      "bytes": 1113,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-snapshot-compose.tap",
+      "bytes": 2294,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-static-idle.tap",
+      "bytes": 1100,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-static.tap",
+      "bytes": 2112,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-structural.tap",
+      "bytes": 1118,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-verified-execution.tap",
+      "bytes": 2258,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 2,
+        "pass": 0,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/parent-websocket-observation.tap",
+      "bytes": 2977,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 6,
+        "pass": 4,
+        "fail": 2,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents/results.json",
+      "bytes": 14773,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/parents-batch/fixed-batch-unconfirmed.tap",
+      "bytes": 1135,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 4,
+        "pass": 4,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/parents-batch/parent-batch-unconfirmed.tap",
+      "bytes": 3297,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 4,
+        "pass": 1,
+        "fail": 3,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "EXPECTED_RED: parent-version reproduction"
+    },
+    {
+      "file": "evidence/parents-batch/results.json",
+      "bytes": 851,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/platform-reference-regression.tap",
+      "bytes": 9823,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 42,
+        "pass": 42,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/quiet-benchmarks-done.json",
+      "bytes": 72,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/quiet-release-done.json",
+      "bytes": 72,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/quiet-release-source.json",
+      "bytes": 4997,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/quiet-run-source.json",
+      "bytes": 4997,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/receipt-batch-final-green.tap",
+      "bytes": 8754,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 38,
+        "pass": 38,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/reconstruct-sync-snapshot.patch",
+      "bytes": 7700,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/remote-app-refs.tsv",
+      "bytes": 191,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/remote-core-refs.tsv",
+      "bytes": 232,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/render-ablation.json",
+      "bytes": 45054,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/render-ablation.tap",
+      "bytes": 1287,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/repository-three-way.txt",
+      "bytes": 623,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/sdk-delivery-final.tap",
+      "bytes": 11576,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 44,
+        "pass": 44,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/sdk-final-complete.tap",
+      "bytes": 11582,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 44,
+        "pass": 44,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/snapshot-event-loop-sync-red.tap",
+      "bytes": 1198,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 0,
+        "fail": 1,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "RECORDED_FAILURE: see report; never counted as pass"
+    },
+    {
+      "file": "evidence/snapshot-input-sync.json",
+      "bytes": 7073,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/snapshot-input-sync.tap",
+      "bytes": 1173,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/snapshot-input-worker.json",
+      "bytes": 7028,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/snapshot-input-worker.tap",
+      "bytes": 1165,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 1,
+        "pass": 1,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/snapshot-worker-final-green.tap",
+      "bytes": 1701,
+      "countedAsAdditionalDistinctProductTests": false,
+      "tapFooter": {
+        "tests": 6,
+        "pass": 6,
+        "fail": 0,
+        "cancelled": 0,
+        "skipped": 0,
+        "todo": 0
+      },
+      "status": "TAP_COMPLETE: scope/provenance still apply; not automatically a final-head run"
+    },
+    {
+      "file": "evidence/source-advance-20270101.txt",
+      "bytes": 2746,
+      "countedAsAdditionalDistinctProductTests": false
+    },
+    {
+      "file": "evidence/syntax-final.json",
+      "bytes": 2010,
+      "countedAsAdditionalDistinctProductTests": false
+    }
+  ]
+}

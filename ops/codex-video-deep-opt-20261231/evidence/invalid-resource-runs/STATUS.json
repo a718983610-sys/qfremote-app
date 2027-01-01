@@ -1,0 +1,16 @@
+[
+  {
+    "run": "hd-resource-probe-10s",
+    "usableForBridgeMemory": false,
+    "reason": "external process sampling did not reliably identify actual HD worker; not accepted as service memory evidence",
+    "hasResultJson": true,
+    "hasTapFooter": true
+  },
+  {
+    "run": "hd-process-tree-36min",
+    "usableForBridgeMemory": false,
+    "reason": "external process sampling did not reliably identify actual HD worker; not accepted as service memory evidence",
+    "hasResultJson": true,
+    "hasTapFooter": true
+  }
+]

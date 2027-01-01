@@ -1,0 +1,89 @@
+{
+  "codeHead": "a233b4785631a309b6893451b9507c74bebaa2fc",
+  "nodeSuites": [
+    {
+      "suite": "bridge",
+      "log": "evidence/bridge-delivery-final.tap",
+      "tests": 302,
+      "pass": 302,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "suite": "sdk",
+      "log": "evidence/sdk-delivery-final.tap",
+      "tests": 44,
+      "pass": 44,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "suite": "public-api",
+      "log": "evidence/lea-delivery-final.tap",
+      "tests": 50,
+      "pass": 50,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    },
+    {
+      "suite": "platform-reference",
+      "log": "evidence/platform-reference-regression.tap",
+      "tests": 42,
+      "pass": 42,
+      "fail": 0,
+      "cancelled": 0,
+      "skipped": 0,
+      "todo": 0
+    }
+  ],
+  "coreWorkspace": {
+    "pass": 904,
+    "fail": 0,
+    "ignored": 68
+  },
+  "additionalCoreQuic": {
+    "pass": 1,
+    "fail": 0,
+    "wasIgnoredInWorkspace": true
+  },
+  "distinctCandidatePass": 1343,
+  "distinctIgnoredNotRun": 67,
+  "baselineShort": {
+    "bridgePass": 259,
+    "publicApiPass": 50,
+    "corePass": 903,
+    "fail": 0,
+    "coreIgnored": 68
+  },
+  "baselineLongObservation": {
+    "pass": 0,
+    "fail": 1,
+    "code": "QFR_INPUT_UNKNOWN",
+    "durationMs": 1420529.349309,
+    "rootCauseClosed": false
+  },
+  "parentReproductions": {
+    "originalAppIssues": 19,
+    "candidateRegressions": 1,
+    "runs": 40,
+    "allExpected": true
+  },
+  "final36MinuteSoak": {
+    "completed": true,
+    "actualHost": false,
+    "countedAgainInDistinctPass": false
+  },
+  "formalAcceptance": "0/8",
+  "remainingGroups": 8,
+  "issueCounts": {
+    "originalApp": 19,
+    "originalCore": 1,
+    "candidateRegression": 1
+  }
+}

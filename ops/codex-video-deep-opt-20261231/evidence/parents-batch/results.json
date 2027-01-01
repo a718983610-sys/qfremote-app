@@ -1,0 +1,29 @@
+{
+  "sourceHead": "a233b4785631a309b6893451b9507c74bebaa2fc",
+  "cases": [
+    {
+      "case": "batch-unconfirmed",
+      "phase": "parent",
+      "fix": "a233b4785631a309b6893451b9507c74bebaa2fc",
+      "revision": "e4fe700d72a5ffc7c37a6a5faff806bd8ee1779d",
+      "exitCode": 1,
+      "tests": 4,
+      "pass": 1,
+      "fail": 3,
+      "log": "/workspace/video-opt-20261231/raw/parent-repros-batch/parent-batch-unconfirmed.tap",
+      "expected": true
+    },
+    {
+      "case": "batch-unconfirmed",
+      "phase": "fixed",
+      "fix": "a233b4785631a309b6893451b9507c74bebaa2fc",
+      "revision": "a233b4785631a309b6893451b9507c74bebaa2fc",
+      "exitCode": 0,
+      "tests": 4,
+      "pass": 4,
+      "fail": 0,
+      "log": "/workspace/video-opt-20261231/raw/parent-repros-batch/fixed-batch-unconfirmed.tap",
+      "expected": true
+    }
+  ]
+}

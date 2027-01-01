@@ -1,0 +1,17 @@
+TAP version 13
+# {"fixture":true,"realHost":false,"realEncoder":false,"interval":200,"fps":60,"keyInterval":120,"encodedHeight":1080,"requestedReferences":true,"fullFrameBytes":97911,"regionBytes":5314,"streamBytes":5356251,"streams":2,"opens":1,"leases":0,"frames":596,"bootstrapFrames":1,"regions":590,"verifiedRects":1186,"largestGapMs":483.0774160000001,"inputSamples":39,"duringRollover":0,"reconnects":1,"stalls":0,"simulatedHostRestarts":0,"maxSessionMs":1800000,"nonSuccess":{},"endReasons":{"WRITE_FAILED":1},"submitted":39,"connectMs":236.36781500000006,"negotiated":"rect-refs-v1","firstMs":272.5997339999999,"attempted":600,"elapsed":10114.675316,"fpsReceived":58.924283912229136,"scheduledFps":58.82541766405426,"Mbps":4.23641952522364,"p50Ms":29.63396399999965,"p95Ms":82.99135500000011,"p99Ms":111.81450500000028,"maxMs":111.81450500000028,"manualClose":true}
+# Subtest: 1920x1080 JPEG changing 160x120 region at 60 updates/s
+ok 1 - 1920x1080 JPEG changing 160x120 region at 60 updates/s
+  ---
+  duration_ms: 11200.925888
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11803.757734

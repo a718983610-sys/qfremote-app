@@ -1,0 +1,17 @@
+TAP version 13
+# {"fixture":true,"realHost":false,"realEncoder":false,"interval":200,"fps":60,"keyInterval":1,"encodedHeight":1080,"requestedReferences":true,"fullFrameBytes":97911,"regionBytes":5314,"streamBytes":80381126,"streams":2,"opens":1,"leases":0,"frames":601,"bootstrapFrames":1,"regions":0,"verifiedRects":601,"largestGapMs":94.8494499999997,"inputSamples":42,"duringRollover":0,"reconnects":1,"stalls":0,"maxSessionMs":1800000,"nonSuccess":{},"endReasons":{"WRITE_FAILED":1},"submitted":42,"connectMs":106.03806399999985,"negotiated":"rect-refs-v1","firstMs":176.44296399999985,"attempted":601,"elapsed":10074.758559999998,"fpsReceived":59.654035024339095,"scheduledFps":59.55477706256815,"Mbps":63.82773385290933,"p50Ms":18.511560999999347,"p95Ms":109.54013100000066,"p99Ms":211.09403799999927,"maxMs":211.09403799999927,"manualClose":true}
+# Subtest: 1920x1080 JPEG full screen at 60 updates/s
+ok 1 - 1920x1080 JPEG full screen at 60 updates/s
+  ---
+  duration_ms: 11280.474929
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11522.110052

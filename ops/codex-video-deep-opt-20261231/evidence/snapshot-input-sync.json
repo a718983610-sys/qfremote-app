@@ -1,0 +1,228 @@
+{
+  "actualHost": false,
+  "actualCodec": true,
+  "actualUi": false,
+  "tree": "/workspace/qfremote-video-reproduce-final",
+  "head": "47200a0cf8cef46c6371bda13e9f289c7878985e",
+  "size": [
+    1280,
+    720
+  ],
+  "source": "same valid JPEG base and alternating 32x32 deltas; q95 composition, no quality/scale change",
+  "wallMs": 13720.420689,
+  "cpu": {
+    "user": 2987694,
+    "system": 1129962
+  },
+  "memoryStart": {
+    "rss": 113684480,
+    "heapTotal": 97525760,
+    "heapUsed": 52612880,
+    "external": 6919015,
+    "arrayBuffers": 3932672
+  },
+  "memoryEnd": {
+    "rss": 281358336,
+    "heapTotal": 162852864,
+    "heapUsed": 59846472,
+    "external": 19262103,
+    "arrayBuffers": 16275722
+  },
+  "maxRssKiB": 276608,
+  "inputQueueToResponseMs": {
+    "n": 20,
+    "p50": 115.2495799999997,
+    "p95": 433.8527720000002,
+    "p99": 519.0475759999999,
+    "max": 519.0475759999999
+  },
+  "snapshotMs": {
+    "n": 20,
+    "p50": 115.26459199999954,
+    "p95": 433.8811139999998,
+    "p99": 519.260632,
+    "max": 519.260632
+  },
+  "rows": [
+    {
+      "i": 0,
+      "scheduledToInputDoneMs": 519.0475759999999,
+      "snapshotMs": 519.260632,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 1,
+      "scheduledToInputDoneMs": 149.11272199999985,
+      "snapshotMs": 149.1373679999997,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 2,
+      "scheduledToInputDoneMs": 176.66620300000022,
+      "snapshotMs": 176.71179100000018,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 3,
+      "scheduledToInputDoneMs": 95.38053799999943,
+      "snapshotMs": 95.4136669999998,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 4,
+      "scheduledToInputDoneMs": 97.02628800000002,
+      "snapshotMs": 97.05148499999996,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 5,
+      "scheduledToInputDoneMs": 433.8527720000002,
+      "snapshotMs": 433.8811139999998,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 6,
+      "scheduledToInputDoneMs": 264.76838899999984,
+      "snapshotMs": 264.7917930000003,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 7,
+      "scheduledToInputDoneMs": 115.2495799999997,
+      "snapshotMs": 115.26459199999954,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 8,
+      "scheduledToInputDoneMs": 64.3202369999999,
+      "snapshotMs": 64.3428899999999,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 9,
+      "scheduledToInputDoneMs": 66.12492899999961,
+      "snapshotMs": 66.14816299999984,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 10,
+      "scheduledToInputDoneMs": 162.84017099999983,
+      "snapshotMs": 162.85479300000043,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 11,
+      "scheduledToInputDoneMs": 140.0786790000002,
+      "snapshotMs": 140.0957039999994,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 12,
+      "scheduledToInputDoneMs": 223.98702500000036,
+      "snapshotMs": 223.99564800000007,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 13,
+      "scheduledToInputDoneMs": 90.56300600000031,
+      "snapshotMs": 90.57947000000058,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 14,
+      "scheduledToInputDoneMs": 57.263998000000356,
+      "snapshotMs": 57.27260099999876,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 15,
+      "scheduledToInputDoneMs": 102.19510799999989,
+      "snapshotMs": 102.20790699999998,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 16,
+      "scheduledToInputDoneMs": 161.40308100000038,
+      "snapshotMs": 161.4118639999997,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 17,
+      "scheduledToInputDoneMs": 141.71001500000057,
+      "snapshotMs": 141.72429600000032,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    },
+    {
+      "i": 18,
+      "scheduledToInputDoneMs": 70.09886499999993,
+      "snapshotMs": 70.68683600000077,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25858,
+      "jpegSha256": "a0d6648a9f275e0334ce980b82cd6978744f1993e10bc0aa03927c9d9466e3a5"
+    },
+    {
+      "i": 19,
+      "scheduledToInputDoneMs": 73.99269400000048,
+      "snapshotMs": 74.00504200000069,
+      "pendingAtDispatch": false,
+      "inputBeforeSnapshot": false,
+      "jpegBytes": 25850,
+      "jpegSha256": "c27625f454dfa3785cfbfb0981f626ee2f6deaf4ff690aeb13d2da7f84dcbde7"
+    }
+  ]
+}

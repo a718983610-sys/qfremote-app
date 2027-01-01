@@ -1,0 +1,12 @@
+candidate=a233b4785631a309b6893451b9507c74bebaa2fc
+source=760d0a4c103b51f4e91c1e6b2808ea5b9459c461
+exitCode=1
+2b7fa7fdb4af1479b4960494711bfa2530f9fedb
+100644 6fffe7e2d3d6b59f60dcd811c449c07589cdef42 1	server/assistbridge/src/kvm.js
+100644 752c2c436ad52575e1384030b1b7e64e4733f76e 2	server/assistbridge/src/kvm.js
+100644 e37b8cb47313453f3325fe9c667a1eadf96e1c5d 3	server/assistbridge/src/kvm.js
+
+Auto-merging server/assistbridge/src/bridge.js
+Auto-merging server/assistbridge/src/kvm.js
+CONFLICT (content): Merge conflict in server/assistbridge/src/kvm.js
+Auto-merging server/assistbridge/tests/api-control-latency.test.cjs

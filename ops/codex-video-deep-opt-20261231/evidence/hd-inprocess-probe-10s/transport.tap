@@ -1,0 +1,17 @@
+TAP version 13
+# {"fixture":true,"realHost":false,"realEncoder":false,"interval":5000,"fps":60,"keyInterval":120,"encodedHeight":1080,"requestedReferences":true,"fullFrameBytes":97911,"regionBytes":5314,"streamBytes":5362769,"streams":2,"opens":1,"leases":0,"frames":597,"bootstrapFrames":1,"regions":591,"verifiedRects":1188,"largestGapMs":197.68722700000035,"inputSamples":1,"duringRollover":0,"reconnects":1,"stalls":0,"simulatedHostRestarts":0,"maxSessionMs":1800000,"nonSuccess":{},"endReasons":{"WRITE_FAILED":1},"submitted":1,"connectMs":62.63713800000005,"negotiated":"rect-refs-v1","firstMs":84.15601900000001,"attempted":601,"elapsed":10040.983947,"fpsReceived":59.456324514727356,"scheduledFps":59.35673268136936,"Mbps":4.272703972683684,"p50Ms":299.5223759999999,"p95Ms":299.5223759999999,"p99Ms":299.5223759999999,"maxMs":299.5223759999999,"manualClose":true,"resources":[{"elapsedMs":0.2247389999997722,"pid":818,"scope":"actual HD test worker containing Bridge and SDK; not a native host","rssBytes":68763648,"heapUsedBytes":16972920,"externalBytes":6803143,"cpuUserUs":665820,"cpuSystemUs":138476},{"elapsedMs":10040.979991,"pid":818,"scope":"actual HD test worker containing Bridge and SDK; not a native host","rssBytes":107012096,"heapUsedBytes":34999056,"externalBytes":13670622,"cpuUserUs":4549506,"cpuSystemUs":678544}]}
+# Subtest: 1920x1080 JPEG changing 160x120 region at 60 updates/s
+ok 1 - 1920x1080 JPEG changing 160x120 region at 60 updates/s
+  ---
+  duration_ms: 12359.488911
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 12878.598558

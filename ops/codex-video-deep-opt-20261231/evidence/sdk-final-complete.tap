@@ -1,0 +1,275 @@
+TAP version 13
+# Subtest: real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding
+ok 1 - real Chromium decodes reused JPEGs, restores moved regions and crops MCU bottom padding
+  ---
+  duration_ms: 5110.856752
+  type: 'test'
+  ...
+# Subtest: bad coverage, corrupt JPEG and stale sequence never paint a false complete picture
+ok 2 - bad coverage, corrupt JPEG and stale sequence never paint a false complete picture
+  ---
+  duration_ms: 1135.449927
+  type: 'test'
+  ...
+# Subtest: a slow decoder keeps one pending recipe and disconnect discards in-flight pixels
+ok 3 - a slow decoder keeps one pending recipe and disconnect discards in-flight pixels
+  ---
+  duration_ms: 1352.348473
+  type: 'test'
+  ...
+# Subtest: host cursor shapes and hidden state change the real pointer without drawing trails into picture pixels
+ok 4 - host cursor shapes and hidden state change the real pointer without drawing trails into picture pixels
+  ---
+  duration_ms: 1034.292064
+  type: 'test'
+  ...
+# Subtest: Pro downgrade and renewal change media without injecting key-up or mouse-up into an authorized hold
+ok 5 - Pro downgrade and renewal change media without injecting key-up or mouse-up into an authorized hold
+  ---
+  duration_ms: 456.916797
+  type: 'test'
+  ...
+# {"fixture":true,"automaticGrant":true,"actualHost":false,"nativeVideo":false,"duration":4000,"elapsedMs":4222.6547439999995,"fps":55.88901160705456,"count":236,"leases":2,"connectMs":135.05859800000007,"firstFrameMs":166.65291100000002,"largestGapMs":282.650756,"transportAcceptedMs":[290.86944900000003,30.149371999999858],"samples":2,"p50":30.149371999999858,"p95":290.86944900000003,"p99":290.86944900000003,"maxMs":290.86944900000003,"reconnects":3,"manualClose":true,"streamBytes":386017,"httpStatuses":{"me:200":1,"connect:200":2,"stream:200":3,"input:202":2,"keepalive:200":2,"stream:409":1,"close:200":1},"resources":[],"sessionChanges":[{"elapsedMs":0.1278100000000677,"generation":1},{"elapsedMs":2483.291996,"generation":2}],"inputFailures":[]}
+# Subtest: API key to loopback video, lease renewal, dropped stream and same-node session rollover
+ok 6 - API key to loopback video, lease renewal, dropped stream and same-node session rollover
+  ---
+  duration_ms: 4557.014318
+  type: 'test'
+  ...
+# Subtest: cursor-only updates reach the SDK without increasing real image frame count
+ok 7 - cursor-only updates reach the SDK without increasing real image frame count
+  ---
+  duration_ms: 331.069518
+  type: 'test'
+  ...
+# Subtest: late pictures cannot rewind the display (rect refs true)
+ok 8 - late pictures cannot rewind the display (rect refs true)
+  ---
+  duration_ms: 480.564892
+  type: 'test'
+  ...
+# Subtest: late pictures cannot rewind the display (rect refs false)
+ok 9 - late pictures cannot rewind the display (rect refs false)
+  ---
+  duration_ms: 210.566383
+  type: 'test'
+  ...
+# Subtest: bearer-only connect, command, read-only job polling and automatic session reuse
+ok 10 - bearer-only connect, command, read-only job polling and automatic session reuse
+  ---
+  duration_ms: 418.528348
+  type: 'test'
+  ...
+# Subtest: a replacement must name the same device and supersede the exact previous key
+ok 11 - a replacement must name the same device and supersede the exact previous key
+  ---
+  duration_ms: 947.098167
+  type: 'test'
+  ...
+# Subtest: frame iterator resumes after transport loss and an explicit close stops reconnects
+ok 12 - frame iterator resumes after transport loss and an explicit close stops reconnects
+  ---
+  duration_ms: 179.347884
+  type: 'test'
+  ...
+# Subtest: numbered host input can be sent without blocking on ACK and checked afterward
+ok 13 - numbered host input can be sent without blocking on ACK and checked afterward
+  ---
+  duration_ms: 85.950215
+  type: 'test'
+  ...
+# Subtest: never send an action to a misidentified device, redirect or insecure origin
+ok 14 - never send an action to a misidentified device, redirect or insecure origin
+  ---
+  duration_ms: 1.147882
+  type: 'test'
+  ...
+# Subtest: an ambiguous command is never submitted twice, all nonces are fresh and errors contain no secret
+ok 15 - an ambiguous command is never submitted twice, all nonces are fresh and errors contain no secret
+  ---
+  duration_ms: 0.72888
+  type: 'test'
+  ...
+# Subtest: a half-open frame response reconnects without replaying input, a quiet healthy desktop sends only heartbeats
+ok 16 - a half-open frame response reconnects without replaying input, a quiet healthy desktop sends only heartbeats
+  ---
+  duration_ms: 2760.623115
+  type: 'test'
+  ...
+# Subtest: an owner stop while using snapshots or another app closing the API session halts retries
+ok 17 - an owner stop while using snapshots or another app closing the API session halts retries
+  ---
+  duration_ms: 143.735401
+  type: 'test'
+  ...
+# Subtest: an expired lease is not a user stop, even if the renew request arrives before the bridge clock tick
+ok 18 - an expired lease is not a user stop, even if the renew request arrives before the bridge clock tick
+  ---
+  duration_ms: 135.996133
+  type: 'test'
+  ...
+# Subtest: cancelled opens release their bridge slot even before an API id exists
+ok 19 - cancelled opens release their bridge slot even before an API id exists
+  ---
+  duration_ms: 135.639175
+  type: 'test'
+  ...
+# Subtest: a wrong replacement secret can be corrected without losing the previously verified predecessor
+ok 20 - a wrong replacement secret can be corrected without losing the previously verified predecessor
+  ---
+  duration_ms: 121.36483
+  type: 'test'
+  ...
+# Subtest: open retries transient identity lookups on the original key and stops on explicit close
+ok 21 - open retries transient identity lookups on the original key and stops on explicit close
+  ---
+  duration_ms: 463.274837
+  type: 'test'
+  ...
+# Subtest: the SDK will not accept a successful connect with the wrong identity or incomplete data
+ok 22 - the SDK will not accept a successful connect with the wrong identity or incomplete data
+  ---
+  duration_ms: 1.757966
+  type: 'test'
+  ...
+# Subtest: after an ambiguous input the SDK probes the lease promptly without replaying the action
+ok 23 - after an ambiguous input the SDK probes the lease promptly without replaying the action
+  ---
+  duration_ms: 456.551186
+  type: 'test'
+  ...
+# Subtest: explicit key replacement resumes the last requested device after exhaustion, but never after manual close
+ok 24 - explicit key replacement resumes the last requested device after exhaustion, but never after manual close
+  ---
+  duration_ms: 328.458303
+  type: 'test'
+  ...
+# Subtest: JPEG references are response-local, immutable to consumers and discarded after an invalid baseline
+ok 25 - JPEG references are response-local, immutable to consumers and discarded after an invalid baseline
+  ---
+  duration_ms: 1261.24247
+  type: 'test'
+  ...
+# Subtest: explicit close cancels a connect accepted by the server before the client received its ID
+ok 26 - explicit close cancels a connect accepted by the server before the client received its ID
+  ---
+  duration_ms: 174.092914
+  type: 'test'
+  ...
+# Subtest: opening cancellations are key-bound, fence delayed opens and cannot evict a reused session
+ok 27 - opening cancellations are key-bound, fence delayed opens and cannot evict a reused session
+  ---
+  duration_ms: 447.930924
+  type: 'test'
+  ...
+# Subtest: opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit
+ok 28 - opt-in snapshots follow Pro downgrade and renewal, suppress unchanged frames and stop at the last unit
+  ---
+  duration_ms: 564.321622
+  type: 'test'
+  ...
+# Subtest: paid polling needs explicit opt-in, honors cancellation and never retries a lost snapshot
+ok 29 - paid polling needs explicit opt-in, honors cancellation and never retries a lost snapshot
+  ---
+  duration_ms: 239.699864
+  type: 'test'
+  ...
+# Subtest: a long snapshot interval wakes immediately for video and legacy endpoints are not polled for a fee
+ok 30 - a long snapshot interval wakes immediately for video and legacy endpoints are not polled for a fee
+  ---
+  duration_ms: 141.762239
+  type: 'test'
+  ...
+# Subtest: input during natural rollover waits for the new ID on the original device and is sent once
+ok 31 - input during natural rollover waits for the new ID on the original device and is sent once
+  ---
+  duration_ms: 538.01562
+  type: 'test'
+  ...
+# Subtest: cancel or a slow reconnect never sends a stale waiting input after the close or deadline
+ok 32 - cancel or a slow reconnect never sends a stale waiting input after the close or deadline
+  ---
+  duration_ms: 291.143134
+  type: 'test'
+  ...
+# Subtest: a delayed frame or terminal line from a retired stream cannot replace or stop its successor
+ok 33 - a delayed frame or terminal line from a retired stream cannot replace or stop its successor
+  ---
+  duration_ms: 503.888306
+  type: 'test'
+  ...
+# Subtest: the SDK validates the wait bound and never opens a control implicitly before first use
+ok 34 - the SDK validates the wait bound and never opens a control implicitly before first use
+  ---
+  duration_ms: 270.413338
+  type: 'test'
+  ...
+# Subtest: the first input to discover a natural expiry reaches the original device once and consumes one unit
+ok 35 - the first input to discover a natural expiry reaches the original device once and consumes one unit
+  ---
+  duration_ms: 109.323537
+  type: 'test'
+  ...
+# Subtest: a manual stop, a missing non-dispatch proof, and opting out all prevent a second submission
+ok 36 - a manual stop, a missing non-dispatch proof, and opting out all prevent a second submission
+  ---
+  duration_ms: 175.724829
+  type: 'test'
+  ...
+# Subtest: input hitting the bridge duration limit before its cleanup tick is delivered once
+ok 37 - input hitting the bridge duration limit before its cleanup tick is delivered once
+  ---
+  duration_ms: 97.588788
+  type: 'test'
+  ...
+# Subtest: a connected stream can resubscribe and replace an expired control without an artificial delay
+ok 38 - a connected stream can resubscribe and replace an expired control without an artificial delay
+  ---
+  duration_ms: 355.149666
+  type: 'test'
+  ...
+# Subtest: repeated short streams back off after the first immediate resubscription
+ok 39 - repeated short streams back off after the first immediate resubscription
+  ---
+  duration_ms: 227.555303
+  type: 'test'
+  ...
+# Subtest: the printed example and both distributed examples run with only the new bearer, never the owner cookie
+ok 40 - the printed example and both distributed examples run with only the new bearer, never the owner cookie
+  ---
+  duration_ms: 1444.126295
+  type: 'test'
+  ...
+# Subtest: SDK feeds expanded recipes to a renderer and a decoder failure leaves authorized input usable
+ok 41 - SDK feeds expanded recipes to a renderer and a decoder failure leaves authorized input usable
+  ---
+  duration_ms: 635.433303
+  type: 'test'
+  ...
+# Subtest: sdk sends bearer and parses json
+ok 42 - sdk sends bearer and parses json
+  ---
+  duration_ms: 12.875772
+  type: 'test'
+  ...
+# Subtest: sdk requires key
+ok 43 - sdk requires key
+  ---
+  duration_ms: 1.599138
+  type: 'test'
+  ...
+# Subtest: identical host packets do not advance conditional snapshot sequence or spend another quota unit
+ok 44 - identical host packets do not advance conditional snapshot sequence or spend another quota unit
+  ---
+  duration_ms: 540.708152
+  type: 'test'
+  ...
+1..44
+# tests 44
+# suites 0
+# pass 44
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 33754.795382

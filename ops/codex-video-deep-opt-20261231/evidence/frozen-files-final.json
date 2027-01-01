@@ -1,0 +1,38 @@
+[
+  {
+    "file": "server/ext/license-core.js",
+    "before": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+    "after": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+    "unchanged": true
+  },
+  {
+    "file": "server/assistbridge/host/qf-host-receipt.js",
+    "before": "48424a9fb3123b48aea3ab4b8b5f272fef8a840558df18d8ca0a34b6a88bd662",
+    "after": "48424a9fb3123b48aea3ab4b8b5f272fef8a840558df18d8ca0a34b6a88bd662",
+    "unchanged": true
+  },
+  {
+    "file": "server/webapp/ASSETS.json",
+    "before": "dd67111224b288e2527e4e8cfd6def47307e98cc2907558ca5a1f3232a0b7181",
+    "after": "dd67111224b288e2527e4e8cfd6def47307e98cc2907558ca5a1f3232a0b7181",
+    "unchanged": true
+  },
+  {
+    "file": "windows/package.json",
+    "before": "35f72f235ee1fe8192f76a91c2e2ad332b7cc6b35e54ca76989862cd6b65b09b",
+    "after": "35f72f235ee1fe8192f76a91c2e2ad332b7cc6b35e54ca76989862cd6b65b09b",
+    "unchanged": true
+  },
+  {
+    "file": "android-app/pubspec.yaml",
+    "before": "3e86a89e54396b824da32d989c8d6e9ce415b7b9ae78f476ec4ae216d353e8eb",
+    "after": "3e86a89e54396b824da32d989c8d6e9ce415b7b9ae78f476ec4ae216d353e8eb",
+    "unchanged": true
+  },
+  {
+    "file": "version.json",
+    "before": "3cf88f4ec17346eb3816c079361073001ce0f058a72c725f49354be55697f820",
+    "after": "3cf88f4ec17346eb3816c079361073001ce0f058a72c725f49354be55697f820",
+    "unchanged": true
+  }
+]

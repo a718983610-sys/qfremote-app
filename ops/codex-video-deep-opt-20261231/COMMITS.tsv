@@ -1,0 +1,25 @@
+5d7d8d80ad26f94c61b2eec5c3f8021479ef83c6	fix(video): suppress unchanged picture delivery without stopping transport
+a145c117761ab97a6524518f967b56619770ea57	fix(input): keep JPEG lock heuristics out of authorized control
+23ec2f06964860bd2c23a51ccc18f4427226ed0b	fix(video): retain complete static desktops across idle intervals
+03625c68ac1a97b3722da1a44c27a18a227f85da	fix(stream): resubscribe instead of painting regressing frame sequences
+7ce89df1af9572fd5addff85b0330df5ac336815	fix(snapshot): describe pixel coverage independently of quiet time
+931a8eafc2b5f9afc5224f27f9754b360d9aa9cc	fix(snapshot): compose received tile coverage without forcing a host refresh
+735b05970e81f936ce5e341d72016dfcd6cacd39	fix(cursor): forward host shape telemetry outside picture delivery
+3bdac509aa2faac93fb19cc9a7c28211cfa65d06	feat(receipt): bind versioned execution evidence to sequence and payload
+1f4b18b0c436275ae4643119714af71e5cc85bcd	fix(input): keep receipt observation deadlines off the host execution path
+02de5af259c4979b4da606c4c4504baa2a4b11b9	feat(render): decode reusable JPEG recipes with a bounded latest-picture queue
+bef26a40d02365a00073db8dd5a88b3f810079a8	fix(snapshot): expose observation age without refusing complete pixels
+5b50878229f1d326ad4a7bd698af06f8f0909540	fix(input): keep held keys and drags independent of missing receipts
+bed34886c4d20e7f793f4640a59b4272e76a0a01	fix(input): leave queued action expiry to explicit caller settings
+1c2a51c50a428bf3a885da60768b6ba1ffb81d16	fix(receipt): require bound independent verification before confirming host execution
+08ed6a7dbcdef41d48361d0694fbd5fb60da0010	test(video): instrument segmented latency, rendering and wall-clock continuity
+726861576a9cffd44330831ff331c7daaeb20936	fix(video): pace persistent write pressure and restore the requested rate
+616640077e5061978442784209ec3a4da953a910	fix(state): retain corrupt or externally changed credential files
+b8d78422300e07c397e88bef94e4ae8dba361a5f	fix(state): report failed credential commits and roll back memory
+1703621ab2fe071ee9f79bad7d2bfc272858db09	test(video): expand protocol vectors and preserve reproducible audit evidence
+48a16d078b072ce0df2331024633bbd7b7171f4b	fix(snapshot): retain quiet desktops in the legacy observation stream
+959ffe48d21c7caf8bb281ddff4412c319d19287	fix(connect): keep legacy health telemetry out of dispatch and lifecycle
+0a3d21b53349f75edeeed811ed666c99aa19f616	fix(video): keep signed authority age diagnostic without bypassing permissions
+f87a27e56a76c062c786f49126d03e10a549a8bc	fix(transport): observe missing pongs without closing writable sockets
+e4fe700d72a5ffc7c37a6a5faff806bd8ee1779d	test(video): exercise host restart and extend parent-version reproductions
+a233b4785631a309b6893451b9507c74bebaa2fc	fix(input): keep batch execution evidence honest without delaying writes

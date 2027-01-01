@@ -1,0 +1,20 @@
+{
+  "baseline": "b7a1293b572952941ecb17786415091c6a7329dc",
+  "branch": "candidate/codex-video-deep-opt-20261231",
+  "liveBytesAvailable": false,
+  "liveAlignment": "deferred to parent line per user steering; no production connection",
+  "actualHostAvailable": false,
+  "initialHashes": {
+    "server/ext/license-core.js": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+    "server/assistbridge/src/bridge.js": "1546e4f95235bd2d645d494ac57a72fb67f81ec68b514c58f024cefeee620841",
+    "server/assistbridge/src/kvm.js": "54345a79a1398d3845fa99369926aeb64d3b8f1925c522fbcf830e4bacb0a178",
+    "server/assistbridge/src/ai-fast-routes.js": "86bd9877cdd0a469258fe643182147a65feca4e824f2c13100977025ea00117e",
+    "server/assistbridge/src/host-receipt.js": "79f440b0ff37f3fc6289dc57d4894ff0199db9db68f08c6e5645bb2cb259cc2d",
+    "server/assistbridge/host/qf-host-receipt.js": "48424a9fb3123b48aea3ab4b8b5f272fef8a840558df18d8ca0a34b6a88bd662",
+    "integrations/qfremote-ai/sdk.js": "12b578ffd0cef9052369d606d128decab5e8f126ab4e8d55ad06fe2b5258bb14",
+    "server/webapp/ASSETS.json": "dd67111224b288e2527e4e8cfd6def47307e98cc2907558ca5a1f3232a0b7181",
+    "windows/package.json": "35f72f235ee1fe8192f76a91c2e2ad332b7cc6b35e54ca76989862cd6b65b09b",
+    "android-app/pubspec.yaml": "3e86a89e54396b824da32d989c8d6e9ce415b7b9ae78f476ec4ae216d353e8eb",
+    "version.json": "3cf88f4ec17346eb3816c079361073001ce0f058a72c725f49354be55697f820"
+  }
+}

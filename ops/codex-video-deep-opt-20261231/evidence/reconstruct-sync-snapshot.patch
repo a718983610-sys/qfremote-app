@@ -1,0 +1,129 @@
+diff --git a/server/assistbridge/src/bridge.js b/server/assistbridge/src/bridge.js
+index b02ae1a0..60b42773 100644
+--- a/server/assistbridge/src/bridge.js
++++ b/server/assistbridge/src/bridge.js
+@@ -1709,7 +1709,7 @@ class Bridge {
+             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
+             const kvm = sess.kvm;
+             if (!kvm) throw new Error('no-kvm');
+-            let snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
++            let snap = snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
+             const early = ordinarySnapshotDecision(snap, kvm);
+             if (early.action === 'refuse') return { stripRefused: early };
+             const now = Date.now();
+@@ -1719,7 +1719,7 @@ class Bridge {
+             this.lastSnapshotAt = Date.now();
+             // P3：代次守卫——等待期间会话被替代／关闭时丢弃本次截图。
+             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
+-            snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
++            snap = snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 }));
+             const again = ordinarySnapshotDecision(snap, kvm);
+             if (again.action === 'refuse') return { stripRefused: again };
+             let refreshed = false;
+@@ -1727,7 +1727,7 @@ class Bridge {
+             if (forceRefresh || !snap.jpeg || !snap.frameComplete) {
+                 const rr = await this._requestSharedRefresh(sess, 'snapshot-missing-or-forced');
+                 if (this.session !== sess || sess.state !== 'live') return { replaced: true };
+-                if (rr.ok) { snap = await snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 })); refreshed = true; }
++                if (rr.ok) { snap = snapshotFromPlane(sess, kvm.snapshot({ quietMs: 0 })); refreshed = true; }
+                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
+                 else return { refreshFailed: true, cause: rr.cause };
+             } else if (snap.stale === true) {
+@@ -1763,8 +1763,8 @@ class Bridge {
+         const counted = run.finally(() => { this._snapshotPending = Math.max(0, this._snapshotPending - 1); });
+         this.snapshotChain = counted.catch(() => {});
+         let resp;
+-        try { resp = await counted; } catch (e) { const unavailable=['SNAPSHOT_CODEC_UNAVAILABLE','SNAPSHOT_WORKER_UNAVAILABLE','SNAPSHOT_COMPOSER_BUSY'].includes(e.code);
+-            return this._err(res, unavailable ? 503 : 502, unavailable ? e.code : 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
++        try { resp = await counted; } catch (e) { return this._err(res, e.code === 'SNAPSHOT_CODEC_UNAVAILABLE' ? 503 : 502,
++            e.code === 'SNAPSHOT_CODEC_UNAVAILABLE' ? e.code : 'snapshot-failed', { detail: e.message.slice(0, 120) }); }
+         // P3：等待期间会话被替代／关闭（见上代次守卫）。
+         if (resp.stripRefused) {
+             const early = resp.stripRefused;
+diff --git a/server/assistbridge/src/snapshot-composite.js b/server/assistbridge/src/snapshot-composite.js
+index 79b7408d..9155ff4c 100644
+--- a/server/assistbridge/src/snapshot-composite.js
++++ b/server/assistbridge/src/snapshot-composite.js
+@@ -43,72 +43,22 @@ function createSnapshotComposer({codec,maxDecodedBytes=32*1024*1024}={}) {
+   return {compose,clear,dispose(){clear();disposed=true;},stats:()=>({decodedBytes:bytes,decodedTiles:cache.size})};
+ }
+ 
+-function snapshotCodecPath(){
+-  try{return require.resolve('../deps/node_modules/jpeg-js');}
+-  catch{try{return require.resolve('jpeg-js');}catch{return null;}}
++let defaultCodec;
++function snapshotCodec(){
++  if(defaultCodec!==undefined)return defaultCodec;
++  try{defaultCodec=require('../deps/node_modules/jpeg-js');}
++  catch{try{defaultCodec=require('jpeg-js');}catch{defaultCodec=null;}}
++  return defaultCodec;
+ }
+ 
+-// CPU-bound JPEG work must not monopolize the control/receipt event loop.
+-// One session-local worker, one outstanding job, bounded decoded cache;
+-// worker loss is an honest retryable error, never permission revocation.
+-function createAsyncSnapshotComposer({codecPath,maxDecodedBytes}={}){
+-  const {Worker}=require('node:worker_threads');
+-  const {join}=require('node:path');
+-  let worker=null,pending=null,disposed=false,sequence=0,last=null;
+-  const failure=(code,message)=>Object.assign(new Error(message),{code});
+-  function reset(error,source){
+-    if(worker!==source)return;
+-    worker=null;last=null;
+-    if(pending){const job=pending;pending=null;job.reject(error);}
+-  }
+-  function start(){
+-    if(worker)return worker;
+-    const resolved=codecPath===undefined?snapshotCodecPath():codecPath;
+-    if(!resolved)throw failure('SNAPSHOT_CODEC_UNAVAILABLE','JPEG snapshot codec unavailable');
+-    let source;
+-    try{source=new Worker(join(__dirname,'snapshot-worker.js'),{workerData:{codecPath:resolved,maxDecodedBytes},resourceLimits:{maxOldGenerationSizeMb:256}});}
+-    catch{throw failure('SNAPSHOT_WORKER_UNAVAILABLE','Snapshot worker unavailable');}
+-    worker=source;
+-    source.on('message',reply=>{
+-      if(source!==worker||!pending||reply.id!==pending.id)return;
+-      const job=pending;pending=null;
+-      if(reply.ok){last={...reply.image,jpeg:Buffer.from(reply.image.jpeg)};job.resolve(last);}
+-      else job.reject(failure(reply.code||'SNAPSHOT_COMPOSE_FAILED',reply.message||'Snapshot composition failed'));
+-    });
+-    source.on('error',()=>reset(failure('SNAPSHOT_WORKER_UNAVAILABLE','Snapshot worker unavailable'),source));
+-    source.on('exit',()=>reset(failure('SNAPSHOT_WORKER_UNAVAILABLE','Snapshot worker stopped'),source));
+-    return source;
+-  }
+-  return {
+-    async compose(frame){
+-      if(disposed)throw failure('SNAPSHOT_COMPOSER_CLOSED','Snapshot composer closed');
+-      if(last?.seq===frame.seq&&last.width===frame.width&&last.height===frame.height)return last;
+-      if(pending)throw failure('SNAPSHOT_COMPOSER_BUSY','Snapshot composition already pending');
+-      const source=start();
+-      return new Promise((resolve,reject)=>{
+-        pending={id:++sequence,resolve,reject};
+-        try{source.postMessage({id:sequence,frame});}
+-        catch{reset(failure('SNAPSHOT_WORKER_UNAVAILABLE','Snapshot request could not be sent'),source);void source.terminate().catch(()=>{});}
+-      });
+-    },
+-    dispose(){
+-      if(disposed)return;disposed=true;
+-      const source=worker;worker=null;last=null;
+-      if(pending){const job=pending;pending=null;job.reject(failure('SNAPSHOT_COMPOSER_CLOSED','Snapshot composer closed'));}
+-      if(source)void source.terminate().catch(()=>{});
+-    },
+-    stats:()=>({worker:!!worker,pending:pending?1:0,disposed}),
+-  };
+-}
+-
+-async function snapshotFromPlane(sess,snapshot){
++function snapshotFromPlane(sess,snapshot){
+   if(snapshot.frameComplete===true)return snapshot;
+   const current=sess.framePlane?.latest();
+   if(!current?.ok)return snapshot;
+   const frame=current.frame;
+-  const composer=sess.snapshotComposer||(sess.snapshotComposer=createAsyncSnapshotComposer());
+-  const image=await composer.compose(frame);
++  const composer=sess.snapshotComposer||(sess.snapshotComposer=createSnapshotComposer({codec:snapshotCodec()}));
++  const image=composer.compose(frame);
+   return {...snapshot,...image,frameComplete:true,frameFresh:frame.frameFresh!==false,stale:frame.frameFresh===false,
+     frameAgeMs:frame.frameAgeMs??0,capturedAt:frame.at,encodingSource:'bridge-composite',composed:true};
+ }
+-module.exports={createSnapshotComposer,createAsyncSnapshotComposer,snapshotFromPlane};
++module.exports={createSnapshotComposer,snapshotFromPlane};
