@@ -73,14 +73,21 @@ function outcome(result) {
 
 // Only a bounded, read-only probe. SCM state alone does not prove the
 // dispatcher has enrolled this device or that the account can control it.
-async function inspect({fs,childProcess,sysPrograms,programFiles,owner}) {
+async function inspect({fs,childProcess,sysPrograms,programFiles,owner,onRegisteredNode}) {
   const result = {files:false,running:false,leaRunning:false,registered:false,
     ownerVerified:false,registration:'missing'};
-  if (!programFiles) return result;
+  if (!programFiles) return {...result,probeFailed:true};
   const parent = path.join(programFiles,'QFRemote');
   const folder = path.join(parent,'Lock');
   const manifest = path.join(folder,'device.json');
-  if (!fs.existsSync(manifest)) return result;
+  if (!fs.existsSync(manifest)) {
+    // A locked-down file must not look like a clean first installation.
+    if (fs.statSync) {
+      try { fs.statSync(manifest); result.registration='unreadable'; }
+      catch (error) { if (error?.code !== 'ENOENT') result.registration='unreadable'; }
+    }
+    return result;
+  }
   try {
     const record = JSON.parse(fs.readFileSync(manifest,'utf8').replace(/^\uFEFF/,''));
     if (!record || !record.ownerUsername || typeof record.ownerUsername !== 'string') {
@@ -95,6 +102,7 @@ async function inspect({fs,childProcess,sysPrograms,programFiles,owner}) {
       const key = path.join(folder,'dispatcher-pubkey.txt');
       result.registered=!!(address && node && fs.existsSync(key) && fs.readFileSync(key,'utf8').trim());
       result.registration=result.registered ? 'configured' : 'incomplete';
+      if (result.registered && onRegisteredNode) onRegisteredNode(node);
     }
     result.files=fs.existsSync(path.join(parent,'QFSysHelper.exe')) &&
       ['QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe']

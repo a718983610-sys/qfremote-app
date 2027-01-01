@@ -210,7 +210,7 @@ function makeCtx(opts) {
     testPolicy: testPolicyStub,
     sysPrograms: require('../sys-programs'),
     sysHelper: { COMMANDS: [], callHelper: boom('sysHelper.callHelper'), loadWhitelist: boom('sysHelper.loadWhitelist'), verifyFileHash: boom('sysHelper.verifyFileHash') },
-    agentHeal: { isHealInProgress: boom('agentHeal.isHealInProgress'), readHealLogText: boom('agentHeal.readHealLogText'), appendHealLog: boom('agentHeal.appendHealLog'), resolveHealScriptPath: boom('agentHeal.resolveHealScriptPath'), shouldAttempt: boom('agentHeal.shouldAttempt') },
+    agentHeal: { manualHealResult:require('../agent-heal').manualHealResult, isHealInProgress: boom('agentHeal.isHealInProgress'), readHealLogText: boom('agentHeal.readHealLogText'), appendHealLog: boom('agentHeal.appendHealLog'), resolveHealScriptPath: boom('agentHeal.resolveHealScriptPath'), shouldAttempt: boom('agentHeal.shouldAttempt') },
     updater: {
       checkForUpdate: boom('updater.checkForUpdate'),
       downloadUpdate,
@@ -579,13 +579,13 @@ const testVersionJson = () => {
       });
       const rRepair = await handlers['qf-lock-repair']();
       ok('T01_qf_lock_repair_denied',
-        rRepair && rRepair.ok === true && rRepair.outcome === 'skipped' && rRepair.code === 'test-mode-denied');
+        rRepair && rRepair.ok === false && rRepair.outcome === 'skipped' && rRepair.code === 'test-mode-denied');
       const rInstall = await handlers['qf-lock-install-component']();
       ok('T02_qf_lock_install_component_denied',
         rInstall && rInstall.ok === false && rInstall.reason === 'test-mode-denied');
       const rHeal = await handlers['qf-heal-retry']();
       ok('T03_qf_heal_retry_denied',
-        rHeal && rHeal.ok === true && rHeal.outcome === 'skipped' && rHeal.code === 'test-mode-denied');
+        rHeal && rHeal.ok === false && rHeal.outcome === 'skipped' && rHeal.code === 'test-mode-denied');
     }
 
     // ---- V00–V06：启动校验拒绝路径（真实 test-policy 模块，注入假 fs） ----

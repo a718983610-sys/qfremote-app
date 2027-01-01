@@ -7,7 +7,7 @@ contextBridge.exposeInMainWorld('qfLock', {
   devices: () => ipcRenderer.invoke('qf-lock-devices'),
   enable: (id, password) => ipcRenderer.invoke('qf-lock-enable', id, password),
   disable: (id, opts) => ipcRenderer.invoke('qf-lock-disable', id, opts),
-  challenge: (id, op) => ipcRenderer.invoke('qf-lock-challenge', id, op),
+  challenge: (id, op, operationId) => ipcRenderer.invoke('qf-lock-challenge', id, op, operationId),
   reset: (id, loginPassword, newPassword) => ipcRenderer.invoke('qf-lock-reset', id, loginPassword, newPassword),
   close: () => ipcRenderer.send('qf-lock-close'),
   repair: () => ipcRenderer.invoke('qf-lock-repair'),

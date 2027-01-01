@@ -74,7 +74,7 @@ jobs:
           chrome="$(command -v google-chrome)"
           export QF_CHROMIUM="$chrome" CHROME_BIN="$chrome" CHROMIUM="$chrome"
           node lint-versioned-assets.mjs
-          node --test spa-login-browser.cjs
+          node --test spa-login-browser.cjs windows-panel.test.cjs
           npm run test:unit
           node --test --test-concurrency=1 api-key-lifecycle-browser.test.cjs api-preview-local-browser.test.cjs touch5-client.test.cjs view-recovery-browser.test.cjs touch-scroll-browser.cjs
           node --test --test-concurrency=2 first-device-help-browser.test.cjs ordinary-sign-in-recovery.test.cjs profile-feedback-closed-browser.test.cjs clipboard-lifecycle-browser.cjs qfcore-no-legacy-browser.cjs
