@@ -1109,7 +1109,7 @@ async function handleAiSession(bridge, req, res, sessionId, url) {
             totalMs:Math.round((batchDoneMono-requestStartedMono)*1000)/1000,
             actions:raw.length,
         };
-        return bridge._json(res, result.ok ? 200 : 409, result);
+        return bridge._json(res, result.ok ? (result.hostReceipt === true ? 200 : 202) : 409, result);
     }
     return bridge._err(res, 404, 'not-found');
 }

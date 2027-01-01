@@ -315,11 +315,24 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             return performOp(op,auto,timings,includeFrame,deferReceipt);
         });
     }
+    function observedBatchActions(done) {
+        return done.map(action=>{
+            const later=receiptFor(action.opId);
+            if(later?.hostAck===true)return {...action,...later};
+            return later?{...action,pending:later.pending===true,receiptStatus:later.receiptStatus||action.receiptStatus}:action;
+        });
+    }
     async function executeBatch(actions, { timeoutMs = 1000, signal, auto = false, includeFrame } = {}, started) {
         if (tier !== 'fast') return { ok: false, code: 'FAST_LANE_PRO_REQUIRED', fallback: 'snapshot', fast: false, hostReceipt: false };
         const done = [];
         const elapsed=()=>performance.now()-started;
         for (const action of actions || []) {
+            const observed=observedBatchActions(done);
+            const rejected=observed.find(result=>result.hostAck===true&&result.ok===false);
+            if(rejected){
+                cancelReleases(actions.slice(done.length));
+                return {ok:false,code:rejected.code,actions:observed,hostReceipt:false,hostAck:false,effectVerified:false,stopped:true,fast:true};
+            }
             if (signal?.aborted || elapsed() >= timeoutMs || (!done.length && elapsed() >= maxWait)) {
                 cancelReleases(actions.slice(done.length));
                 return { ok: false, code: signal?.aborted ? 'CANCELLED' : 'TIMEOUT', actions: done, hostReceipt: false, fast: true };
@@ -331,7 +344,9 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
                     return { ok: false, code: 'PRECONDITION_FAILED', actions: done, hostReceipt: false, fast: true };
                 }
             }
-            const result = await performOp(action, auto || action.auto === true, null, includeFrame);
+            // Dispatch remains ordered, but observing a missing execution
+            // receipt must not hold every later write behind that promise.
+            const result = await performOp(action, auto || action.auto === true, null, includeFrame, true);
             done.push(result);
             if (elapsed()>=timeoutMs || (signal && signal.aborted)) {
                 const releasedKeys=held.releaseAll();lift(releasedKeys);liftPointer();
@@ -343,7 +358,17 @@ function createFastSession({ claim, now = () => Date.now(), deviceId, sessionId,
             }
         }
         const frame = plane ? plane.latest() : null;
-        return { ok: true, actions: done, frame: responseFrame(frame, includeFrame), hostReceipt: true, fast: true };
+        // A transport-only action is accepted, not executed. Use any actual
+        // independent evidence already observed; never manufacture an
+        // aggregate host receipt from successful socket writes.
+        const observed=observedBatchActions(done);
+        const rejected=observed.find(action=>action.hostAck===true&&action.ok===false);
+        const confirmed=!rejected&&observed.every(action=>action.hostReceipt===true);
+        const pending=!rejected&&observed.some(action=>action.pending===true);
+        return { ok: !rejected, actions: observed, frame: responseFrame(frame, includeFrame),
+            hostReceipt:confirmed,hostAck:confirmed,effectVerified:confirmed,pending,
+            code:rejected?rejected.code:confirmed?'executed':'SENT_UNCONFIRMED',
+            receiptStatus:rejected?'rejected':confirmed?'executed':pending?'pending':'unconfirmed',fast:true };
     }
     async function batch(actions,options) {
         if (!Array.isArray(actions) || !actions.length || actions.length>100 || actions.some(a=>!a||typeof a!=="object")) return closed('BAD_BATCH');
