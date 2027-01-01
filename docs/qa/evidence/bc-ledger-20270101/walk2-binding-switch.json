@@ -1,0 +1,197 @@
+[
+ {
+  "at": "2026-12-31T14:09:19.068Z",
+  "step": "ext-me wrong-password-cookie",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "username": null,
+   "code": "UNAUTHORIZED"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.409Z",
+  "step": "shim-login A fresh",
+  "status": 200,
+  "detail": {
+   "bodyLen": 1556991
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.409Z",
+  "step": "shim-login B fresh",
+  "status": 200,
+  "detail": {
+   "bodyLen": 1557028
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.453Z",
+  "step": "B rebind A-device (pre-bind)",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "FORBIDDEN",
+   "msg": "设备不在该账号可见范围内。"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.502Z",
+  "step": "A rebind own device",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "account_id": "gate1usera1",
+   "binding_epoch": 1,
+   "code": null,
+   "msg": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.508Z",
+  "step": "A login-attestation",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "keys": [
+    "ok",
+    "version",
+    "key_id",
+    "account_id",
+    "device_id",
+    "issued_at",
+    "expires_at",
+    "signature"
+   ],
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.510Z",
+  "step": "B self-bind issue A-device",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "QFR_LEA_NOT_BOUND"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.512Z",
+  "step": "B rebind A-device (post-bind)",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "FORBIDDEN",
+   "msg": "设备不在该账号可见范围内。"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.518Z",
+  "step": "A self-bind issue",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ttl_s": 300
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.530Z",
+  "step": "A self-bind complete",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "binding_epoch": 1,
+   "keyHash": "30c07b9515f4fe0e",
+   "recordAccount": "gate1usera1",
+   "recordDeviceScope": "fb5f4caac31418a0"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.535Z",
+  "step": "A self-bind ticket reuse",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "QFR_TICKET_REUSED"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.537Z",
+  "step": "A keys list",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "count": 1,
+   "keys": [
+    "ok",
+    "keys",
+    "devices"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.539Z",
+  "step": "B keys list",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "count": 0
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.543Z",
+  "step": "LEA me with A key",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "QFR_REPLAY_DETECTED",
+   "account": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.545Z",
+  "step": "reconnect issue",
+  "status": 400,
+  "detail": {
+   "keys": [
+    "ok",
+    "code",
+    "msg"
+   ],
+   "code": "QFR_VALIDATION"
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.551Z",
+  "step": "shim logout A",
+  "status": 302,
+  "detail": {
+   "setCookie": [
+    "xid:set",
+    "xid.sig:set",
+    "qfrem:clear"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.554Z",
+  "step": "ext-me A cookie after logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "username": "gate1usera1",
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:09:19.556Z",
+  "step": "ext-me B (switch target)",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "username": "gate1userb2"
+  }
+ }
+]

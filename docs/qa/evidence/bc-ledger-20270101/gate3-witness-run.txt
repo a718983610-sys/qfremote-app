@@ -1,0 +1,100 @@
+{
+  "before": "x:10 y:10 screen:0 window:543",
+  "after": "x:320 y:200 screen:0 window:0",
+  "results": [
+    {
+      "opId": "w-mouse",
+      "type": "qfHostAck",
+      "result": {
+        "accepted": true,
+        "opId": "w-mouse"
+      },
+      "encoded": null
+    },
+    {
+      "opId": "w-mouse",
+      "type": "qfHostReceipt",
+      "result": {
+        "accepted": true,
+        "status": "EXECUTED"
+      },
+      "encoded": {
+        "action": "click",
+        "button": 1,
+        "kind": "mouse",
+        "x": 320,
+        "y": 200
+      }
+    },
+    {
+      "opId": "w-mouse",
+      "state": "EXECUTED",
+      "ackState": "acked"
+    },
+    {
+      "opId": "w-key",
+      "type": "qfHostAck",
+      "result": {
+        "accepted": true,
+        "opId": "w-key"
+      },
+      "encoded": null
+    },
+    {
+      "opId": "w-key",
+      "type": "qfHostReceipt",
+      "result": {
+        "accepted": true,
+        "status": "EXECUTED"
+      },
+      "encoded": {
+        "keycode": 38,
+        "keysym": "a",
+        "kind": "key"
+      }
+    },
+    {
+      "opId": "w-key",
+      "state": "EXECUTED",
+      "ackState": "acked"
+    },
+    {
+      "opId": "w-wheel",
+      "type": "qfHostAck",
+      "result": {
+        "accepted": true,
+        "opId": "w-wheel"
+      },
+      "encoded": null
+    },
+    {
+      "opId": "w-wheel",
+      "type": "qfHostReceipt",
+      "result": {
+        "accepted": true,
+        "status": "EXECUTED"
+      },
+      "encoded": {
+        "button": 4,
+        "kind": "wheel"
+      }
+    },
+    {
+      "opId": "w-wheel",
+      "state": "EXECUTED",
+      "ackState": "acked"
+    }
+  ],
+  "xevTail": [
+    "ButtonPress event, serial 28, synthetic NO, window 0x200001,",
+    "    state 0x0, button 1, same_screen YES",
+    "    state 0x100, button 1, same_screen YES",
+    "KeyPress event, serial 28, synthetic NO, window 0x200001,",
+    "    state 0x0, keycode 38 (keysym 0x61, a), same_screen YES,",
+    "    state 0x0, keycode 38 (keysym 0x61, a), same_screen YES,",
+    "ButtonPress event, serial 31, synthetic NO, window 0x200001,",
+    "    state 0x0, button 4, same_screen YES",
+    "    state 0x800, button 4, same_screen YES"
+  ]
+}
+WITNESS PASS

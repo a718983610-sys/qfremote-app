@@ -1,0 +1,128 @@
+[
+ {
+  "at": "2026-12-31T14:11:17.411Z",
+  "step": "native-https login gate1usera1",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "account_id": "qfa_faa07e4b01ba519c05f1116dda9f8d11",
+   "login_generation": 3
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.444Z",
+  "step": "native identify A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "keys": [
+    "ok",
+    "schema",
+    "audience",
+    "channel",
+    "request_nonce",
+    "login",
+    "view_available"
+   ],
+   "account_id": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.542Z",
+  "step": "native directory A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "keys": [
+    "ok",
+    "schema",
+    "audience",
+    "channel",
+    "request_nonce",
+    "login",
+    "view_available",
+    "devices",
+    "nextAfter"
+   ],
+   "devices": [
+    {
+     "id": "qfd_219d7670bfa97d05118a91be2966a5f4",
+     "name": "QFRemote 设备 a5f4",
+     "platform": "windows",
+     "online": false,
+     "busy": false,
+     "binding_revision": 1,
+     "access_revision": "1.1.1.2",
+     "valid_until_unix": 1798726297
+    }
+   ],
+   "nextAfter": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.581Z",
+  "step": "native-https login gate1userb2",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "account_id": "qfa_54df9c31c900f0b0d6ce352293e9d1de",
+   "login_generation": 3
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.598Z",
+  "step": "native identify B",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "keys": [
+    "ok",
+    "schema",
+    "audience",
+    "channel",
+    "request_nonce",
+    "login",
+    "view_available"
+   ],
+   "account_id": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.654Z",
+  "step": "native directory B",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "keys": [
+    "ok",
+    "schema",
+    "audience",
+    "channel",
+    "request_nonce",
+    "login",
+    "view_available",
+    "devices",
+    "nextAfter"
+   ],
+   "devices": [],
+   "nextAfter": null
+  }
+ },
+ {
+  "at": "2026-12-31T14:11:17.693Z",
+  "step": "native-https login gate1usera1",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_LOGIN_REJECTED",
+   "account_id": null,
+   "login_generation": null
+  }
+ }
+]
