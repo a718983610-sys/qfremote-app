@@ -681,9 +681,11 @@ a1ClearOk:
     Call QFRFailWithRollback
 qfrExtractOk:
 !ifdef QFR_FAULT_INJECT_EXTRACT
-  ; 仅 CI 故障见证包（编译期开关，正式包无此代码）：解压后删主程序，
-  ; 模拟解压不完整，校验阶段应失败并恢复原状态。
+  ; 仅 CI 故障见证包（编译期开关，正式包无此代码）：解压后删主程序
+  ; 并毁掉重放源 app.7z，模拟解压不完整且无法重放，校验应失败并回滚。
+  ; （只删主程序会被校验重试重放自愈，本地实测不构成故障。）
   Delete "$INSTDIR\QFRemote.exe"
+  Delete "$PLUGINSDIR\app.7z"
 !endif
   ; D-04/D-05：写安装方式标记 install-mode.txt=installed，供更新逻辑
   ; （update.js detectInstallMode）按安装方式分流更新策略。便携 ZIP 里
