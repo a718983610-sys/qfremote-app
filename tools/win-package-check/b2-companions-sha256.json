@@ -1,55 +1,55 @@
 {
   "schemaVersion": 1,
   "status": "PENDING_PARENT_B2",
-  "note": "待父线 B2 重建 6 件伴随 PE 与 6 件安装脚本/清单后由父线录入真实 64 位小写 SHA-256，并将 status 改为 APPROVED_PARENT_B2。清单缺失、缺件或任一条目为占位符时，Windows 伴随注入一律红灯拦停，不可靠 workflow_dispatch 输入绕过。",
+  "note": "12 件哈希已按 CI run 53093767811 从源码重编实测填实（可复现构建：mingw 固定时间戳/路径映射、Go -trimpath -buildvcs=false；CI 每轮重编后由 check_b2_pinned.py 与本清单逐件比对，不一致即红）。status 仍为 PENDING_PARENT_B2：批准只能由批准人核对批准材料 docs/qa/GATE2-B2-APPROVAL-20270101.md 后将 status 改为 APPROVED_PARENT_B2，执行线不自批。清单缺失、缺件或占位时注入一律红灯。",
   "companions": {
     "QFRLEA.exe": {
       "dst": "windows/lea/QFRLEA.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "8a9d4740a5edfdbc0b878839dbdeb8a203167caf85cc42a285223057eae38505"
     },
     "qf-lea-client.exe": {
       "dst": "windows/lea/qf-lea-client.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "166fb2cb49d442fb436e7ec975a9657a0a23cdca9b4529769f139ec498512765"
     },
     "QFLockService.exe": {
       "dst": "windows/privacy-lock/app/QFLockService.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "6f9f7da6f0c9b83fa73986ab70e1aad270ec6fa782567ff72f3176c5a8fa1d44"
     },
     "qf-lockctl.exe": {
       "dst": "windows/privacy-lock/app/qf-lockctl.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "4b262964e94061f06587e1a6751b7abea087338da49023b05d3e23a8a6dba81d"
     },
     "QFLockUI.exe": {
       "dst": "windows/privacy-lock/app/QFLockUI.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "ed7171c8966b11f01a56ab2b389aefc568069092834a247d9bd0a4cae03dbf84"
     },
     "qf-lockupdater.exe": {
       "dst": "windows/privacy-lock/app/qf-lockupdater.exe",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "2fc4bb6d41f18a0c2f68564e4e3be56592d36a3eab4eb0e9c3d7c38453e07290"
     },
     "install-lea.ps1": {
       "dst": "windows/install-lea.ps1",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "250e30dd97426e50d8818c3e181db3ed0e5b491d2da22a7e13d526e0b56fd9ea"
     },
     "install-system-services.ps1": {
       "dst": "windows/install-system-services.ps1",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "e4f06e5c1bc91ec8dff2b4fa48c3e6cfd7f0e2537315a644177380f640c2d816"
     },
     "install.ps1": {
       "dst": "windows/privacy-lock/install.ps1",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "161f7e18807c341f65e8d5fd16ffb4b5cea9fbfc06f600e32f3391286091dc4a"
     },
     "install-upgrade.ps1": {
       "dst": "windows/privacy-lock/install-upgrade.ps1",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "2ae693619b97c900ba7d42d0a373abf40e8881df293197bbda5ca3715186ce73"
     },
     "uninstall.ps1": {
       "dst": "windows/privacy-lock/uninstall.ps1",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "0a2cfd0cd7d4708a7b550f58405ee24d0cd8ed8dff3e9860df20afdd01fa5aa0"
     },
     "install-manifest.template.json": {
       "dst": "windows/privacy-lock/install-manifest.template.json",
-      "sha256": "TBD_PARENT_B2_SHA256"
+      "sha256": "99e52c4352298e336922ec6cf193288461db91b3dbeff2ea9fa51239e654ee52"
     }
   }
 }

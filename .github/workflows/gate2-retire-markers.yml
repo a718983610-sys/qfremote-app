@@ -45,6 +45,7 @@ jobs:
           GOTOOLCHAIN: auto
         run: |
           set -euo pipefail
+          go version | tee -a "$RUNNER_TEMP/gate2-evidence/toolchain.txt"
           go test ./... 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/lock-go-test.log"
           GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/QFLockService.exe ./cmd/qflocksvc
           GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/qf-lockctl.exe ./cmd/qf-lockctl
