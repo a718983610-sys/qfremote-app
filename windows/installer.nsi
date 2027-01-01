@@ -58,6 +58,12 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
+; Gate6 实图修复：页眉黑白灰位图（原 NSIS 默认深蓝，违反黑白灰无蓝定版）。
+!define MUI_WELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
+!define MUI_UNWELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
+!define MUI_HEADERIMAGE
+!define MUI_HEADERIMAGE_BITMAP "installer-header.bmp"
+!define MUI_HEADERIMAGE_UNBITMAP "installer-header.bmp"
 !define MUI_CUSTOMFUNCTION_ABORT QFRUserAbort
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "卸载将彻底清除本机上的 QFRemote，包括登录信息、设置、服务、全部数据与残留文件。同时注销本设备在服务端的登记与绑定（付费密钥不受影响）。$\r$\nUninstalling will completely remove QFRemote from this computer, including login info, settings, services, all data and leftover files. This also deregisters this device on the server (paid keys are not affected)."
