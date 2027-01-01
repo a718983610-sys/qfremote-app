@@ -1,0 +1,151 @@
+{
+ "schema": "qfr.gate1.ownership-index.v1",
+ "formal": "0/8 HOLD, not self-signed",
+ "fixedHead": "b0e140cd6fa70420e804ca362baacc2c2821027e",
+ "codeBase": "e3e4d310",
+ "ciRun": "53093992122",
+ "apk": {
+  "sha256": "00ed406771576b0ac0e59dbea5c94346a83172df46d3eda5b581a88999a0afad",
+  "package": "com.qfremote.android",
+  "versionName": "3.0.0",
+  "versionCode": 30001,
+  "certSha256": "a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f",
+  "note": "isolation-defines same-head package, not formal release package"
+ },
+ "continuity": {
+  "checkpoints": 8,
+  "samePid": 3365,
+  "sameInstall": "2027-01-01 05:30:12",
+  "chainEntries": 70,
+  "chainHead": "051a728a461e051c03137a13847cdd37e0537fc225d658060a2ef614c41b3b11",
+  "witnessVerify": "10/10 PASS"
+ },
+ "accountsDesensitized": [
+  {
+   "label": "A",
+   "usernameSha256": "ac612744f258688d51cd7544e7f0ce1a9e08dd56c7355d85995f11f1b284eda1",
+   "postCheckStatus": 200
+  },
+  {
+   "label": "B",
+   "usernameSha256": "ec5b4fb560ab571c9688b2b80b4e44fbb26551bdd2644f929530cf4a78d32264",
+   "postCheckStatus": 200
+  }
+ ],
+ "ownershipDetermination": [
+  {
+   "step": "login-a",
+   "windowEpoch": [
+    1798781433,
+    1798781480
+   ],
+   "serverNativeLogin": 200,
+   "serverDirectory": 200,
+   "uiDirectory": "暂无可查看设备",
+   "determination": "account A owns no viewable device in isolated stack; no other account device shown"
+  },
+  {
+   "step": "login-b-switch",
+   "windowEpoch": [
+    1798781494,
+    1798781535
+   ],
+   "serverNativeLogin": 200,
+   "serverDirectory": 200,
+   "uiDirectory": "暂无可查看设备",
+   "determination": "account B owns no viewable device; A session not carried over, no cross-account leakage"
+  },
+  {
+   "step": "offline",
+   "windowEpoch": [
+    1798781551,
+    1798781590
+   ],
+   "serverLoginPosts": 0,
+   "ui": "登录未完成（诚实失败）",
+   "determination": "no fake login, no ownership granted offline"
+  },
+  {
+   "step": "recovery-same-screen",
+   "windowEpoch": [
+    1798781601,
+    1798781641
+   ],
+   "serverNativeLogin": 200,
+   "serverDirectory": 200,
+   "uiDirectory": "暂无可查看设备",
+   "determination": "A re-login on same screen/process, directory re-determined empty"
+  }
+ ],
+ "residuals": [
+  "Directory was empty for both accounts: this index links APK digest to empty-ownership/no-leakage determination, it does NOT prove positive device ownership in the APK UI chain (positive ownership evidence is in gate1 real-chain walk, different package).",
+  "UI logout local retire only; server native ticket not revoked in logout windows (witness-verify defect).",
+  "No usernames/passwords/tokens/cookies in this index; accounts referenced by label + username SHA-256 only."
+ ],
+ "evidenceFiles": {
+  "head.txt": {
+   "bytes": 46,
+   "sha256": "a3a127b4386dd31d3f1fa6ccaad40395eb7329763173d530d3b029fe6060371b"
+  },
+  "apk-sha256.txt": {
+   "bytes": 83,
+   "sha256": "ecce034cc037e35a59f2fba09803598441ec18f084178cfbda067d046a813c55"
+  },
+  "apksigner.txt": {
+   "bytes": 1028,
+   "sha256": "7b9cc04b95831699441052ace41b0dd718b1dd1a92373cc6228592891d8b2668"
+  },
+  "badging.txt": {
+   "bytes": 229,
+   "sha256": "c80560194605362fc8639ca1af1a4ad35092ab4a492c5789cb914cf108a9dcb9"
+  },
+  "install.txt": {
+   "bytes": 36,
+   "sha256": "781a31c82430c97897af612ece5e0ca2205e301cb5ff121ce2660541ea5182c7"
+  },
+  "continuity.txt": {
+   "bytes": 1410,
+   "sha256": "1a5e11d4719b82739c9ebfeca6dee993c6c4c5a1141c571150109de2be34b827"
+  },
+  "chain.txt": {
+   "bytes": 10870,
+   "sha256": "34cd226cf1bb6ec448b0cefeb3e54a28f081032ecebef42ac8aa47c4a7e18e3d"
+  },
+  "steps.tsv": {
+   "bytes": 294,
+   "sha256": "c7f56debcca1d320d9f5d74815a74f412a25a668f04e335a747ebfe6ff546f50"
+  },
+  "witness-live.jsonl": {
+   "bytes": 5150,
+   "sha256": "d3537e78a0671a0eca647218ce6cac06bda4476474cd687c97603681743a6b77"
+  },
+  "witness-verify.json": {
+   "bytes": 1694,
+   "sha256": "0e1305514ab6b319216a1206a17be7d10a11d33558d45d9109f8eed3ab3aa65f"
+  },
+  "witness-post.json": {
+   "bytes": 162,
+   "sha256": "b92c1d99b0c53031c2c23f6601d492d8b3138776ef782d1782fecb47cf26ed78"
+  },
+  "ui-02-a-after-texts.txt": {
+   "bytes": 257,
+   "sha256": "da3f2629779c8ec781691a1556e0b8caae0e7a55a9f610a76e0d14cccc0b04aa"
+  },
+  "ui-04-b-after-texts.txt": {
+   "bytes": 257,
+   "sha256": "da3f2629779c8ec781691a1556e0b8caae0e7a55a9f610a76e0d14cccc0b04aa"
+  },
+  "ui-06-offline-after-texts.txt": {
+   "bytes": 165,
+   "sha256": "537631bed4a04bff24b7a396dd68897019e8710d21faec23625d58e9493741bc"
+  },
+  "ui-08-recovered-after-texts.txt": {
+   "bytes": 257,
+   "sha256": "da3f2629779c8ec781691a1556e0b8caae0e7a55a9f610a76e0d14cccc0b04aa"
+  },
+  "REPORT.md": {
+   "bytes": 3445,
+   "sha256": "5341fbc8e48c1a03fb809bcab1468723f44eaece0d0ce5a31d148d47bedf4fdf"
+  }
+ }
+}
