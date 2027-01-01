@@ -121,6 +121,8 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       if (o.lockInstalled) present.add(W.lockDevice);
       const fakeFs = {
         existsSync: (p) => {
+          if (path.basename(path.dirname(p))==='app' &&
+              ['QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe'].includes(path.basename(p))) return true;
           if (present.has(p)) return true;
           if (p === P.sysPs1) return !!o.sysPs1Present;
           if (p === P.installPs1) return !!o.installPs1Present;
@@ -142,15 +144,22 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
         app: { isPackaged: false, getVersion: () => o.appVersion },
         settings: { systemServicesTriedVersion: o.prevVersion, systemServicesTriedPayload: o.prevPayload },
         saveSettings: () => {},
+        gateUsername:'718983610',accountGeneration:1,
+        sysPrograms:require('../sys-programs'),
+        INSTALL_WAIT_MS:180000,
         currentGateUsername: () => '718983610',
         bootLog: (tag, detail) => { bootLogs.push(tag + (detail ? ':' + detail : '')); },
         syncLockOwner: async () => ({ ok: true, changed: false, uacDispatched: false }),
         sysHelper,
-        sysPrograms: require('../sys-programs'), // D-09：抽取函数内调绝对路径
+
         fs: fakeFs,
         path,
         setTimeout, clearTimeout,
         require: (name) => {
+          if (name === './service-install') return {
+            ...require('../service-install'),
+            inspect: async () => ({running:o.lockInstalled,leaRunning:true,registration:'configured'}),
+          };
           if (name === 'crypto') return crypto;
           if (name === 'child_process') {
             return { spawn: (file, args, opts2) => { spawns.push({ file, args: args.slice(), opts: opts2 }); return fakeSpawn(); } };
@@ -175,7 +184,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const changed = makeCtx({...opts, payload:'new contents', throwWhitelist:true});
       const denied = await run(changed);
       ok('same_version_new_payload_rechecked', denied.reason === 'hash-mismatch' && changed.spawns.length === 0);
-      ok('new_payload_digest_recorded', changed.sandbox.settings.systemServicesTriedPayload === sha256('new contents'));
+      ok('bad_payload_does_not_consume_attempt', changed.sandbox.settings.systemServicesTriedPayload !== sha256('new contents'));
     }
 
     // ---- DS-5：白名单校验抛异常 → fail-closed，零拉起 ----
@@ -211,7 +220,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const c = makeCtx({ sysPs1Present: true, installPs1Present: false });
       spawnBehavior = { kind: 'close', code: 0 };
       const r = await run(c);
-      ok('D6_installps1_optional', r && r.ok === true && r.reason === 'launched' && c.spawns.length === 1, { reason: r && r.reason });
+      ok('D6_installps1_required', r && !r.ok && r.reason === 'no-component' && c.spawns.length === 0, { reason: r && r.reason });
     }
 
     // ---- DS-6②：等结果、读 exit 码 ----
@@ -219,7 +228,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const c = makeCtx({});
       spawnBehavior = { kind: 'close', code: 0 };
       const r = await run(c);
-      ok('D6_exit0_launched', r && r.ok === true && r.reason === 'launched', { reason: r && r.reason });
+      ok('D6_exit0_installed', r && r.ok === true && r.reason === 'installed', { reason: r && r.reason });
       ok('D6_exit0_spawn_once', c.spawns.length === 1);
     }
     {
@@ -227,7 +236,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       spawnBehavior = { kind: 'stderr-close' };
       const r = await run(c);
       ok('D6_exit1_failed', r && r.ok === false && r.reason === 'install-failed', { reason: r && r.reason });
-      ok('D6_exit1_logs_stderr', c.bootLogs.some((l) => l.startsWith('system-services.install-failed') && l.includes('boom-detail')));
+      ok('D6_exit1_redacts_stderr', c.bootLogs.some((l) => l.startsWith('system-services.install-failed') && !l.includes('boom-detail')));
     }
     {
       const c = makeCtx({});
@@ -255,8 +264,8 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const c = makeCtx({});
       spawnBehavior = { kind: 'unobserved' };
       const r = await run(c);
-      ok('D6_unobserved_fallback', r && r.ok === true && r.reason === 'launched', { reason: r && r.reason });
-      ok('D6_unobserved_logged', c.bootLogs.some((l) => l.startsWith('system-services.launched-unobserved')));
+      ok('D6_unobserved_unconfirmed', r && !r.ok && r.reason === 'install-unconfirmed', { reason: r && r.reason });
+      ok('D6_unobserved_logged', c.bootLogs.some((l) => l.startsWith('system-services.install-unconfirmed')));
     }
 
     result.pass = Object.values(result.cases).every((c) => c.pass);

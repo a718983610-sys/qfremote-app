@@ -778,10 +778,13 @@ async function processAuthPage() {
 
       runLicenseGateCheck().catch(() => {});
       // W-11：登录成功后触发锁组件＋SYSTEM helper 首装（每版本一次 UAC）。
-      maybeInstallSystemServices().catch(() => {});
-      // A1：登录后 LEA 健康检查（健康即不打扰；不健康走修复路径）。
-      maybeCheckLeaHealth().catch(() => {});
-      // H07：登录／换号通知 LEA，绑定跟随当前账号（best-effort，不阻塞登录）。
+      maybeInstallSystemServices().catch(() => null).then(result => {
+        if (generation !== accountGeneration) return;
+        if (IS_TEST || result?.reason === 'lea-repair-needed' || result?.reason === 'already-installed' ||
+            (result?.reason === 'tried-this-version' && result.previous === 'installed')) {
+          maybeCheckLeaHealth().catch(() => {});
+        }
+      });
       notifyLeaLogin(currentGateUsername()).catch(() => {});
       // RC-04 票据层：登录成功后申领一张重连票据（best-effort，不阻塞登录）。
       refreshReconnectTicketAfterLogin().catch(() => {});
@@ -2423,6 +2426,14 @@ async function applyGateAction(action) {
 // 许可门检查（契约 §3 写死时机：控制台会话建立成功后立即执行，先于
 // 任何设备连接动作）：上报设备码 → 读许可判定 → 按裁决落原生拦截面。
 // 每会话只跑一次；接口失败不拦人，只给一次诚实提示（不许拿假状态冒充）。
+function requestVerifiedServices(username) {
+  if (!username || username !== gateUsername || settings.auth?.manualLogout) return;
+  const generation = accountGeneration;
+  maybeInstallSystemServices().then(result => {
+    if (generation === accountGeneration && result.reason === 'lea-repair-needed') return maybeCheckLeaHealth();
+  }).catch(() => {});
+}
+
 async function runLicenseGateCheck() {
   if (licenseCheckedSession || licenseCheckBusy) return;
   const generation = accountGeneration;
@@ -2453,6 +2464,7 @@ async function runLicenseGateCheck() {
         forceLogoutGateCode: me.gateCode
       });
       if (await applyGateAction(action) || generation !== accountGeneration) return;
+      requestVerifiedServices(me.username);
       if (me.username && me.username === gateUsername) void refreshAccountTheme();
     }
     if (!report && !me && !licenseErrorToastShown) {
@@ -2483,6 +2495,7 @@ async function recheckLicense() {
     forceLogoutGateCode: me.gateCode
   });
   if (action.kind === 'none') {
+    requestVerifiedServices(me.username);
     hideGate();
     if (me.username && me.username === gateUsername) void refreshAccountTheme();
     licenseCheckedSession = false;
@@ -4477,22 +4490,30 @@ function testLeaHealthCheck() {
     reasons, registryVersion, packagedVersion
   };
 }
-function leaServiceInstalled(quiet) {
+async function leaServiceInstalled(quiet, registered) {
   if (IS_TEST) return testLeaServiceInstalled(quiet); // TEST 隔离：不查生产安装目录／生产服务。
   try {
     const pf = process.env.ProgramFiles || '';
-    if (!pf) return false;
-    const dir = path.join(pf, 'QFR', 'LEA');
+    const nativeDir = app.isPackaged && process.execPath ? path.join(path.dirname(process.execPath),'LEA') : '';
+    const native = nativeDir && fs.existsSync(path.join(nativeDir,'version.json'));
+    if (!native && !pf) return false;
+    const dir = native ? nativeDir : path.join(pf,'QFR','LEA');
     if (!fs.existsSync(path.join(dir, 'QFRLEA.exe'))) return false;
     if (!fs.existsSync(path.join(dir, 'qf-lea-client.exe'))) return false;
     if (!fs.existsSync(path.join(dir, 'version.json'))) return false;
     const pd = process.env.ProgramData || '';
     if (pd && fs.existsSync(path.join(pd, 'QFR', 'LEA', 'LEA_DEGRADED'))) return false;
-    try {
-      const cp = require('child_process');
-      const r = cp.spawnSync(sysPrograms.scPath(), ['query', 'QFRLEA'], { windowsHide: true, cwd: sysPrograms.safeCwd(), timeout: 10000, encoding: 'utf8' });
-      if (!r || r.status !== 0) return false;
-    } catch (e) { return false; }
+    if (registered === undefined) {
+      const result = await require('./service-install').query(require('child_process'),sysPrograms,
+        sysPrograms.scPath(),['query','QFRLEA'],1060);
+      registered = result !== null;
+    }
+    if (!registered) return false;
+    if (native) {
+      return await require('./service-install').nativeAgentMatches({
+        cp:require('child_process'),sysPrograms,dir,sha256File,
+      });
+    }
     for (const name of ['QFRLEA.exe', 'qf-lea-client.exe', 'QFUserHelper.exe']) {
       const pkg = leaPayloadPath(name);
       if (!pkg || !fs.existsSync(pkg)) continue;
@@ -4514,42 +4535,45 @@ function leaServiceInstalled(quiet) {
       if (liveHash !== pkgHash) { if (!quiet) bootLog('system-services.lea-hash-mismatch', name); return false; }
     }
     return true;
-  } catch (e) { return false; }
+  } catch (error) {
+    if (error?.message === 'service-check-failed') throw error;
+    return false;
+  }
 }
 // ---------- A1：LEA 健康检查（登录时） ----------
 // 首装由安装器完成（QFRLEA.exe --install-service）；登录只做健康检查，
 // 不再每版本弹 UAC 装 LEA。健康＝服务已注册且 RUNNING、注册表版本＝包内
 // version.txt、关键文件哈希与随包载荷一致、无 PendingRepair／LEA_DEGRADED。
 // 读注册表用 reg.exe query（只读、无需提权）；服务状态用 sc.exe query。
-function leaRegistryValue(name) {
-  try {
-    const cp = require('child_process');
-    const r = cp.spawnSync(sysPrograms.regPath(), ['query', 'HKLM\\SOFTWARE\\QFR\\LEA', '/v', name], { windowsHide: true, cwd: sysPrograms.safeCwd(), timeout: 10000, encoding: 'utf8' });
-    if (!r || r.status !== 0 || !r.stdout) return '';
-    const m = String(r.stdout).match(/REG_SZ\s+(.+?)\s*$/m);
-    return m ? m[1].trim() : '';
-  } catch (e) { return ''; }
+async function leaRegistryValue(name) {
+  const text = await require('./service-install').query(require('child_process'),sysPrograms,
+    sysPrograms.regPath(),['query','HKLM\\SOFTWARE\\QFR\\LEA','/v',name],1);
+  if (text === null) return '';
+  const match = text.match(/REG_SZ\s+(.+?)\s*$/m);
+  if (!match) throw Error('invalid-registry-response');
+  return match[1].trim();
 }
-function leaServiceState() {
-  try {
-    const cp = require('child_process');
-    const r = cp.spawnSync(sysPrograms.scPath(), ['query', 'QFRLEA'], { windowsHide: true, cwd: sysPrograms.safeCwd(), timeout: 10000, encoding: 'utf8' });
-    if (!r || r.status !== 0 || !r.stdout) return '';
-    const m = String(r.stdout).match(/STATE\s*:\s*\d+\s+(\w+)/);
-    return m ? m[1] : '';
-  } catch (e) { return ''; }
+async function leaServiceState() {
+  const text = await require('./service-install').query(require('child_process'),sysPrograms,
+    sysPrograms.scPath(),['query','QFRLEA'],1060);
+  if (text === null) return '';
+  // Match the numeric state even for localized labels.
+  const match = text.match(/:\s*([1-7])\s+(?:STOPPED|START_PENDING|STOP_PENDING|RUNNING|CONTINUE_PENDING|PAUSE_PENDING|PAUSED)\b/i);
+  if (!match) throw Error('invalid-service-response');
+  return ['','STOPPED','START_PENDING','STOP_PENDING','RUNNING','CONTINUE_PENDING','PAUSE_PENDING','PAUSED'][+match[1]];
 }
-function leaHealthCheck() {
+async function leaHealthCheck() {
   const reasons = [];
   let registryVersion = '';
   let packagedVersion = '';
   try {
-    registryVersion = leaRegistryValue('version');
-    const installState = leaRegistryValue('installState');
+    const [version,installState,state] = await Promise.all([
+      leaRegistryValue('version'),leaRegistryValue('installState'),leaServiceState()
+    ]);
+    registryVersion = version;
     if (installState === 'PendingRepair') reasons.push('pending-repair');
     const pd = process.env.ProgramData || '';
     if (pd && fs.existsSync(path.join(pd, 'QFR', 'LEA', 'LEA_DEGRADED'))) reasons.push('degraded-marker');
-    const state = leaServiceState();
     if (!state) reasons.push('service-not-registered');
     else if (state !== 'RUNNING') reasons.push('service-not-running:' + state);
     const vf = leaPayloadPath('version.txt');
@@ -4559,24 +4583,18 @@ function leaHealthCheck() {
     if (packagedVersion && registryVersion && packagedVersion !== registryVersion) reasons.push('version-mismatch:reg=' + registryVersion + ',pkg=' + packagedVersion);
     if (!registryVersion) reasons.push('registry-version-missing');
     // 关键文件哈希与注册检查（与 leaServiceInstalled 同款；随包载荷缺失时跳过）。
-    if (!leaServiceInstalled(true)) reasons.push('files-or-registration');
-  } catch (e) { reasons.push('check-throw:' + (e && e.message || String(e))); }
+    if (!await leaServiceInstalled(true,!!state)) reasons.push('files-or-registration');
+  } catch (_) { reasons.push('service-check-failed'); }
   return {
     healthy: reasons.length === 0,
     pendingRepair: reasons.indexOf('pending-repair') >= 0 || reasons.indexOf('degraded-marker') >= 0,
     reasons, registryVersion, packagedVersion
   };
 }
-// A1 登录修复：仅不健康时触发。
-// 顺序：① SYSTEM helper 命名管道（零 UAC）——现 helper 只有 heal-agent／
-// install-lock 两个命令、无 LEA 修复命令，故本步目前恒为 unavailable，
-// 直接记日志走 ②（helper 补 repair-lea 命令＋QFRLEA.exe 路径规则后此处
-// 自动生效；补命令是特权服务端改动，须另行评审，不在本轮改 helper）；
-// ② 一次 UAC 调 QFRLEA.exe --install-service --repair（先验白名单哈希，
-// 校验不过绝不拉起）；失败则 UI 可见提示＋60 秒后自动重试一次；仍失败
-// 留 PendingRepair，下次登录再试。
+// Attempt an automatic repair once per login. Respect cancellation across
+// restarts until the user retries explicitly or a new package is installed.
 let leaRepairRunning = false;
-let leaRepairRetried = false;
+let leaRepairGeneration = -1;
 async function showLeaRepairFailure() {
   const shownKey = 'lea-repair-failed';
   if (lastHealShownKey === shownKey) return;
@@ -4586,7 +4604,19 @@ async function repairLeaService() {
   if (IS_TEST) { bootLog('lea-repair.test-denied', ''); return { ok: false, reason: 'test-mode-denied' }; } // TEST 隔离：禁用修复行为（不健康只记日志，永不修复）。
   if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
   if (leaRepairRunning) return { ok: false, reason: 'already-running' };
+  if (typeof maybeInstallSystemServices !== 'undefined' && maybeInstallSystemServices.pending) return {ok:false,reason:'install-busy'};
+  const generation = accountGeneration;
+  const owner = gateUsername;
+  const version = app.getVersion();
+  const current = () => generation === accountGeneration && owner && owner === gateUsername && !settings.auth?.manualLogout;
+  if (!current()) return {ok:false,reason:'no-owner'};
+  if (settings.leaRepairCancelledVersion === version ||
+      (settings.systemServicesTriedVersion === version && settings.systemServicesInstallState === 'user-cancelled')) {
+    return {ok:false,reason:'user-cancelled'};
+  }
+  if (leaRepairGeneration === generation) return {ok:false,reason:'already-tried'};
   leaRepairRunning = true;
+  let deferred = false;
   try {
     const leaExe = leaPayloadPath('QFRLEA.exe');
     if (!leaExe || !fs.existsSync(leaExe)) { bootLog('lea-repair.no-payload', ''); return { ok: false, reason: 'no-payload' }; }
@@ -4597,7 +4627,8 @@ async function repairLeaService() {
       try {
         const hr = await sysHelper.callHelper('repair-lea', null, { path: leaExe });
         if (hr && hr.ok) {
-          const h = leaHealthCheck();
+          const h = await leaHealthCheck();
+          if (!current()) return {ok:false,reason:'account-changed'};
           if (h.healthy) { bootLog('lea-repair.helper-ok', ''); return { ok: true, reason: 'helper' }; }
         }
         bootLog('lea-repair.helper-failed', (hr && hr.code) || 'unknown');
@@ -4614,46 +4645,50 @@ async function repairLeaService() {
       bootLog('lea-repair.whitelist-throw', e && e.message || String(e));
       return { ok: false, reason: 'hash-mismatch' };
     }
-    const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-    const inner = "Start-Process -FilePath " + q(leaExe) + " -ArgumentList '--install-service','--repair' -Verb RunAs -WindowStyle Hidden";
-    const childProcess = require('child_process');
-    let child = null;
+    if (!current()) return {ok:false,reason:'account-changed'};
+    const installer = require('./service-install');
+    const inner = installer.elevationCommand(leaExe,['--install-service','--repair']);
+    let monitor;
     try {
-      child = childProcess.spawn(sysPrograms.powershellPath(), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', inner], { windowsHide: true, cwd: sysPrograms.safeCwd() });
-    } catch (e) {
-      bootLog('lea-repair.spawn-throw', e && e.message || String(e));
+      const child = require('child_process').spawn(sysPrograms.powershellPath(),
+        ['-NoProfile','-ExecutionPolicy','Bypass','-Command',inner],
+        {windowsHide:true,cwd:sysPrograms.safeCwd()});
+      monitor = installer.observe(child,INSTALL_WAIT_MS);
+      leaRepairGeneration = generation;
+    } catch (_) {
+      bootLog('lea-repair.spawn-throw','');
       showLeaRepairFailure();
-      if (!leaRepairRetried) {
-        leaRepairRetried = true;
-        setTimeout(() => { repairLeaService().catch(() => {}); }, 60000);
+      return {ok:false,reason:'launch-failed'};
+    }
+    const finish = async result => {
+      const outcome = installer.outcome(result);
+      bootLog('lea-repair.'+outcome.reason,'');
+      if (outcome.reason === 'user-cancelled') {
+        settings.leaRepairCancelledVersion = version;
+        saveSettings();
+        return outcome;
       }
-      return { ok: false, reason: 'repair-failed' };
-    }
-    if (!child || typeof child.on !== 'function' || !child.stdout || !child.stderr) {
-      bootLog('lea-repair.launched-unobserved', '');
-      scheduleLeaBackfillRecheck();
-      return { ok: true, reason: 'launched-unobserved' };
-    }
-    const r = await waitInstallResult(child, INSTALL_WAIT_MS);
-    if (r.timedOut) { bootLog('lea-repair.timeout', ''); }
-    else if (r.error) { bootLog('lea-repair.launch-failed', String((r.error && r.error.message) || r.error)); }
-    else if (r.code !== 0) { bootLog('lea-repair.install-failed', 'code=' + r.code); }
-    else bootLog('lea-repair.launched', '');
-    // UAC 派发后真修复须等用户点确认（r13 minor ① 同款时序）：不立即复核，
-    // 记 pending＋延迟重评；成功记 lea-installed，耗尽记 lea-degraded。
-    bootLog('lea-repair.pending', '');
-    scheduleLeaBackfillRecheck();
-    if (r.timedOut || r.error || r.code !== 0) {
-      showLeaRepairFailure();
-      if (!leaRepairRetried) {
-        leaRepairRetried = true;
-        setTimeout(() => { repairLeaService().catch(() => {}); }, 60000);
+      if (!current()) return {ok:false,reason:'account-changed'};
+      if (!outcome.ok) {
+        if (outcome.reason !== 'install-busy') showLeaRepairFailure();
+        return outcome;
       }
-      return { ok: false, reason: 'repair-failed' };
-    }
-    return { ok: true, reason: 'launched' };
+      const health = await leaHealthCheck();
+      if (!current()) return {ok:false,reason:'account-changed'};
+      if (health.healthy) return {ok:true,reason:'repaired'};
+      bootLog('lea-repair.pending','');
+      scheduleLeaBackfillRecheck(5000,6);
+      return {ok:false,reason:health.reasons.includes('service-check-failed') ? 'service-check-failed' : 'lea-degraded'};
+    };
+    const result = await monitor.visible;
+    if (!result.timedOut) return await finish(result);
+    deferred = true;
+    bootLog('lea-repair.timeout','');
+    monitor.completed.then(finish).catch(()=>bootLog('lea-repair.completion-error',''))
+      .finally(()=>{ leaRepairRunning = false; });
+    return installer.outcome(result);
   } finally {
-    leaRepairRunning = false;
+    if (!deferred) leaRepairRunning = false;
   }
 }
 // A1 登录健康检查入口（console 分支登录成功后调用，非阻塞）：
@@ -4669,7 +4704,11 @@ async function maybeCheckLeaHealth() {
   }
   if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
   let h;
-  try { h = leaHealthCheck(); } catch (e) { bootLog('lea-health.throw', e && e.message || String(e)); return { ok: false, reason: 'throw' }; }
+  const generation = accountGeneration;
+  const owner = gateUsername;
+  try { h = await leaHealthCheck(); } catch (e) { bootLog('lea-health.throw', e && e.message || String(e)); return { ok: false, reason: 'throw' }; }
+  if (generation !== accountGeneration || owner !== gateUsername || settings.auth?.manualLogout) return {ok:false,reason:'account-changed'};
+  if (h.reasons.includes('service-check-failed')) return {ok:false,reason:'service-check-failed'};
   if (h.healthy) { bootLog('lea-health.ok', h.registryVersion || ''); return { ok: true, reason: 'healthy' }; }
   bootLog('lea-health.unhealthy', h.reasons.join(';'));
   return repairLeaService();
@@ -5173,38 +5212,12 @@ async function syncLockOwner(account) {
   }
   return found ? {ok:true,changed:false,uacDispatched:false} : {ok:false,reason:'owner-unconfirmed'};
 }
-// DS-6（M-C 中组，DS-REVIEW §3.4）：安装拉起须等结果、读 exit 码。
-// UAC 人工确认＋三件安装的上限 180 秒；超时杀掉子进程报 install-timeout。
+// The UI may stop waiting after three minutes. Only the child can report completion.
 const INSTALL_WAIT_MS = 180000;
 function waitInstallResult(child, timeoutMs) {
-  return new Promise((resolve) => {
-    let stderr = '';
-    let done = false;
-    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
-    const timer = setTimeout(() => { try { child.kill(); } catch (e) {} finish({ timedOut: true, code: null, error: null, stderr }); }, timeoutMs || INSTALL_WAIT_MS);
-    try {
-      if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (d) => { stderr += String(d); if (stderr.length > 4096) stderr = stderr.slice(-4096); });
-      if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', () => {});
-    } catch (e) { /* 流挂载失败不影响等退出码 */ }
-    child.on('error', (err) => finish({ timedOut: false, code: null, error: err, stderr }));
-    child.on('close', (code) => finish({ timedOut: false, code: code, error: null, stderr }));
-  });
+  return require('./service-install').observe(child,timeoutMs || INSTALL_WAIT_MS).visible;
 }
 
-// r13 minor ①：backfill 复核 verdict 时序。UAC 提权是异步派发——外层
-// powershell 一 Start-Process -Verb RunAs 即退出，waitInstallResult 等到的
-// 只是派发完成；提权后的真安装（install-lea.ps1 停服／换件／重启）须等用户
-// 点 UAC 确认后才跑，实测约 30–60 秒（r12：14:08:46 开始、14:09:16 完成）。
-// 旧代码在 launched 后立即同步复核，必然撞上尚未替换的旧文件，记
-// mismatch＋degraded，本启 verdict 粘滞（r12 14:08:34 实证：backfill 发起
-// 后 1 秒又记一次 mismatch＋degraded，全程无 lea-installed 行）。
-// 改为延迟重评：launched 后只记 lea-backfill-pending，不立即判；用
-// setTimeout 链每 10 秒 quiet 复核一次（不记 mismatch 行，免刷屏），
-// 哈希一致即记 lea-installed，耗尽（默认 180 次 ≈ 30 分钟，覆盖 UAC 慢点
-// 与 install-lea.ps1 的 5s/15s/45s 重试退避）才记 lea-degraded。
-// 不以 LEA_DEGRADED 标记提前停表：轮询期内标记可能是 UAC 未确认前的旧标记
-// （install-lea.ps1 成功路径会清标记，启动时也会清旧标记），只以哈希复核为准。
-// 仍非阻塞（setTimeout 链，返回值与 launched 语义不变）；同启内只调度一次。
 let leaBackfillRecheckRunning = false;
 function scheduleLeaBackfillRecheck(intervalMs, maxAttempts) {
   if (leaBackfillRecheckRunning) return false;
@@ -5212,10 +5225,10 @@ function scheduleLeaBackfillRecheck(intervalMs, maxAttempts) {
   const interval = (typeof intervalMs === 'number' && intervalMs > 0) ? intervalMs : 10000;
   const max = (typeof maxAttempts === 'number' && maxAttempts > 0) ? maxAttempts : 180;
   let attempts = 0;
-  const tick = () => {
+  const tick = async () => {
     attempts++;
     let installed = false;
-    try { installed = leaServiceInstalled(true); } catch (e) { installed = false; }
+    try { installed = await leaServiceInstalled(true); } catch (e) { installed = false; }
     if (installed) {
       leaBackfillRecheckRunning = false;
       bootLog('system-services.lea-installed', '');
@@ -5233,144 +5246,128 @@ function scheduleLeaBackfillRecheck(intervalMs, maxAttempts) {
 }
 
 async function maybeInstallSystemServices(force) {
-  if (IS_TEST) { bootLog('system-services.test-skip', ''); return { ok: false, reason: 'test-mode-denied' }; } // TEST 隔离：完全跳过（不装 LEA、不装锁组件、不拉 UAC）。
-  if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
-  if (systemServicesInstallTried && !force) return { ok: false, reason: 'already-tried' };
-  systemServicesInstallTried = true;
-  const triedVersion = settings.systemServicesTriedVersion;
-  const triedPayload = settings.systemServicesTriedPayload;
-  // r12（DS 方案复核阻断点 1）：守门键＝版本 OR 载荷签名。r10／r11／
-  // r12 同为 3.0.0，只比版本时同版号换载荷永不触发检查。版本变、或
-  // 载荷签名变时放行检查；载荷缺失无法签名（开发态／旧包）时退回只
-  // 比版本（旧行为）。入口即记两键（与旧 triedVersion 语义一致：同
-  // 一（版本，载荷）只试一次，UAC 被拒后不再每启弹框；手动重试走
-  // force=true）。triedPayload 是 r12 新键，旧设置里没有——已跑过
-  // r11 的机器首启 r12 即放行检查，复测无需手动重置。
-  const payloadSig = leaPayloadSignature();
-  if (!force && triedVersion === app.getVersion() && (!payloadSig || triedPayload === payloadSig)) return { ok: false, reason: 'tried-this-version' };
-  settings.systemServicesTriedVersion = app.getVersion();
-  if (payloadSig) settings.systemServicesTriedPayload = payloadSig;
-  saveSettings();
-  const owner = currentGateUsername();
-  if (!owner) { bootLog('system-services.no-owner'); return { ok: false, reason: 'no-owner' }; }
-  const srcDir = lockComponentSourceDir();
-  const installPs1 = path.join(srcDir, 'install.ps1');
-  // F1：原生消费的脚本须走解包路径（见 unpackedAppPath 注）——
-  // __dirname 在打包形态下是 app.asar 内路径，PowerShell 读不到。
-  const sysPs1 = preferUnpackedPath(path.join(__dirname, 'install-system-services.ps1'));
-  // helper 二进制：打包后在 resources/（解包后），开发态在 syshelper/。
-  const helperExeRaw = (process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, 'QFSysHelper.exe')))
-    ? path.join(process.resourcesPath, 'QFSysHelper.exe')
-    : path.join(__dirname, 'syshelper', 'QFSysHelper.exe');
-  const helperExe = preferUnpackedPath(helperExeRaw);
-  if (!fs.existsSync(sysPs1)) {
-    // DS-6（M-C 中组，DS-REVIEW §3.4）：sysPs1 单独必须存在——旧检查是
-    // “两者都不存在才报”，installPs1 在、sysPs1 缺失时仍会拉起引用缺失
-    // sysPs1 的命令。installPs1 缺失仍可容忍（install-system-services.ps1
-    // 内部处理无锁源目录的情况），只把真正被执行的 sysPs1 卡死。
-    bootLog('system-services.no-component', 'install-system-services.ps1');
-    return { ok: false, reason: 'no-component' };
-  }
-  // A1：LEA 不再经本函数 UAC 补装（首装由安装器 QFRLEA.exe
-  // --install-service 完成；登录只做健康检查，见 maybeCheckLeaHealth）。
-  if (lockServiceInstalled()) {
-    // 保留已登记的机主，禁止由普通登录覆盖。
-    const sync = await syncLockOwner(owner);
-    if (!sync.ok) return { ok: false, reason: sync.reason };
-    // A1（2026-11-13）：锁已装＋LEA 缺失时也不再拉 wrapper 补装——
-    // 首装 LEA 由安装器负责；本轮只记一行，由登录分支的健康检查
-    // （maybeCheckLeaHealth）走修复路径（helper→一次 UAC --repair）。
-    // wrapper 的 LEA 段仍在（锁未装时的一次 UAC 里顺带跑），但其内有
-    // A1 跳过守卫：安装器已装好且健康时直接跳过，不无谓停服。
-    // DS-R1 Q4 串行化：syncLockOwner 的 UAC 还在飞时本轮 defer（恢复每版本守门，下次登录再试；owner UAC 完成后 device.json 已
-    // 是新账号，下次即走直接补装），避免两次 UAC 叠加与两个提权脚本并发改服务。
-    if (!leaServiceInstalled()) {
-      if (sync.uacDispatched) {
-        systemServicesInstallTried = false;
-        settings.systemServicesTriedVersion = triedVersion;
-        settings.systemServicesTriedPayload = triedPayload;
-        saveSettings();
-        bootLog('system-services.lea-backfill-deferred', 'owner-uac-pending');
-        return { ok: false, reason: 'owner-uac-pending' };
-      }
-      bootLog('system-services.lea-missing', 'health-check');
-      // A1：锁已装即返回（不再落到下面的 wrapper 拉起——LEA 补装已移出
-      // 本函数，见 maybeCheckLeaHealth／repairLeaService）。
-      const reason2 = sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : 'already-installed');
-      bootLog('system-services.already-installed', sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : undefined));
-      return { ok: true, reason: reason2 };
-    } else {
-      // DS 第二轮 #3：直接写成功报 owner-updated；只发起了 UAC 报
-      // owner-uac-pending（结果见 8 秒后校验日志），不谎报已更新。
-      const reason = sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : 'already-installed');
-      bootLog('system-services.already-installed', sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : undefined));
-      return { ok: true, reason };
+  if (IS_TEST) { bootLog('system-services.test-skip',''); return {ok:false,reason:'test-mode-denied'}; }
+  if (process.platform !== 'win32') return {ok:false,reason:'non-windows'};
+  const installer = require('./service-install');
+  if (typeof leaRepairRunning !== 'undefined' && leaRepairRunning) return {ok:false,reason:'install-busy'};
+  return installer.exclusive(maybeInstallSystemServices, async hold => {
+    // A saved login is not proof that this console session belongs to it.
+    const owner = gateUsername;
+    if (!owner || settings.auth?.manualLogout) { bootLog('system-services.no-owner'); return {ok:false,reason:'no-owner'}; }
+    const generation = accountGeneration;
+    const current = () => generation === accountGeneration && gateUsername === owner && !settings.auth?.manualLogout;
+    if (systemServicesInstallTried && !force) return {ok:false,reason:'already-tried'};
+    const version = app.getVersion();
+    const payloadSig = leaPayloadSignature();
+    if (!force && settings.systemServicesTriedVersion === version &&
+        (!payloadSig || settings.systemServicesTriedPayload === payloadSig) &&
+        !['launch-failed','install-busy'].includes(settings.systemServicesInstallState)) {
+      return {ok:false,reason:'tried-this-version',previous:settings.systemServicesInstallState};
     }
-  }
-  // SHA-256 白名单校验（sys-helper.js）：脚本/二进制被改过就绝不提权拉起。
-  // H20：install-lea.ps1 同在白名单（whitelist.json，5 件）；校验路径取
-  // 下面的 leaPs1，与将被执行的那一份完全一致（F1：打包形态下为
-  // $INSTDIR\LEA\install-lea.ps1，即 -LeaDir 指向的那一份；开发态为
-  // helperExe 旁的 LEA/install-lea.ps1，不存在时跳过、不阻塞）。
-  // 白名单加载异常即 fail-closed
-  //（不再只记日志继续拉起——否则一次异常就能绕过本白名单）。
-  // LEA 载荷目录（F1，深查发现）：SEC_LEA 把文件装到 $INSTDIR\LEA（与
-  // QFRemote.exe 同级），与 helperExe 所在目录无关——旧推导
-  // dirname(helperExe)/LEA 在打包形态下恒不存在，LEA 段永被跳过，
-  // -LeaScriptHash 也永不随行（H20 双重门在打包形态下形同虚设）。
-  // 打包形态按 process.execPath 取 $INSTDIR\LEA 并显式传 -LeaDir；
-  // 开发态不传 -LeaDir，沿用旧推导（不存在即跳过 LEA，不误拷开发目录）。
-  const packagedLeaDir = (app && app.isPackaged && process.execPath)
-    ? path.join(path.dirname(process.execPath), 'LEA') : '';
-  let leaScriptHash = '';
-  try {
-    const wl = sysHelper.loadWhitelist({ resourcesPath: process.resourcesPath || '', dirname: path.join(__dirname, 'syshelper') });
-    const leaPs1 = packagedLeaDir
-      ? path.join(packagedLeaDir, 'install-lea.ps1')
-      : path.join(path.dirname(helperExe), 'LEA', 'install-lea.ps1');
-    const bad = [];
-    for (const f of [sysPs1, helperExe, installPs1, leaPs1]) {
-      if (fs.existsSync(f) && !sysHelper.verifyFileHash(f, wl)) bad.push(path.basename(f));
-    }
-    if (bad.length) { bootLog('system-services.hash-mismatch', bad.join(',')); return { ok: false, reason: 'hash-mismatch' }; }
-    if (fs.existsSync(leaPs1) && wl && wl.files && typeof wl.files['install-lea.ps1'] === 'string') {
-      leaScriptHash = wl.files['install-lea.ps1'];
-    }
-  } catch (e) { bootLog('system-services.whitelist-throw', e && e.message || String(e)); return { ok: false, reason: 'hash-mismatch' }; }
-  const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-  // D-09：内嵌 Start-Process 的 -FilePath 同样用绝对路径（裸名劫持）。
-  const inner = "Start-Process -FilePath '" + sysPrograms.powershellPath() + "' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," +
-    q(sysPs1) + ",'-Owner'," + q(owner) + ",'-HelperExe'," + q(helperExe) + ",'-LockDir'," + q(srcDir) +
-    (packagedLeaDir ? ",'-LeaDir'," + q(packagedLeaDir) : '') +
-    // r13 minor ②：把当前应用版本号传给 wrapper，再由 wrapper 转传
-    // install-lea.ps1 写 version.json 的 main_version；旧版不传时
-    // install-lea.ps1 默认 ''，backfill 会把 main_version 写空（r12 实证
-    // "3.0.0"→""）。
-    ",'-MainVersion'," + q(app.getVersion()) +
-    (leaScriptHash ? ",'-LeaScriptHash'," + q(leaScriptHash) : '') + " -Verb RunAs -WindowStyle Hidden";
-  try {
+
     const childProcess = require('child_process');
-    const child = childProcess.spawn(sysPrograms.powershellPath(),
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', inner], { windowsHide: true, cwd: sysPrograms.safeCwd() });
-    // DS-6：spawn 后等结果、读 exit 码，UAC 被拒／脚本非零退出即报失败，
-    // 不再一拉起就返 launched。reason 仍为 'launched'（调用方与 B-LEA 测试
-    // 约定的成功串），但此时已是退出码为 0 后的确认，不再是仅拉起。
-    // 子进程无可观测的 stdout/stderr 时无法等结果（如 stdio 被设为 ignore），
-    // 退回 launched 并记日志——正常 spawn（默认 pipe）一律有流、一律等结果。
-    if (!child || typeof child.on !== 'function' || !child.stdout || !child.stderr) {
-      bootLog('system-services.launched-unobserved', 'owner-set');
-      return { ok: true, reason: 'launched' };
+    if (lockServiceInstalled()) {
+      const sync = await syncLockOwner(owner);
+      if (!sync.ok) return {ok:false,reason:sync.reason};
+      if (sync.uacDispatched) {
+        bootLog('system-services.lea-backfill-deferred','owner-uac-pending');
+        return {ok:false,reason:'owner-uac-pending'};
+      }
+      const snapshot = await installer.inspect({
+        fs,childProcess,sysPrograms,programFiles:process.env.ProgramFiles,owner,
+      });
+      if (!current()) return {ok:false,reason:'account-changed'};
+      if (snapshot.registration === 'owner-mismatch') return {ok:false,reason:'owner-mismatch'};
+      if (snapshot.registration === 'unreadable') return {ok:false,reason:'owner-unconfirmed'};
+      if (snapshot.probeFailed) return {ok:false,reason:'service-check-failed'};
+      let installed = false;
+      try { installed = snapshot.running && snapshot.leaRunning && await leaServiceInstalled(false,true); }
+      catch (_) { return {ok:false,reason:'service-check-failed'}; }
+      if (!current()) return {ok:false,reason:'account-changed'};
+      if (installed) {
+        bootLog('system-services.already-installed');
+        return {ok:true,reason:'already-installed',registration:snapshot.registration};
+      }
+      if (snapshot.running && !force) {
+        bootLog('system-services.lea-missing','health-check');
+        return {ok:false,reason:'lea-repair-needed'};
+      }
+      bootLog('system-services.component-repair','required');
     }
-    const r = await waitInstallResult(child, INSTALL_WAIT_MS);
-    if (r.timedOut) { bootLog('system-services.install-timeout', ''); return { ok: false, reason: 'install-timeout' }; }
-    if (r.error) { bootLog('system-services.launch-failed', String((r.error && r.error.message) || r.error)); return { ok: false, reason: 'launch-failed' }; }
-    if (r.code !== 0) { bootLog('system-services.install-failed', 'code=' + r.code + (r.stderr ? ' ' + r.stderr : '')); return { ok: false, reason: 'install-failed' }; }
-    bootLog('system-services.launched', 'owner-set');
-    return { ok: true, reason: 'launched' };
-  } catch (e) {
-    bootLog('system-services.launch-throw', e && e.message || String(e));
-    return { ok: false, reason: 'launch-failed' };
-  }
+
+    const srcDir = lockComponentSourceDir();
+    const installPs1 = path.join(srcDir,'install.ps1');
+    const sysPs1 = preferUnpackedPath(path.join(__dirname,'install-system-services.ps1'));
+    const bundled = process.resourcesPath && path.join(process.resourcesPath,'QFSysHelper.exe');
+    const helperExe = preferUnpackedPath(bundled && fs.existsSync(bundled)
+      ? bundled : path.join(__dirname,'syshelper','QFSysHelper.exe'));
+    const packagedLeaDir = app.isPackaged && process.execPath ? path.join(path.dirname(process.execPath),'LEA') : '';
+    const leaPs1 = path.join(packagedLeaDir || path.join(path.dirname(helperExe),'LEA'),'install-lea.ps1');
+    const lockPayload = ['QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe']
+      .map(name=>path.join(srcDir,'app',name));
+    const leaPayload = packagedLeaDir
+      ? ['install-lea.ps1','QFRLEA.exe','qf-lea-client.exe','QFUserHelper.exe','version.txt']
+        .map(name=>path.join(packagedLeaDir,name))
+      : [];
+    for (const file of [sysPs1,helperExe,installPs1,...lockPayload,...leaPayload]) {
+      if (!fs.existsSync(file)) {
+        bootLog('system-services.no-component',path.basename(file));
+        return {ok:false,reason:'no-component'};
+      }
+    }
+    let leaScriptHash = '';
+    try {
+      const wl = sysHelper.loadWhitelist({resourcesPath:process.resourcesPath || '',dirname:path.join(__dirname,'syshelper')});
+      for (const file of [sysPs1,helperExe,installPs1,leaPs1]) {
+        if (file === leaPs1 && !fs.existsSync(file)) continue;
+        if (!sysHelper.verifyFileHash(file,wl)) {
+          bootLog('system-services.hash-mismatch',path.basename(file));
+          return {ok:false,reason:'hash-mismatch'};
+        }
+      }
+      if (fs.existsSync(leaPs1)) leaScriptHash = wl.files['install-lea.ps1'];
+    } catch (_) { bootLog('system-services.whitelist-throw'); return {ok:false,reason:'hash-mismatch'}; }
+    if (!current()) return {ok:false,reason:'account-changed'};
+
+    const attempt = require('crypto').randomUUID();
+    const remember = state => {
+      settings.systemServicesTriedVersion = version;
+      settings.systemServicesTriedPayload = payloadSig || '';
+      settings.systemServicesInstallState = state;
+      settings.systemServicesInstallAttempt = attempt;
+      systemServicesInstallTried = !['launch-failed','install-busy'].includes(state);
+      saveSettings();
+    };
+    const finish = result => {
+      const outcome = installer.outcome(result);
+      bootLog('system-services.'+outcome.reason,'attempt='+attempt+' code='+result.code);
+      if (settings.systemServicesInstallAttempt === attempt) {
+        if (force && outcome.ok) delete settings.leaRepairCancelledVersion;
+        remember(outcome.reason);
+      }
+      return outcome;
+    };
+    try {
+      const exe = sysPrograms.powershellPath();
+      const inner = installer.elevationCommand(exe,[
+        '-NoProfile','-ExecutionPolicy','Bypass','-File',sysPs1,
+        '-Owner',owner,'-HelperExe',helperExe,'-LockDir',srcDir,
+        ...(packagedLeaDir ? ['-LeaDir',packagedLeaDir] : []),
+        '-MainVersion',version,'-InstallAttempt',attempt,
+        ...(leaScriptHash ? ['-LeaScriptHash',leaScriptHash] : []),
+      ]);
+      const child = childProcess.spawn(exe,['-NoProfile','-ExecutionPolicy','Bypass','-Command',inner],
+        {windowsHide:true,cwd:sysPrograms.safeCwd()});
+      const monitor = installer.observe(child,INSTALL_WAIT_MS);
+      remember('installing');
+      const result = await monitor.visible;
+      if (result.timedOut) hold(monitor.completed.then(finish));
+      return finish(result);
+    } catch (_) {
+      bootLog('system-services.launch-failed','attempt='+attempt);
+      return {ok:false,reason:'launch-failed'};
+    }
+  });
 }
 
 // r11①：heal 弹窗单飞守卫＋同会话去重键。原生 showMessageBox 被连调

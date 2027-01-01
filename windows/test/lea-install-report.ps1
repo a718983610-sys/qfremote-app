@@ -96,3 +96,68 @@ try {
     Check 'other user failed' (Register-AllUshTasks) $false
   }
 } finally {Remove-Item -LiteralPath $dir -Recurse -Force}
+
+# Read/write only a disposable manifest. Never execute service installation.
+$lockInstall = Parse-Source 'privacy-lock/install.ps1'
+foreach ($fnName in 'Get-LockRegistration','Save-LockRegistration') {
+  . ([scriptblock]::Create((Get-TestFunction $lockInstall $fnName).Extent.Text))
+}
+$testFolder = Join-Path ([IO.Path]::GetTempPath()) ('qfr fixture ' + [Guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $testFolder
+try {
+  $deviceFile = Join-Path $testFolder 'device.json'
+  $fresh = Get-LockRegistration $deviceFile 'test-owner' '' '' 8443 $false
+  Check 'no fabricated node on first install' $fresh.nodeId ''
+  Check 'no fabricated host on first install' $fresh.serverHost ''
+  $original = Get-LockRegistration $deviceFile 'test-owner' 'node//test1' 'test.invalid' 9443 $true
+  Save-LockRegistration $deviceFile $original
+  $next = Get-LockRegistration $deviceFile 'test-owner' '' '' 8443 $false
+  Save-LockRegistration $deviceFile $next
+  $saved = [IO.File]::ReadAllText($deviceFile) | ConvertFrom-Json
+  Check 'upgrade preserves registered node' $saved.nodeId 'node//test1'
+  Check 'upgrade preserves service host' $saved.serverHost 'test.invalid'
+  Check 'upgrade preserves non-default port' $saved.serverPort 9443
+  Check 'upgrade preserves owner' $saved.ownerUsername 'test-owner'
+  Check 'atomic replacement leaves one file' @(Get-ChildItem -LiteralPath $testFolder).Count 1
+  $explicit = Get-LockRegistration $deviceFile 'test-owner' '' '' 8443 $true
+  Check 'an explicit port is honored' $explicit.serverPort 8443
+  foreach ($text in @('{','[]','{"ownerUsername":"other"}','{"ownerUsername":"test-owner","serverPort":-1}',
+      '{"ownerUsername":"test-owner","nodeId":{} }','{"ownerUsername":"test-owner","serverPort":"oops"}')) {
+    [IO.File]::WriteAllText($deviceFile,$text)
+    $rejected = $false
+    try { $null = Get-LockRegistration $deviceFile 'test-owner' '' '' 8443 $false } catch { $rejected = $true }
+    Check 'invalid or foreign manifest stopped' $rejected $true
+    Check 'original bytes unchanged' ([IO.File]::ReadAllText($deviceFile)) $text
+  }
+} finally { Remove-Item -LiteralPath $testFolder -Recurse -Force }
+
+
+. ([scriptblock]::Create((Get-TestFunction $wrapper 'Get-InstallOutcomeCode').Extent.Text))
+Check 'fully installed exit' (Get-InstallOutcomeCode $true $true $true) 0
+Check 'helper failure takes precedence' (Get-InstallOutcomeCode $false $true $false) 1
+Check 'lock failure takes precedence' (Get-InstallOutcomeCode $true $false $true) 1
+Check 'degraded agent is distinct from success' (Get-InstallOutcomeCode $true $true $false) 2
+Check 'caller operation ID reaches the LEA verifier' ($wrapper.Extent.Text.Contains('$leaAttempt = $InstallAttempt')) $true
+Check 'final state determines wrapper exit' ($wrapper.Extent.Text.Trim().EndsWith('exit $code')) $true
+
+. ([scriptblock]::Create((Get-TestFunction $wrapper 'Test-NativeAgent').Extent.Text))
+$folder = Join-Path ([IO.Path]::GetTempPath()) ('QFR test ' + [Guid]::NewGuid().ToString())
+$null = New-Item -ItemType Directory -Path $folder
+try {
+  $names = 'QFRLEA.exe','qf-lea-client.exe','QFUserHelper.exe'
+  $hashes = foreach ($name in $names) {
+    $target = Join-Path $folder $name
+    [IO.File]::WriteAllText($target,'fixture-only')
+    $name + '=' + (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+  }
+  [IO.File]::WriteAllText((Join-Path $folder 'version.json'),'{}')
+  $image = '"' + (Join-Path $folder 'QFRLEA.exe') + '"'
+  $record = @{installState='Installed';installDir=$folder;fileHashes=($hashes -join ';')}
+  Check 'native install verified' (Test-NativeAgent $folder $record $image) $true
+  Check 'wrong image path' (Test-NativeAgent $folder $record 'different') $false
+  $record.installState='PendingRepair'
+  Check 'pending not healthy' (Test-NativeAgent $folder $record $image) $false
+  $record.installState='Installed'
+  [IO.File]::WriteAllText((Join-Path $folder 'QFUserHelper.exe'),'updated')
+  Check 'changed binary even at same version' (Test-NativeAgent $folder $record $image) $false
+} finally { Remove-Item -LiteralPath $folder -Recurse -Force }

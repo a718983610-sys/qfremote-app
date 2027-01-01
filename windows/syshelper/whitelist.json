@@ -1,10 +1,10 @@
 {
   "files": {
     "QFRLEA.exe": "c84032f787dd7c91e3cd0d573bb4b099f3b2ff7b0ccb8df99b0cb0610cd659bd",
-    "QFSysHelper.exe": "5741a6fe4a69a44158c46d3e97efae321952e019d55e54fad5df6f51a833936c",
+    "QFSysHelper.exe": "d1aa6a47135224875340f904554dbad35ab2b0be505ff0dba8fb08450cde3098",
     "install-lea.ps1": "deb6554b05f80d8c6f1fb0b9b19e2f4661cd41d3db6ff97717f9bc90e22f443a",
-    "install-system-services.ps1": "e4f06e5c1bc91ec8dff2b4fa48c3e6cfd7f0e2537315a644177380f640c2d816",
-    "install.ps1": "10945e1f1a98ce3122d679fd8d7f3df63b5cdeb96e55dab4a668c645279e11d3",
+    "install-system-services.ps1": "bc13465260b4763f03bf8bc07df57ce8d7be22fd830f947a6a08fcf20ddde564",
+    "install.ps1": "865f994e72600f34596989921428dbdb1635597f6b2ab7e38631049d48ecbf56",
     "qf-agent-heal.ps1": "9e02343ea5ccef8c7929f93f949c4e95430b7515a827f50d5583432869c3e7e5"
   },
   "version": "3.0.0"

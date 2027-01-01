@@ -8,7 +8,7 @@
 # install-lea.ps1 的 SHA-256（H20：5 件），hash 不对绝不拉起；LEA 段
 # 执行前再把 install-lea.ps1 的哈希对一次 -LeaScriptHash（双重门）。
 # 本脚本自身只做固定动作：停旧服务→拷文件→sc create→sc start→调锁安装，
-# 不接受除 -Owner/-HelperExe/-LockDir/-LeaDir/-LeaScriptHash/-MainVersion 之外的任何参数，
+# 不接受除 -Owner/-HelperExe/-LockDir/-LeaDir/-LeaScriptHash/-MainVersion/-InstallAttempt 之外的任何参数，
 # 不执行任何其他脚本。
 # 失败能回滚：helper 安装失败时 sc delete＋删文件；锁安装失败时
 # helper 保留（可独立重试），只记日志＋exit 1。
@@ -19,6 +19,7 @@ param(
   [Parameter(Mandatory = $true)][string]$LockDir,
   [string]$LeaDir = '', # LEA 随包暂存目录（$INSTDIR\LEA）；未传时按 HelperExe 旁的 LEA 目录推导；缺失即跳过 LEA，不阻塞
   [string]$LeaScriptHash = '', # H20：install-lea.ps1 的期望 SHA-256（main.js 按 whitelist.json 传来）；提供时本段执行前再验一次，不对则跳过 LEA 段；未提供时记日志后继续（保兼容旧版 main.js）
+  [string]$InstallAttempt = '',
   [string]$MainVersion = '' # r13 minor ②：主程序版本号（main.js 传来），转传 install-lea.ps1 写 version.json 的 main_version；未传时沿用 install-lea.ps1 默认 ''（保兼容旧版 main.js；旧版 backfill 会把 main_version 写空，r12 实证）
 )
 
@@ -75,7 +76,45 @@ function Write-InstallLog([string]$s) {
     Add-Content -Path $logFile -Value $line
   } catch { }
 }
-Write-InstallLog 'QFRemote system services install start'
+# A1 records the installed binary paths and all three file hashes. A running
+# service with a matching display version is insufficient after a same-version update.
+function Test-NativeAgent([string]$Root, $Record, [string]$ImagePath) {
+  if (!$Record -or $Record.installState -ne 'Installed' -or $Record.installDir -ne $Root -or
+      $ImagePath.Trim().Trim([char]34) -ne (Join-Path $Root 'QFRLEA.exe')) { return $false }
+  if (!(Test-Path -LiteralPath (Join-Path $Root 'version.json') -PathType Leaf)) { return $false }
+  $parts = foreach ($name in 'QFRLEA.exe','qf-lea-client.exe','QFUserHelper.exe') {
+    $file = Join-Path $Root $name
+    if (!(Test-Path -LiteralPath $file -PathType Leaf)) { return $false }
+    $name + '=' + (Get-FileHash -LiteralPath $file -Algorithm SHA256 -ErrorAction Stop).Hash
+  }
+  return ($Record.fileHashes -eq ($parts -join ';'))
+}
+
+function Get-InstallOutcomeCode([bool]$HelperOk,[bool]$LockOk,[bool]$LeaOk) {
+  if (!$HelperOk -or !$LockOk) { return 1 }
+  if (!$LeaOk) { return 2 }
+  return 0
+}
+if (!$InstallAttempt) { $InstallAttempt = [Guid]::NewGuid().ToString() }
+if ($InstallAttempt -notmatch '^[0-9a-fA-F-]{36}$') { throw 'Invalid install attempt' }
+# Serialize elevated installers even if the desktop restarts while one is active.
+$installGuard = New-Object Threading.Mutex($false, 'Global\QFRemote.SystemServices.Install')
+try { $ownsInstall = $installGuard.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $ownsInstall = $true }
+if (!$ownsInstall) { exit 1618 }
+Write-InstallLog ('QFRemote system services install start attempt=' + $InstallAttempt)
+$leaOk = $false
+# Check mandatory package files before stopping a working service.
+if (!(Test-Path -LiteralPath $HelperExe -PathType Leaf) -or
+    !(Test-Path -LiteralPath (Join-Path $LockDir 'install.ps1') -PathType Leaf)) {
+  Write-InstallLog 'system services package incomplete'
+  exit 1
+}
+foreach ($file in 'QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe') {
+  if (!(Test-Path -LiteralPath (Join-Path (Join-Path $LockDir 'app') $file) -PathType Leaf)) {
+    Write-InstallLog 'lock package incomplete'
+    exit 1
+  }
+}
 
 $helperName = 'QFSysHelper'
 $helperDir = Join-Path $env:ProgramFiles 'QFRemote'
@@ -121,7 +160,7 @@ try {
 # ---- ② QFLockSvc（调锁组件 install.ps1） ----
 # 2026-11-11 缺陷③修复：返回码不可单独作为安装成功的判据——
 # Lock\install.ps1 曾 exit 0 但服务实际 1060，主日志却记了 installed。
-# 此处以服务终态为准：必须同时满足“子脚本 exit 0 且服务存在且 Running”
+# 此处要求同时满足“子脚本 exit 0 且服务存在且 Running”
 # 才算装成；任一不满足即记失败并 exit 1（helper 保留，可独立重试）。
 try {
   $lockInstall = Join-Path $LockDir 'install.ps1'
@@ -141,7 +180,8 @@ try {
     exit 1
   }
   if ($lockExit -ne 0) {
-    Write-InstallLog ('lock install warning: QFLockSvc is Running but install.ps1 exit=' + $lockExit + ' (diagnostic quirk, install itself OK)')
+    Write-InstallLog ('lock install failed despite a running service, exit=' + $lockExit)
+    exit 1
   }
   Write-InstallLog 'QFLockSvc installed and running'
 } catch {
@@ -173,20 +213,24 @@ try {
   # 本段是登录后补装／修复路径，健康时重装一遍只是无谓停服。判据：
   # 服务 RUNNING＋无 LEA_DEGRADED 标记＋注册表版本＝包内 version.txt。
   $leaAlreadyHealthy = $false
+  $nativeInstall = Test-Path -LiteralPath (Join-Path $LeaDir 'version.json') -PathType Leaf
   try {
-    $leaSvcOut = (sc.exe query QFRLEA 2>$null)
-    $leaSvcRunning = ($LASTEXITCODE -eq 0) -and ($leaSvcOut -match 'STATE\s+:\s+4\s+RUNNING')
-    $leaMarkerGone = -not (Test-Path -LiteralPath (Join-Path $env:ProgramData 'QFR\LEA\LEA_DEGRADED'))
-    $leaRegVer = ''
-    try { $leaRegVer = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -ErrorAction Stop).version } catch { }
-    if (-not $leaRegVer) { try { $leaRegVer = (Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFRemote\LEA' -ErrorAction Stop).QFR_LEA_Version } catch { } }
-    $leaPkgVer = ''
-    $leaVf = Join-Path $LeaDir 'version.txt'
-    if (Test-Path -LiteralPath $leaVf) { $leaPkgVer = (Get-Content -LiteralPath $leaVf -TotalCount 1).Trim() }
-    $leaAlreadyHealthy = $leaSvcRunning -and $leaMarkerGone -and $leaRegVer -and $leaPkgVer -and ($leaRegVer -eq $leaPkgVer)
+    $leaSvcRunning = (Get-Service -Name 'QFRLEA' -ErrorAction Stop).Status -eq 'Running'
+    $leaMarkerGone = !(Test-Path -LiteralPath (Join-Path $env:ProgramData 'QFR\LEA\LEA_DEGRADED'))
+    $record = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\QFR\LEA' -ErrorAction Stop
+    $image = (Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Services\QFRLEA' -ErrorAction Stop).ImagePath
+    $leaRegVer = $record.version
+    $leaPkgVer = (Get-Content -LiteralPath (Join-Path $LeaDir 'version.txt') -TotalCount 1 -ErrorAction Stop).Trim()
+    $leaAlreadyHealthy = $leaSvcRunning -and $leaMarkerGone -and $leaRegVer -and $leaPkgVer -and
+      ($leaRegVer -eq $leaPkgVer) -and (Test-NativeAgent $LeaDir $record $image)
   } catch { $leaAlreadyHealthy = $false }
   if ($leaAlreadyHealthy) {
+    $leaOk = $true
     Write-InstallLog ('LEA install skipped: already installed by setup (version ' + $leaRegVer + ')')
+  } elseif ($nativeInstall) {
+    # Never replace the per-application SCM registration with a legacy
+    # Program Files install. The native package owns its own repair.
+    Write-InstallLog 'LEA native installation needs repair'
   } elseif (-not (Test-Path -LiteralPath $leaScript)) {
     Write-InstallLog ('LEA install skipped: install-lea.ps1 not found at ' + $leaScript)
   } else {
@@ -226,7 +270,7 @@ try {
           }
         }
       }
-      $leaAttempt = [Guid]::NewGuid().ToString()
+      $leaAttempt = $InstallAttempt
       $leaInvokeAt = Get-Date
       Write-InstallLog ('installing QFRLEA mainVersion=' + $MainVersion)
       & $leaScript -LeaDir $LeaDir -MainVersion $MainVersion -InstallAttempt $leaAttempt
@@ -236,6 +280,7 @@ try {
       if (-not $result.Ok) {
         Write-InstallLog ('LEA install FAILED (install-lea exit=' + $result.ExitCode + ' report=' + $result.State + ' marker=' + $result.Marker + ')')
       } else {
+        $leaOk = $true
         Write-InstallLog ('LEA install ok (install-lea exit=' + $result.ExitCode + ' report=' + $result.State + ')')
       }
     }
@@ -244,5 +289,11 @@ try {
   Write-InstallLog ('LEA install threw (non-blocking): ' + $_.Exception.Message)
 }
 
-Write-InstallLog 'QFRemote system services install done'
-exit 0
+# A zero launcher exit cannot override an incomplete installation. Preserve
+# working components and signal a degraded LEA separately to the desktop.
+$helperFinal = Get-Service -Name 'QFSysHelper' -ErrorAction SilentlyContinue
+$lockFinal = Get-Service -Name 'QFLockSvc' -ErrorAction SilentlyContinue
+$leaFinal = Get-Service -Name 'QFRLEA' -ErrorAction SilentlyContinue
+$code = Get-InstallOutcomeCode ($helperFinal.Status -eq 'Running') ($lockFinal.Status -eq 'Running') ($leaOk -and $leaFinal.Status -eq 'Running')
+Write-InstallLog ('QFRemote system services install done attempt=' + $InstallAttempt + ' exit=' + $code)
+exit $code

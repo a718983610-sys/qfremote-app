@@ -231,6 +231,10 @@ static void handle_request(const char *req_text, char *resp, size_t resp_size) {
         return;
     }
     log_line("DONE cmd=%s base=%s exit=%lu", rq.cmd == 0 ? "heal-agent" : "install-lock", base, (unsigned long)exit_code);
+    if (rq.cmd == 1 && exit_code != 0) {
+        snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"install-failed\",\"detail\":\"exit=%lu\"}\n", (unsigned long)exit_code);
+        return;
+    }
     snprintf(resp, resp_size, "{\"ok\":true,\"code\":\"done\",\"detail\":\"exit=%lu\"}\n", (unsigned long)exit_code);
 }
 
