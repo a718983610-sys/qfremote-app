@@ -1,0 +1,53 @@
+{
+  "kind": "gate4-authorized-testbox-same-id-witness",
+  "at": "2027-01-01T05:08:06.050Z",
+  "authorizedTestbox": "gate4-testbox@qfremote.test",
+  "productionMailboxUsed": false,
+  "publicFormProductionOpened": false,
+  "legs": {
+    "formDisplayId": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+    "response": {
+      "status": 200,
+      "id": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "feedbackId": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "reference": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "relayStatus": "relayed-same-id"
+    },
+    "store": {
+      "id": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "sha256": "7bb73f5ec8d427a6488d43d4cc4a6820e01501ed868e1dc8d94e209980ed78fe"
+    },
+    "ledger": {
+      "reference": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "sha256": "80082d95cad2bc175a9cb2b9671da8471177847fec09f3f91d27ecd26cebdd9e"
+    },
+    "relay": {
+      "to": "gate4-testbox@qfremote.test",
+      "reference": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "idempotencyKey": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "bearerPresent": true
+    },
+    "testboxMail": {
+      "file": "mail-1.eml",
+      "to": "gate4-testbox@qfremote.test",
+      "headerId": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "bodyId": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "sha256": "26448155f937eaf503debed14739232592ce69c0a7757c597823b778714f35ef"
+    },
+    "lookup": {
+      "displayId": "95fef0c6-8183-498e-be9f-8b1759f5d064",
+      "relayStatus": "relayed-same-id"
+    },
+    "relayFail502": {
+      "id": "57692d3e-8201-4b2b-8d1d-42f87f87306f",
+      "code": "RELAY_FAILED",
+      "retrySameId": "57692d3e-8201-4b2b-8d1d-42f87f87306f"
+    },
+    "unauthorizedRecipientProbe": {
+      "status": 403,
+      "code": "TESTBOX_RECIPIENT_NOT_AUTHORIZED",
+      "mailCountAfter": 1
+    }
+  },
+  "allLegsSameId": true
+}

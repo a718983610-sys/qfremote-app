@@ -1,5 +1,4 @@
-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./MANIFEST.sha256
-d45f3e246be6c897fc45ca1dc747d8c57c8a4c3b153e68dc2e2fec571f4b1b72  ./README.md
+66b510670fce5bdf5d1c51d0366650d27eb67d285ca65eac2b3733e34cc39359  ./README.md
 fe7eecf586ea21067f5fb3df99a02d7a25167ee932fff97e6d96daa2b825e03a  ./gate1/REPORT.md
 c980ad74a380eef2367e3f956988fa6f4159d1a86c3ee183dddb06565de7e7f2  ./gate1/apk-sha256.txt
 31d586c1413f5e2602a9088bc5c7ac74774b1a720542619db0dca3a7290b6917  ./gate1/head.txt
@@ -11,8 +10,12 @@ d18fdbd80e55b9d50b1b4f2ed263fc7f2dc010e6f9f7a03a978402a4850b7372  ./gate3/REPORT
 815c95dc10fdbf777721948158e97bf6a329bdbf549ba37ba6caae6e5fbb265a  ./gate3/gate3-chain.json
 902d4a33bb4856ccbf7de41abfbb5e14cbae38ccce691e781dce351ad7b98272  ./gate3/hostreceipt-REPORT.md
 cb50cb7149194a58ed251bfda86858d758da6757957b5d78045b7b0d121c62b9  ./gate4/REPORT.md
+9457b16414ea408de98d415ac03a57311e3c91a49fecfbdabd652953b133df9b  ./gate4/TESTBOX-ADDENDUM.md
 a07a2331256bae1427a50ab0cadeac673ab5e218dda46326bad38bd1ecacc7be  ./gate4/gate4-chain.txt
+d3f0ced14c89b813761d2a4b7d90d67426cdcdc8c4ab587447a71f6638da9600  ./gate4/gate4-testbox-witness-run.txt
+166be7a8c9719cbbb1d57e6645b3f5713984de47e49588b68c46b5f94392e7e3  ./gate4/gate4-testbox-witness.json
 16de0505b1396cd86b0423da043cccdd2bcc9dd2af5f4034c1fa0932b27ae115  ./gate5/REPORT.md
+79483e0bffc7e98373421d496dbd271c5deedbd1b4b0d6cbd9c67f0e08462d97  ./gate5/counts-rerun-20270101.txt
 073b11dcde8bc01b87eab1d0ef6ae7f1ed300469b45f30f2fb7d2803027ae7cd  ./gate5/counts.txt
 3db2b71b74e5caafa6364eac5fa0dfdbd752acef0a5ccf8813422e975adc2c29  ./gate5/final.txt
 e0db3c3d04a6c5ae28dec9bda0267e7560820f5b7d6b49310896a8ece4609c75  ./gate6/REPORT.md

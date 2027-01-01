@@ -1,0 +1,34 @@
+Gate5 deletion rerun 2027-01-01 (post-fix, per-file node --test, rc captured directly, no pipe masking)
+Root cause of old counts.txt 120/123: chat 3 tests failed in fixture construction with
+'libsodium-wrappers dist not found' on clean checkout (no server/friends/chat/node_modules);
+counts.txt was the pre-install run and was never regenerated after install+fix, while final.txt was post-fix.
+Fix: allowMissingSodiumAssets opt-in for purge-only test; production default still throws; asset routes 503 when missing.
+Verified: chat 3/3 with node_modules temporarily removed; default construction still throws.
+
+server/ext/test-deletion-api.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-approval.cjs rc=0 tests=3 pass=3 fail=0
+server/ext/test-deletion-ban.cjs rc=0 tests=2 pass=2 fail=0
+server/ext/test-deletion-chat.cjs rc=0 tests=3 pass=3 fail=0
+server/ext/test-deletion-clock.cjs rc=0 tests=7 pass=7 fail=0
+server/ext/test-deletion-entitlements.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-feedback.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-files.cjs rc=0 tests=6 pass=6 fail=0
+server/ext/test-deletion-forum.cjs rc=0 tests=3 pass=3 fail=0
+server/ext/test-deletion-friends.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-journal.cjs rc=0 tests=11 pass=11 fail=0
+server/ext/test-deletion-login.cjs rc=0 tests=19 pass=19 fail=0
+server/ext/test-deletion-page.cjs rc=0 tests=7 pass=7 fail=0
+server/ext/test-deletion-plan.cjs rc=0 tests=5 pass=5 fail=0
+server/ext/test-deletion-profile.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-registration-composition.cjs rc=0 tests=1 pass=1 fail=0
+server/ext/test-deletion-request.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/test-deletion-sessions.cjs rc=0 tests=7 pass=7 fail=0
+server/ext/test-deletion-social.cjs rc=0 tests=6 pass=6 fail=0
+server/ext/test-deletion-support.cjs rc=0 tests=4 pass=4 fail=0
+server/ext/account-deletion-v3.test.cjs rc=0 tests=15 pass=15 fail=0
+server/ext/test-freeze-purge.cjs rc=0 tests=1 pass=1 fail=0
+server/ext/test-theme-purge.cjs rc=0 tests=3 pass=3 fail=0
+
+deletion20+v3 (21 files): 123/123
+all 23 files node --test: 127/127 (freeze counted as 1 wrapper; freeze internal 6 passed,0 failed; theme 3/3)
+Note: one intermediate rerun hit ENOSPC in /tmp from parallel lines (49 fails incl. write errors); rerun after recovery is the result above.
