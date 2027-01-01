@@ -8,7 +8,7 @@ name: Gate1 APK真实链隔离实走
 on:
   workflow_dispatch:
   push:
-    branches: [ci/gate1-apkchain-20261231]
+    branches: [ci/gate1-witness-20270101]
     paths:
       - '.github/workflows/android-gate1-apkchain.yml'
       - '.github/scripts/gate1ci-*.sh'
@@ -67,6 +67,10 @@ jobs:
         run: |
           sudo setcap 'cap_net_bind_service=+ep' "$(readlink -f "$(which node)")" || true
           bash .github/scripts/gate1ci-stack.sh
+      - name: 独立实时见证启动 (宿主侧尾随服务端日志, 与UI互不读)
+        run: |
+          setsid node .github/scripts/gate1ci-witness-live.cjs > gate1-evidence/witness-live-stdout.log 2>&1 < /dev/null &
+          echo $! > "$GATE1CI_STACK/witness.pid"; sleep 2; cat gate1-evidence/witness-live.jsonl
       - name: 协议见证 (注册/登出旧cookie401/目录403/旧票401)
         run: node .github/scripts/gate1ci-witness.cjs
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
@@ -177,6 +181,9 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -writable-system -dns-server 10.0.2.2
           script: bash .github/scripts/gate1ci-ui.sh
+      - name: 同界面连续见证交叉核验 (哈希链/单PID/步窗-服务端事件)
+        if: always()
+        run: node .github/scripts/gate1ci-verify.cjs
       - name: UI后诊断见证 (A/B原生登录)
         if: always()
         run: node .github/scripts/gate1ci-post.cjs || true
@@ -184,7 +191,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: gate1-apkchain-evidence
+          name: gate1-witness-evidence
           path: gate1-evidence/
           if-no-files-found: warn
           retention-days: 14
