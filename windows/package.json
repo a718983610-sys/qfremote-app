@@ -31,6 +31,8 @@
       "creds.js",
       "autologin.js",
       "lea-binding.js",
+      "service-install.js",
+      "sys-programs.js",
       "agent-heal.js",
       "ext-retry.js",
       "device-key.js",

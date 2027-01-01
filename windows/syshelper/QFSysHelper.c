@@ -178,7 +178,7 @@ static void handle_request(const char *req_text, char *resp, size_t resp_size) {
     if (!qf_parse_request(req_text, &rq)) {
         log_line("REJECT parse cmd=? error=%s", rq.error);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"%s\"}\n", rq.error);
-        return 1;
+        return;
     }
     const char *expected = (rq.cmd == 0) ? W_HEAL_PS1_SHA256 : W_LOCK_INSTALL_PS1_SHA256;
     const char *base = (rq.cmd == 0) ? "qf-agent-heal.ps1" : "install.ps1";
@@ -188,12 +188,12 @@ static void handle_request(const char *req_text, char *resp, size_t resp_size) {
     if (!sha256_file_hex(wpath, hex)) {
         log_line("REJECT cmd=%s path-missing base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"not-found\"}\n");
-        return 1;
+        return;
     }
     if (!hash_equals_nocase(hex, expected)) {
         log_line("REJECT cmd=%s hash-mismatch base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"hash-mismatch\"}\n");
-        return 1;
+        return;
     }
     log_line("ACCEPT cmd=%s base=%s hash-ok", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
     DWORD exit_code = 0;
@@ -201,14 +201,18 @@ static void handle_request(const char *req_text, char *resp, size_t resp_size) {
     if (r == -1) {
         log_line("TIMEOUT cmd=%s base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"timeout\"}\n");
-        return 1;
+        return;
     }
     if (r == 0) {
         log_line("EXEC-FAILED cmd=%s base=%s", rq.cmd == 0 ? "heal-agent" : "install-lock", base);
         snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"exec-failed\"}\n");
-        return 1;
+        return;
     }
     log_line("DONE cmd=%s base=%s exit=%lu", rq.cmd == 0 ? "heal-agent" : "install-lock", base, (unsigned long)exit_code);
+    if (rq.cmd == 1 && exit_code != 0) {
+        snprintf(resp, resp_size, "{\"ok\":false,\"code\":\"install-failed\",\"detail\":\"exit=%lu\"}\n", (unsigned long)exit_code);
+        return;
+    }
     snprintf(resp, resp_size, "{\"ok\":true,\"code\":\"done\",\"detail\":\"exit=%lu\"}\n", (unsigned long)exit_code);
 }
 
@@ -293,7 +297,7 @@ static void WINAPI service_main(DWORD argc, LPWSTR *argv) {
     g_stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!g_stop_event) {
         report_status(SERVICE_STOPPED, 0);
-        return 1;
+        return;
     }
     log_line("SERVICE started");
     report_status(SERVICE_RUNNING, 0);

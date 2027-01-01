@@ -7,6 +7,6 @@
 set -e
 cd "$(dirname "$0")"
 python3 gen_whitelist.py --header-only
-x86_64-w64-mingw32-gcc -O2 -Wall -o QFSysHelper.exe QFSysHelper.c protocol.c -lbcrypt -ladvapi32
+x86_64-w64-mingw32-gcc -Wl,--no-insert-timestamp -O2 -Wall -Werror -o QFSysHelper.exe QFSysHelper.c protocol.c -lbcrypt -ladvapi32
 python3 gen_whitelist.py --json-only
 ls -l QFSysHelper.exe whitelist.h whitelist.json

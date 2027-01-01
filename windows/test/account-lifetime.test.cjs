@@ -36,7 +36,7 @@ function fixture(){
     clearAccountPresentation(){},stopDesktopWindow(){},notifyLeaLogout:async()=>{},recoverConsoleViewAfterLogout(){},
     reloadSocialViewsToStart(){},showView(){},isTargetUrl:()=>true,consoleLoaded:true,aboutWin:null,
     gateView:null,extBarView:null,homeView:null,sessionView:null,devicesView:null,
-    gateDecision:null,gateUsername:'alice',licenseCheckBusy:false,licenseCheckedSession:false,licenseErrorToastShown:false,
+    requestVerifiedServices:()=>{},gateDecision:null,gateUsername:'alice',licenseCheckBusy:false,licenseCheckedSession:false,licenseErrorToastShown:false,
     settings:{auth:{manualLogout:false}},credStore:{clear:()=>events.push('vault'),has:()=>false},
     saveSettings:()=>events.push('saved'),authSession:()=>store,consoleSession:()=>store,
     autologinMod:{clearConsoleSession:async()=>{events.push('clear');}},
