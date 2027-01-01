@@ -152,9 +152,22 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
       }
       final issued = row['issued_at_unix'] as int;
       final expires = row['expires_at_unix'] as int;
-      final now = _now();
-      if (issued > now || expires <= now || expires - issued > 90) {
+      var now = _now();
+      // Device clocks routinely lag the issuer by a second or two; a lease
+      // issued slightly "in the future" locally is not forged or stale.
+      // Wait (bounded) until local time reaches issued_at so proof stamps
+      // still satisfy the server-side at >= issued_at check, instead of
+      // failing the login intermittently on second boundaries. A lease
+      // from far in the future is still rejected outright.
+      if (issued > now + 5 || expires <= now || expires - issued > 90) {
         throw const FormatException('Native lease expired or not current');
+      }
+      if (issued > now) {
+        await Future<void>.delayed(Duration(seconds: issued - now));
+        now = _now();
+        if (expires <= now || epoch != _generation) {
+          throw const FormatException('Native lease expired or not current');
+        }
       }
       final actualPublic = await identity.key.publicSpki();
       final expectedPublic = QfrNativeWire.decodeBase64url(
