@@ -67,8 +67,20 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !insertmacro MUI_LANGUAGE "English"
 
 ; A1 内层状态（$R0–$R8 只在函数内临时用；跨段状态用 Var）。
-Var A1HadBackup
 Var A1OldLeaVersion
+; 故障原状态回滚（第二门补缺）：安装前整目录+注册表+快捷方式快照，
+; 任一阶段失败恢复到安装前原状态（不是卸载重装）；成功提交后才清快照。
+; 快照在 $INSTDIR 同级（同卷，Rename 恢复）：<INSTDIR>.qfr-rollback（旧目录副本）
+; 与 <INSTDIR>.qfr-rollback-meta（注册表导出/快捷方式副本/事务状态）。
+Var QFRHadPrior
+Var QFRSnapshotReady
+Var QFRRollbackDone
+Var QFRCommitted
+Var QFRRollbackOk
+Var QFRBackupDir
+Var QFRMetaDir
+Var QFRSvcWasRunning
+Var QFRFailMsg
 Var A1ClearFailed
 Var A1DoneFile
 Var QFRUserDesktop
@@ -205,26 +217,324 @@ Function QFRWriteFailedOutcome
   Call A1WriteDoneFile
 FunctionEnd
 Function QFRUserAbort
+  ; 用户取消且快照已就绪、未提交：先恢复原状态再写失败回执。
+  Call QFRRollbackIfNeeded
   Call QFRWriteFailedOutcome
 FunctionEnd
 Function .onInstFailed
+  ; Abort 路径已在 QFRFailWithRollback 内恢复（QFRRollbackDone 防重复）；
+  ; 未走该路径的失败（如 File 失败）在此兜底恢复。
+  Call QFRRollbackIfNeeded
   Call QFRWriteFailedOutcome
 FunctionEnd
 
-Function A1RestoreOldLea
-  StrCmp $A1HadBackup "1" 0 restoreDone
-  IfFileExists "$TEMP\QFR-LEA-backup\QFRLEA.exe" 0 restoreDone
-  RMDir /r "$INSTDIR\LEA"
-  CreateDirectory "$INSTDIR\LEA"
-  nsExec::ExecToStack 'cmd /c xcopy "$TEMP\QFR-LEA-backup" "$INSTDIR\LEA" /E /I /Y /Q'
+Function QFRInitRollbackPaths
+  StrCpy $QFRBackupDir "$INSTDIR.qfr-rollback"
+  StrCpy $QFRMetaDir "$INSTDIR.qfr-rollback-meta"
+FunctionEnd
+
+; 注册表快照/恢复：4 键（HKLM/HKCU 卸载键、HKLM SOFTWARE\QFR\LEA、
+; HKCU Software\QFRemote\Setup）。导出文件不存在 = 原状态无此键，
+; 恢复时删键即恢复"不存在"。reg.exe export/import（Wine 实测可用）。
+Function QFRSnapshotRegistry
+  nsExec::ExecToStack 'reg.exe export "HKLM\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "$QFRMetaDir\reg-hklm-uninstall.reg" /y'
   Pop $R0
   Pop $R1
+  nsExec::ExecToStack 'reg.exe export "HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote" "$QFRMetaDir\reg-hkcu-uninstall.reg" /y'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'reg.exe export "HKLM\SOFTWARE\QFR\LEA" "$QFRMetaDir\reg-hklm-lea.reg" /y'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'reg.exe export "HKCU\Software\QFRemote\Setup" "$QFRMetaDir\reg-hkcu-setup.reg" /y'
+  Pop $R0
+  Pop $R1
+FunctionEnd
+
+Function QFRRestoreRegistry
+  DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\QFRemote"
+  DeleteRegKey HKLM "SOFTWARE\QFR\LEA"
+  DeleteRegKey HKCU "Software\QFRemote\Setup"
+  IfFileExists "$QFRMetaDir\reg-hklm-uninstall.reg" 0 +3
+    nsExec::ExecToStack 'reg.exe import "$QFRMetaDir\reg-hklm-uninstall.reg"'
+    Pop $R0
+    Pop $R1
+  IfFileExists "$QFRMetaDir\reg-hkcu-uninstall.reg" 0 +3
+    nsExec::ExecToStack 'reg.exe import "$QFRMetaDir\reg-hkcu-uninstall.reg"'
+    Pop $R0
+    Pop $R1
+  IfFileExists "$QFRMetaDir\reg-hklm-lea.reg" 0 +3
+    nsExec::ExecToStack 'reg.exe import "$QFRMetaDir\reg-hklm-lea.reg"'
+    Pop $R0
+    Pop $R1
+  IfFileExists "$QFRMetaDir\reg-hkcu-setup.reg" 0 +3
+    nsExec::ExecToStack 'reg.exe import "$QFRMetaDir\reg-hkcu-setup.reg"'
+    Pop $R0
+    Pop $R1
+FunctionEnd
+
+Function QFRSnapshotShortcuts
+  IfFileExists "$QFRUserDesktop\QFRemote.lnk" 0 +2
+    CopyFiles /SILENT "$QFRUserDesktop\QFRemote.lnk" "$QFRMetaDir\lnk-desktop.lnk"
+  IfFileExists "$QFRUserPrograms\QFRemote\QFRemote.lnk" 0 +2
+    CopyFiles /SILENT "$QFRUserPrograms\QFRemote\QFRemote.lnk" "$QFRMetaDir\lnk-programs.lnk"
+  IfFileExists "$QFRUserPrograms\QFRemote\卸载 QFRemote.lnk" 0 +2
+    CopyFiles /SILENT "$QFRUserPrograms\QFRemote\卸载 QFRemote.lnk" "$QFRMetaDir\lnk-uninstall.lnk"
+FunctionEnd
+
+Function QFRRestoreShortcuts
+  Delete "$QFRUserDesktop\QFRemote.lnk"
+  IfFileExists "$QFRMetaDir\lnk-desktop.lnk" 0 +2
+    CopyFiles /SILENT "$QFRMetaDir\lnk-desktop.lnk" "$QFRUserDesktop\QFRemote.lnk"
+  Delete "$QFRUserPrograms\QFRemote\QFRemote.lnk"
+  Delete "$QFRUserPrograms\QFRemote\卸载 QFRemote.lnk"
+  IfFileExists "$QFRMetaDir\lnk-programs.lnk" 0 qfrLnkProgDone
+    CreateDirectory "$QFRUserPrograms\QFRemote"
+    CopyFiles /SILENT "$QFRMetaDir\lnk-programs.lnk" "$QFRUserPrograms\QFRemote\QFRemote.lnk"
+qfrLnkProgDone:
+  IfFileExists "$QFRMetaDir\lnk-uninstall.lnk" 0 qfrLnkUninstDone
+    CreateDirectory "$QFRUserPrograms\QFRemote"
+    CopyFiles /SILENT "$QFRMetaDir\lnk-uninstall.lnk" "$QFRUserPrograms\QFRemote\卸载 QFRemote.lnk"
+qfrLnkUninstDone:
+  ; 原状态无程序组目录时删空目录（非空则 RMDir 自动失败保留）。
+  RMDir "$QFRUserPrograms\QFRemote"
+FunctionEnd
+
+; 安装前快照（停旧服务/进程之后、删任何旧文件之前调用）。
+; 失败即 Abort 且旧版未动（快照是只读拷贝 + 注册表导出）。
+Function QFRTakeSnapshot
+  Call QFRInitRollbackPaths
+  StrCpy $QFRSnapshotReady "0"
+  StrCpy $QFRRollbackDone "0"
+  StrCpy $QFRCommitted "0"
+  StrCpy $QFRHadPrior "0"
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrSnapPrior
+  IfFileExists "$INSTDIR\Uninstall QFRemote.exe" qfrSnapPrior
+  Goto qfrSnapMeta
+qfrSnapPrior:
+  StrCpy $QFRHadPrior "1"
+qfrSnapMeta:
+  RMDir /r "$QFRMetaDir"
+  CreateDirectory "$QFRMetaDir"
+  IfFileExists "$QFRMetaDir" qfrSnapMetaOk
+  DetailPrint "回滚快照目录创建失败：$QFRMetaDir"
+  Goto qfrSnapFail
+qfrSnapMetaOk:
+  Call QFRSnapshotRegistry
+  Call QFRSnapshotShortcuts
+  ; LEA --install-service --repair 会重写 LEA\version.json 的 installed_at；
+  ; 单独快照，回滚修复后覆回，保证文件树与原状态逐件一致。
+  IfFileExists "$INSTDIR\LEA\version.json" 0 +2
+    CopyFiles /SILENT "$INSTDIR\LEA\version.json" "$QFRMetaDir\lea-version.json"
+  StrCmp $QFRHadPrior "1" 0 qfrSnapState
+  DetailPrint "正在备份当前版本（故障时自动恢复原状态）…"
+  RMDir /r "$QFRBackupDir"
+  CreateDirectory "$QFRBackupDir"
+  nsExec::ExecToStack 'cmd /c xcopy "$INSTDIR" "$QFRBackupDir" /E /I /Y /Q /H /K'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 qfrSnapFail
+  IfFileExists "$QFRBackupDir\QFRemote.exe" qfrSnapState
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrSnapFail qfrSnapState
+qfrSnapState:
+  ; 事务状态最后写：state.txt 存在 = 事务未提交（断电/强杀后下次启动先恢复）。
+  ClearErrors
+  FileOpen $R0 "$QFRMetaDir\state.txt" w
+  IfErrors qfrSnapFail
+  FileWrite $R0 "hadPrior=$QFRHadPrior$\r$\nversion=$A1OldLeaVersion$\r$\n"
+  FileClose $R0
+  StrCpy $QFRSnapshotReady "1"
+  DetailPrint "原状态快照完成（hadPrior=$QFRHadPrior）。"
+  Return
+qfrSnapFail:
+  RMDir /r "$QFRBackupDir"
+  RMDir /r "$QFRMetaDir"
+  Call QFRRestartOldService
+  Abort "原状态备份失败，安装已中止，未修改旧版文件。请确认磁盘空间充足后重试。"
+FunctionEnd
+
+; 恢复原状态核心。$QFRRollbackOk=1 恢复成功（并清快照）；
+; =0 恢复未完全成功（保留快照供人工恢复，调用方写 PendingRepair）。
+Function QFRRollbackCore
+  StrCpy $QFRRollbackOk "0"
+  DetailPrint "正在恢复安装前原状态…"
+  ; 先停新版服务/进程，释放文件锁。
+  nsExec::ExecToStack 'sc stop QFRLEA'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'taskkill /F /IM QFRemote.exe'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'taskkill /F /IM QFUserHelper.exe'
+  Pop $R0
+  Pop $R1
+  nsExec::ExecToStack 'taskkill /F /IM QFRLEA.exe'
+  Pop $R0
+  Pop $R1
+  Sleep 1000
+  SetOutPath "$TEMP"
+  RMDir /r "$INSTDIR"
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrRbFail
+  StrCmp $QFRHadPrior "1" 0 qfrRbReg
+  IfFileExists "$QFRBackupDir\QFRemote.exe" 0 qfrRbCheckUninst
+  Goto qfrRbRename
+qfrRbCheckUninst:
+  IfFileExists "$QFRBackupDir\Uninstall QFRemote.exe" qfrRbRename qfrRbFail
+qfrRbRename:
+  ; 同卷 Rename 恢复（快）；失败回落 xcopy。
+  ClearErrors
+  Rename "$QFRBackupDir" "$INSTDIR"
+  IfErrors 0 qfrRbVerify
+  CreateDirectory "$INSTDIR"
+  nsExec::ExecToStack 'cmd /c xcopy "$QFRBackupDir" "$INSTDIR" /E /I /Y /Q /H /K'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 qfrRbFail
+qfrRbVerify:
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrRbReg
+  IfFileExists "$INSTDIR\Uninstall QFRemote.exe" qfrRbReg qfrRbFail
+qfrRbReg:
+  Call QFRRestoreRegistry
+  Call QFRRestoreShortcuts
+  StrCmp $QFRHadPrior "1" 0 qfrRbClean
+  IfFileExists "$INSTDIR\LEA\QFRLEA.exe" 0 qfrRbClean
+  ; 旧 LEA 服务按原文件修复重起（服务配置归 LEA 自身）。
   nsExec::ExecToStack '"$INSTDIR\LEA\QFRLEA.exe" --install-service --repair'
   Pop $R0
   Pop $R1
-restoreDone:
+  IfFileExists "$QFRMetaDir\lea-version.json" 0 qfrRbVerJsonAbsent
+    CopyFiles /SILENT "$QFRMetaDir\lea-version.json" "$INSTDIR\LEA\version.json"
+    Goto qfrRbVerJsonDone
+qfrRbVerJsonAbsent:
+  Delete "$INSTDIR\LEA\version.json"
+qfrRbVerJsonDone:
+  StrCmp $R0 "0" qfrRbClean
+  DetailPrint "旧版服务修复重起失败（exit=$R0），文件与注册表已恢复。"
+  Goto qfrRbFailKeep
+qfrRbClean:
+  RMDir /r "$QFRBackupDir"
+  RMDir /r "$QFRMetaDir"
+  StrCpy $QFRRollbackOk "1"
+  DetailPrint "已恢复安装前原状态。"
+  Return
+qfrRbFail:
+  DetailPrint "原状态恢复未完成，快照保留在 $QFRBackupDir 与 $QFRMetaDir。"
+qfrRbFailKeep:
+  StrCpy $QFRRollbackOk "0"
 FunctionEnd
+
+Function QFRRollbackIfNeeded
+  StrCmp $QFRSnapshotReady "1" 0 qfrRbIfDone
+  StrCmp $QFRCommitted "1" qfrRbIfDone
+  StrCmp $QFRRollbackDone "1" qfrRbIfDone
+  StrCpy $QFRRollbackDone "1"
+  Call QFRRollbackCore
+  StrCmp $QFRRollbackOk "1" qfrRbIfDone
+  Call A1WritePendingRepair
+qfrRbIfDone:
+FunctionEnd
+
+; 失败统一出口：先恢复原状态，再 Abort（消息如实区分恢复成功/未成功）。
+; 调用方先 StrCpy $QFRFailMsg "<原因>"。
+Function QFRFailWithRollback
+  Call QFRRollbackIfNeeded
+  StrCmp $QFRRollbackOk "1" 0 qfrFailNotRestored
+  Abort "$QFRFailMsg 安装已中止，已自动恢复到安装前原状态。请重新运行安装包重试。"
+qfrFailNotRestored:
+  Abort "$QFRFailMsg 安装未完成，原状态恢复未完全成功（快照保留在 $QFRBackupDir），已标记待修复。请重新运行安装包或联系支持。"
+FunctionEnd
+
+; 上次事务未提交（断电/强杀/崩溃）时，本次安装前先恢复原状态。
+Function QFRRecoverStaleTransaction
+  Call QFRInitRollbackPaths
+  IfFileExists "$QFRMetaDir\state.txt" 0 qfrStaleDone
+  IfFileExists "$QFRMetaDir\committed.txt" qfrStaleCleanup
+  ; 快照目录已不在但旧版 exe 还在 = 上次已恢复/已提交、只剩 meta 清理中断。
+  IfFileExists "$QFRBackupDir\QFRemote.exe" qfrStaleRestore
+  IfFileExists "$QFRBackupDir\Uninstall QFRemote.exe" qfrStaleRestore
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrStaleCleanup
+  ; hadPrior=0 的新鲜安装中断：备份目录本就不存在，仍须清半装状态。
+  ClearErrors
+  FileOpen $R0 "$QFRMetaDir\state.txt" r
+  IfErrors qfrStaleDone
+  FileRead $R0 $R1
+  FileClose $R0
+  StrCpy $R2 $R1 10
+  StrCmp $R2 "hadPrior=0" 0 qfrStaleDone
+  IfFileExists "$INSTDIR\QFRemote.exe" qfrStaleRestore
+  IfFileExists "$INSTDIR\file-manifest.txt" qfrStaleRestore qfrStaleCleanup
+qfrStaleRestore:
+  DetailPrint "检测到上次安装未完成，正在先恢复原状态…"
+  StrCpy $QFRHadPrior "0"
+  ClearErrors
+  FileOpen $R0 "$QFRMetaDir\state.txt" r
+  IfErrors qfrStaleHadDone
+  FileRead $R0 $R1
+  FileClose $R0
+  StrCpy $R2 $R1 10
+  StrCmp $R2 "hadPrior=1" 0 qfrStaleHadDone
+  StrCpy $QFRHadPrior "1"
+qfrStaleHadDone:
+  StrCpy $QFRSnapshotReady "1"
+  StrCpy $QFRRollbackDone "0"
+  StrCpy $QFRCommitted "0"
+  Call QFRRollbackIfNeeded
+  StrCmp $QFRRollbackOk "1" qfrStaleDone
+  Abort "上次安装中断且原状态恢复未完全成功（快照保留在 $QFRBackupDir），本次安装已中止。"
+qfrStaleCleanup:
+  RMDir /r "$QFRBackupDir"
+  RMDir /r "$QFRMetaDir"
+qfrStaleDone:
+FunctionEnd
+
+; 提交：全部校验与服务安装成功后才清快照；旧全机 LEA 残留也到此才删
+; （此前删了故障时无法恢复，违反原状态回滚）。
+Function QFRCommitInstall
+  IfFileExists "$PROGRAMFILES\QFR\LEA\qf-lea-client.exe" 0 qfrCommitClean
+  DetailPrint "正在清理旧版全机安装残留（$PROGRAMFILES\QFR\LEA）…"
+  RMDir /r "$PROGRAMFILES\QFR\LEA"
+  IfFileExists "$PROGRAMFILES\QFR\LEA\qf-lea-client.exe" 0 qfrCommitClean
+  StrCpy $QFRFailMsg "旧版全机 LEA 目录无法删除（可能仍被占用）。"
+  Call QFRFailWithRollback
+qfrCommitClean:
+  ; 先写 committed 标记再清快照：清理中断时下次启动只清残留、不误恢复旧版。
+  ClearErrors
+  FileOpen $R0 "$QFRMetaDir\committed.txt" w
+  IfErrors +3
+  FileWrite $R0 "committed"
+  FileClose $R0
+  StrCpy $QFRCommitted "1"
+  RMDir /r "$QFRBackupDir"
+  RMDir /r "$QFRMetaDir"
+  RMDir /r "$TEMP\QFR-LEA-backup"
+  DetailPrint "安装提交完成，原状态快照已清理。"
+FunctionEnd
+
+; 停服前记录旧服务是否在跑；快照前中止时把旧服务重起（原状态含服务运行）。
+Function QFRNoteServiceState
+  StrCpy $QFRSvcWasRunning "0"
+  nsExec::ExecToStack 'sc query QFRLEA'
+  Pop $R0
+  Pop $R1
+  StrCmp $R0 "0" 0 qfrSvcNoteDone
+  ${StrStr} $R2 $R1 "RUNNING"
+  StrCmp $R2 "" qfrSvcNoteDone
+  StrCpy $QFRSvcWasRunning "1"
+qfrSvcNoteDone:
+FunctionEnd
+
+Function QFRRestartOldService
+  StrCmp $QFRSvcWasRunning "1" 0 qfrSvcRestartDone
+  nsExec::ExecToStack 'sc start QFRLEA'
+  Pop $R0
+  Pop $R1
+qfrSvcRestartDone:
+FunctionEnd
+
 Section "QFRemote" SEC_MAIN
+  ; 上次事务未提交（断电/强杀）先恢复原状态，再走正常校验与安装。
+  Call QFRRecoverStaleTransaction
   SetOutPath "$INSTDIR"
   ; P0（2026-12-13 真机线）：目录校验必须在停旧服务/杀旧进程之前。
   ; 全新安装目录（不存在或为空）放行；已有旧版 exe/卸载器放行（升级）；
@@ -263,6 +573,7 @@ unDirOk:
   ; （2026-11-15 协调人裁决：本块移到 LEA 备份之前执行，使备份拷到静止文件，
   ; 避免备份撕裂；停服失败 Abort 时旧版未动，备份尚未开始。）
   DetailPrint "正在停止旧版本服务与进程…"
+  Call QFRNoteServiceState
   nsExec::ExecToStack 'sc stop QFRLEA'
   Pop $R0
   Pop $R1
@@ -281,6 +592,7 @@ waitSvcSleep:
   Sleep 1000
   Goto waitSvcStopped
 waitSvcTimeout:
+  Call QFRRestartOldService
   Abort "旧服务停止超时，安装已中止，未修改任何文件。请重启后重试。"
 
 svcStopped:
@@ -330,33 +642,18 @@ killVerifySvc:
   StrCmp $R2 "" 0 waitOldProcDone
   Goto killVerifyFail
 killVerifyFail:
+  Call QFRRestartOldService
   Abort "旧版本服务或进程未能停止，安装已中止，未修改任何文件。请先退出旧版 QFRemote 后重新运行安装包。"
 waitOldProcDone:
-  ; A1 升级备份：解压前先备份旧 LEA 目录（服务安装失败时回滚用；
-  ; （2026-11-15 协调人裁决：备份在 D3 停服之后执行，拷的是静止文件。）
-  ; 文件级回滚归安装器，服务配置回滚归 QFRLEA.exe --install-service）。
-  ; 全新安装时无旧文件即跳过。备份在 %TEMP%（与安装器同盘符内移动快，
-  ; 且不污染 $INSTDIR）。
-  StrCpy $A1HadBackup "0"
+  ; 故障原状态回滚：删任何旧文件之前整状态快照（整个 $INSTDIR +
+  ; 注册表 4 键 + 快捷方式）。此后任一阶段失败恢复到此刻原状态；
+  ; 全部成功提交后才清快照。快照失败即中止、旧版未动。
   StrCpy $A1OldLeaVersion ""
   ClearErrors
   ReadRegStr $A1OldLeaVersion HKLM "SOFTWARE\QFR\LEA" "version"
   IfErrors 0 +2
     StrCpy $A1OldLeaVersion ""
-  IfFileExists "$INSTDIR\LEA\QFRLEA.exe" 0 noLeaBackup
-  RMDir /r "$TEMP\QFR-LEA-backup"
-  CreateDirectory "$TEMP\QFR-LEA-backup"
-  nsExec::ExecToStack 'cmd /c xcopy "$INSTDIR\LEA" "$TEMP\QFR-LEA-backup" /E /I /Y /Q'
-  Pop $R0
-  Pop $R1
-  StrCmp $R0 "0" 0 backupFail
-  IfFileExists "$TEMP\QFR-LEA-backup\QFRLEA.exe" backupOk backupFail
-backupFail:
-  Abort "旧版备份失败，安装已中止，未修改旧版文件。"
-backupOk:
-  StrCpy $A1HadBackup "1"
-  DetailPrint "已备份旧版 LEA（$A1OldLeaVersion）到临时目录"
-noLeaBackup:
+  Call QFRTakeSnapshot
   ; D-01（2026-11-15，全进 3.0，安装器升级铁律第四条，照抄 OBS
   ; CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL）：解压前先跑旧版卸载段——
   ; 停服务／等进程退出（上文 D3 块）→ 按旧 file-manifest.txt 逐件删旧文件
@@ -367,36 +664,27 @@ noLeaBackup:
   ; 目录校验已前置到 SEC_MAIN 起始（停服/杀进程之前），此处不再重复。
   ; Section "Uninstall" 绝不在此跑：它会注销服务端设备登记、清全部数据
   ; 与注册表，升级时跑它等于把用户数据全删了。
-  ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（仍被占用）即 Abort，
-  ; 未解压任何新文件、旧版未动（LEA 备份在 %TEMP% 可供 SEC_A1 回滚）。
+  ; 全新安装时无旧清单，函数静默跳过；旧文件删不掉（可能已删一部分）
+  ; 即走原状态回滚，不留撕裂的旧版。
   Call A1ClearVerifyResidue
   StrCmp $A1ClearFailed "1" 0 a1ClearOk
-    Call A1RestoreOldLea
-    Abort "旧版文件无法删除（可能仍被占用），安装已中止，未解压新文件。请先退出旧版 QFRemote 后重新运行安装包。"
+    StrCpy $QFRFailMsg "旧版文件无法删除（可能仍被占用）。"
+    Call QFRFailWithRollback
 a1ClearOk:
-  ; H1（2026-11-15，v6 必修，FI 调查结论 19:42）：升级安装清理旧全机残留。
-  ; 旧版（v2 全机安装）把 LEA 放在 %ProgramFiles%\QFR\LEA，v5 起改走用户级
-  ; $INSTDIR\LEA；升级段此前从不清旧目录，旧版 qf-lea-client.exe 残留即被
-  ; main.js 先查 ProgramFiles 的旧顺序拉起 → caller-not-allowed，
-  ; 本地绑定激活不了。位置：解压前，且 D3 停服＋等进程退出已过（文件已解锁），
-  ; D-01 清单清理已过；只删 %ProgramFiles%\QFR\LEA 整个目录，不碰
-  ; Program Files 下其他内容。失败口径与 D-01 旧文件删不掉一致：记日志
-  ; （DetailPrint）＋Abort，未解压新文件、旧版未动，不静默跳过。
-  ; 全新安装时该目录不存在即跳过；目录在但已无 qf-lea-client.exe 也跳过。
-  IfFileExists "$PROGRAMFILES\QFR\LEA\qf-lea-client.exe" 0 h1PfLeaClean
-  DetailPrint "正在清理旧版全机安装残留（$PROGRAMFILES\QFR\LEA）…"
-  RMDir /r "$PROGRAMFILES\QFR\LEA"
-  IfFileExists "$PROGRAMFILES\QFR\LEA\qf-lea-client.exe" 0 h1PfLeaClean
-  DetailPrint "旧版全机 LEA 目录无法删除（$PROGRAMFILES\QFR\LEA），安装已中止。"
-  Call A1RestoreOldLea
-  Abort "旧版全机安装残留（$PROGRAMFILES\QFR\LEA）无法删除（可能仍被占用），安装已中止，未解压新文件。请先退出旧版 QFRemote 后重新运行安装包。"
-h1PfLeaClean:
+  ; H1 旧全机 LEA 残留（%ProgramFiles%\QFR\LEA）删除推迟到提交时
+  ; （QFRCommitInstall）：此处删了、后面故障就无法恢复原状态。
   DetailPrint "正在解压程序文件，请稍候…"
   File "/oname=$PLUGINSDIR\app.7z" "${STAGING_DIR}/app.7z"
   Nsis7z::Extract "$PLUGINSDIR\app.7z"
-  IfErrors 0 +3
-    Call A1RestoreOldLea
-    Abort "解压失败，请重新运行安装包。"
+  IfErrors 0 qfrExtractOk
+    StrCpy $QFRFailMsg "程序文件解压失败。"
+    Call QFRFailWithRollback
+qfrExtractOk:
+!ifdef QFR_FAULT_INJECT_EXTRACT
+  ; 仅 CI 故障见证包（编译期开关，正式包无此代码）：解压后删主程序，
+  ; 模拟解压不完整，校验阶段应失败并恢复原状态。
+  Delete "$INSTDIR\QFRemote.exe"
+!endif
   ; D-04/D-05：写安装方式标记 install-mode.txt=installed，供更新逻辑
   ; （update.js detectInstallMode）按安装方式分流更新策略。便携 ZIP 里
   ; 同名文件为 portable；老版本无此文件时更新逻辑默认按安装版处理。
@@ -456,6 +744,10 @@ Section "隐私锁组件" SEC_LOCK
   File "privacy-lock\app\QFLockUI.exe"
   File "privacy-lock\app\qf-lockctl.exe"
   File "privacy-lock\app\qf-lockupdater.exe"
+  IfErrors 0 qfrLockOk
+    StrCpy $QFRFailMsg "隐私锁组件文件释放失败。"
+    Call QFRFailWithRollback
+qfrLockOk:
   DetailPrint "隐私锁组件 v2.0.3 已安装（$INSTDIR\Lock）"
 SectionEnd
 
@@ -475,6 +767,10 @@ Section "LEA 本地代理" SEC_LEA
   File "lea\qf-lea-client.exe"
   File "lea\version.txt"
   File "ush\QFUserHelper.exe"
+  IfErrors 0 qfrLeaOk
+    StrCpy $QFRFailMsg "LEA 组件文件释放失败。"
+    Call QFRFailWithRollback
+qfrLeaOk:
   DetailPrint "LEA 本地代理组件已安装（$INSTDIR\LEA）"
 SectionEnd
 
@@ -593,6 +889,14 @@ Section "A1 首装：文件校验与 LEA 服务安装" SEC_A1
   StrCpy $R8 0
 a1VerifyLoop:
   IntOp $R8 $R8 + 1
+!ifdef QFR_FAULT_INJECT_VERIFY
+  ; 仅 CI 故障见证包：每轮校验前损坏主程序，模拟校验恒失败。
+  ClearErrors
+  FileOpen $R0 "$INSTDIR\QFRemote.exe" a
+  IfErrors +3
+  FileWrite $R0 "QFR-FAULT-INJECT"
+  FileClose $R0
+!endif
   IfFileExists "$INSTDIR\file-manifest.txt" 0 a1VerifyNoManifest
   ; D2（2026-11-15，大肥鱼 Q-B 共决）：本机 makensis 3.09 插件集无
   ; ExecDos（①不可用），③改 C 代价大未选；用 ②：nsExec 调 cmd /c，
@@ -623,39 +927,28 @@ a1VerifyNoManifest:
   DetailPrint "安装清单缺失（打包缺陷），无法校验。"
   Goto a1VerifyFail
 a1VerifyFail:
-  Call A1WritePendingRepair
   Delete "$PLUGINSDIR\app.7z"
-  Call A1RestoreOldLea
-  Abort "程序文件校验未通过。安装未完成，请核实当前版本和服务状态；校验日志（如有）：$TEMP\qfr-verify.log"
+  StrCpy $QFRFailMsg "程序文件校验未通过（校验日志：$TEMP\qfr-verify.log）。"
+  Call QFRFailWithRollback
 a1VerifyOk:
   DetailPrint "程序文件校验通过。"
   Delete "$PLUGINSDIR\app.7z"
 
   DetailPrint "正在安装本地代理服务（无需再登录应用）…"
+!ifdef QFR_FAULT_INJECT_SERVICE
+  ; 仅 CI 故障见证包：强制服务安装失败，验证原状态回滚。
+  StrCpy $R0 "1"
+  StrCpy $R1 "fault-inject-service"
+!else
   ClearErrors
   nsExec::ExecToStack '"$INSTDIR\LEA\QFRLEA.exe" --install-service'
   Pop $R0
   Pop $R1
+!endif
   StrCmp $R0 "0" a1SvcOk
-  StrCmp $A1HadBackup "1" 0 a1SvcFail
-  DetailPrint "新版服务安装失败，正在恢复旧版…"
-  RMDir /r "$INSTDIR\LEA"
-  CreateDirectory "$INSTDIR\LEA"
-  CopyFiles /SILENT "$TEMP\QFR-LEA-backup\*.*" "$INSTDIR\LEA\"
-  IfFileExists "$TEMP\QFR-LEA-backup\rollback\*.*" 0 +2
-    CopyFiles /SILENT "$TEMP\QFR-LEA-backup\rollback\*.*" "$INSTDIR\LEA\rollback\"
-  ClearErrors
-  nsExec::ExecToStack '"$INSTDIR\LEA\QFRLEA.exe" --install-service --repair'
-  Pop $R0
-  Pop $R1
-  StrCmp $R0 "0" 0 a1SvcFail
-  DetailPrint "已恢复旧版服务（$A1OldLeaVersion），新版安装失败。"
-  Call A1WritePendingRepair
-  Abort "新版本地代理服务安装失败，已自动恢复旧版服务。请重新运行安装包重试。"
-a1SvcFail:
-  Call A1WritePendingRepair
-  Call A1RestoreOldLea
-  Abort "本地代理服务安装失败。安装未完成，已尝试恢复旧版服务；请重新运行安装包。"
+  DetailPrint "新版服务安装失败（exit=$R0），正在恢复原状态…"
+  StrCpy $QFRFailMsg "新版本地代理服务安装失败。"
+  Call QFRFailWithRollback
 a1SvcOk:
   DetailPrint "本地代理服务已安装并正在运行。"
 
@@ -670,6 +963,8 @@ a1SvcOk:
 a1TasksOk:
   DetailPrint "用户助手登录任务已注册。"
 a1TasksDone:
+  ; 提交点：校验+服务全过才清快照、删旧全机残留。此前任何失败都已回滚。
+  Call QFRCommitInstall
 SectionEnd
 
 Section "Uninstall"
@@ -770,6 +1065,8 @@ programDataDone:
   Delete "$TEMP\qf-lea-install.log"
   Delete "$TEMP\qfremote-boot.log"
   RMDir /r "$TEMP\QFR-LEA-backup"
+  RMDir /r "$INSTDIR.qfr-rollback"
+  RMDir /r "$INSTDIR.qfr-rollback-meta"
   ; Downloads：先读 Shell Folders 的 Downloads GUID，读不到回落
   ; $PROFILE\Downloads；只删 QFRemote-Setup*.exe，用户截图不动。
   ReadRegStr $R0 HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders" "{374DE290-123F-4565-9164-39C4925E467B}"

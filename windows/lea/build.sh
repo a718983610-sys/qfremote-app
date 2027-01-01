@@ -18,6 +18,12 @@
 #   此时 signature "TEST-UNSIGNED" 放行。
 set -e
 cd "$(dirname "$0")"
+# B2 核定可复现构建：固定时间戳/路径映射/无 build-id，同源码同工具链
+# 重编哈希必须一致（B2 清单钉的就是这个哈希，漂移即 CI 红）。
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1767225600}"
+export ZERO_AR_DATE=1
+QFR_REPRO_CFLAGS="-ffile-prefix-map=$PWD=. -Wdate-time"
+QFR_REPRO_LDFLAGS="-Wl,--no-insert-timestamp -Wl,--build-id=none"
 
 ED25519_SRCS="ed25519/verify.c ed25519/ge.c ed25519/fe.c ed25519/sc.c ed25519/sha512.c"
 
@@ -55,11 +61,11 @@ else
 fi
 
 # shellcheck disable=SC2086
-x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -o QFRLEA.exe QFRLEA.c lea_install.c lea_protocol.c lea_crypto.c lea_state.c lea_audit.c lea_local.c lea_filewrite.c lea_appclose.c lea_diag.c $ED25519_SRCS $TEST_FLAG $PUBKEY_FLAG $DEV_FLAG -ladvapi32 -lcrypt32 -lwtsapi32
+x86_64-w64-mingw32-gcc -O2 $QFR_REPRO_CFLAGS $QFR_REPRO_LDFLAGS -Wall -Wextra -o QFRLEA.exe QFRLEA.c lea_install.c lea_protocol.c lea_crypto.c lea_state.c lea_audit.c lea_local.c lea_filewrite.c lea_appclose.c lea_diag.c $ED25519_SRCS $TEST_FLAG $PUBKEY_FLAG $DEV_FLAG -ladvapi32 -lcrypt32 -lwtsapi32
 # shellcheck disable=SC2086
 # S3：客户端用 lea_crypto.c 的 lea_b64_decode 解析 dispatch <base64>（纯 C，无需额外库）。
 # lea_crypto.c 引用 ed25519_verify，故客户端同样须链 ed25519 源文件。
-x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -o qf-lea-client.exe qf-lea-client.c lea_crypto.c $ED25519_SRCS $TEST_FLAG $PUBKEY_FLAG
+x86_64-w64-mingw32-gcc -O2 $QFR_REPRO_CFLAGS $QFR_REPRO_LDFLAGS -Wall -Wextra -o qf-lea-client.exe qf-lea-client.c lea_crypto.c $ED25519_SRCS $TEST_FLAG $PUBKEY_FLAG
 python3 gen_whitelist.py --check
 # H19：每次构建重写 version.txt（与 install-lea.ps1 的默认值 0.1.0 一致）。
 printf '0.1.0\n' > version.txt

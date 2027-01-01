@@ -7,6 +7,8 @@
 #     --app-7z <app.7z 路径> \
 #     [--version 3.0.0] [--skip-outer] [--keep-staging] [--qfcore-candidate]
 #     [--staging-dir <目录，默认 windows/build/installer-work>]
+#     [--fault-inject verify|service|extract] 仅 CI 故障见证包：编译期注入
+#       故障验证原状态回滚，产物绝不发布/不进 release-gate。
 #     [--out-dir <目录，默认 windows/dist>]
 #
 # 约定（仓库内固定 staging，不再依赖 /dev/shm）：
@@ -34,6 +36,7 @@ KEEP_STAGING=0
 QFCORE_CANDIDATE=0
 STAGING_OVERRIDE=""
 OUTDIR_OVERRIDE=""
+FAULT_INJECT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --plugins-dir) PLUGINS_DIR="$2"; shift 2 ;;
@@ -44,10 +47,15 @@ while [ $# -gt 0 ]; do
     --keep-staging) KEEP_STAGING=1; shift ;;
     --staging-dir) STAGING_OVERRIDE="$2"; shift 2 ;;
     --out-dir) OUTDIR_OVERRIDE="$2"; shift 2 ;;
+    --fault-inject) FAULT_INJECT="$2"; shift 2 ;;
     --help|-h) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "build-installer: 未知参数：$1" >&2; exit 1 ;;
   esac
 done
+case "$FAULT_INJECT" in
+  ""|verify|service|extract) ;;
+  *) echo "build-installer: --fault-inject 只许 verify|service|extract" >&2; exit 1 ;;
+esac
 [ -n "$PLUGINS_DIR" ] || { echo "build-installer: 缺 --plugins-dir（含 nsis7z.dll 的目录）" >&2; exit 1; }
 [ -n "$APP7Z" ] || { echo "build-installer: 缺 --app-7z（app.7z 路径）" >&2; exit 1; }
 [ -f "$PLUGINS_DIR/nsis7z.dll" ] || { echo "build-installer: $PLUGINS_DIR/nsis7z.dll 不存在" >&2; exit 1; }
@@ -79,7 +87,17 @@ else
   NSIS_OUT="dist"
 fi
 echo "== inner: installer.nsi =="
-makensis -X"Target amd64-unicode" "-DBUILD_VERSION=$VERSION" "-DSTAGING_DIR=$NSIS_STAGING" "-DOUT_DIR=$NSIS_OUT" installer.nsi
+FAULT_DEFINE=""
+if [ -n "$FAULT_INJECT" ]; then
+  case "$FAULT_INJECT" in
+    verify) FAULT_DEFINE="-DQFR_FAULT_INJECT_VERIFY" ;;
+    service) FAULT_DEFINE="-DQFR_FAULT_INJECT_SERVICE" ;;
+    extract) FAULT_DEFINE="-DQFR_FAULT_INJECT_EXTRACT" ;;
+  esac
+  echo "build-installer: WARNING fault-inject witness build ($FAULT_INJECT) - NEVER ship"
+fi
+# shellcheck disable=SC2086
+makensis -X"Target amd64-unicode" "-DBUILD_VERSION=$VERSION" "-DSTAGING_DIR=$NSIS_STAGING" "-DOUT_DIR=$NSIS_OUT" $FAULT_DEFINE installer.nsi
 [ -f "$OUTDIR/QFRSetupAdmin.exe" ] || { echo "build-installer: 内层产物缺失" >&2; exit 1; }
 # 外层只从 staging 取 QFRSetupAdmin.exe：默认 dist/ 时拷回 staging；输出被
 # 覆盖到 tmpfs 时不往磁盘 staging 拷 146MB（沙箱磁盘配额会失败），外层

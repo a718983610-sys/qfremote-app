@@ -1,11 +1,11 @@
-name: Gate2 retire markers rebuild + installer + Wine (CI only)
+name: Gate2 retire markers + B2 pinned + fault rollback (CI only)
 
 # 候选分支（基线 e3e4d310）：LEA/隐私锁/syshelper 退役标记清零重编，
 # 预构建门须 PREBUILD_OK、打包后扫描须 PASS；不合 main、不签名、不发布。正式 0/8。
 
 on:
   push:
-    branches: ['candidate/gate2-retire-markers-20270101']
+    branches: ['candidate/gate2-retire-markers-20270101', 'candidate/gate2-b2-fault-rollback-20270101']
   workflow_dispatch:
 
 permissions:
@@ -33,10 +33,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/gate2-evidence"
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc --version | head -1 | tee "$RUNNER_TEMP/gate2-evidence/toolchain.txt"
           (cd windows/lea && ./build.sh) 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/lea-build.log"
           (cd windows/syshelper && ./build.sh) 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/syshelper-build.log"
       - name: Install Go (toolchain auto-upgrades per go.mod)
-        run: sudo apt-get install -y -qq golang-go && go version
+        run: sudo apt-get install -y -qq golang-go && go version | tee -a "$RUNNER_TEMP/gate2-evidence/toolchain.txt"
       - name: Rebuild privacy-lock from source + go test
         working-directory: windows/privacy-lock/src
         env:
@@ -45,10 +46,10 @@ jobs:
         run: |
           set -euo pipefail
           go test ./... 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/lock-go-test.log"
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/QFLockService.exe ./cmd/qflocksvc
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/qf-lockctl.exe ./cmd/qf-lockctl
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/QFLockUI.exe ./cmd/qflockui
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o ../app/qf-lockupdater.exe ./cmd/qflockupdater
+          GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/QFLockService.exe ./cmd/qflocksvc
+          GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/qf-lockctl.exe ./cmd/qf-lockctl
+          GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/QFLockUI.exe ./cmd/qflockui
+          GOOS=windows GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags='-s -w' -o ../app/qf-lockupdater.exe ./cmd/qflockupdater
           sha256sum ../app/*.exe | tee "$RUNNER_TEMP/gate2-evidence/lock-sha256.txt"
       - name: Prebuild retired-marker gate (must pass)
         run: |
@@ -60,6 +61,13 @@ jobs:
           grep -q '"status": "PREBUILD_OK"' "$RUNNER_TEMP/gate2-evidence/prebuild-companion-check.json"
           sha256sum windows/lea/QFRLEA.exe windows/lea/qf-lea-client.exe windows/syshelper/QFSysHelper.exe windows/privacy-lock/app/*.exe \
             | tee "$RUNNER_TEMP/gate2-evidence/companion-sha256.txt"
+
+      - name: B2 pinned companions check (measured vs pinned, approval stays pending)
+        run: |
+          set -euo pipefail
+          python3 tools/win-package-check/check_b2_pinned.py \
+            --emit "$RUNNER_TEMP/gate2-evidence/b2-hashes.json" \
+            | tee "$RUNNER_TEMP/gate2-evidence/b2-check.log"
 
       - name: Install makensis / 7z / wine64 / xvfb
         run: |
@@ -138,6 +146,19 @@ jobs:
           (cd /tmp/out300 && sha256sum *.exe) | tee "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-3.0.0.txt"
           (cd /tmp/out301 && sha256sum *.exe) | tee "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-3.0.1.txt"
 
+      - name: Build fault-inject witness installers 3.0.1 (CI only, never ship)
+        run: |
+          set -euo pipefail
+          for kind in verify service extract; do
+            mkdir -p "/tmp/out301-fault-$kind"
+            sh windows/tools/build-installer.sh --version 3.0.1 --fault-inject "$kind" \
+              --plugins-dir /tmp/plugins --app-7z /tmp/app.7z \
+              --staging-dir /tmp/staging --out-dir "/tmp/out301-fault-$kind" --keep-staging \
+              2>&1 | tee "$RUNNER_TEMP/gate2-evidence/makensis-301-fault-$kind.log"
+            (cd "/tmp/out301-fault-$kind" && sha256sum *.exe) \
+              | tee -a "$RUNNER_TEMP/gate2-evidence/SHA256SUMS-fault-witness.txt"
+          done
+
       - name: Release gate (package profile) + win package check for 3.0.0
         run: |
           set -o pipefail
@@ -178,6 +199,23 @@ jobs:
             /tmp/out301/QFRemote-Setup-v3.0.1.exe \
             "$RUNNER_TEMP/gate2-evidence" 2>&1 | tee "$RUNNER_TEMP/gate2-evidence/wine-chain-console.log"
 
+      - name: Wine fault rollback chain (verify/service/extract faults restore original state)
+        env:
+          WINEPREFIX: ${{ runner.temp }}/gate2-fault-wineprefix
+          WINEARCH: win64
+          WINEDEBUG: '-all'
+        run: |
+          set -o pipefail
+          chmod +x windows/tools/gate2-fault-rollback.sh
+          xvfb-run -a bash windows/tools/gate2-fault-rollback.sh \
+            /tmp/out300/QFRemote-Setup-v3.0.0.exe \
+            /tmp/out301-fault-verify/QFRemote-Setup-v3.0.1.exe \
+            /tmp/out301-fault-service/QFRemote-Setup-v3.0.1.exe \
+            /tmp/out301/QFRemote-Setup-v3.0.1.exe \
+            "$RUNNER_TEMP/gate2-evidence" \
+            /tmp/out301-fault-extract/QFRemote-Setup-v3.0.1.exe \
+            2>&1 | tee "$RUNNER_TEMP/gate2-evidence/fault-rollback-console.log"
+
       - name: Evidence summary
         if: always()
         run: |
@@ -190,6 +228,8 @@ jobs:
             cat "$RUNNER_TEMP/gate2-evidence/node-exe.txt" 2>/dev/null || true
             grep -E 'PASS:|FAIL:|scenario|DisplayVersion|node.exe --version' \
               "$RUNNER_TEMP/gate2-evidence/wine-chain.log" 2>/dev/null || true
+            grep -E 'PASS:|FAIL:' "$RUNNER_TEMP/gate2-evidence/fault-rollback.log" 2>/dev/null || true
+            cat "$RUNNER_TEMP/gate2-evidence/b2-hashes.json" 2>/dev/null || true
           } | tee "$RUNNER_TEMP/gate2-evidence/summary.txt" >> "$GITHUB_STEP_SUMMARY"
           cp /tmp/out300/QFRemote-Setup-v3.0.0.exe "$RUNNER_TEMP/gate2-evidence/" 2>/dev/null || true
           cp /tmp/out300/QFRSetupAdmin.exe "$RUNNER_TEMP/gate2-evidence/" 2>/dev/null || true
