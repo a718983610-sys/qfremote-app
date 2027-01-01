@@ -1,0 +1,115 @@
+[
+ {
+  "at": "2026-12-31T18:39:45.711Z",
+  "step": "register gate1ciawr2fr",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.765Z",
+  "step": "register gate1cibwr2fr",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.816Z",
+  "step": "register gate1cicwr2fr",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.912Z",
+  "step": "shim-login gate1cicwr2fr",
+  "status": 200,
+  "detail": {
+   "cookieNames": [
+    "xid",
+    "xid.sig",
+    "qfrem"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.924Z",
+  "step": "ext-me C before logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "username": "gate1cicwr2fr",
+   "code": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.958Z",
+  "step": "native-tls443-login gate1cicwr2fr",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "2b79a56fa9ba296af0afcfe2a47fb3e266c4bc0b0d1e143d333fb404e062e725"
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.972Z",
+  "step": "native-directory C via TLS443",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "devices": 0
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.974Z",
+  "step": "native-directory C via http8448 expect403",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_ACCESS_DENIED",
+   "devices": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.980Z",
+  "step": "shim-logout C",
+  "status": 302,
+  "detail": {}
+ },
+ {
+  "at": "2026-12-31T18:39:45.980Z",
+  "step": "ext-me C old cookie after logout expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "username": null,
+   "code": "UNAUTHORIZED"
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.982Z",
+  "step": "native-directory C old ticket after logout expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_AUTH_REQUIRED",
+   "devices": null
+  }
+ },
+ {
+  "at": "2026-12-31T18:39:45.982Z",
+  "step": "witness-overall",
+  "status": 200,
+  "detail": {
+   "fail": 0
+  }
+ }
+]

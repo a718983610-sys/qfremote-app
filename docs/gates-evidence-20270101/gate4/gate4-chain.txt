@@ -1,0 +1,20 @@
+PASS mount feedback state on
+PASS relay purge available
+PASS form accepted with id
+PASS store same id
+PASS ledger same id accepted
+PASS relay reference+idem same id
+PASS inbox mail header same id
+PASS inbox mail body same id
+PASS lookup same id relayed
+PASS relay fail HTTP 502
+PASS relay fail code explicit
+PASS relay fail same id fields
+PASS adapter keeps id on 502
+PASS no mail on relay fail
+PASS retry same id relayed
+PASS retry mail in inbox same id
+PASS form closed by default 403
+PASS closed form zero store
+PASS public assets no email address
+gate4 chain 19/19 PASS

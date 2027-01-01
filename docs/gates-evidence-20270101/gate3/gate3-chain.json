@@ -1,0 +1,417 @@
+[
+ {
+  "at": "2026-12-31T19:47:14.334Z",
+  "step": "chain start",
+  "status": 200,
+  "detail": {
+   "nodeTail": "gUqfLO",
+   "pcHashTail": "9894d8"
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.681Z",
+  "step": "shim login A",
+  "status": 200,
+  "detail": {
+   "hasCookie": true
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.731Z",
+  "step": "A rebind with license_pc_hash",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "device_id",
+    "account_id",
+    "binding_epoch",
+    "revoked_keys",
+    "revoked_key_ids",
+    "revocations",
+    "revocation_generation",
+    "ticket",
+    "kick"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.731Z",
+  "step": "rebind detail",
+  "status": 200,
+  "detail": {
+   "binding_epoch": 1,
+   "account_id": "gate3userawcs21"
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.749Z",
+  "step": "A lea key create",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": "密钥必须同说明书一起交付。请立即复制保存，关闭后不再明文展示。",
+   "keys": [
+    "ok",
+    "key",
+    "key_id",
+    "record",
+    "permissions",
+    "manual",
+    "msg"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.750Z",
+  "step": "key detail",
+  "status": 200,
+  "detail": {
+   "hasKey": true,
+   "keyId": "k_gcnmgcg7iv",
+   "device_scope": null,
+   "self_bind": null
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.768Z",
+  "step": "LEA me",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "key_id",
+    "record",
+    "permissions",
+    "manual"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:14.768Z",
+  "step": "me detail",
+  "status": 200,
+  "detail": {
+   "account_id": null,
+   "hasDeviceScope": false
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.354Z",
+  "step": "control/connect snapshot",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "control_id",
+    "device_id",
+    "key_id",
+    "channel",
+    "format",
+    "numbered_input",
+    "screen",
+    "initial_frame_complete",
+    "conditional_snapshots",
+    "keepalive_ms",
+    "reused"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.354Z",
+  "step": "connect detail",
+  "status": 200,
+  "detail": {
+   "channel": "snapshot",
+   "hasControlId": true,
+   "reused": false,
+   "initial_frame_complete": false
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.377Z",
+  "step": "control/frame #0",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "frame",
+    "mode",
+    "video",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.377Z",
+  "step": "frame detail #0",
+  "status": 200,
+  "detail": {
+   "current": true,
+   "width": 1280,
+   "height": 800,
+   "seq": 1,
+   "jpegType": "object",
+   "jpegLen": null,
+   "rects": 1,
+   "frameKeys": [
+    "seq",
+    "at",
+    "width",
+    "height",
+    "kind",
+    "complete",
+    "impersonatesFull",
+    "jpeg",
+    "rects",
+    "gap",
+    "black",
+    "video"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.378Z",
+  "step": "frame rect0",
+  "status": 200,
+  "detail": {
+   "keys": [
+    "x",
+    "y",
+    "w",
+    "h",
+    "sha256",
+    "strip",
+    "jpegBase64"
+   ],
+   "jpegKeys": [
+    "type",
+    "data"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:15.380Z",
+  "step": "frame saved",
+  "status": 200,
+  "detail": {
+   "bytes": 35435,
+   "sha256": "10b03cc449f09ff2d1bc5cb374abbbe8d868c869df3c8e49334e136d52526d75"
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.395Z",
+  "step": "control/input click",
+  "status": 202,
+  "detail": {
+   "ok": true,
+   "code": "SENT_UNCONFIRMED",
+   "msg": null,
+   "keys": [
+    "ok",
+    "opId",
+    "code",
+    "hostReceipt",
+    "hostAck",
+    "pending",
+    "transport",
+    "effectVerified",
+    "replayed",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.396Z",
+  "step": "click detail",
+  "status": 202,
+  "detail": {
+   "hostReceipt": false,
+   "accepted": null
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.404Z",
+  "step": "control/input key A",
+  "status": 202,
+  "detail": {
+   "ok": true,
+   "code": "SENT_UNCONFIRMED",
+   "msg": null,
+   "keys": [
+    "ok",
+    "opId",
+    "code",
+    "hostReceipt",
+    "hostAck",
+    "pending",
+    "transport",
+    "effectVerified",
+    "replayed",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.405Z",
+  "step": "key detail",
+  "status": 202,
+  "detail": {
+   "hostReceipt": false
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.564Z",
+  "step": "control/clipboard write",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "clipboard",
+    "agentApply",
+    "push",
+    "apply",
+    "reason",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:21.565Z",
+  "step": "clip write detail",
+  "status": 200,
+  "detail": {
+   "clipboard": {
+    "present": true,
+    "version": 1,
+    "bytes": 19,
+    "sha256": "cde362b1ecde0c6338a2fd141a38e36a01fd5e7ccd8a27fa334373633c5d293d",
+    "origin": "local",
+    "at": 1798746441428
+   },
+   "agentApply": "agent-accepted",
+   "apply": null,
+   "reason": null,
+   "markerSha256": "cde362b1ecde0c6338a2fd141a38e36a01fd5e7ccd8a27fa334373633c5d293d"
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.323Z",
+  "step": "control/clipboard read",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "bodyIncluded",
+    "compat",
+    "clipboard",
+    "agentChannel",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.325Z",
+  "step": "clip read detail",
+  "status": 200,
+  "detail": {
+   "match": false,
+   "hostMarkerSha256": "31893b18f74ffddb980c96f699d9574752e900d97dc3869d413e55c05af69d1e",
+   "readSha256": "31893b18f74ffddb980c96f699d9574752e900d97dc3869d413e55c05af69d1e",
+   "hostReadMatch": true,
+   "bodyIncluded": false,
+   "clipboard": {
+    "present": true,
+    "version": 2,
+    "bytes": 19,
+    "sha256": "31893b18f74ffddb980c96f699d9574752e900d97dc3869d413e55c05af69d1e",
+    "origin": "remote"
+   },
+   "compat": "text-field-removed",
+   "agentChannel": "agent"
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.349Z",
+  "step": "control/frame after input",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "stale",
+    "reason",
+    "frame",
+    "mode",
+    "video",
+    "quota_remaining"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.350Z",
+  "step": "frame2 detail",
+  "status": 200,
+  "detail": {
+   "current": false,
+   "seq": 2
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.566Z",
+  "step": "control/close",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "msg": null,
+   "keys": [
+    "ok",
+    "closed"
+   ]
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.567Z",
+  "step": "close detail",
+  "status": 200,
+  "detail": {
+   "closed": true
+  }
+ },
+ {
+  "at": "2026-12-31T19:47:23.578Z",
+  "step": "chain done",
+  "status": 200,
+  "detail": {
+   "frameOk": true,
+   "click": 202,
+   "key": 202,
+   "clipWrite": 200,
+   "clipRead": 200,
+   "clipMatch": false,
+   "hostReadMatch": true
+  }
+ }
+]
