@@ -1278,6 +1278,13 @@ function createChatHandler(configOverrides) {
         if (!['tomb', 'recall'].includes(e.type) || !Array.isArray(e.parties)) throw new Error('bad event');
         return !involved(e.conv, e.parties);
       });
+      for (const table of [d.inboxFloor, d.inbox]) {
+        if (map(table)) for (const name of Object.keys(table)) if (participant(name) === user) delete table[name];
+      }
+      if (map(d.clientMsgIndex)) for (const [id, row] of Object.entries(d.clientMsgIndex)) {
+        if (row && typeof row === 'object' && typeof row.user === 'string' && participant(row.user) === user) delete d.clientMsgIndex[id];
+      }
+      if (map(d.reactions)) for (const conv of Object.keys(d.reactions)) if (involved(conv)) delete d.reactions[conv];
       store.save(d);
       store.data = d;
       profileViewCache.delete(user);

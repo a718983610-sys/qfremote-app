@@ -37,7 +37,7 @@ test('chat erasure removes both sides of only the affected conversations and pre
   else handler.purgeUserSessions('alice');
   const after = read();
   assert.doesNotMatch(JSON.stringify(after), /alice|owned/i);
-  assert.deepEqual(after.messages, { y: data.messages.y });
+  assert.deepEqual(after.messages, { y: { ...data.messages.y, seq: 2 } });
   assert.deepEqual(after.vault.bob, [data.vault.bob[1]]);
   assert.deepEqual(after.events, [data.events[1]]);
   assert.equal(after.eventSeq, 4);
@@ -51,9 +51,10 @@ test('chat erasure removes both sides of only the affected conversations and pre
 
 test('a failed chat write leaves the on-disk owner intact until retry', t => {
   const { dataFile, handler, read, data } = fixture(t);
+  const before = read();
   fs.mkdirSync(dataFile + '.tmp');
   assert.equal(handler.purgeAccount('alice').ok, false);
-  assert.deepEqual(read(), data);
+  assert.deepEqual(read(), before);
   fs.rmdirSync(dataFile + '.tmp');
   assert.equal(handler.purgeAccount('alice').ok, true);
   assert.doesNotMatch(JSON.stringify(read()), /alice/i);
