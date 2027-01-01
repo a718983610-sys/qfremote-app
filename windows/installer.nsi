@@ -375,6 +375,7 @@ Function QFRRollbackCore
   Sleep 1000
   SetOutPath "$TEMP"
   RMDir /r "$INSTDIR"
+  RMDir "$INSTDIR"
   IfFileExists "$INSTDIR\QFRemote.exe" qfrRbFail
   StrCmp $QFRHadPrior "1" 0 qfrRbReg
   IfFileExists "$QFRBackupDir\QFRemote.exe" 0 qfrRbCheckUninst
