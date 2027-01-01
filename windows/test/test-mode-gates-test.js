@@ -320,7 +320,7 @@ const testVersionJson = () => {
     // ---- G02/G03：qf-autolaunch-get/set ----
     {
       const { ctx, calls, handlers } = makeCtx({
-        includeIpc: [['trustedHandle', 'qf-autolaunch-get'], ['trustedOn', 'qf-autolaunch-set']],
+        includeIpc: [['trustedHandle', 'qf-autolaunch-get'], ['trustedHandle', 'qf-autolaunch-set']],
       });
       const rGet = await handlers['qf-autolaunch-get']();
       ok('G02_qf_autolaunch_get_false', rGet === false && !hasCall(calls, 'app.getLoginItemSettings'));

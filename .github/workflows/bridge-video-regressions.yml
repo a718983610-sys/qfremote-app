@@ -41,7 +41,7 @@ jobs:
           for suite in logout logout-p1 login1-r8 autologin ext-retry mc-midgroup lea-firstinstall-a1 update-lea-backfill desktop-window session-defense-a lock-owner-spawn; do
             QFTEST_OUT="$RUNNER_TEMP/$suite.json" node windows/test/"$suite"-test.js
           done
-          node --test windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs
+          node --test windows/test/auto-launch.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs
       - name: Exercise local streams across the 120 second ticket deadline
         env:
           QFR_SOAK_MS: '135000'

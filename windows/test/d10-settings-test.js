@@ -102,8 +102,8 @@ function tmpdir() { return fs.mkdtempSync(path.join(os.tmpdir(), 'qfr-d10-')); }
   ok('D4_window_bounds_restore', mainSrc.includes('validBounds(settings.windowBounds)'));
   ok('D5_window_maximized_persist', mainSrc.includes('settings.windowMaximized = win.isMaximized()'));
   ok('D6_offscreen_clamp', mainSrc.includes('clampSizeToWorkArea'));
-  ok('D7_autolaunch_set', mainSrc.includes("app.setLoginItemSettings({ openAtLogin: true })"));
-  ok('D8_autolaunch_readback', mainSrc.includes('app.getLoginItemSettings().openAtLogin'));
+  ok('D7_autolaunch_set', mainSrc.includes("app.setLoginItemSettings({openAtLogin:on})"));
+  ok('D8_autolaunch_readback', mainSrc.includes('const status = app.getLoginItemSettings()') && mainSrc.includes('written && actual === on'));
   ok('D9_layered_load', mainSrc.includes('settingsStore.loadLayers') && mainSrc.includes('settingsStore.mergeLayers'));
   ok('D10_layered_save', mainSrc.includes('settingsStore.splitLayers') && mainSrc.includes('settingsStore.snapshotFile'));
   ok('D11_conflict_log', mainSrc.includes("bootLog('settings.conflict'"));

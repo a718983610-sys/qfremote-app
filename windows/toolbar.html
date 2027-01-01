@@ -333,8 +333,34 @@
 
 <script>
   const box = document.getElementById('al');
-  qfNav.getAutoLaunch().then(v => { box.checked = !!v; }).catch(() => {});
-  box.addEventListener('change', () => qfNav.setAutoLaunch(box.checked));
+  let settingLaunch = false, launchVersion = 0;
+  function showLaunch(value) {
+    box.indeterminate = typeof value !== 'boolean';
+    box.checked = value === true;
+  }
+  async function refreshLaunch() {
+    if (settingLaunch) return;
+    const turn = ++launchVersion;
+    try {
+      const actual = await qfNav.getAutoLaunch();
+      if (launchVersion === turn) showLaunch(actual);
+    } catch (_) { if (launchVersion === turn) showLaunch(null); }
+  }
+  box.addEventListener('change',async()=>{
+    if (settingLaunch) return;
+    const wanted = box.checked;
+    settingLaunch = true; box.disabled = true; ++launchVersion;
+    let result;
+    try { result = await qfNav.setAutoLaunch(wanted); } catch (_) { result = null; }
+    finally { settingLaunch = false; box.disabled = false; }
+    if (typeof result?.actual === 'boolean') showLaunch(result.actual);
+    else await refreshLaunch();
+    if (!result?.ok || result.actual !== wanted) {
+      showToolbarMessage({ok:false,text:'开机自启设置未生效，请检查 Windows 启动项。'});
+    }
+  });
+  window.addEventListener('focus',refreshLaunch);
+  refreshLaunch();
 
   qfNav.getVersion().then(v => { document.getElementById('ver').textContent = 'v' + String(v).replace(/\.0$/, ''); scheduleOverflow(); }).catch(() => {});
 
@@ -512,7 +538,7 @@
   toast.addEventListener('mouseenter', timeToast);
   toast.addEventListener('mouseleave', timeToast);
   toast.addEventListener('click', hideToast);
-  qfNav.onShotFeedback(f => {
+  function showToolbarMessage(f) {
     hideProbeDetail();
     const text = typeof f?.text === 'string' ? f.text.trim() : '';
     const valid = text && typeof f.ok === 'boolean' && !f.stale && !(f.ok && f.error);
@@ -521,7 +547,8 @@
     toast.classList.add('show');
     placeToast();
     timeToast();
-  });
+  }
+  qfNav.onShotFeedback(showToolbarMessage);
 
   // 桌面会话只切换本地显示。沿用“主页”已有的断开路径和窗口全屏路径，
   // 不从网页向本地桥增加任何命令，不把页面加载状态写成远程已连。
