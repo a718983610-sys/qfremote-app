@@ -426,7 +426,12 @@ function createChatHandler(configOverrides) {
     '/opt/qfremote-social/node_modules/libsodium-wrappers-sumo/dist/modules-sumo/libsodium-wrappers.js'
   ];
   for (const cand of sodiumCandidates) { try { SODIUM_JS = fs.readFileSync(cand, 'utf8'); break; } catch (e) { /* next */ } }
-  if (!SODIUM_JS) throw new Error('libsodium-wrappers dist not found — run npm install');
+  // Default stays fail-closed: serving chat without sodium breaks login silently.
+  // Only non-serving callers (account-deletion purge/tests on a clean checkout
+  // without node_modules) may opt in via allowMissingSodiumAssets; the asset
+  // routes then answer 503 instead of an empty 200.
+  const allowMissingSodiumAssets = cfg.allowMissingSodiumAssets === true;
+  if (!SODIUM_JS && !allowMissingSodiumAssets) throw new Error('libsodium-wrappers dist not found — run npm install');
   let SODIUM_BASE_JS = '';
   // libsodium-sumo base lib: the wrappers layer needs it loaded first in the browser; without it window.sodium never initializes and login fails silently
   const sodiumBaseCandidates = [
@@ -434,7 +439,7 @@ function createChatHandler(configOverrides) {
     '/opt/qfremote-friends/chat/node_modules/libsodium-sumo/dist/modules-sumo/libsodium-sumo.js'
   ];
   for (const cand of sodiumBaseCandidates) { try { SODIUM_BASE_JS = fs.readFileSync(cand, 'utf8'); break; } catch (e) { /* next */ } }
-  if (!SODIUM_BASE_JS) throw new Error('libsodium-sumo dist not found — run npm install');
+  if (!SODIUM_BASE_JS && !allowMissingSodiumAssets) throw new Error('libsodium-sumo dist not found — run npm install');
   let supportFaq = [];
   try {
     const faqData = JSON.parse(fs.readFileSync(cfg.supportFaqFile || path.join(__dirname, 'support-faq.json'), 'utf8'));
@@ -615,8 +620,8 @@ function createChatHandler(configOverrides) {
     }
     if (req.method === 'GET' && p === '/chat/crypto-core.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(CRYPTO_JS); }
     if (req.method === 'GET' && p === '/chat/chat-client.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(CLIENT_JS); }
-    if (req.method === 'GET' && p === '/chat/libsodium-sumo.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(SODIUM_BASE_JS); }
-    if (req.method === 'GET' && p === '/chat/libsodium-wrappers.js') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(SODIUM_JS); }
+    if (req.method === 'GET' && p === '/chat/libsodium-sumo.js') { if (!SODIUM_BASE_JS) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('libsodium-sumo dist not found — run npm install'); } res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(SODIUM_BASE_JS); }
+    if (req.method === 'GET' && p === '/chat/libsodium-wrappers.js') { if (!SODIUM_JS) { res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('libsodium-wrappers dist not found — run npm install'); } res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); return res.end(SODIUM_JS); }
     if (req.method === 'GET' && p === '/chat/health') return sendJson(res, 200, { ok: true });
 
     // ---------- 登录（验密走控制通道；本服务不存密码） ----------

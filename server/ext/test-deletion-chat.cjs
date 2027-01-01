@@ -26,8 +26,12 @@ function fixture(t) {
       { seq: 4, type: 'tomb', parties: ['bob', 'alice'], conv: pair }], eventSeq: 4,
   };
   fs.writeFileSync(dataFile, JSON.stringify(data));
+  // Purge-only: do not require browser libsodium assets (absent on a clean
+  // checkout without node_modules; that absence previously failed all 3 tests
+  // in fixture construction, before any purge assertion ran).
   const open = () => createChatHandler({ dataFile, logFile: path.join(dir, 'chat.log'),
-    mcUrl: 'wss://127.0.0.1:9/control.ashx', friendsFile: path.join(dir, 'friends.json') });
+    mcUrl: 'wss://127.0.0.1:9/control.ashx', friendsFile: path.join(dir, 'friends.json'),
+    allowMissingSodiumAssets: true });
   return { dataFile, data, handler: open(), open, read: () => JSON.parse(fs.readFileSync(dataFile)), keep };
 }
 
