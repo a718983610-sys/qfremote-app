@@ -1399,9 +1399,24 @@ const mockChannel = {
     t('T21 wrapper 核对 install-report.json 和安装编号', sysSvcPs1.includes('install-report.json') &&
       sysSvcPs1.includes('$row.attempt_id -cne $Attempt'));
     const leaPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-lea.ps1'), 'utf8');
-    t('T21 install-lea.ps1 失败返回 exit 1（5ad5bc6 口径：LEA 段失败非零，wrapper 自身仍 exit 0 不阻塞主程序）', leaPs1.includes('exit 1 # P2-02 问题 6'));
+    t('T21 install-lea.ps1 失败返回 exit 1，由外层区分整体失败和部分降级', leaPs1.includes('exit 1 # P2-02 问题 6'));
     const mainJs = fs.readFileSync(path.join(repoRoot, 'windows', 'main.js'), 'utf8');
-    t('T21 main.js 补装后复核 LEA_DEGRADED（lea-degraded／lea-installed 日志）', mainJs.includes('system-services.lea-degraded') && mainJs.includes('system-services.lea-installed'));
+    const install = require(path.join(repoRoot, 'windows', 'service-install.js'));
+    t('T21 wrapper waits for the real result and checks final service state',
+      install.elevationCommand('installer.exe',[]).includes('-Wait -PassThru') &&
+      sysSvcPs1.includes('Get-InstallOutcomeCode ($helperFinal.Status') &&
+      sysSvcPs1.includes("$leaOk -and $leaFinal.Status -eq 'Running'") &&
+      sysSvcPs1.trim().endsWith('exit $code'));
+    t('T21 main consumes the result for this installation attempt',
+      mainJs.includes('installer.observe(child,INSTALL_WAIT_MS)') &&
+      mainJs.includes('installer.outcome(result)') &&
+      mainJs.includes('settings.systemServicesInstallAttempt === attempt'));
+    for (const [code, reason] of [[0,'installed'],[1,'install-failed'],[2,'lea-degraded'],[1223,'user-cancelled']]) {
+      const state = install.outcome({code});
+      t('T21 real exit '+code+' maps to '+reason, state.reason === reason && state.ok === (code === 0));
+    }
+    t('T21 timeout cannot report a completed installation',
+      install.outcome({code:0,timedOut:true}).reason === 'install-timeout');
   }
 
   // ---------- 12) DC-A 发版前兜底深查新发现 ----------
