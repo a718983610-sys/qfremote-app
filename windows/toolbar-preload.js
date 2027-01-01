@@ -8,7 +8,7 @@ contextBridge.exposeInMainWorld('qfNav', {
   openLock: () => ipcRenderer.send('qf-lock-open'),
   win: (action) => ipcRenderer.send('qf-win', action),
   getAutoLaunch: () => ipcRenderer.invoke('qf-autolaunch-get'),
-  setAutoLaunch: (on) => ipcRenderer.send('qf-autolaunch-set', on),
+  setAutoLaunch: (on) => ipcRenderer.invoke('qf-autolaunch-set', on),
   zoom: (action) => ipcRenderer.send('qf-zoom', action),
   toggleFullscreen: () => ipcRenderer.send('qf-fs-toggle'),
   toggleTop: () => ipcRenderer.send('qf-top-toggle'),

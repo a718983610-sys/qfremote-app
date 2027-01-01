@@ -234,16 +234,26 @@
   qfAbout.onTheme(applyTheme);
 
   // W-23：开机自启明示＋一键关闭（口径待站长确认：默认保持开启）。
-  async function refreshAutolaunch() {
-    try {
-      const on = await qfAbout.getAutoLaunch();
-      document.getElementById('rAutolaunch').textContent = on ? '已设为开机自启' : '未设开机自启';
-      document.getElementById('autolaunchBtn').style.display = on ? '' : 'none';
-    } catch (e) { document.getElementById('rAutolaunch').textContent = '—'; }
+  const launchButton = document.getElementById('autolaunchBtn');
+  const launchStatus = document.getElementById('rAutolaunch');
+  launchStatus.setAttribute('role','status');
+  let launchRead = 0;
+  async function refreshAutolaunch(failed=false) {
+    const turn = ++launchRead;
+    let on;
+    try { on = await qfAbout.getAutoLaunch(); } catch (_) { on = null; }
+    if (turn !== launchRead) return;
+    const text = on === true ? '已设为开机自启' : on === false ? '未设开机自启' : '无法读取开机自启状态';
+    launchStatus.textContent = failed ? '设置未生效。'+text : text;
+    launchButton.style.display = on === true ? '' : 'none';
   }
-  document.getElementById('autolaunchBtn').addEventListener('click', async () => {
-    await qfAbout.setAutoLaunch(false);
-    refreshAutolaunch();
+  launchButton.addEventListener('click',async()=>{
+    launchButton.disabled = true;
+    ++launchRead;
+    let result;
+    try { result = await qfAbout.setAutoLaunch(false); } catch (_) { result=null; }
+    finally { launchButton.disabled = false; }
+    await refreshAutolaunch(!result?.ok || result.actual !== false);
   });
   // W-14：手动重试自愈（不受每日 3 次封顶限）。
   document.getElementById('healRetryBtn').addEventListener('click', async () => {

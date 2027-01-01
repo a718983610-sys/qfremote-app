@@ -789,14 +789,39 @@ function saveSettings() {
     fs.writeFileSync(settingsFile(), JSON.stringify(settings));
   } catch (e) { /* ignore */ }
 }
+function readAutoLaunch() {
+  try {
+    const status = app.getLoginItemSettings();
+    if (typeof status?.openAtLogin !== 'boolean') return null;
+    return status.openAtLogin && status.executableWillLaunchAtLogin !== false;
+  } catch (_) { return null; }
+}
+function writeAutoLaunch(on, manual) {
+  if (process.platform !== 'win32' || PREVIEW || typeof on !== 'boolean') return {ok:false,actual:null};
+  if (manual) settings.autoLaunchPreference = on;
+  let written = true;
+  try { app.setLoginItemSettings({openAtLogin:on}); }
+  catch (_) { written = false; bootLog('autolaunch.set-failed'); }
+  const actual = readAutoLaunch();
+  const ok = written && actual === on;
+  if (written && !ok) bootLog('autolaunch.unconfirmed');
+  settings.autoLaunchConfigured = ok;
+  saveSettings();
+  return {ok,actual};
+}
 function applyAutoLaunchDefault() {
-  if (!app.isPackaged || PREVIEW) return;
-  if (settings.autoLaunchConfigured !== true) {
-    // W-23：setLoginItemSettings 失败记 bootLog，不再静默吞掉。
-    try { app.setLoginItemSettings({ openAtLogin: true }); } catch (e) { bootLog('autolaunch.set-failed', e && e.message || String(e)); }
+
+  if (!app.isPackaged || PREVIEW || process.platform !== 'win32' || settings.autoLaunchConfigured === true) return;
+  // Respect an explicit opt-out even when Windows rejected a previous write.
+  const wanted = settings.autoLaunchPreference !== false;
+  const active = readAutoLaunch();
+  if (active === null) { bootLog('autolaunch.read-failed'); return; }
+  if (active === wanted) {
     settings.autoLaunchConfigured = true;
     saveSettings();
+    return;
   }
+  writeAutoLaunch(wanted,false);
 }
 
 // ---------- 主题（亮蓝 / 深灰深色，工具栏与三页联动，选择持久化） ----------
@@ -2577,10 +2602,10 @@ ipcMain.on('qf-win', (event, action) => {
 });
 
 ipcMain.handle('qf-autolaunch-get', () => {
-  try { return app.getLoginItemSettings().openAtLogin; } catch (e) { return false; }
+  return readAutoLaunch();
 });
-ipcMain.on('qf-autolaunch-set', (event, on) => {
-  try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch (e) { bootLog('autolaunch.set-failed', e && e.message || String(e)); }
+ipcMain.handle('qf-autolaunch-set', (event, on) => {
+  return writeAutoLaunch(on,true);
 });
 
 ipcMain.handle('qf-version', () => app.getVersion());
