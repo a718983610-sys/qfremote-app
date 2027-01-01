@@ -2,7 +2,7 @@
 
 // Wheel normalization for the AI control surface (2026-12-26 field fix).
 //
-// The legacy MeshCentral mouse command carries a wheel event as a 12-byte
+// The legacy legacy relay mouse command carries a wheel event as a 12-byte
 // packet: [00 02 00 0C 00 00 xHi xLo yHi yLo deltaHi deltaLo]. This module is
 // the single place that converts the API-friendly deltaY into that signed
 // wheel delta, so /mouse, /batch, /ai/op and /fast/input all agree.
@@ -10,7 +10,7 @@
 // API convention (browser-like): deltaY > 0 scrolls DOWN, deltaY < 0 scrolls
 // UP, measured in notches. Values with magnitude >= 120 are treated as raw
 // wheel-delta units (120 = one notch) so callers using pixel-style deltas do
-// not scroll 120 notches by accident. MeshCentral's own convention is the
+// not scroll 120 notches by accident. legacy relay's own convention is the
 // opposite sign (positive = ScrollUp), hence the negation below.
 const MAX_STEPS = 30;
 const WHEEL_UNIT = 120;
@@ -44,7 +44,7 @@ function normalizeWheel(src) {
     return Object.freeze({ ok: true, steps, delta: -steps * WHEEL_UNIT, deltaY });
 }
 
-// MeshCentral agent-desktop-0.0.2.js SendMouseMsg SCROLL encoding.
+// legacy relay agent-desktop-0.0.2.js SendMouseMsg SCROLL encoding.
 function encodeMouseWheel(x, y, delta) {
     const dx = Math.max(0, Math.min(65535, Math.round(x)));
     const dy = Math.max(0, Math.min(65535, Math.round(y)));

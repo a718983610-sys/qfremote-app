@@ -28,7 +28,7 @@ const CONTROL_WS_PATH = '/control.ashx';
 const PROBE_RESPONSE_ID = 'qf-nodes-probe';
 const PROBE_ACTION = 'nodes';
 
-// 会话页签（MeshCentral 原生页签号，抢修实测 10/11/12 冷启绑定；
+// 会话页签（legacy relay 原生页签号，抢修实测 10/11/12 冷启绑定；
 // 13=文件与原生页 p13 文件面板同号，冷启绑定待真环境复核）
 const VIEWMODES = { device: 10, desktop: 11, terminal: 12, files: 13 };
 const MODE_LABELS = { desktop: '远程桌面', terminal: '远程终端', files: '文件管理', device: '设备信息' };
@@ -54,7 +54,7 @@ function sessionUrl(base, nodeId, mode) {
 /*
  * 控制通道 nodes 应答归一（页面与主进程共用同一份实现，见 buildPageLib）。
  * 入参 grouped：{ <分组id>: [节点, ...] }；meshes：{ <分组id>: {name} }（可缺）。
- * 节点字段按 MeshCentral 实际下发取：_id / name / rname / host / conn / pwr / desc。
+ * 节点字段按 legacy relay 实际下发取：_id / name / rname / host / conn / pwr / desc。
  * conn 是连接位图，低位为设备 agent 在线；组合值 3 仍包含此位。
  * 其它非零通道／旧式真值保留 connecting，缺失或非位图不猜在线。status ∈ online | connecting | offline。
  * 本函数必须自包含（不引用模块作用域），因为要被序列化进页面执行。

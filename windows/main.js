@@ -1585,7 +1585,7 @@ function toggleTop() {
 
 // 快捷键（v1.0.3 补全，挂在内容与工具栏两处，焦点在哪都管用）：
 //   F5 刷新页面 / F9 截图 / F10 窗口置顶 / F11 全屏 / Ctrl+加/减/0 缩放
-// 选键原则：避开控制台内页（MeshCentral 远程桌面）常用组合——不用 Ctrl+R（远程程序常用）、
+// 选键原则：避开控制台内页（legacy relay 远程桌面）常用组合——不用 Ctrl+R（远程程序常用）、
 // 不用 Ctrl+Shift+S（浏览器截图类占用）、不用 Alt 系（远程窗口菜单键）；F 键排成一列好记。
 function attachShortcuts(wc) {
   wc.on('before-input-event', (event, input) => {
@@ -4671,7 +4671,7 @@ trustedHandle('qf-lea-local-status', async () => {
  * triggerEmergencyStop()：经本地管道发 lea.emergency-stop（专用 admission，
  * 不进 handle_internal 的 S-021 五命令面）；返回 QFRLEA 响应（逐项分开报
  * stopped_session／persisted／queue_drained／active_job／
- * meshcentral_interactive／sync_status）。停控成功即 best-effort 尝试
+ * legacy relay_interactive／sync_status）。停控成功即 best-effort 尝试
  * 同步一次（离线时保持 pending，下次状态轮询重试）。
  * syncEmergencyStop(knownStatus)：状态轮询见 emergency_stopped 且 sync
  * pending 时，把停控事件 POST 到服务端同步端点，拿回执后经内部管道发

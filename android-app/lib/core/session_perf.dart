@@ -7,7 +7,7 @@ import 'session_stage.dart';
 /// 口径（写死在这里，界面只照抄，不许另编数字）：
 /// - 帧率：WebView 顶层文档 requestAnimationFrame 采样得到的渲染帧数/秒
 ///   （使用本拍 rAF 计数及真实间隔换算；缺失或间隔无效则标记未测量）。
-///   它量的是壳内 WebView 的合成渲染帧率，不是 MeshCentral 中继的远端
+///   它量的是壳内 WebView 的合成渲染帧率，不是 legacy relay 中继的远端
 ///   出帧率——两者不等，诊断里必须写清是「WebView 渲染估算」。
 /// - RTT：Dart 侧一次会话探针求值（evaluateJavascript）的往返耗时，
 ///   即 Dart→页面求值一来一回的毫秒数，不是中继 RTT。

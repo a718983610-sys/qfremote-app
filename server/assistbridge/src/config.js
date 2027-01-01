@@ -84,7 +84,7 @@ const DEFAULTS = {
     configVersion: 1,               // 配置版本；兼容关系见 loadConfig()
 };
 
-// MeshCentral node id 真格式（2026-11-24 13:5x 二次修复，根因见 meshagent.js:543）：
+// legacy relay node id 真格式（2026-11-24 13:5x 二次修复，根因见 legacy agent.js:543）：
 // 服务器取 Agent 证书公钥的 SHA-384 指纹（48 字节），base64 编码后把 '+' 换成 '@'、
 // 把 '/' 换成 '$'，即 node//<64 字符>。真字母表只有 [A-Za-z0-9@$]：'@' 和 '$'
 // 都是可选的（出现 0 次或多次均可），'+'、'/'、'-'、'_' 在真 id 里永远不会出现；

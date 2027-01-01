@@ -137,7 +137,7 @@ function makeEnc(unicodeLE) {
             return Buffer.concat([B(0x00, 85, 0x00, 0x07, action), cu]);
         },
         mouse: (btn, x, y) => Buffer.concat([B(0x00, 0x02, 0x00, 0x0A, 0x00, btn), shortBE(x), shortBE(y)]),
-        // MeshCentral wheel packet: command 2, size 0x0C, button 0, x, y, i16 delta.
+        // legacy relay wheel packet: command 2, size 0x0C, button 0, x, y, i16 delta.
         mouseWheel: (x, y, delta) => encodeMouseWheel(x, y, delta),
     };
 }
@@ -417,7 +417,7 @@ class InputChannel {
     async up(btn, x, y) { await this._flushOrThrow(); return this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
     async click(x, y, btn = 0x02, upBtn = 0x04) { // click = move + down + up serial
         // Field bug 2026-12-26: a click only moved the cursor because the
-        // pointer-move packet was never emitted; MeshAgent applies a button
+        // pointer-move packet was never emitted; legacy agent applies a button
         // event to the current cursor position on some builds. Always place
         // the pointer first, then press and release at the same coordinates.
         try {
@@ -539,7 +539,7 @@ class InputChannel {
                 // releaseResults/sweepResults; null when no release frame
                 // was ever attempted); remote_key_release_confirmed — the
                 // remote actually released the keys. The last is ALWAYS
-                // false here: no MeshCentral ack for the release is ever
+                // false here: no legacy relay ack for the release is ever
                 // observed, so it must never be claimed.
                 {
                     const allRelease = [...(cleanup.releaseResults || []), ...(cleanup.sweepResults || [])];
@@ -638,7 +638,7 @@ class InputChannel {
     // P4: the sweep never throws for a send failure; it returns the
     // per-key send results so the caller can tell
     // cleanup_transport_accepted apart from remote_key_release_confirmed
-    // (the latter needs a MeshCentral ack, which this sweep cannot see).
+    // (the latter needs a legacy relay ack, which this sweep cannot see).
     async releaseAllModifiers() {
         const results = [];
         for (const kc of MODIFIER_VKS) {
@@ -1032,7 +1032,7 @@ class KvmSession {
     }
 
     // ---- P1: RTT 探针引擎（裁决 Q1(a)＋(c)；BF-T03 门控见 rttDeathEnabled）----
-    // 探针发送仍用数值型 ctrlChannel: 102938（与 MeshCentral 自身 agent-redir-ws
+    // 探针发送仍用数值型 ctrlChannel: 102938（与 legacy relay 自身 agent-redir-ws
     // 0.1.1 L91/L95 一致）；应答匹配接受数值型与字符串两种（见 _onRelay 注释）。
     // 期限一律用单调时钟；回显 time 字段用 Date.now() Epoch ms（agent 原样回显）。
     _pollInputPermission(relay, attempt=0) {
@@ -1234,7 +1234,7 @@ class KvmSession {
     }
 
     // Ask the host module to execute and answer. The send itself is not a
-    // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
+    // receipt. Stock legacy agent does not answer until qf-host-receipt.js is
     // loaded on that computer and its injector returns executed:true.
     async requestHostOp(op, delivery = {}) {
         delivery.uncertain = false;
@@ -1309,8 +1309,8 @@ class KvmSession {
                     return;
                 }
                 // ctrlChannel 类型容忍（BF-T03 静态核查结论）：
-                //  - 发送方用数值型 102938（与 MeshCentral 自身 agent-redir-ws-0.1.1.js
-                //    L91/L95 一致）；MeshCentral 服务端（meshrelay.js / meshdesktopmultiplex.js
+                //  - 发送方用数值型 102938（与 legacy relay 自身 agent-redir-ws-0.1.1.js
+                //    L91/L95 一致）；legacy relay 服务端（meshrelay.js / meshdesktopmultiplex.js
                 //    L562）与 agent-redir-ws L103 均用宽松比较（== / !=），即上下游均不
                 //    保证该字段为字符串；服务端不回显、不归一化 RTT（静态核查）。
                 //  - 应答的真实性由回显的毫秒 time 与在途探针精确匹配保证，而非字段类型；
@@ -1554,7 +1554,7 @@ class KvmSession {
         }
     }
     // P2: resolve pending refresh verifications whose request predates this
-    // (0,0) frame. Attribution is ordering-based: the MeshCentral KVM tile
+    // (0,0) frame. Attribution is ordering-based: the legacy relay KVM tile
     // protocol (cmd 3) carries no request id, so a frame is attributable to
     // a refresh request iff its tile sequence is >= the sequence recorded
     // AFTER the refresh command was sent (single-threaded send, no tile

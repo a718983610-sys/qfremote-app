@@ -2,7 +2,7 @@
 
 // V5 bridge-side host receipt channel.
 //
-// Existing MeshAgent builds send no qfHostReceipt, so a sent command is only
+// Existing legacy agent builds send no qfHostReceipt, so a sent command is only
 // SENT_UNCONFIRMED. This module defines the bridge side of the missing loop:
 // each operation carries an unguessable nonce bound to session/generation; the
 // host sender returns a signed execution receipt and a separate delivery ACK on

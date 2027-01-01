@@ -41,7 +41,7 @@
  * 无补发风险；本模块不缓存任何输入。
  *
  * 设备 id 归一（联调互操作，2026-11-15）：调用方可能传全形 node//…
- * （MeshCentral 原始 _id 等），服务端按规范 §1 只返裸形；申领请求发
+ * （legacy relay 原始 _id 等），服务端按规范 §1 只返裸形；申领请求发
  * 裸形、回票按裸形比对，全形与裸形视为同一设备（bareNodeId，与
  * devices.js／服务端 lea-core.js 同口径，只去一层 node// 前缀）。
  *
@@ -89,7 +89,7 @@ function hasControlChars(s) {
 
 // 设备 id 归一（与 windows/devices.js bareNodeId、服务端 lea-core.js
 // bareNodeId 同口径）：只去一层 `node//` 前缀；非字符串返回 ''。
-// 规范 §1 票据 device_id 只用裸形；调用方可能传全形（MeshCentral 原始
+// 规范 §1 票据 device_id 只用裸形；调用方可能传全形（legacy relay 原始
 // _id、模型 d.fullId、console-preload deviceInfo 的 node//… 形），全形
 // 与裸形视为同一设备：申领请求发裸形、回票比对按裸形比。
 function bareNodeId(id) {

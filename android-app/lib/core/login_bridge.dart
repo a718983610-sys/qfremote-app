@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../ui/theme.dart';
 
-/// 控制台登录页桥（2.3.0 安卓端）：原生层与 WebView 里 MeshCentral 登录页之间的约定。
+/// 控制台登录页桥（2.3.0 安卓端）：原生层与 WebView 里 legacy relay 登录页之间的约定。
 ///
 /// 背景：登录发生在控制台网页里（#loginpanel / #username / #password /
 /// #loginButton / 服务端已有的 #qfRememberDevice「记住此设备」）。安卓壳不重做

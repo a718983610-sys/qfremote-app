@@ -1,10 +1,10 @@
 'use strict';
-// MeshCentral session layer for the assistant control bridge.
+// legacy relay session layer for the assistant control bridge.
 // Adapted from mc-direct/mc.js (login + control/relay connect) and the
 // bridge-harness KvmSession.connect() flow (2026-10-30 Step 0 §五 0b定论集):
 //   login -> control.ashx -> authcookie -> nodes (read-only visibility check)
 //   -> meshrelay.ashx (browser=1&p=2&nodeid&id&auth) -> tunnel msg -> 'c' pair.
-// The bridge runs on the MeshCentral host itself, so all of this goes over
+// The bridge runs on the legacy relay host itself, so all of this goes over
 // server loopback (127.0.0.1:8443), never the public internet.
 //
 // 2026-12-04 P1 实施（隔离候选，未部署；SHARED-CONTRACT §三/§六）：

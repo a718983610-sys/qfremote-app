@@ -12,7 +12,7 @@ import '../../services/probe.dart' show probeServer;
 
 /// RC-03/07/08/09/10 会话客户端层接线（第 2 轮 #5）。
 ///
-/// 生产现状：远程桌面本身仍在设备槽 WebView 里的 MeshCentral iframe；
+/// 生产现状：远程桌面本身仍在设备槽 WebView 里的 legacy relay iframe；
 /// 本协调器把 Dart 侧的会话协议客户端（中继选路／IDR／画质探针／
 /// 录像／文件流）接到会话生命周期上，取代“实现存在、生产零调用”。
 ///

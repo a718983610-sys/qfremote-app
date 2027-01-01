@@ -16,7 +16,7 @@
 //    注：BACKPRESSURED 仅表示“期限内未确认”，帧可能仍已发出，调用方不得假定未发、
 //    不得对非幂等负载盲目重发。
 //  - 类内建 Ping/Pong 保活（默认 15 s 间隔 / 10 s 应答期限 / 连续 2 次超时关闭；
-//    pong 按 4 字节序号匹配）。注：WS 层 Ping/Pong 只验证到 MeshCentral 服务器这一跳，
+//    pong 按 4 字节序号匹配）。注：WS 层 Ping/Pong 只验证到 legacy relay 服务器这一跳，
 //    到被控电脑的存活由 kvm.js 的 RTT 探针验证，两者不可互相替代。
 //  - keepAlive（默认开）与 socketTimeoutMs（默认 0＝关闭）作用于底层 TCP socket。
 //  - close() 幂等；新增 terminate()（强制销毁）；关闭时在途写入以 NOT_SENT_CLOSED 结算。
