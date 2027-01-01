@@ -190,21 +190,31 @@ function createLockBridge(getSession, opts) {
     });
   }
 
+  async function readDevices() {
+    const data = await request('GET', '/devices');
+    if (!Array.isArray(data?.devices) ||
+        data.devices.some(d=>!d || typeof d.id !== 'string' || !d.id.trim()) ||
+        (data.pending !== undefined && (!Number.isSafeInteger(data.pending) || data.pending < 0)) ||
+        (data.partial !== undefined && typeof data.partial !== 'boolean')) {
+      throw lockError('设备清单格式异常，请刷新重试。','INVALID_RESPONSE');
+    }
+    const list = data.devices;
+    const devices = list.map(d => ({
+      id: String(d.id || ''),
+      name: String(d.name || d.id || '未命名电脑'),
+      owner: d.owner === true,
+      locked: !!d.locked,
+      // W-11③：component 字段缺失即未知（null），面板显示「状态未知」，
+      // 不再缺省当已装。
+      component: d.component === false ? false : (d.component === true ? true : null)
+    }));
+    const pending = data.pending || 0;
+    return {devices,pending,partial:data.partial === true || pending > 0};
+  }
   return {
     mock: false,
-    async listDevices() {
-      const data = await request('GET', '/devices');
-      const list = Array.isArray(data.devices) ? data.devices : [];
-      return list.map(d => ({
-        id: String(d.id || ''),
-        name: String(d.name || d.id || '未命名电脑'),
-        owner: !!d.owner,
-        locked: !!d.locked,
-        // W-11③：component 字段缺失即未知（null），面板显示「状态未知」，
-        // 不再缺省当已装。
-        component: d.component === false ? false : (d.component === true ? true : null)
-      })).filter(d => d.id);
-    },
+    readDevices,
+    async listDevices() { return (await readDevices()).devices; },
     async enable(id, password) {
       const bad = validateLockPassword(password);
       if (bad) throw lockError(bad);

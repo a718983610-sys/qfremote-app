@@ -3037,11 +3037,10 @@ async function runStartupAgentHeal(opts) {
     });
     const outcome = (result && result.outcome) || 'unknown';
     const prev = settings.agentHeal || {};
-    const okOutcomes = ['fixed', 'already_correct', 'service_started', 'service_restarted', 'restarted_stale_config', 'no_agent'];
     settings.agentHeal = Object.assign({}, prev, {
       lastOutcome: outcome,
       lastHealCode: result.code || null,
-      consecutiveFailures: okOutcomes.includes(outcome) ? 0 : (prev.consecutiveFailures || 0) + 1
+      consecutiveFailures: agentHeal.healSucceeded(outcome) ? 0 : (prev.consecutiveFailures || 0) + 1
     });
     saveSettings();
     agentHeal.appendHealLog('outcome=' + outcome + ' code=' + (result.code || '') + ' rounds=' + (result.rounds || 0));
@@ -3095,6 +3094,9 @@ function recordHealOutcome(outcome, detail) {
       updater.fetchManifest(8000).catch(() => {});
     }
   } catch (e) { /* ignore */ }
+  // Missing optional legacy agents are reported in the manual check, never
+  // as successful repairs or as startup popups on clean installations.
+  if (outcome === 'no_agent') return;
   const msg = agentHeal.healOutcomeMessage(outcome, detail && detail.code);
   if (!msg) return;
   const st = settings.agentHeal || {};
@@ -3684,35 +3686,62 @@ async function lockCall(fn) {
   catch (e) { return { ok: false, code: (e && e.code) || null, error: (e && e.message) || '操作失败，请稍后再试。' }; }
 }
 ipcMain.handle('qf-lock-devices', async () => {
+  const generation = accountGeneration, owner = gateUsername;
+  const current = () => lockBridge.mock || (owner && owner === gateUsername &&
+    generation === accountGeneration && !settings.auth?.manualLogout);
+  const login = {ok:false,code:'NEED_LOGIN'};
+  if (!current()) return login;
+  let node = '';
+  const localRead = lockBridge.mock ? Promise.resolve(null) : require('./service-install').inspect({
+    fs,childProcess:require('child_process'),sysPrograms,programFiles:process.env.ProgramFiles,owner,
+    onRegisteredNode:value=>{node=devicesMod.bareNodeId(value);}
+  }).catch(()=>({probeFailed:true}));
   try {
-    const devices = await lockBridge.listDevices();
-    // W-11：每台设备附 presence 在线态（online true/false/null=未知）与
-    // 是否本机（isLocal），面板据此拆三句文案＋离线一键修复。
-    const ownId = await resolveOwnNodeId().catch(() => null);
-    const enriched = await Promise.all(devices.map(async (d) => {
-      let online = null;
-      try {
+    const remote = lockBridge.readDevices ? lockBridge.readDevices() :
+      lockBridge.listDevices().then(devices=>({devices,partial:false,pending:0}));
+    const [{devices,partial,pending},local] = await Promise.all([remote,localRead]);
+    if (!current()) return login;
+    // Lock registration, not a hostname or editable display name, identifies
+    // the local device. Presence is advisory and has its own small time budget.
+    const enriched = devices.map(d=>({...d,online:null,
+      isLocal:!!(node && d.owner === true && devicesMod.bareNodeId(d.id) === node)}));
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),1500);
+    let next = 0;
+    async function worker() {
+      while (current() && !controller.signal.aborted && next < enriched.length) {
+        const d = enriched[next++];
         const bare = devicesMod.bareNodeId(d.id);
-        if (bare) {
-          const r = await extRequest('GET', 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
-          if (r && r.status === 200 && r.json) {
-            const p = agentHeal.parsePresenceResponse(r.json);
-            if (p) online = p.verdict === 'online';
-          }
-        }
-      } catch (e) { /* 在线态取不到即未知，不挡面板 */ }
-      return Object.assign({}, d, { online, isLocal: !!(ownId && devicesMod.bareNodeId(d.id) === ownId) });
-    }));
-    return { ok: true, devices: enriched };
+        if (!bare || !d.owner) continue;
+        try {
+          const response = await extRequest('GET','https://app.qfremote.top/api/device/presence?nodeid=' +
+            encodeURIComponent(bare),null,{signal:controller.signal,retries:0});
+          if (controller.signal.aborted || !current() || response?.status !== 200) continue;
+          const p = agentHeal.parsePresenceResponse(response.json);
+          if (p?.verdict === 'online') d.online = true;
+          if (p?.verdict === 'offline') d.online = false;
+        } catch (_) { /* Unreachable or stale is unknown. */ }
+      }
+    }
+    try {
+      await Promise.race([
+        Promise.all(Array.from({length:Math.min(4,enriched.length)},worker)),
+        new Promise(done=>controller.signal.addEventListener('abort',()=>done(),{once:true})),
+      ]);
+    } finally {clearTimeout(timeout);}
+    return current() ? {ok:true,devices:enriched,partial,pending,local} : login;
   } catch (e) {
-    return { ok: false, code: (e && e.code) || null, error: (e && e.message) || '暂时无法连接隐私锁服务，请检查网络后重试。' };
+    if (!current() || e?.code === 'NEED_LOGIN') return login;
+    const local = await localRead;
+    if (!current()) return login;
+    return {ok:false,local,code:e?.code || null,error:e?.message || '暂时无法连接隐私锁服务，请检查网络后重试。'};
   }
 });
 // W-11：锁面板离线「一键修复」——走统一自愈阶梯（手动，不受每日封顶限）。
 ipcMain.handle('qf-lock-repair', async () => {
   try {
     const r = await runStartupAgentHeal({ manual: true });
-    return { ok: true, outcome: (r && r.outcome) || 'unknown', code: (r && r.code) || null };
+    return agentHeal.manualHealResult(r);
   } catch (e) { return { ok: false, outcome: 'unknown' }; }
 });
 // W-11：锁面板「立即安装锁组件」——再试一次系统服务首装。
@@ -3735,7 +3764,7 @@ ipcMain.on('qf-lock-open-devices', () => {
 ipcMain.handle('qf-heal-retry', async () => {
   try {
     const r = await runStartupAgentHeal({ manual: true });
-    return { ok: true, outcome: (r && r.outcome) || 'unknown', code: (r && r.code) || null };
+    return agentHeal.manualHealResult(r);
   } catch (e) { return { ok: false, outcome: 'unknown' }; }
 });
 ipcMain.handle('qf-lock-enable', (e, id, password) => lockCall(() => lockBridge.enable(id, password)));

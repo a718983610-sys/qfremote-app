@@ -51,6 +51,6 @@ jobs:
       - run: pwsh -NoProfile -File windows/test/lea-install-report.ps1
       - run: npx playwright install --with-deps chromium
         working-directory: server/webapp/tests
-      - run: node --test server/webapp/tests/spa-login-browser.cjs
+      - run: node --test server/webapp/tests/spa-login-browser.cjs server/webapp/tests/windows-panel.test.cjs
       - run: npm run test:e2e
         working-directory: server/webapp/tests

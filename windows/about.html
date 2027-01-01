@@ -251,7 +251,7 @@
     r.textContent = '正在尝试修复…';
     try {
       const ret = await qfAbout.retryHeal();
-      r.textContent = (ret && ret.ok) ? ('修复结果：' + (ret.outcome || 'unknown')) : '修复未完成，请稍后再试。';
+      r.textContent = ret?.message || '修复未完成，请稍后再试。';
     } catch (e) { r.textContent = '修复未完成，请稍后再试。'; }
   });
   refreshAutolaunch();
