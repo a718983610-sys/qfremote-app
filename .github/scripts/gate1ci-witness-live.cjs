@@ -38,7 +38,7 @@ function pump() {
       const j = JSON.parse(line);
       emit({ ev: j.ev, at: j.at, method: j.method || null,
              path: j.path || null, status: j.status || null,
-             user: j.user || null });
+             userSha256: j.user ? crypto.createHash('sha256').update(j.user).digest('hex') : null });
     } catch { /* partial/non-json line: not an event */ }
   }
 }

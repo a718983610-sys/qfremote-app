@@ -28,6 +28,17 @@ step_mark(){ echo "$1 $2 $(date -u +%s)" >> "$EV/steps.tsv"; }
 shot(){ adb exec-out screencap -p > "$EV/$1.png" 2>/dev/null; log "screenshot $1.png $(stat -c%s "$EV/$1.png" 2>/dev/null) bytes"; chain_add "$EV/$1.png" "$1.png"; }
 uidump(){ adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
   adb pull /sdcard/ui.xml "$EV/ui-$1.xml" >/dev/null 2>&1 || true
+  # Desensitize BEFORE hash-chaining: typed usernames/passwords never
+  # enter evidence; accounts are A/B labels only.
+  python3 - "$EV/ui-$1.xml" "${A_USER:-}" "${B_USER:-}" "${A_PASS:-}" "${B_PASS:-}" <<'PYEOF' || true
+import sys
+p, au, bu, ap, bp = sys.argv[1:6]
+try: t = open(p, encoding='utf-8', errors='ignore').read()
+except Exception: t = ''
+for raw, lab in [(au, 'ACCOUNT-A'), (bu, 'ACCOUNT-B'), (ap, 'REDACTED'), (bp, 'REDACTED')]:
+    if raw: t = t.replace(raw, lab)
+open(p, 'w', encoding='utf-8').write(t)
+PYEOF
   grep -oE '(text|content-desc)="[^"]+"' "$EV/ui-$1.xml" 2>/dev/null | sort -u > "$EV/ui-$1-texts.txt" || true
   chain_add "$EV/ui-$1.xml" "ui-$1.xml"; chain_add "$EV/ui-$1-texts.txt" "ui-$1-texts.txt"
   log "ui $1 texts: $(tr '\n' ' ' < "$EV/ui-$1-texts.txt" 2>/dev/null | head -c 400)"; }
@@ -78,10 +89,20 @@ login_ui(){ # user pass tag
   # dialog lands outside it and cancels the login prompt.
   adb shell input keyevent 61; sleep 1
   adb shell input text "$2"; sleep 1
-  shot "$3-filled"; uidump "$3-filled"
+  # No filled-form screenshot: it would show the typed username in
+  # evidence (desensitization); the UI dump is scrubbed before upload.
+  uidump "$3-filled"
   tap_text '^登录$' "$3-submit" || true
   sleep 12; shot "$3-after-login"; uidump "$3-after"
 }
+# Expected preset device display name (same derivation as provision /
+# native-authority-assembly): 'QFRemote 设备 <last4 of qfd id>'.
+DEV_NAME=$(python3 -c "
+import json,hashlib
+d=json.load(open('$S/accounts.json'))['preset']['deviceId']
+q='qfd_'+hashlib.sha256(('qfr.device/1\ngate1ci-isolated\n'+d).encode()).hexdigest()[:32]
+print('QFRemote 设备 '+q[-4:])")
+log "expected preset device name suffix ${DEV_NAME##* }"
 A_USER=$(python3 -c "import json;print(json.load(open('$S/accounts.json'))['A']['user'])")
 A_PASS=$(python3 -c "import json;print(json.load(open('$S/accounts.json'))['A']['pass'])")
 B_USER=$(python3 -c "import json;print(json.load(open('$S/accounts.json'))['B']['user'])")
@@ -173,16 +194,16 @@ if grep -q '重新登录' "$EV/ui-01-first-texts.txt" && ! grep -q '连接服务
   verdict gateway-marker-ok 1 ""; else verdict gateway-marker-ok 0 "see ui-01-first-texts"; fi
 # --- login A ---
 step_mark login-a start; login_ui "$A_USER" "$A_PASS" 02-a; step_mark login-a end; continuity 02-a-after
-if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-02-a-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-02-a-after-texts.txt"; then
-  verdict login-a-directory 1 ""; else verdict login-a-directory 0 "see ui-02-a-after-texts"; fi
+if grep -q '选择设备查看' "$EV/ui-02-a-after-texts.txt" && grep -q '当前显示 1 台' "$EV/ui-02-a-after-texts.txt" && grep -qF "$DEV_NAME" "$EV/ui-02-a-after-texts.txt" && ! grep -q '暂无可查看设备' "$EV/ui-02-a-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-02-a-after-texts.txt"; then
+  verdict login-a-positive-device 1 "preset-device-displayed-for-A"; else verdict login-a-positive-device 0 "see ui-02-a-after-texts"; fi
 # --- logout A, login B (switch account) ---
 step_mark logout-a start
 tap_text '退出登录' 03-logout-a || tap_text '退出并返回登录' 03-logout-a2 || true
 sleep 5; shot 03-after-logout-a; uidump 03-after-logout-a; step_mark logout-a end; continuity 03-after-logout-a
-if grep -q '重新登录以查看设备' "$EV/ui-03-after-logout-a-texts.txt" && grep -qE '暂无可查看设备|退出登录' "$EV/ui-02-a-after-texts.txt"; then verdict logout-a 1 ""; else verdict logout-a 0 ""; fi
+if grep -q '重新登录以查看设备' "$EV/ui-03-after-logout-a-texts.txt" && grep -q '退出登录' "$EV/ui-02-a-after-texts.txt" && ! grep -qF "$DEV_NAME" "$EV/ui-03-after-logout-a-texts.txt"; then verdict logout-a 1 "device-hidden-after-logout"; else verdict logout-a 0 ""; fi
 step_mark login-b start; login_ui "$B_USER" "$B_PASS" 04-b; step_mark login-b end; continuity 04-b-after
-if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-04-b-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-04-b-after-texts.txt"; then
-  verdict login-b-switch 1 ""; else verdict login-b-switch 0 "see ui-04-b-after-texts"; fi
+if grep -q '暂无可查看设备' "$EV/ui-04-b-after-texts.txt" && ! grep -qF "$DEV_NAME" "$EV/ui-04-b-after-texts.txt" && ! grep -q '当前显示 1 台' "$EV/ui-04-b-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-04-b-after-texts.txt"; then
+  verdict login-b-device-invisible 1 "preset-device-not-visible-to-B"; else verdict login-b-device-invisible 0 "see ui-04-b-after-texts"; fi
 step_mark logout-b start
 tap_text '退出登录' 05-logout-b || tap_text '退出并返回登录' 05-logout-b2 || true
 sleep 5; shot 05-after-logout-b; uidump 05-after-logout-b; step_mark logout-b end; continuity 05-after-logout-b
@@ -190,7 +211,7 @@ if grep -q '重新登录以查看设备' "$EV/ui-05-after-logout-b-texts.txt"; t
 # --- offline: login attempt must fail honestly ---
 adb shell svc wifi disable; adb shell svc data disable; adb shell 'iptables -A OUTPUT -d 10.0.2.2 -p tcp --dport 443 -j DROP; iptables -L OUTPUT -n' > "$EV/offline-iptables.txt" 2>&1; cat "$EV/offline-iptables.txt"; sleep 3
 step_mark offline start; login_ui "$A_USER" "$A_PASS" 06-offline; step_mark offline end; continuity 06-offline-after
-if grep -q '登录未完成' "$EV/ui-06-offline-after-texts.txt" && ! grep -qE '退出登录' "$EV/ui-06-offline-after-texts.txt"; then
+if grep -q '登录未完成' "$EV/ui-06-offline-after-texts.txt" && ! grep -qE '退出登录' "$EV/ui-06-offline-after-texts.txt" && ! grep -qF "$DEV_NAME" "$EV/ui-06-offline-after-texts.txt"; then
   verdict offline-no-fake-login 1 "honest-failure-text-present";
 else verdict offline-no-fake-login 0 "texts=$(tr '\n' ' ' < "$EV/ui-06-offline-after-texts.txt" | head -c 300)"; fi
 # --- back online: login A recovers ---
@@ -202,8 +223,8 @@ if grep -q '登录未完成' "$EV/ui-07-recovered-first-texts.txt" && grep -q '�
   verdict recovery-same-screen 1 "offline-failure-screen-still-live";
 else verdict recovery-same-screen 0 "texts=$(tr '\n' ' ' < "$EV/ui-07-recovered-first-texts.txt" | head -c 300)"; fi
 step_mark recovery start; login_ui "$A_USER" "$A_PASS" 08-recovered; step_mark recovery end; continuity 08-recovered-after
-if grep -qE '退出登录|设备|暂无|没有设备|0 台' "$EV/ui-08-recovered-after-texts.txt" && ! grep -q '重新登录以查看设备' "$EV/ui-08-recovered-after-texts.txt"; then
-  verdict online-recovery-login-a 1 ""; else verdict online-recovery-login-a 0 "see ui-08-recovered-after-texts"; fi
+if grep -q '选择设备查看' "$EV/ui-08-recovered-after-texts.txt" && grep -q '当前显示 1 台' "$EV/ui-08-recovered-after-texts.txt" && grep -qF "$DEV_NAME" "$EV/ui-08-recovered-after-texts.txt" && ! grep -q '暂无可查看设备' "$EV/ui-08-recovered-after-texts.txt"; then
+  verdict online-recovery-positive-device-a 1 "preset-device-still-displayed-for-A-after-recovery"; else verdict online-recovery-positive-device-a 0 "see ui-08-recovered-after-texts"; fi
 adb logcat -d > "$EV/logcat-full.txt" 2>&1 || true
 CRASH=$(grep -cE 'FATAL EXCEPTION|AndroidRuntime.*Process: com.qfremote' "$EV/logcat-full.txt" || true)
 [ "$CRASH" = 0 ] && verdict no-crash 1 "" || verdict no-crash 0 "crash=$CRASH"

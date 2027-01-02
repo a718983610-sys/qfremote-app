@@ -8,7 +8,7 @@ name: Gate1 APK真实链隔离实走
 on:
   workflow_dispatch:
   push:
-    branches: [ci/gate1-witness-20270101]
+    branches: [ci/gate1-witness-20270101, candidate/gate1-positive-ownership-20270102]
     paths:
       - '.github/workflows/android-gate1-apkchain.yml'
       - '.github/scripts/gate1ci-*.sh'
@@ -71,7 +71,7 @@ jobs:
         run: |
           setsid node .github/scripts/gate1ci-witness-live.cjs > gate1-evidence/witness-live-stdout.log 2>&1 < /dev/null &
           echo $! > "$GATE1CI_STACK/witness.pid"; sleep 2; cat gate1-evidence/witness-live.jsonl
-      - name: 协议见证 (注册/登出旧cookie401/目录403/旧票401)
+      - name: 协议见证 (预置A设备/正向归属/B不可见/B抢绑403/登出旧cookie401/目录403/旧票401)
         run: node .github/scripts/gate1ci-witness.cjs
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:
@@ -181,12 +181,15 @@ jobs:
           disable-animations: true
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -writable-system -dns-server 10.0.2.2
           script: bash .github/scripts/gate1ci-ui.sh
-      - name: 同界面连续见证交叉核验 (哈希链/单PID/步窗-服务端事件)
-        if: always()
-        run: node .github/scripts/gate1ci-verify.cjs
-      - name: UI后诊断见证 (A/B原生登录)
+      - name: UI后复查 (A目录1台/B目录0台)
         if: always()
         run: node .github/scripts/gate1ci-post.cjs || true
+      - name: 同界面连续+正向归属交叉核验 (哈希链/单PID/步窗-服务端事件/UI判据/协议计数)
+        if: always()
+        run: node .github/scripts/gate1ci-verify.cjs
+      - name: 证据脱敏 (日志用户名/密码替换为A/B标签)
+        if: always()
+        run: node .github/scripts/gate1ci-scrub.cjs || true
       - name: 上传证据
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

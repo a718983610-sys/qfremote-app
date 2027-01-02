@@ -85,6 +85,37 @@ const offlineLogins = wit.filter(r => inWindow(r, 'offline') &&
   /native-login/.test(r.path || ''));
 check('witness-offline-zero-login-posts', offlineLogins.length === 0,
   `offline-login-posts=${offlineLogins.length}`);
+// 4) Positive ownership (2027-01-02): UI verdicts + protocol witness +
+// post-UI recheck must all agree the preset device is A's, invisible to
+// B, and B's grab attempts were refused.
+const verdictOk = name => new RegExp('PASS ' + name + ' ').test(summary);
+check('ui-login-a-positive-device', verdictOk('login-a-positive-device'), '');
+check('ui-login-b-device-invisible', verdictOk('login-b-device-invisible'), '');
+check('ui-offline-no-fake-login', verdictOk('offline-no-fake-login'), '');
+check('ui-recovery-positive-device-a', verdictOk('online-recovery-positive-device-a'), '');
+let proto = [];
+try { proto = JSON.parse(read('witness.json')); } catch {}
+const protoStep = (step) => proto.find(r => r.step === step);
+const dirA = protoStep('native-directory A positive-ownership');
+check('proto-a-directory-1-preset-device',
+  dirA && dirA.status === 200 && dirA.detail.devices === 1, JSON.stringify(dirA && dirA.detail));
+const dirB = protoStep('native-directory B must-not-see');
+check('proto-b-directory-0', dirB && dirB.status === 200 && dirB.detail.devices === 0,
+  JSON.stringify(dirB && dirB.detail));
+const grabSteps = ['native-revalidate B grab-revalidate expect403',
+  'B lea-rebind-grab expect403', 'B self-bind-issue-grab expect403'];
+check('proto-b-grab-all-403',
+  grabSteps.every(s => { const r = protoStep(s); return r && r.status === 403; }),
+  grabSteps.map(s => { const r = protoStep(s); return s + '=' + (r && r.status); }).join(' '));
+const dirA2 = protoStep('native-directory A after-grab-attempts');
+check('proto-a-still-1-after-grab',
+  dirA2 && dirA2.status === 200 && dirA2.detail.devices === 1, '');
+let post = [];
+try { post = JSON.parse(read('witness-post.json')); } catch {}
+check('post-ui-a1-b0',
+  post.length === 2 && post[0].devices === 1 && post[1].devices === 0,
+  JSON.stringify(post.map(p => p.label + '=' + p.devices)));
+
 // UI logout server-side revocation: observed or registered as defect.
 const revokeIn = name => wit.some(r => inWindow(r, name) && r.ev === 'logout-revoke');
 const logoutRevoke = { 'logout-a': revokeIn('logout-a'), 'logout-b': revokeIn('logout-b') };

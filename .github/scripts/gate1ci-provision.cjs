@@ -52,7 +52,31 @@ const accounts = {
   B: { user: 'gate1cib' + suffix, pass: 'Gate1CiB!' + suffix, ip: '91.40.50.61', did: crypto.randomBytes(16).toString('hex') },
   C: { user: 'gate1cic' + suffix, pass: 'Gate1CiC!' + suffix, ip: '77.30.40.51', did: crypto.randomBytes(16).toString('hex') },
 };
+// Positive-ownership preset (2027-01-02): one device pre-bound to A in
+// the LEA ledger by gate1ci-witness.cjs via leaCore.recordBinding (the
+// same ledger write the rebind handler performs after its visibility /
+// ownership checks; binding creation through a real MC node was already
+// witnessed in the gate3 real-chain walk). This run proves the SAME APK
+// package positively displays that device for A, hides it from B, and
+// B's grab attempts are refused. Expected native directory id/name are
+// derived exactly as native-authority-assembly.cjs derives them.
+const presetDeviceId = 'gate1pos' + crypto.randomBytes(12).toString('hex');
+accounts.preset = { deviceId: presetDeviceId };
 w0600(path.join(root, 'accounts.json'), JSON.stringify(accounts));
+const presetQfd = 'qfd_' + crypto.createHash('sha256')
+  .update('qfr.device/1\n' + deployment + '\n' + presetDeviceId)
+  .digest('hex').slice(0, 32);
+const evDir = path.join(wt, 'gate1-evidence');
+fs.mkdirSync(evDir, { recursive: true });
+fs.writeFileSync(path.join(evDir, 'preset.json'), JSON.stringify({
+  preset: 'lea-ledger-recordBinding-to-A',
+  deployment,
+  deviceIdSha256: crypto.createHash('sha256').update(presetDeviceId).digest('hex'),
+  expectedDirectoryIdTrunc: presetQfd.slice(0, 12) + '…' + presetQfd.slice(-4),
+  expectedDeviceName: 'QFRemote 设备 ' + presetQfd.slice(-4),
+  accountAUserSha256: crypto.createHash('sha256').update(accounts.A.user).digest('hex'),
+  accountBUserSha256: crypto.createHash('sha256').update(accounts.B.user).digest('hex'),
+}, null, 1));
 const env = [
   'QFR_NATIVE_GATEWAY=' + gateway, 'QFR_NATIVE_AUTHORITY=' + issuer,
   'QFR_NATIVE_DEPLOYMENT=' + deployment, 'QFR_NATIVE_WEB_ASSET_SHA256=' + webAssetSha256,
