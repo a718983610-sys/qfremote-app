@@ -1,0 +1,21 @@
+note=post-hoc counts from same-run raw ss-samples/strace after SSH broken-pipe killed run-console tail; driver 21/21 in logs/driver.stdout + results.json, trap cleanup stopped chain
+ss_samples_rows=481
+ss_8443=0
+ss_19451=97
+ss_18105=384
+strace-driver.raw dial_8443=0 dial_19451=0 dial_18105=1 lines=1
+strace-bridge.raw dial_8443=0 dial_19451=711 dial_18105=0 lines=730
+strace-server.raw dial_8443=0 dial_19451=0 dial_18105=0 lines=1532
+strace-agent.raw dial_8443=0 dial_19451=622 dial_18105=0 lines=623
+driver_summary=HTTP_DRIVER_SUMMARY pass=21/21
+udp19451-after:
+none
+tcp18105-after:
+TIME-WAIT 0      0                  127.0.0.1:58574                127.0.0.1:18105                                   
+TIME-WAIT 0      0                  127.0.0.1:58576                127.0.0.1:18105                                   
+run-dir processes after:
+none
+existing-isolation-19443-after:
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+production-8443-listener-after:
+LISTEN    0      511                        *:8443                         *:*                                       

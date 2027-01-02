@@ -1,0 +1,21 @@
+ss_samples_rows=566
+ss_8443=0
+ss_19449=114
+ss_18103=452
+strace-driver.raw dial_8443=0 dial_19449=0 dial_18103=1 lines=1
+strace-bridge.raw dial_8443=0 dial_19449=712 dial_18103=0 lines=732
+strace-server.raw dial_8443=0 dial_19449=0 dial_18103=0 lines=1686
+strace-agent.raw dial_8443=0 dial_19449=642 dial_18103=0 lines=643
+driver_rc=0
+udp19449-after:
+none
+tcp18103-after:
+TIME-WAIT 0      0                  127.0.0.1:61084                127.0.0.1:18103                                   
+TIME-WAIT 0      0                  127.0.0.1:61100                127.0.0.1:18103                                   
+run-dir processes after:
+1602217 bash -c cd /opt/qfcore-gate8-repack-20270102 && bash run-tokyo.sh > run-console.log 2>&1; echo RUN_RC=$?; grep -E "HTTP_DRIVER_SUMMARY|driver_rc=|manifest_components_ok|ss_8443|dial_8443|bridge died|Missing" run-console.log; grep -c "\"result\":\"PASS\"" run-console.log; grep "\"result\":\"FAIL\"" run-console.log || echo no-fail-lines; tail -30 run-console.log
+1603270 tee /opt/qfcore-gate8-repack-20270102/logs/04-zero8443-residue.log
+existing-isolation-19443-after:
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+production-8443-listener-after:
+LISTEN    0      511                        *:8443                         *:*                                       

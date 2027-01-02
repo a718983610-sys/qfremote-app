@@ -1,0 +1,11 @@
+package=qfremote-assistbridge-gate8-44.tar.gz
+package_tar_sha256=ad7f5d288e65b396c013d0a40b22cf5f9c42e4439aae77b42b37e6566641526e
+package_tar_size=7852777
+sourceHead=759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+sourceBranch=candidate/gate8-m3-wiring-20270102
+components=44 (40 in-repo + 4 external-binary)
+run_src=package/server/assistbridge/src/bridge.js (unpacked entity)
+run_kernel_bin=package/kernel-bin/qfcore-{server,agent,controller,account} (unpacked entity)
+isolation=127.0.0.1:19449 UDP qfcore, 127.0.0.1:18103 TCP bridge, mock agent disclosed
+supplement_not_in_package=server/product-session/channel-open.cjs sha256=befc3e99c6053c0f8205a8ca355ac7b698ccc79e37541cde5d13de73a32ab238 source=git show 759d0fc9:server/product-session/channel-open.cjs (44-package alone cannot start bridge: ai-fast-routes.js:17 throws; run1 entity-only preserved)
+supplement2_not_in_package=server/product-session/channel-choice.cjs sha256=f483977e79eb0721239d0f9050dabe0a9b8b21223e78c74067b57fe72c67b5f5 source=git show 759d0fc9:server/product-session/channel-choice.cjs (channel-open.cjs:13 requires it; ai-fast-routes comment: production ships the two channel modules inside the bridge bundle - both absent from 44)

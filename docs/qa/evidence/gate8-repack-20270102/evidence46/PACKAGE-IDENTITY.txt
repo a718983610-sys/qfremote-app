@@ -1,0 +1,13 @@
+package=qfremote-assistbridge-gate8-46.tar.gz
+package_tar_sha256=7337809284230c7adf0a16e96fa9fe8bf8f6bf7a5c85fe864143ae355bf6c9f1
+package_tar_size=7854516
+sourceHead=759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+sourceBranch=candidate/gate8-m3-wiring-20270102
+components=46 (42 in-repo + 4 external-binary)
+previous44_tar_sha256=ad7f5d288e65b396c013d0a40b22cf5f9c42e4439aae77b42b37e6566641526e
+added_vs44=server/product-session/channel-open.cjs sha256=befc3e99c6053c0f8205a8ca355ac7b698ccc79e37541cde5d13de73a32ab238 size=1980 source=git show 759d0fc9:server/product-session/channel-open.cjs
+added_vs44_2=server/product-session/channel-choice.cjs sha256=f483977e79eb0721239d0f9050dabe0a9b8b21223e78c74067b57fe72c67b5f5 size=2589 source=git show 759d0fc9:server/product-session/channel-choice.cjs
+run_src=package/server/assistbridge/src/bridge.js (unpacked 46 entity only, no supplement, no package-external module)
+run_kernel_bin=package/kernel-bin/qfcore-{server,agent,controller,account} (unpacked entity)
+isolation=127.0.0.1:19451 UDP qfcore, 127.0.0.1:18105 TCP bridge, mock agent disclosed
+driver=http-driver.cjs sha256=a1d552c66ebbfe57a81cbd89fe1a6ff2dcb21b496fa8ebbfdf85df07e98a84eb (reused unchanged)

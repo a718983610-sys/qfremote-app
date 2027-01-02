@@ -1,0 +1,2 @@
+[bridge] listening on UDS /opt/qfcore-gate8-repack46-20270102/bridge-state/bridge.sock
+[bridge] listening on loopback 127.0.0.1:18105

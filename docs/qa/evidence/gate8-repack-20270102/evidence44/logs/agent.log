@@ -1,0 +1,14 @@
+qfcore-agent: identity: qfcore-agent 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-agent capabilities:
+platform=linux mock_mode=true
+feature.capture=mock-only
+feature.input=mock-only
+feature.audio=mock-only
+feature.clipboard=mock-only
+feature.privacy_lock=mock-only
+feature.file_service=native
+qfcore-agent desktop encoder: diff-rle backend=diff-rle degraded=true
+  h264-hardware: ENCODE: ENCODER_UNAVAILABLE: ffmpeg executable not found; no H.264 encoder process ran
+  h264-software: ENCODE: ENCODER_UNAVAILABLE: ffmpeg executable not found; no H.264 encoder process ran
+  diff-rle: ok
+qfcore-agent: hardware H.264 is not active (using diff-rle)

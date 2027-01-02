@@ -1,0 +1,29 @@
+== provisioning (isolated, fresh, CA:FALSE) ==
+issued token for account acct-1 session sess-gate8-repack-1798882287; signature is not a P0-01 qualification
+issue rc=0
+signature: not checked
+kid: gate8-repack-witness-1
+token_id: tok-gate8-repack-1798882287
+account: acct-1
+session: sess-gate8-repack-1798882287
+issued_at: 1798882287
+expires_at: 1798968687
+bind: dev-1 view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen
+P0-01: not closed by this tool
+issuer_pubkey=9580da242299fc2dd53738e549bb14c571299d752500a1115c8c055ee0a3b9d3
+server_cert_sha256=a9027bb44df48caffe476e07e9d3062e644572c72391e02ee55039f90a0da391
+account_public_key=06c399a2ced2656020dfdad86e627668a0f0d0244a8d46b0a983ca53396d3ab3
+kid=gate8-repack-witness-1 account=acct-1 device=dev-1
+total 48
+-rw------- 1 ubuntu ubuntu  103 Jan  2 09:30 account.key
+-rw------- 1 ubuntu ubuntu   65 Jan  2 09:30 account.pub
+-rw------- 1 ubuntu ubuntu   54 Jan  2 09:30 http-token.txt
+-rw------- 1 ubuntu ubuntu   32 Jan  2 09:30 issuer-seed.bin
+-rw------- 1 ubuntu ubuntu  696 Jan  2 09:31 provision.txt
+-rw------- 1 ubuntu ubuntu  545 Jan  2 09:30 server-cert.der
+-rw------- 1 ubuntu ubuntu  794 Jan  2 09:30 server-cert.pem
+-rw------- 1 ubuntu ubuntu  138 Jan  2 09:30 server-key.der
+-rw------- 1 ubuntu ubuntu  241 Jan  2 09:30 server-key.pem
+-rw------- 1 ubuntu ubuntu  266 Jan  2 09:30 server-state.txt
+drwxrwxr-x 3 ubuntu ubuntu 4096 Jan  2 09:30 share
+-rw------- 1 ubuntu ubuntu  471 Jan  2 09:31 token.txt

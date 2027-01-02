@@ -1,0 +1,5 @@
+{"event":"identity","name":"qfcore-server","version":"0.1.0-alpha","commit":"91d6e5c6134d543f1afba09f782e3782a46bc5c0","tree":"5250543b15cf90186b765b281217f5c6a56eadbd","rustc":"rustc-1.100.0-(0ef1bc386-2026-11-09)","cargo":"cargo-1.100.0-(3acc79c0c-2026-11-05)","protoc":"libprotoc-3.21.12","target":"x86_64-unknown-linux-gnu","profile":"release","features":"default","built":"2027-01-02T07:31:12Z"}
+{"event":"account_pubkey_pinned","kid":"gate8-repack-witness-1"}
+{"ts_ms":1798882221094,"event":"server_listening","detail":"127.0.0.1:19449"}
+{"event":"ready","listen":"127.0.0.1:19449"}
+{"ts_ms":1798882222122,"event":"device_registered","detail":"dev-1"}

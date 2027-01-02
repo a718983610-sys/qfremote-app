@@ -1,0 +1,9 @@
+7337809284230c7adf0a16e96fa9fe8bf8f6bf7a5c85fe864143ae355bf6c9f1  qfremote-assistbridge-gate8-46.tar.gz
+size: 7854516
+components: 46 (42 in-repo + 4 external-binary)
+sourceHead: 759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+addedVs44: 2
+added: server/product-session/channel-choice.cjs 2589 sha256=f483977e79eb0721239d0f9050dabe0a9b8b21223e78c74067b57fe72c67b5f5
+added: server/product-session/channel-open.cjs 1980 sha256=befc3e99c6053c0f8205a8ca355ac7b698ccc79e37541cde5d13de73a32ab238
+unchangedFrom44: 44
+twoPassIdentical: true

@@ -1,0 +1,8 @@
+ad7f5d288e65b396c013d0a40b22cf5f9c42e4439aae77b42b37e6566641526e  qfremote-assistbridge-gate8-44.tar.gz
+size: 7852777
+components: 44 (40 in-repo + 4 external-binary)
+sourceHead: 759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+changedVsPrevious: 3
+changed: server/assistbridge/src/bridge.js 239753->259109
+changed: server/assistbridge/src/mc-session.js 6991->7107
+changed: server/assistbridge/src/qfcore-channel.js 11904->13325
