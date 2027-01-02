@@ -609,7 +609,7 @@
     setDeskTools(!document.body.classList.contains('tools-open'));
   });
   deskLeave.addEventListener('click', () => {
-    if (document.body.classList.contains('desktop')) qfNav.go('home');
+    if (document.body.classList.contains('desktop')) qfNav.go('disconnect');
   });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && toast.classList.contains('show')) {

@@ -28,7 +28,7 @@ function block(start, end = '\n});') {
 const code = [
   ...['rememberDesktopWindow','desktopWindowAllowed','disposeDesktopWindow','stopDesktopWindow','openDesktopWindow','dockDesktopWindow',
     'desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent',
-    'broadcastViewState','layout','applyViewVisibility','attachShortcuts','activeKey','activeWc','showView',
+    'broadcastViewState','sessionInBackground','layout','applyViewVisibility','attachShortcuts','activeKey','activeWc','showView',
     'sendSessionBarState','setSessionState','openSession','closeSession','showGate','handleManualLogout','ticketResumeBeforeReconnect','openLockWindow',
     'handleForceLogoutSignal','gateTerminateSession','processAuthPage'].map(fn),
   block("trustedOn('qf-nav',"), block("trustedOn('qf-sessionbar-back',"),
@@ -99,7 +99,7 @@ function fixture() {
     path, __dirname:dirname, process:{platform:process.platform}, ipcTrust, socialViews:{},
     clampSizeToWorkArea:()=>({width:1000,height:700,workArea:{x:-1000,y:0,width:1000,height:700}}),
     windowBgColor:()=> '#101010', windowBackgroundMaterial:noop, currentTheme:()=> 'dark',
-    desktopToolbarReady:true, desktopFocus:null, sessionCtx:{mode:'desktop',name:'设备样例',nodeId:'not-disclosed',url:'fixture'},
+    desktopToolbarReady:true, desktopFocus:null, sessionCtx:{barId:1,mode:'desktop',name:'设备样例',nodeId:'not-disclosed',url:'fixture'},
     view:view('console'), devicesView:view('devices'), toolbarView:view('toolbar'), gateView:view('gate'),
     homeView:null, extBarView:null, browsingExt:false, gateDecision:null, appQuitting:false, lockWin:null, forceWin:null,
     activeWc:()=>null, sessionRelayOrigin:'fixture', openSessionSeq:1, createDevicesView:noop,
@@ -135,7 +135,7 @@ async function run() {
   check('single page and local bar moved',w.contentView.children[0]===page && w.contentView.children[1]===bar && !owner.contentView.children.includes(page));
   check('device list restored in main',viewMgr.state().active==='devices' && s.devicesView.visible && s.desktopChromeState()===null);
   check('same session, no navigation, one visible bar',wc.session===original && !events.length && bar.visible && page.visible && page.rect.y===40 && page.rect.height===500);
-  check('display state only',Object.keys(bar.webContents.messages.at(-1)[1]).sort().join(',')==='detached,fullScreen,maximized,mode,state,title');
+  check('display state only',Object.keys(bar.webContents.messages.at(-1)[1]).sort().join(',')==='background,barId,detached,fullScreen,maximized,mode,state,title' && bar.webContents.messages.at(-1)[1].barId === 1 && bar.webContents.messages.at(-1)[1].background === false);
   check('relocated sender in live tree',ipcTrust.findHostWindow(bar.webContents,[owner,w])===w);
   w.bounds.width=1366;w.bounds.height=768;w.emit('resize');owner.bounds.width=801;s.layout();s.applyViewVisibility();
   check('resize scopes isolated',page.rect.width===1366&&page.rect.height===728&&s.devicesView.rect.width===801&&page.visible);
@@ -166,7 +166,7 @@ async function run() {
     const f=fixture();act(f);f.pop();check('deny-'+name,!f.host.active()&&f.hosts.length===1&&!f.events.length);
   }
   for(const [name,act] of Object.entries({
-    'bar disconnect':f=>f.handlers['qf-sessionbar-back']({sender:f.bar.webContents}),
+    'bar disconnect':f=>f.handlers['qf-sessionbar-back']({sender:f.bar.webContents},'close',1),
     'unexpected close':f=>f.hosts[1].destroy(), 'bar process gone':f=>f.bar.webContents.emit('render-process-gone'),
     'page process gone':f=>f.page.webContents.emit('render-process-gone'),'bar navigation':f=>f.bar.webContents.emit('did-start-loading'),
     'gate':f=>f.s.showGate({allow:false},true), 'lock dialog':f=>f.s.openLockWindow(),

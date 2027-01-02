@@ -427,6 +427,7 @@ function scheduleCookieFlush() {
 // A POST can replace the cookie before the SPA renders the new user. Retire
 // the old callbacks at request start, including a new login by the same user.
 function beginConsoleLogin() {
+  if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
   if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
   accountGeneration++;
   lastLoginPostAt = Date.now();
@@ -452,7 +453,8 @@ function observeConsoleAccount(user) {
     gateForced = false;
     devicesLanded = false;
     if (typeof clearAccountPresentation === 'function') clearAccountPresentation();
-    if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
+    if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
+    else if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
   }
   activeConsoleUser = id || activeConsoleUser || '';
   resetAdminStatus();
@@ -536,7 +538,7 @@ function handleManualLogout() {
   if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
   }
   // r12②：登出只清不读——发 qf-devices-clear（清模型、清计数、藏报错态，
   // 废止在途 load），不再发 qf-devices-reset：reset 会跑 load()，登出时
@@ -1159,13 +1161,18 @@ function broadcastViewState() {
 let failStreak = 0;
 let watchdog = null;
 
+function sessionInBackground() {
+  return !!sessionCtx && !gateDecision && !desktopWindow.active() && (browsingExt || activeKey() !== 'session');
+}
+
 function layout() {
   if (!win || !view || !toolbarView) return;
   const { width, height } = win.getContentBounds();
   const desktop = desktopChromeActive();
   const top = desktop ? (desktopFocus ? DESKTOP_FOCUS_HEIGHT : DESKTOP_CHROME_HEIGHT) : TOOLBAR_HEIGHT;
   toolbarView.setBounds({ x: 0, y: 0, width, height: top });
-  const rect = { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) };
+  const contentY = TOOLBAR_HEIGHT + (sessionInBackground() ? SESSION_BAR_HEIGHT : 0);
+  const rect = { x: 0, y: contentY, width, height: Math.max(0, height - contentY) };
   view.setBounds(rect);
   for (const k of Object.keys(socialViews)) {
     if (socialViews[k]) { try { socialViews[k].setBounds(rect); } catch (e) { /* ignore */ } }
@@ -1173,7 +1180,7 @@ function layout() {
   // 首页视图：壳内网页模式下让出顶部返回栏的高度，其余时候占满内容区
   if (homeView) {
     const hr = browsingExt
-      ? { x: 0, y: TOOLBAR_HEIGHT + EXT_BAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT - EXT_BAR_HEIGHT) }
+      ? { x: 0, y: contentY + EXT_BAR_HEIGHT, width, height: Math.max(0, height - contentY - EXT_BAR_HEIGHT) }
       : rect;
     try { homeView.setBounds(hr); } catch (e) { /* ignore */ }
   }
@@ -1187,7 +1194,7 @@ function layout() {
     try { sessionView.setBounds(sr); } catch (e) { /* ignore */ }
   }
   if (extBarView) {
-    try { extBarView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
+    try { extBarView.setBounds({ x: 0, y: contentY, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
   }
   if (gateView) { try { gateView.setBounds(rect); } catch (e) { /* ignore */ } }
 }
@@ -1206,7 +1213,12 @@ function applyViewVisibility() {
   if (homeView) { try { homeView.setVisible(browsingExt || (!showGate && k === 'home')); } catch (e) { /* ignore */ } }
   if (devicesView) { try { devicesView.setVisible(!browsingExt && !showGate && k === 'devices'); } catch (e) { /* ignore */ } }
   if (sessionView && !desktopWindow.active()) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
-  if (sessionBarView && !desktopWindow.active()) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session' && !desktopChromeActive()); } catch (e) { /* ignore */ } }
+  if (sessionBarView && !desktopWindow.active()) {
+    const foreground = !browsingExt && !showGate && k === 'session' && !desktopChromeActive();
+    const visible = !!sessionCtx && (foreground || sessionInBackground());
+    try { sessionBarView.setVisible(visible); } catch (_) {}
+    if (visible) sendSessionBarState();
+  }
   if (extBarView) { try { extBarView.setVisible(browsingExt); } catch (e) { /* ignore */ } }
   if (gateView) { try { gateView.setVisible(showGate); } catch (e) { /* ignore */ } }
   // 许可或外部页面可遮盖会话而不改变 activeKey；同步恢复/清除桌面标题及几何。
@@ -3043,6 +3055,7 @@ function createSessionView() {
   wc.on('did-start-loading', () => { if (sessionCtx) setSessionState('connecting'); });
   wc.on('render-process-gone', () => { if (sessionCtx) setSessionState('lost'); });
   wc.on('did-finish-load', () => {
+    if (sessionView !== v || !sessionCtx || wc.getURL() === 'about:blank') return;
     viewMgr.markLoaded('session');
     // 载入完成不是远控已连：桌面保持 connecting 等严格探针 ok，
     // 非桌面只报中性 loaded，offline 页报 lost（session-state.js）。
@@ -3059,7 +3072,9 @@ function createSessionView() {
   });
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
-    if (sessionCtx) setSessionState('failed');
+    if (sessionView !== v || !sessionCtx || (validatedURL && validatedURL !== wc.getURL() &&
+        validatedURL !== sessionCtx.url)) return;
+    setSessionState('failed');
     viewMgr.markUnloaded('session');
     // W-21：会话视图整页失败时载入本地断线友好页（带「立即重试」，
     // 顶栏仍可点返回回设备列表），不再留空白死页。
@@ -3080,6 +3095,7 @@ function createSessionView() {
 function sendSessionBarState() {
   if (!sessionBarView || sessionBarView.webContents.isDestroyed() || !sessionCtx) return;
   sessionBarView.webContents.send('qf-sessionbar-state', {
+    background: sessionInBackground(), barId: sessionCtx.barId,
     title: sessionCtx.name || '远程会话',
     mode: sessionCtx.modeLabel || '',
     state: sessionCtx.state || 'connecting'
@@ -3104,14 +3120,18 @@ function stopSessionStatePoll() {
 }
 function startSessionStatePoll(ctx) {
   stopSessionStatePoll();
-  sessionStateTimer = setInterval(async () => {
+  let checking = false;
+  const timer = sessionStateTimer = setInterval(async () => {
+    if (timer !== sessionStateTimer || checking) return;
     if (!ctx || sessionCtx !== ctx || !sessionView || sessionView.webContents.isDestroyed()) {
       if (sessionCtx !== ctx) stopSessionStatePoll();
       return;
     }
+    checking = true;
     let probe = null;
     try { probe = await sessionView.webContents.executeJavaScript(SESSION_DETECT_JS, true); } catch (e) { probe = null; }
-    if (sessionCtx !== ctx) return; // 异步期间会话已换/已关，旧拍作废
+    checking = false;
+    if (timer !== sessionStateTimer || sessionCtx !== ctx) return; // 异步期间会话已换/已关，旧拍作废
     const next = sessionStateMod.nextSessionState({
       mode: ctx.mode, current: ctx.state,
       detect: probe && probe.state, pageNodeId: probe && probe.nodeId,
@@ -3123,9 +3143,24 @@ function startSessionStatePoll(ctx) {
   }, 2000);
   if (sessionStateTimer.unref) sessionStateTimer.unref();
 }
+let sessionBarId = 0;
+function bringSessionForward() {
+  if (!sessionCtx || sessionCtx.accountGeneration !== accountGeneration || !viewMgr.state().loggedIn ||
+      accountLogout || settings.auth?.manualLogout || gateDecision || !sessionView ||
+      sessionView.webContents.isDestroyed() || !win || win.isDestroyed()) return false;
+  if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  viewMgr.switchTo('session');
+  applyViewVisibility();
+  layout();
+  broadcastViewState();
+  if (!win.isVisible()) win.show();
+  win.focus();
+  sessionView.webContents.focus();
+  return true;
+}
 function ensureSessionBarView(title, modeLabel) {
   if (sessionBarView && !sessionBarView.webContents.isDestroyed()) {
-    sessionBarView.webContents.send('qf-sessionbar-state', { title, mode: modeLabel, state: sessionCtx && sessionCtx.state ? sessionCtx.state : 'connecting' });
+    sendSessionBarState();
     return sessionBarView;
   }
   if (!win || win.isDestroyed()) return null;
@@ -3163,6 +3198,9 @@ async function openSession(nodeId, name, mode) {
   }
   const generation = accountGeneration;
   const seq = ++openSessionSeq;
+  if (!viewMgr.state().loggedIn || accountLogout || settings.auth?.manualLogout || gateDecision) return;
+  if (sessionCtx?.nodeId === devicesMod.bareNodeId(nodeId) && sessionCtx.mode === mode &&
+      !['failed','lost'].includes(sessionCtx.state) && !watchdog?.getAttemptInfo().stopped && bringSessionForward()) return;
   let base = null;
   try {
     const sel = await sessionWiring.resolveSessionBase();
@@ -3178,7 +3216,7 @@ async function openSession(nodeId, name, mode) {
       return;
     }
     base = sel.baseUrl;
-    try { sessionRelayOrigin = new URL(base).origin; } catch (e) { sessionRelayOrigin = ''; }
+
   } catch (e) {
     bootLog('openSession.relay-throw', e && e.message || String(e));
     return;
@@ -3186,8 +3224,10 @@ async function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  if (sessionCtx) closeSession({stay:true});
+  try { sessionRelayOrigin = new URL(base).origin; } catch (_) { sessionRelayOrigin = ''; }
   if (typeof watchdog !== 'undefined') watchdog?.reset();
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting', connectingSince: Date.now(), badStreak: 0 };
+  sessionCtx = { barId:++sessionBarId, accountGeneration, nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting', connectingSince: Date.now(), badStreak: 0 };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
   // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。
@@ -3207,7 +3247,12 @@ async function openSession(nodeId, name, mode) {
   layout();
   broadcastViewState();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL(url); } catch (e) { /* ignore */ }
+    const opening = sessionCtx;
+    try {
+      Promise.resolve(sessionView.webContents.loadURL(url)).catch(() => {
+        if (sessionCtx === opening && opening.state === 'connecting') setSessionState('failed');
+      });
+    } catch (_) { if (sessionCtx === opening) setSessionState('failed'); }
   }
   if (!win.isVisible()) win.show();
   win.focus();
@@ -3231,7 +3276,7 @@ function closeSession({ stay = false } = {}) {
   sessionCtx = null;
   if (detached) disposeDesktopWindow();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); } catch (e) { /* ignore */ }
   }
   viewMgr.markUnloaded('session');
   if (stay || !win || win.isDestroyed()) return;
@@ -3287,9 +3332,22 @@ trustedOn('qf-devices-open', (event, payload) => {
   if (!payload || !payload.nodeId) return;
   openSession(payload.nodeId, payload.name, payload.mode);
 });
-trustedOn('qf-sessionbar-back', (event) => {
-  if (sessionBarView && event.sender === sessionBarView.webContents && sessionCtx &&
-      (desktopWindow.active() || activeKey() === 'session')) closeSession();
+trustedOn('qf-sessionbar-back', (event, action, barId) => {
+  if (!sessionBarView || event.sender !== sessionBarView.webContents || !sessionCtx ||
+      !Number.isSafeInteger(barId) || barId !== sessionCtx.barId) return;
+  const background = sessionInBackground();
+  if (action === 'resume' && background) {
+    openSessionSeq++;
+    bringSessionForward();
+  } else if (action === 'close') {
+    closeSession({stay:background});
+    if (background) {
+      if (activeKey() === 'session') viewMgr.switchTo('devices');
+      applyViewVisibility();
+      layout();
+      broadcastViewState();
+    }
+  }
 });
 trustedOn('qf-sessionbar-window', (event, action) => desktopWindow.command(event.sender, action));
 
@@ -3509,11 +3567,11 @@ trustedOn('qf-nav', (event, action) => {
     case 'refresh': wc.reload(); break;
     // 主页 = 回设备列表（控制台视图）：在别的视图时只切回、状态在位；
     // 已在控制台时保持原口径，重新加载控制台首页。
-    case 'home':
-      // 主页＝回设备列表（2.3.2 收编）：会话中先断开回列表；已登录落
-      // 新版设备页；未登录维持控制台原口径（登录引导面在控制台视图）。
+    case 'disconnect':
       if (activeKey() === 'session') closeSession();
-      else if (viewMgr.state().loggedIn) showView('devices');
+      break;
+    case 'home':
+      if (viewMgr.state().loggedIn) showView('devices');
       else if (activeKey() !== 'console') showView('console');
       else view.webContents.loadURL(CONSOLE_URL);
       break;
