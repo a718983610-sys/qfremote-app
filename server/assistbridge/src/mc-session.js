@@ -19,6 +19,7 @@
 const fs = require('fs');
 const https = require('https');
 const wsmod = require('./ws-client');
+const { assertLegacyAllowed } = require('./qfcore-channel');
 
 const BASE = 'https://127.0.0.1:8443';
 const ORIGIN = 'https://127.0.0.1:8443';
@@ -71,6 +72,7 @@ function collectCookies(setCookieHeaders) {
 function jarToHeader(jar) { return Array.from(jar.entries()).map(([k, v]) => k + '=' + v).join('; '); }
 
 async function login(user, pass, opts = {}) {
+    assertLegacyAllowed();
     const form = 'action=login&username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass) + '&urlargs=';
     const res = await httpReq('POST', '/login', {
         body: form,
@@ -87,11 +89,13 @@ async function login(user, pass, opts = {}) {
 }
 
 async function connectControl(cookieHeader, wsOpts = {}) {
+    assertLegacyAllowed();
     const { base, ...rest } = wsOpts;
     return wsmod.connect((base || BASE) + '/control.ashx', { 'Cookie': cookieHeader, 'Origin': ORIGIN, 'User-Agent': 'qf-assistbridge/1.0' }, rest);
 }
 
 async function connectRelay(cookieHeader, nodeid, tunnelid, authCookie, wsOpts = {}) {
+    assertLegacyAllowed();
     const { base, ...rest } = wsOpts;
     const qs = '?browser=1&p=2&nodeid=' + encodeURIComponent(nodeid) + '&id=' + tunnelid + (authCookie ? ('&auth=' + authCookie) : '');
     return wsmod.connect((base || BASE) + '/meshrelay.ashx' + qs, { 'Cookie': cookieHeader, 'Origin': ORIGIN, 'User-Agent': 'qf-assistbridge/1.0' }, rest);

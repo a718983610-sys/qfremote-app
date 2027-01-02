@@ -81,6 +81,16 @@ const DEFAULTS = {
     // with no grace (ai-fast-routes). 10s covers a short publisher restart,
     // startup race and the measured 174-frame good lane without fail-open.
     fastAuthorityGraceMs: 10 * 1000,
+    // Gate-8 candidate: transport selection. Default 'legacy' keeps
+    // production behaviour; 'qfcore' requires the fields below and
+    // refuses every legacy relay dial (see qfcore-channel.js).
+    transport: 'legacy',
+    qfcoreServer: '127.0.0.1:19443',
+    qfcoreControllerBin: '',
+    qfcoreProvisionFile: '',
+    qfcoreServerCertDer: '',
+    qfcoreAllowTestKeys: false,     // isolation only; never production
+    qfcoreAccount: '',
     configVersion: 1,               // 配置版本；兼容关系见 loadConfig()
 };
 
