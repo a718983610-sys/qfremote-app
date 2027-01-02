@@ -38,12 +38,12 @@ jobs:
           # Electron and signed release receipts run in their platform or candidate jobs.
           for suite in windows/test/*-test.js; do
             case "$suite" in
-              */autologin-page-test.js|*/watchdog-test.js|*/release-gate-test.js) continue ;;
+              */autologin-page-test.js|*/watchdog-test.js|*/watchdog-session-test.js|*/background-bar-test.js|*/window-recovery-test.js|*/release-gate-test.js) continue ;;
             esac
             echo "Running $suite"
             QFTEST_OUT="$RUNNER_TEMP/$(basename "$suite").json" timeout 90s node "$suite"
           done
-          node --test windows/test/auto-launch.test.cjs windows/test/watchdog-recovery-boundary.test.cjs windows/test/background-session.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs windows/test/lea-auto-bind.test.cjs
+          node --test windows/test/auto-launch.test.cjs windows/test/watchdog-recovery-boundary.test.cjs windows/test/background-session.test.cjs windows/test/window-retirement.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs windows/test/lea-auto-bind.test.cjs
       - run: node --test windows/test/remaining.test.cjs
       - run: node server/ext/lea/test/test-lea.js
       - run: node --test server/ext/lea/test/*.test.cjs
@@ -54,3 +54,29 @@ jobs:
       - run: node --test server/webapp/tests/spa-login-browser.cjs server/webapp/tests/windows-panel.test.cjs
       - run: npm run test:e2e
         working-directory: server/webapp/tests
+
+  desktop-shell:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Electron 45 runtime against its published checksum
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=electron-v45.0.0-linux-x64.zip
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --retry 2 \
+            -o "$archive" "https://github.com/electron/electron/releases/download/v45.0.0/$archive"
+          echo "22f6a10bd3f7fef987ddbb379d3375ce664ad0c98a9a50f80c89f1718a0c3e3a  $archive" | sha256sum -c -
+          unzip -q "$archive" -d electron-fixture
+      - name: Check session controls and crash recovery with isolated fixtures
+        working-directory: windows
+        run: |
+          ulimit -c 0
+          for suite in autologin-page watchdog watchdog-session background-bar window-recovery; do
+            echo "Electron fixture $suite"
+            QFTEST_OUT="$RUNNER_TEMP/$suite.json" timeout 90s xvfb-run -a \
+              "$RUNNER_TEMP/electron-fixture/electron" --disable-gpu \
+              --user-data-dir="$RUNNER_TEMP/isolated-$suite" "test/$suite-test.js"
+          done
