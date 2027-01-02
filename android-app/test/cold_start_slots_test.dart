@@ -240,7 +240,7 @@ void main() {
             'qf_session_snapshot',
           ]),
           reason: '置闸存量开机必须清凭据＋会话快照（删除调用实证）');
-      expect(stored, isEmpty, reason: '清完后 secure storage 应无残留');
+      expect(stored.keys.toSet(), {'qf_manual_logout'}, reason: '清完仅留退出标记');
       _expectLoggedOutComposition();
       await _tearDownTree(tester);
     });
