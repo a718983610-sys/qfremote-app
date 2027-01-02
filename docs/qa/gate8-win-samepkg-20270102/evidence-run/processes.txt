@@ -1,0 +1,10 @@
+root        2728  0.0  0.0   4764   792 ?        Ss   05:25   0:00 bash /home/hatch/workspace/qfremote/watcher-diagnostics/d2-supervisor/d2-supervisor.sh
+root        2759  0.0  0.1  28828 12468 ?        S    05:25   0:07 python3 -u -X faulthandler /home/hatch/workspace/qfremote/repo-app/ops/assistant-api/watcher.py
+root        2781  0.1  0.0   4896  1244 ?        Ss   05:25   0:19 bash /home/hatch/workspace/qfremote/watcher-diagnostics/d3-monitor/d3-monitor.sh 2759
+root        2782  0.1  0.0   4896  1268 ?        Ss   05:25   0:19 bash /home/hatch/workspace/qfremote/watcher-diagnostics/d3-monitor/d3-monitor.sh 2728
+root        2806  0.0  0.0  12152  2036 ?        S    05:25   0:02 ssh -i /home/hatch/workspace/cloudphone/node-eng/keys/LightsailDefaultKey-ap-northeast-1.pem -o ProxyCommand=python3 /home/hatch/workspace/cloudphone/ssh_proxy_connect.py %h %p -o StrictHostKeyChecking=accept-new -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -N -L 18080:127.0.0.1:8080 ubuntu@app.qfremote.top
+root        2815  0.0  0.0  90976  6264 ?        Sl   05:25   0:02 python3 /home/hatch/workspace/cloudphone/ssh_proxy_connect.py app.qfremote.top 22
+root      284735  0.0  0.0   4340  3448 ?        S    10:07   0:00 /bin/bash --norc --noprofile -c umask 0007; bash ~/workspace/qfremote/gate8-win-samepkg-20270102/run-wine-samepkg.sh; echo "SCRIPT_RC=$?"
+root      284736  0.0  0.0   4472  3580 ?        S    10:07   0:00 bash /home/hatch/workspace/qfremote/gate8-win-samepkg-20270102/run-wine-samepkg.sh
+root      285862  0.0  0.1  90832 12692 ?        Sl   10:08   0:00 python3 /home/hatch/workspace/cloudphone/ssh_proxy_connect.py app.qfremote.top 22
+root      285908  0.0  0.0  11764  4848 ?        Ss   10:08   0:00 ssh: /home/hatch/.ssh/cm-ubuntu@app.qfremote.top:22 [mux]

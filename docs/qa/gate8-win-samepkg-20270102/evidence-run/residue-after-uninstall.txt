@@ -1,0 +1,2 @@
+install dir exists: no
+/home/hatch/workspace/qfremote/gate8-win-samepkg-20270102/wineprefix/drive_c/users/root/Desktop/QFRemote.desktop

@@ -1,0 +1,34 @@
+--- sample 1 10:09:12
+--- sample 2 10:09:14
+ESTAB 0      0      [fd8b:4f84:7d32:99::2]:34493 [fd8b:4f84:7d32:99::1]:3128 users:(("wineserver64",pid=286506,fd=402))
+ESTAB 0      0      [fd8b:4f84:7d32:99::2]:34567 [fd8b:4f84:7d32:99::1]:3128 users:(("wineserver64",pid=286506,fd=403))
+--- sample 3 10:09:16
+ESTAB 0      0      [fd8b:4f84:7d32:99::2]:34493 [fd8b:4f84:7d32:99::1]:3128 users:(("wineserver64",pid=286506,fd=402),("CrBrowserMain",pid=286504,fd=184))
+ESTAB 0      0      [fd8b:4f84:7d32:99::2]:34567 [fd8b:4f84:7d32:99::1]:3128 users:(("wineserver64",pid=286506,fd=403),("CrBrowserMain",pid=286504,fd=179))
+--- sample 4 10:09:18
+--- sample 5 10:09:20
+--- sample 6 10:09:22
+--- sample 7 10:09:24
+--- sample 8 10:09:26
+--- sample 9 10:09:28
+--- sample 10 10:09:30
+--- sample 11 10:09:32
+--- sample 12 10:09:34
+--- sample 13 10:09:36
+--- sample 14 10:09:38
+--- sample 15 10:09:40
+--- sample 16 10:09:42
+--- sample 17 10:09:44
+--- sample 18 10:09:46
+--- sample 19 10:09:48
+--- sample 20 10:09:51
+--- sample 21 10:09:53
+--- sample 22 10:09:55
+--- sample 23 10:09:57
+--- sample 24 10:09:59
+--- sample 25 10:10:01
+--- sample 26 10:10:03
+--- sample 27 10:10:05
+--- sample 28 10:10:07
+--- sample 29 10:10:09
+--- sample 30 10:10:11

@@ -1,0 +1,263 @@
+290985 10:12:49.476963 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290985 10:12:49.477211 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290985 10:12:49.484229 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290985 10:12:49.484401 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290986 10:12:49.500056 +++ exited with 0 +++
+290985 10:12:49.500181 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=290986, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+290985 10:12:49.500458 connect(5, {sa_family=AF_UNIX, sun_path="socket"}, 9) = 0
+290988 10:12:49.600629 +++ exited with 0 +++
+290989 10:12:49.605216 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290989 10:12:49.605408 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290989 10:12:49.893075 connect(5, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290989 10:12:49.893297 connect(5, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290989 10:12:49.894578 connect(5, {sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("127.0.1.1")}, 16) = 0
+290989 10:12:49.894746 connect(5, {sa_family=AF_INET6, sin6_port=htons(0), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "::1", &sin6_addr), sin6_scope_id=0}, 28) = 0
+290990 10:12:49.925035 +++ exited with 0 +++
+290989 10:12:49.925149 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=290990, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+290991 10:12:49.929776 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290991 10:12:49.929928 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291012 10:12:49.981386 +++ exited with 0 +++
+290989 10:12:49.981479 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291012, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291013 10:12:49.986050 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291013 10:12:49.986216 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291021 10:12:50.556240 +++ exited with 0 +++
+291013 10:12:50.556350 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291021, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291022 10:12:50.560407 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291022 10:12:50.560538 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291029 10:12:50.872131 connect(26, {sa_family=AF_UNIX, sun_path="/run/dbus/system_bus_socket"}, 29) = 0
+291030 10:12:50.911248 +++ exited with 0 +++
+291013 10:12:50.911324 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291030, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291031 10:12:50.915377 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291031 10:12:50.915504 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291046 10:12:51.392311 +++ exited with 1 +++
+291031 10:12:51.392422 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291046, si_uid=0, si_status=1, si_utime=0, si_stime=0} ---
+291048 10:12:51.518727 +++ exited with 0 +++
+291013 10:12:51.518831 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291048, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291049 10:12:51.523848 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291049 10:12:51.524021 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291088 10:12:53.352059 +++ exited with 0 +++
+290991 10:12:53.352189 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291088, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291089 10:12:53.356663 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291089 10:12:53.356809 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291121 10:12:54.559227 +++ exited with 0 +++
+291013 10:12:54.559344 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291121, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291122 10:12:54.565493 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291122 10:12:54.567467 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291089 10:12:55.590583 connect(8, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291089 10:12:55.874368 connect(10, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291151 10:12:55.944644 connect(13, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291174 10:12:56.346051 +++ exited with 0 +++
+291024 10:12:56.346145 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291174, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291175 10:12:56.351445 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291175 10:12:56.351674 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291173 10:12:56.656766 +++ exited with 0 +++
+290991 10:12:56.685994 connect(9, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+290989 10:12:56.969604 +++ exited with 0 +++
+290991 10:12:57.417632 +++ exited with 0 +++
+290985 10:12:57.764947 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=290988, si_uid=0, si_status=0, si_utime=0, si_stime=0} ---
+291172 10:12:58.436549 +++ exited with 0 +++
+291151 10:12:58.437445 +++ exited with 0 +++
+291089 10:12:58.447089 +++ exited with 0 +++
+291185 10:12:58.458431 +++ exited with 0 +++
+291237 10:12:59.778226 +++ exited with 0 +++
+290985 10:12:59.778359 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291237, si_uid=0, si_status=0, si_utime=0, si_stime=1 /* 0.01 s */} ---
+291238 10:12:59.784003 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291238 10:12:59.784213 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291238 10:13:01.544884 connect(8, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291024 10:13:01.647490 +++ exited with 0 +++
+291180 10:13:01.651655 +++ exited with 0 +++
+291238 10:13:01.770427 connect(9, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291277 10:13:01.847980 connect(12, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+290985 10:13:02.177936 connect(13, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+290985 10:13:02.378418 connect(45, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291186 10:13:07.166976 +++ exited with 0 +++
+291469 10:13:10.782071 +++ exited with 0 +++
+291474 10:13:11.340701 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+290985 10:13:11.397908 connect(141, {sa_family=AF_UNIX, sun_path="/tmp/pulse-PKdhtXMmr18n/native"}, 110) = -1 ENOENT (No such file or directory)
+291481 10:13:11.398081 +++ exited with 0 +++
+290985 10:13:11.398125 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291481, si_uid=0, si_status=0, si_utime=0, si_stime=2 /* 0.02 s */} ---
+290985 10:13:11.398299 connect(136, {sa_family=AF_UNIX, sun_path="/var/run/pulse/native"}, 110) = -1 ENOENT (No such file or directory)
+291482 10:13:11.420550 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291482 10:13:11.420756 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291494 10:13:11.719805 connect(154, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291494 10:13:11.723905 connect(154, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291494 10:13:11.725566 connect(159, {sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("198.19.0.1")}, 16) = -1 EPERM (Operation not permitted)
+291494 10:13:11.725901 connect(159, {sa_family=AF_INET6, sin6_port=htons(0), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "fd8b:4f84:7d32:99::1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EPERM (Operation not permitted)
+291492 10:13:11.728044 connect(154, {sa_family=AF_INET, sin_port=htons(0), sin_addr=inet_addr("198.19.0.1")}, 16) = -1 EPERM (Operation not permitted)
+291492 10:13:11.728540 connect(154, {sa_family=AF_INET6, sin6_port=htons(0), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "fd8b:4f84:7d32:99::1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EPERM (Operation not permitted)
+290987 10:13:11.788865 connect(369, {sa_family=AF_INET6, sin6_port=htons(3128), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "fd8b:4f84:7d32:99::1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+290985 10:13:11.795933 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+290987 10:13:11.811793 connect(371, {sa_family=AF_INET6, sin6_port=htons(3128), sin6_flowinfo=htonl(0), inet_pton(AF_INET6, "fd8b:4f84:7d32:99::1", &sin6_addr), sin6_scope_id=0}, 28) = -1 EINPROGRESS (Operation now in progress)
+290985 10:13:11.813192 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+290985 10:13:11.857054 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+290985 10:13:11.918041 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291515 10:13:12.242221 +++ exited with 0 +++
+291307 10:13:12.242655 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291515, si_uid=0, si_status=0, si_utime=0, si_stime=3 /* 0.03 s */} ---
+291523 10:13:12.265571 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291523 10:13:12.265922 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290985 10:13:12.657160 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291567 10:13:14.386500 +++ exited with 0 +++
+290985 10:13:14.386596 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=291567, si_uid=0, si_status=0, si_utime=0, si_stime=4 /* 0.04 s */} ---
+291568 10:13:14.442513 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+291568 10:13:14.443109 connect(3, {sa_family=AF_UNIX, sun_path="/var/run/nscd/socket"}, 110) = -1 EPERM (Operation not permitted)
+290985 10:13:16.667338 --- SIGTRAP {si_signo=SIGTRAP, si_code=SI_KERNEL, si_addr=NULL} ---
+291300 10:13:16.674322 +++ exited with 0 +++
+291301 10:13:16.674581 +++ exited with 0 +++
+291302 10:13:16.674868 +++ exited with 0 +++
+291303 10:13:16.675211 +++ exited with 0 +++
+291304 10:13:16.675962 +++ exited with 0 +++
+291305 10:13:16.676012 +++ exited with 0 +++
+291306 10:13:16.676500 +++ exited with 0 +++
+291307 10:13:16.676845 +++ exited with 0 +++
+291308 10:13:16.677055 +++ exited with 0 +++
+291309 10:13:16.677415 +++ exited with 0 +++
+291466 10:13:16.677804 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291465 10:13:16.677899 +++ exited with 0 +++
+291467 10:13:16.678117 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291466 10:13:16.678389 +++ exited with 0 +++
+291468 10:13:16.678558 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291467 10:13:16.678568 +++ exited with 0 +++
+291468 10:13:16.678978 +++ exited with 0 +++
+291471 10:13:16.679294 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291472 10:13:16.679860 +++ exited with 0 +++
+291470 10:13:16.680037 +++ exited with 0 +++
+291471 10:13:16.680132 +++ exited with 0 +++
+291473 10:13:16.680517 +++ exited with 0 +++
+291474 10:13:16.680768 +++ exited with 0 +++
+291475 10:13:16.680907 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291475 10:13:16.681346 +++ exited with 0 +++
+291476 10:13:16.681770 +++ exited with 0 +++
+291477 10:13:16.682394 +++ exited with 0 +++
+291478 10:13:16.682971 +++ exited with 0 +++
+291479 10:13:16.683180 +++ exited with 0 +++
+291480 10:13:16.683418 +++ exited with 0 +++
+291483 10:13:16.683598 +++ exited with 0 +++
+291484 10:13:16.683869 +++ exited with 0 +++
+291492 10:13:16.683994 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291486 10:13:16.684071 +++ exited with 0 +++
+291493 10:13:16.684182 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291492 10:13:16.684302 +++ exited with 0 +++
+291494 10:13:16.684393 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291493 10:13:16.684486 +++ exited with 0 +++
+291495 10:13:16.684614 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291494 10:13:16.684741 +++ exited with 0 +++
+291495 10:13:16.684952 +++ exited with 0 +++
+291533 10:13:16.686055 +++ exited with 0 +++
+291538 10:13:16.686235 +++ exited with 0 +++
+291539 10:13:16.686434 +++ exited with 0 +++
+291540 10:13:16.686649 +++ exited with 0 +++
+291541 10:13:16.686864 +++ exited with 0 +++
+291542 10:13:16.687306 +++ exited with 0 +++
+291532 10:13:16.687475 +++ exited with 0 +++
+291544 10:13:16.687499 +++ exited with 0 +++
+291545 10:13:16.687665 +++ exited with 0 +++
+291575 10:13:16.687895 +++ exited with 0 +++
+290985 10:13:16.753383 +++ exited with 3 +++
+291523 10:13:16.755239 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291543 10:13:16.765324 +++ exited with 0 +++
+291485 10:13:16.766064 +++ exited with 0 +++
+291523 10:13:16.777723 +++ exited with 0 +++
+291482 10:13:17.513845 connect(11, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291482 10:13:18.826471 connect(18, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291568 10:13:18.962823 connect(11, {sa_family=AF_UNIX, sun_path=@"/tmp/.X11-unix/X99"}, 21) = 0
+291546 10:13:20.171775 +++ exited with 0 +++
+291681 10:13:20.190233 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291682 10:13:20.190487 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291675 10:13:20.190886 +++ exited with 0 +++
+291680 10:13:20.190995 +++ exited with 0 +++
+291677 10:13:20.191068 +++ exited with 0 +++
+291681 10:13:20.191111 +++ exited with 0 +++
+291679 10:13:20.191119 +++ exited with 0 +++
+291678 10:13:20.191128 +++ exited with 0 +++
+291676 10:13:20.191170 +++ exited with 0 +++
+291682 10:13:20.191193 +++ exited with 0 +++
+291683 10:13:20.191386 +++ exited with 0 +++
+291689 10:13:20.191741 +++ exited with 0 +++
+291694 10:13:20.191888 +++ exited with 0 +++
+291568 10:13:20.242456 +++ exited with 0 +++
+291716 10:13:21.650539 +++ exited with 0 +++
+291624 10:13:21.650645 +++ exited with 0 +++
+291717 10:13:21.650663 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291736 10:13:21.651112 +++ exited with 0 +++
+291717 10:13:21.651140 +++ exited with 0 +++
+291737 10:13:21.651401 +++ exited with 0 +++
+291738 10:13:21.651551 +++ exited with 0 +++
+291739 10:13:21.651785 +++ exited with 0 +++
+291741 10:13:21.651857 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291740 10:13:21.651919 +++ exited with 0 +++
+291741 10:13:21.652238 +++ exited with 0 +++
+291742 10:13:21.652381 +++ exited with 0 +++
+291667 10:13:21.652431 +++ exited with 0 +++
+291663 10:13:21.652453 +++ exited with 0 +++
+291671 10:13:21.652472 +++ exited with 0 +++
+291673 10:13:21.652495 +++ exited with 0 +++
+291668 10:13:21.652512 +++ exited with 0 +++
+291670 10:13:21.652528 +++ exited with 0 +++
+291669 10:13:21.652536 +++ exited with 0 +++
+291666 10:13:21.652543 +++ exited with 0 +++
+291664 10:13:21.689965 +++ exited with 0 +++
+291482 10:13:21.690035 +++ exited with 0 +++
+291298 10:13:22.703575 +++ exited with 0 +++
+291277 10:13:22.703653 +++ exited with 0 +++
+291299 10:13:22.715678 +++ exited with 0 +++
+291238 10:13:22.716022 +++ exited with 0 +++
+291146 10:13:22.744015 +++ exited with 0 +++
+291027 10:13:22.747193 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291029 10:13:22.747650 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291025 10:13:22.748058 +++ exited with 0 +++
+291026 10:13:22.748095 +++ exited with 0 +++
+291027 10:13:22.748125 +++ exited with 0 +++
+291029 10:13:22.748145 +++ exited with 0 +++
+291139 10:13:22.748298 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291138 10:13:22.748382 +++ exited with 0 +++
+291139 10:13:22.748566 +++ exited with 0 +++
+291028 10:13:22.751718 +++ exited with 0 +++
+291022 10:13:22.751741 +++ exited with 0 +++
+291038 10:13:22.756362 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291039 10:13:22.756679 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291041 10:13:22.757632 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291037 10:13:22.758322 +++ exited with 0 +++
+291036 10:13:22.758353 +++ exited with 0 +++
+291038 10:13:22.758408 +++ exited with 0 +++
+291039 10:13:22.760022 +++ exited with 0 +++
+291115 10:13:22.760078 +++ exited with 0 +++
+291114 10:13:22.760090 +++ exited with 0 +++
+291041 10:13:22.760099 +++ exited with 0 +++
+291023 10:13:22.762959 +++ exited with 0 +++
+291040 10:13:22.772956 +++ exited with 0 +++
+291031 10:13:22.773020 +++ exited with 0 +++
+291118 10:13:22.774041 +++ exited with 0 +++
+291119 10:13:22.774372 +++ exited with 0 +++
+291487 10:13:22.774606 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291120 10:13:22.774646 +++ exited with 0 +++
+291487 10:13:22.776849 +++ exited with 0 +++
+291049 10:13:22.776885 +++ exited with 0 +++
+291117 10:13:22.783360 +++ exited with 0 +++
+291136 10:13:22.786633 +++ exited with 0 +++
+291137 10:13:22.787469 +++ exited with 0 +++
+291122 10:13:22.787502 +++ exited with 0 +++
+291035 10:13:22.788361 +++ exited with 0 +++
+291135 10:13:22.791946 +++ exited with 0 +++
+291181 10:13:22.794700 +++ exited with 0 +++
+291182 10:13:22.795067 +++ exited with 0 +++
+291183 10:13:22.795242 +++ exited with 0 +++
+291768 10:13:22.795324 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291184 10:13:22.795378 +++ exited with 0 +++
+291179 10:13:22.796161 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291768 10:13:22.797133 +++ exited with 0 +++
+291175 10:13:22.797148 +++ exited with 0 +++
+291179 10:13:22.798237 +++ exited with 0 +++
+291020 10:13:22.800229 --- SIGUSR1 {si_signo=SIGUSR1, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291020 10:13:22.803174 +++ exited with 0 +++
+291769 10:13:22.811203 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291772 10:13:22.811463 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291769 10:13:22.811563 +++ exited with 0 +++
+291773 10:13:22.811644 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291772 10:13:22.811793 +++ exited with 0 +++
+291774 10:13:22.811856 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291773 10:13:22.811916 +++ exited with 0 +++
+291775 10:13:22.812028 --- SIGQUIT {si_signo=SIGQUIT, si_code=SI_TKILL, si_pid=290987, si_uid=0} ---
+291774 10:13:22.812130 +++ exited with 0 +++
+291775 10:13:22.812290 +++ exited with 0 +++
+291013 10:13:22.814037 +++ exited with 0 +++
+290987 10:13:22.836117 +++ exited with 0 +++
