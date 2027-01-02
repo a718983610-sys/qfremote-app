@@ -1,0 +1,6 @@
+step=preflight-sha256
+rc=0
+start_ms=1798874380818
+end_ms=1798874380877
+duration_ms=59
+cmd=sha256sum /opt/qfcore-candidate-20261231/gate8/qfcore-server /opt/qfcore-candidate-20261231/gate8/qfcore-agent /opt/qfcore-candidate-20261231/gate8/qfcore-controller /opt/qfcore-candidate-20261231/gate8/qfcore-account 

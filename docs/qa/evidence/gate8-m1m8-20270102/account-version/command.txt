@@ -1,0 +1,1 @@
+command: /home/hatch/workspace/qfremote/gate8-fullchain-20270102/kernel-bin/qfcore-account --version

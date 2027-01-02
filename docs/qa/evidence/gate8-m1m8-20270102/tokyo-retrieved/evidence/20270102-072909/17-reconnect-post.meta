@@ -1,0 +1,6 @@
+step=reconnect-post
+rc=0
+start_ms=1798875013270
+end_ms=1798875013279
+duration_ms=9
+cmd=bash -c echo new_server_pid=1565605 agent_pid=1565250; ss -uanp | grep ':19443' || true; grep -c '^device dev-1 ' '/opt/qfcore-candidate-20261231/state/server-state.txt' 

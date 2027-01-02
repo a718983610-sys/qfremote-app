@@ -1,0 +1,20 @@
+{
+  "configVersion": 1,
+  "transport": "qfcore",
+  "qfcoreServer": "127.0.0.1:19443",
+  "qfcoreControllerBin": "/home/hatch/workspace/qfremote/gate8-fullchain-20270102/kernel-bin/qfcore-controller",
+  "qfcoreProvisionFile": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/state/provision.txt",
+  "qfcoreServerCertDer": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/state/server-cert.der",
+  "qfcoreAllowTestKeys": false,
+  "qfcoreAccount": "acct-1",
+  "sockPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/bridge.sock",
+  "tcpPort": 18099,
+  "secretStorePath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/secrets.json",
+  "tokensPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/bridge-tokens.json",
+  "auditDir": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/audit",
+  "outboxPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/outbox.jsonl",
+  "acksPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/acks.jsonl",
+  "replayDir": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/replays",
+  "disabledPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/DISABLED",
+  "coolingPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-state/COOLING"
+}

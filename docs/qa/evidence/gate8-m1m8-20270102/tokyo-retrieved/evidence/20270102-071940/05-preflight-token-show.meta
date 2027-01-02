@@ -1,0 +1,6 @@
+step=preflight-token-show
+rc=0
+start_ms=1798874380927
+end_ms=1798874380931
+duration_ms=4
+cmd=/opt/qfcore-candidate-20261231/gate8/qfcore-account show --token /opt/qfcore-candidate-20261231/state/token.txt 

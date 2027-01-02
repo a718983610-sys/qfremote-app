@@ -1,0 +1,6 @@
+step=preflight-procs
+rc=0
+start_ms=1798874380905
+end_ms=1798874380918
+duration_ms=13
+cmd=bash -c ps -eo pid,lstart,etime,cmd | grep -E 'qfcore-(server|agent)' | grep -v grep 

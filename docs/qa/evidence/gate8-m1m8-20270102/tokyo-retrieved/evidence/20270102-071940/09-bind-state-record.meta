@@ -1,0 +1,6 @@
+step=bind-state-record
+rc=0
+start_ms=1798874381048
+end_ms=1798874381054
+duration_ms=6
+cmd=bash -c head -c 200 '/opt/qfcore-candidate-20261231/state/server-state.txt' | cut -c1-80; grep -c '^device dev-1 ' '/opt/qfcore-candidate-20261231/state/server-state.txt' 

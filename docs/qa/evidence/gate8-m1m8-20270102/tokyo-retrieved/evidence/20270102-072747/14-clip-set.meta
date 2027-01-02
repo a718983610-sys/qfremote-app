@@ -1,0 +1,6 @@
+step=clip-set
+rc=1
+start_ms=1798874877443
+end_ms=1798874877467
+duration_ms=24
+cmd=strace -f -qq -e trace=connect,sendto,sendmsg -o /opt/qfcore-candidate-20261231/evidence/20270102-072747/strace-clip-set.txt /opt/qfcore-candidate-20261231/gate8/qfcore-controller clip-set --device dev-1 --text gate8-clip-20270102-072747 --provision-file /opt/qfcore-candidate-20261231/state/provision-gate8.txt --server-cert-der /opt/qfcore-candidate-20261231/state/server-cert.der --server 127.0.0.1:19443 --account acct-1 

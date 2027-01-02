@@ -1,0 +1,6 @@
+{"type":"bridge-started","at":"2027-01-02T08:36:58.672Z","atMs":1798879018748,"version":"1.1.0","controlEnabled":true,"whitelistCount":1}
+{"type":"anchor","at":"2027-01-02T08:39:19.634Z","atMs":1798879159644,"event":"shutdown"}
+{"type":"bridge-started","at":"2027-01-02T08:41:31.807Z","atMs":1798879291826,"version":"1.1.0","controlEnabled":true,"whitelistCount":1}
+{"type":"anchor","at":"2027-01-02T08:42:50.704Z","atMs":1798879370704,"event":"shutdown"}
+{"type":"bridge-started","at":"2027-01-02T08:43:36.054Z","atMs":1798879416074,"version":"1.1.0","controlEnabled":true,"whitelistCount":1}
+{"type":"anchor","at":"2027-01-02T08:44:54.910Z","atMs":1798879494910,"event":"shutdown"}

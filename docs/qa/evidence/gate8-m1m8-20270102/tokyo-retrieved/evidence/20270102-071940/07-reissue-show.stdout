@@ -1,0 +1,9 @@
+signature: not checked
+kid: candidate-1
+token_id: tok-gate8-202701020719
+account: acct-1
+session: sess-gate8-202701020719
+issued_at: 1798874380
+expires_at: 1798960780
+bind: dev-1 view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen
+P0-01: not closed by this tool

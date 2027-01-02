@@ -1,0 +1,2 @@
+identity: qfcore-controller 0.1.0-alpha (commit 9792875dfd3fa39d009ac91ca74c74a5bd66f623, built 2027-01-02T07:22:14Z)
+error: input event seq=1 rejected by agent: AUTH_REQUIRED (acked=0 of 5)

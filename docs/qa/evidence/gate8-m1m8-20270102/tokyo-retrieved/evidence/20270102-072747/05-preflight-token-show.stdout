@@ -1,0 +1,9 @@
+signature: not checked
+kid: candidate-1
+token_id: tok-1
+account: acct-1
+session: sess-1
+issued_at: 1798702526
+expires_at: 1798788926
+bind: dev-1 view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen
+P0-01: not closed by this tool

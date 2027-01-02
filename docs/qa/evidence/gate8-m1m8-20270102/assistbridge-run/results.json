@@ -1,0 +1,92 @@
+{
+  "total": 9,
+  "pass": 4,
+  "fail": 5,
+  "results": [
+    {
+      "step": "config-transport",
+      "result": "PASS",
+      "detail": {
+        "configPath": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/bridge-config.json",
+        "cfgTransport": "qfcore",
+        "envTransport": "qfcore",
+        "resolved": "qfcore",
+        "qfcoreServer": "127.0.0.1:19443",
+        "qfcoreAllowTestKeys": false,
+        "qfcoreAccount": "acct-1"
+      }
+    },
+    {
+      "step": "channel-from-config",
+      "result": "PASS",
+      "detail": {
+        "server": "127.0.0.1:19443",
+        "controllerBin": "/home/hatch/workspace/qfremote/gate8-fullchain-20270102/kernel-bin/qfcore-controller",
+        "allowTestKeys": false,
+        "provisionFile": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/state/provision.txt",
+        "serverCertDer": "/home/hatch/workspace/qfremote/gate8-m1m8-20270102/assistbridge-run/state/server-cert.der",
+        "account": "acct-1"
+      }
+    },
+    {
+      "step": "legacy-guard-env-qfcore",
+      "result": "PASS",
+      "detail": {
+        "refused": "3/3",
+        "login": "LEGACY_TRANSPORT_DISABLED",
+        "connectControl": "LEGACY_TRANSPORT_DISABLED",
+        "connectRelay": "LEGACY_TRANSPORT_DISABLED"
+      }
+    },
+    {
+      "step": "legacy-guard-config-only-probe",
+      "result": "PASS",
+      "detail": {
+        "note": "informational: config.transport=qfcore without env",
+        "assertLegacyAllowed": "does-not-throw"
+      }
+    },
+    {
+      "step": "listDevices",
+      "result": "FAIL",
+      "detail": {
+        "attempts": 3,
+        "devices": [
+          {
+            "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: list-devices exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: HandshakeTimeout { after: 10s }"
+          }
+        ]
+      }
+    },
+    {
+      "step": "connectFrames",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: connect exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: HandshakeTimeout { after: 10s }"
+      }
+    },
+    {
+      "step": "input",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: input exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: HandshakeTimeout { after: 10s }"
+      }
+    },
+    {
+      "step": "filePut-fileGet",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: put exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: HandshakeTimeout { after: 10s }",
+        "putSha256": "c5fd499d484872fe845d1eadc3446a631e24b1ffa290cd00b82f4488b3f2360a"
+      }
+    },
+    {
+      "step": "clipboardSet-clipboardGet",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: clip-set exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: HandshakeTimeout { after: 10s }",
+        "marker": "gate8-clip-assistbridge-1798879484295"
+      }
+    }
+  ]
+}

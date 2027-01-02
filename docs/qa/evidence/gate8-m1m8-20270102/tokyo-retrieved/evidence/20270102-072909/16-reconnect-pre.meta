@@ -1,0 +1,6 @@
+step=reconnect-pre
+rc=0
+start_ms=1798874951171
+end_ms=1798874951178
+duration_ms=7
+cmd=bash -c echo server_pid=1565246 agent_pid=1565250; ss -uanp | grep ':19443' || true 

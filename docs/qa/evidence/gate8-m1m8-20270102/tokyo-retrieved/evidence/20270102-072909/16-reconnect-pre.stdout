@@ -1,0 +1,2 @@
+server_pid=1565246 agent_pid=1565250
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1565246,fd=9))

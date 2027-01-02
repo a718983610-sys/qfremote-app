@@ -1,0 +1,6 @@
+step=preflight-versions
+rc=0
+start_ms=1798874380797
+end_ms=1798874380807
+duration_ms=10
+cmd=bash -c '/opt/qfcore-candidate-20261231/gate8/qfcore-server' --version; '/opt/qfcore-candidate-20261231/gate8/qfcore-agent' --version; '/opt/qfcore-candidate-20261231/gate8/qfcore-controller' --version 

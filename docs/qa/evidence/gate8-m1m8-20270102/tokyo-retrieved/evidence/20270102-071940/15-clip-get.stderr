@@ -1,0 +1,2 @@
+identity: qfcore-controller 0.1.0-alpha (commit 18e5cd44b0cc7e3f54501bd55377975cf6d14115, built 2027-01-02T07:12:19Z)
+error: remote refusal DEVICE_BUSY (retryable=true, trace_id=err-3): device already has an active session

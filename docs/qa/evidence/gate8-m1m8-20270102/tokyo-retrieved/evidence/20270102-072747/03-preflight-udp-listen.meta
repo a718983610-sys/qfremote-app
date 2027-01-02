@@ -1,0 +1,6 @@
+step=preflight-udp-listen
+rc=0
+start_ms=1798874867123
+end_ms=1798874867130
+duration_ms=7
+cmd=bash -c ss -uanp | grep -E ':19443' || true 
