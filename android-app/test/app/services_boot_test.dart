@@ -8,10 +8,59 @@ import 'package:qfremote/data/repositories/device_repository.dart';
 
 /// 安卓接线第 1 轮（Drift 层＋Services.build）：
 /// #1 _boot 内构建 Services（失败降级）、#10 网络层重建、#9 退出清库。
+class _TrackedServices extends Fake implements Services {
+  int closes = 0;
+  @override
+  Future<void> dispose() async { closes++; }
+}
+
 void main() {
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   group('buildServicesForBoot（#1）', () {
+    test('页面关闭与重复关闭仅释放一次，不再挂载后台服务', () async {
+      final holder = ServicesHolder();
+      final boot = _TrackedServices();
+      holder.set(boot);
+      holder.dispose();
+      holder.dispose();
+      expect(boot.closes, 1);
+      expect(holder.services, isNull);
+      var started = false;
+      expect(await buildServicesForBoot(holder: holder, baseUrl: 'https://example.invalid',
+          build: () async { started = true; return boot; }), isNull);
+      expect(started, isFalse);
+    });
+
+    for (final reason in ['timeout', 'disposed', 'replaced']) {
+      test('晚到的数据库不重新挂载 $reason', () async {
+        final holder = ServicesHolder();
+        final ready = Completer<Services>();
+        final late = _TrackedServices();
+        final newer = _TrackedServices();
+        final boot = buildServicesForBoot(
+          holder: holder, baseUrl: 'https://example.invalid',
+          build: () => ready.future,
+          timeout: reason == 'timeout' ? Duration.zero : const Duration(seconds: 3),
+        );
+        if (reason == 'timeout') {
+          expect(await boot, isNull);
+        } else if (reason == 'disposed') {
+          holder.dispose();
+        } else {
+          await buildServicesForBoot(holder: holder, baseUrl: 'https://example.invalid',
+              build: () async => newer);
+        }
+        ready.complete(late);
+        await Future<void>.delayed(Duration.zero);
+        expect(await boot, isNull);
+        expect(late.closes, 1);
+        expect(holder.services, reason == 'replaced' ? same(newer) : isNull);
+        holder.dispose();
+        expect(newer.closes, reason == 'replaced' ? 1 : 0);
+      });
+    }
+
     test('构建成功时挂到 holder 并返回同一实例', () async {
       final holder = ServicesHolder();
       final services = await buildServicesForBoot(

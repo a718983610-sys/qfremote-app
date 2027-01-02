@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../data/db/app_database.dart';
@@ -30,13 +32,16 @@ class Services {
     QfApiClient? apiClient,
     OutboxTransport? transport,
     Future<void> Function()? onUnauthorized,
+    String? baseUrl,
+    int Function()? authGeneration,
   }) async {
     final database = db ?? await QfDatabase.open();
     final api =
         apiClient ??
         QfApiClient(
-          baseUrl: defaultApiBaseUrl(),
+          baseUrl: baseUrl ?? defaultApiBaseUrl(),
           onUnauthorized: onUnauthorized,
+          authGeneration: authGeneration,
         );
     final outbox = transport ?? HttpOutboxTransport(api);
     final sync = SyncRepository(database, outbox);
@@ -79,7 +84,9 @@ class Services {
     apiClient.rebuild(baseUrl: baseUrl);
   }
 
-  Future<void> dispose() async {
+  Future<void>? _closing;
+  Future<void> dispose() => _closing ??= _close();
+  Future<void> _close() async {
     apiClient.dispose();
     await db.close();
   }
@@ -97,19 +104,42 @@ class ServicesHolder extends ChangeNotifier {
   Services? _services;
   Services? get services => _services;
 
+  bool _closed = false;
+  int _request = 0;
+
+  void _release(Services? value) {
+    if (value == null) return;
+    unawaited(value.dispose().catchError((Object _) {
+      debugPrint('QFSERVICES close failed');
+    }));
+  }
+
   void set(Services s) {
+    if (_closed) {
+      _release(s);
+      return;
+    }
+    if (identical(_services, s)) return;
+    final previous = _services;
     _services = s;
+    _release(previous);
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_closed) return;
+    _closed = true;
+    _release(_services);
+    _services = null;
+    super.dispose();
   }
 }
 
 /// 启动接线（A-05/A-06，第 1 轮）：在 main.dart `_boot()` 里构建 Services
 /// 并挂到 [ServicesHolder]；构建失败时返回 null（不抛），调用方走降级态
 /// （WebView 仍是生产路径，绝不挡 runApp／启动画面）。
-/// [build] 仅供测试注入（抛错／挂起以验证降级）；生产走默认 [Services.build]，
-/// 基址用启动时已解析的服务 origin。构建 10 秒超时（超时即降级，不等）。
-/// 注意：401 单飞登出回调（onUnauthorized）本轮不接线——DeviceList 尚未
-/// 消费 apiClient，接线点留给第 2 轮（届时接到登出流程）。
+/// 已超时、页面已关闭或被新一次启动取代的结果必须关闭，不再交给 UI。
 Future<Services?> buildServicesForBoot({
   required ServicesHolder holder,
   required String baseUrl,
@@ -117,14 +147,22 @@ Future<Services?> buildServicesForBoot({
   Duration timeout = const Duration(seconds: 10),
   void Function(Object error)? onError,
 }) async {
+  if (holder._closed) return null;
+  final request = ++holder._request;
+  var expired = false;
   try {
-    final services =
-        await (build ??
-                () =>
-                    Services.build(apiClient: QfApiClient(baseUrl: baseUrl)))()
-            .timeout(timeout);
-    holder.set(services);
-    return services;
+    final pending = build == null ? Services.build(baseUrl: baseUrl) : build();
+    return await pending.then<Services?>((services) {
+      if (expired || holder._closed || holder._request != request) {
+        if (!identical(holder.services, services)) holder._release(services);
+        return null;
+      }
+      holder.set(services);
+      return services;
+    }).timeout(timeout, onTimeout: () {
+      expired = true;
+      throw TimeoutException('Services startup timed out', timeout);
+    });
   } catch (e) {
     onError?.call(e);
     return null;

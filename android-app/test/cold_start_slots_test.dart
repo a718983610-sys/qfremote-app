@@ -25,6 +25,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:qfremote/core/slot_nav.dart';
+import 'package:qfremote/core/login_bridge.dart' show kHandlerManualLogout;
 import 'package:qfremote/main.dart';
 import 'package:qfremote/ui/frame.dart';
 import 'package:qfremote/ui/overlays.dart';
@@ -154,6 +155,7 @@ void _expectLoggedOutComposition() {
 
 class _PageController extends Fake implements InAppWebViewController {
   int reloads = 0;
+  final handlers = <String, JavaScriptHandlerCallback>{};
   final requests = <URLRequest>[];
   Future<void> Function()? response;
 
@@ -179,7 +181,7 @@ class _PageController extends Fake implements InAppWebViewController {
   void addJavaScriptHandler({
     required String handlerName,
     required JavaScriptHandlerCallback callback,
-  }) {}
+  }) { handlers[handlerName] = callback; }
 
   @override
   Future<dynamic> evaluateJavascript({
@@ -250,6 +252,35 @@ void main() {
   group('冷启动组合（通道 mock）', () {
     setUp(() {
       InAppWebViewPlatform.instance = _FakeInAppWebViewPlatform();
+    });
+
+    testWidgets('切换渲染实例后丢弃旧退出事件，重复有效退出只清一次', (t) async {
+      final page = await _mainPage(t);
+      final old = _PageController();
+      final current = _PageController();
+      final deleted = <String>[];
+      final stored = <String, String>{'qf_saved_creds': 'fixture'};
+      _mockSecureStorage(TestWidgetsFlutterBinding.instance,
+          stored: stored, deleted: deleted);
+      try {
+        page.onWebViewCreated!(old);
+        page.onWebViewCreated!(current);
+        page.onLoadStart!(current, page.initialUrlRequest!.url);
+        old.handlers[kHandlerManualLogout]!([]);
+        await t.pump();
+        expect(deleted, isEmpty);
+        current.handlers[kHandlerManualLogout]!([]);
+        current.handlers[kHandlerManualLogout]!([]);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 500));
+        expect(deleted.where((key) => key == 'qf_saved_creds'), hasLength(1));
+        expect(deleted.where((key) => key == 'qf_session_snapshot'), hasLength(1));
+        expect(stored, {'qf_manual_logout':'1'});
+        expect(t.takeException(), isNull);
+      } finally {
+        await _tearDownTree(t);
+        await t.pump(const Duration(seconds: 2));
+      }
     });
 
     testWidgets('主框 404：控制器缺席不露原网页，窄分屏大字仍可重试', (t) async {
