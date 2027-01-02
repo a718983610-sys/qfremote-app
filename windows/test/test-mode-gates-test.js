@@ -376,12 +376,12 @@ const testVersionJson = () => {
         !hasCall(calls, 'dropStalePending'));
     }
 
-    // ---- G09：runStartupAgentHeal —— TEST 下返 skipped/test-mode-denied ----
+    // ---- G09：runStartupAgentHeal —— 自愈链已退役，任何模式返 skipped/retired ----
     {
       const { ctx, calls } = makeCtx({ includeFns: ['runStartupAgentHeal'] });
       const r = await vm.runInContext('runStartupAgentHeal({ manual: true })', ctx);
       ok('G09_runStartupAgentHeal_denied',
-        r && r.outcome === 'skipped' && r.code === 'test-mode-denied' && r.rounds === 0 &&
+        r && r.outcome === 'skipped' && r.code === 'retired' && r.rounds === 0 &&
         !hasCall(calls, 'sysHelper.callHelper'));
     }
 
@@ -579,13 +579,13 @@ const testVersionJson = () => {
       });
       const rRepair = await handlers['qf-lock-repair']();
       ok('T01_qf_lock_repair_denied',
-        rRepair && rRepair.ok === true && rRepair.outcome === 'skipped' && rRepair.code === 'test-mode-denied');
+        rRepair && rRepair.ok === true && rRepair.outcome === 'skipped' && rRepair.code === 'retired');
       const rInstall = await handlers['qf-lock-install-component']();
       ok('T02_qf_lock_install_component_denied',
         rInstall && rInstall.ok === false && rInstall.reason === 'test-mode-denied');
       const rHeal = await handlers['qf-heal-retry']();
       ok('T03_qf_heal_retry_denied',
-        rHeal && rHeal.ok === true && rHeal.outcome === 'skipped' && rHeal.code === 'test-mode-denied');
+        rHeal && rHeal.ok === true && rHeal.outcome === 'skipped' && rHeal.code === 'retired');
     }
 
     // ---- V00–V06：启动校验拒绝路径（真实 test-policy 模块，注入假 fs） ----

@@ -15,8 +15,9 @@
  *    与启动引用，不启动旧锁 UI；ops.launchLegacyUi 若被调用即判 FAIL）。
  *  - D39ABOL 前置检查任一不满足即拒绝迁移（见 checkMigrationPreconditions）。
  *
- * 旧程序样本 SHA-256（本树 windows/privacy-lock/app/ 内副本实测，
- * 2026-11-19 沙箱 sha256sum；设备上已安装副本的 SHA 须在真机上重验，
+ * 旧程序样本 SHA-256（已安装旧版副本实测，2026-11-19 沙箱 sha256sum；
+ * 2026-12-31 隐私锁源码重建后树内副本已是新组件，本表仍登记旧版身份
+ * 供残留扫描识别，不随重建改写；设备上已安装副本的 SHA 须在真机上重验，
  * 与本表不符即按 IDENTITY_MISMATCH 拒绝，不可盲目退役）：
  */
 const LEGACY_SHA256 = Object.freeze({

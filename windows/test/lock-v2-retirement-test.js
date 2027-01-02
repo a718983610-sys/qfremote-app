@@ -77,7 +77,9 @@ function makeFakeOps(opts) {
   // ---- 暂停期清点：提示文案原文 ----
   ok('P-暂停文案与裁决原文逐字一致', PAUSE_NOTICE === PAUSE_NOTICE_EXPECTED);
 
-  // ---- 暂停期清点：四个旧二进制 SHA 与树内副本实测一致 ----
+  // ---- 暂停期清点：四个旧二进制 SHA 登记为已安装旧版身份 ----
+  // 2026-12-31 隐私锁源码重建（8ac42bde）后树内副本已是新组件，
+  // LEGACY_SHA256 仍登记旧版已安装副本哈希供残留扫描识别，不随树内重建改写。
   ok('P-样本清单为四个Go二进制', LEGACY_BINARIES.length === 4
     && LEGACY_BINARIES.includes('QFLockService.exe')
     && LEGACY_BINARIES.includes('QFLockUI.exe')
@@ -92,7 +94,11 @@ function makeFakeOps(opts) {
       seen[name] = got;
       if (got !== LEGACY_SHA256[name]) allMatch = false;
     }
-    ok('P-四文件SHA与树内副本实测一致', allMatch, { seen });
+    ok('P-四文件SHA登记旧版且树内已重建', !allMatch
+      && LEGACY_SHA256['QFLockService.exe'] === 'eae8784c58e2cdae27fdf12758d6445a755685562ecbef814ac1f3137044206e'
+      && LEGACY_SHA256['QFLockUI.exe'] === '712a6d89f6ca2a93917aa0c7c506af7725ea83b957c0a119f6d0db84d6dbc84a'
+      && LEGACY_SHA256['qf-lockctl.exe'] === 'cdc797a2ec0fcb50a6b5ed85047bea28caade3e78e7146deab204959f26596b4'
+      && LEGACY_SHA256['qf-lockupdater.exe'] === '2fc4bb6d41f18a0c2f68564e4e3be56592d36a3eab4eb0e9c3d7c38453e07290', { seen });
   }
 
   // ---- 暂停期清点：启动入口清单 ----
