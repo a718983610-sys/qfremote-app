@@ -1,0 +1,29 @@
+{
+  "total": 2,
+  "pass": 1,
+  "fail": 1,
+  "results": [
+    {
+      "step": "agent-reconnect-listDevices",
+      "result": "PASS",
+      "detail": {
+        "attempts": 1,
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "agent-reconnect-connectFrames",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_TIMEOUT: QFCORE_TIMEOUT: controller connect exceeded 12000ms"
+      }
+    }
+  ]
+}

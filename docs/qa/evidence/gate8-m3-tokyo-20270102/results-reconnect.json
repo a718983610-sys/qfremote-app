@@ -1,0 +1,35 @@
+{
+  "total": 2,
+  "pass": 2,
+  "fail": 0,
+  "results": [
+    {
+      "step": "agent-reconnect-listDevices",
+      "result": "PASS",
+      "detail": {
+        "attempts": 1,
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "agent-reconnect-connectFrames",
+      "result": "PASS",
+      "detail": {
+        "attempts": 1,
+        "device": "dev-1",
+        "generation": "1",
+        "frames": 30,
+        "framesDecoded": 30,
+        "keyframes": 1,
+        "gaps": 0
+      }
+    }
+  ]
+}

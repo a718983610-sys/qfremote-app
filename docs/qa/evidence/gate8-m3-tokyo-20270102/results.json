@@ -1,0 +1,132 @@
+{
+  "total": 10,
+  "pass": 10,
+  "fail": 0,
+  "results": [
+    {
+      "step": "config-transport",
+      "result": "PASS",
+      "detail": {
+        "configPath": "/opt/qfcore-gate8-m3-20270102/bridge-config.json",
+        "cfgTransport": "qfcore",
+        "envTransport": "qfcore",
+        "resolved": "qfcore",
+        "qfcoreServer": "127.0.0.1:19445",
+        "qfcoreAllowTestKeys": false,
+        "qfcoreAccount": "acct-1"
+      }
+    },
+    {
+      "step": "channel-from-config",
+      "result": "PASS",
+      "detail": {
+        "server": "127.0.0.1:19445",
+        "controllerBin": "/opt/qfcore-gate8-m3-20270102/kernel-bin/qfcore-controller",
+        "allowTestKeys": false,
+        "provisionFile": "/opt/qfcore-gate8-m3-20270102/state/provision.txt",
+        "serverCertDer": "/opt/qfcore-gate8-m3-20270102/state/server-cert.der",
+        "account": "acct-1"
+      }
+    },
+    {
+      "step": "legacy-guard-env-qfcore",
+      "result": "PASS",
+      "detail": {
+        "refused": "3/3",
+        "login": "LEGACY_TRANSPORT_DISABLED",
+        "connectControl": "LEGACY_TRANSPORT_DISABLED",
+        "connectRelay": "LEGACY_TRANSPORT_DISABLED"
+      }
+    },
+    {
+      "step": "legacy-guard-config-only-probe",
+      "result": "PASS",
+      "detail": {
+        "note": "informational: config.transport=qfcore without env",
+        "assertLegacyAllowed": "does-not-throw"
+      }
+    },
+    {
+      "step": "listDevices",
+      "result": "PASS",
+      "detail": {
+        "attempts": 1,
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "connectFrames",
+      "result": "PASS",
+      "detail": {
+        "device": "dev-1",
+        "generation": "1",
+        "frames": 30,
+        "framesDecoded": 30,
+        "keyframes": 1,
+        "gaps": 0
+      }
+    },
+    {
+      "step": "input",
+      "result": "PASS",
+      "detail": {
+        "events": 5,
+        "acked": 7,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=5 acked=7",
+        "mockInput": true
+      }
+    },
+    {
+      "step": "filePut-fileGet",
+      "result": "PASS",
+      "detail": {
+        "bytes": 1048576,
+        "putSha256": "ea38961fd5f2ca9f71aaaf045c36cd4d323af3b1c2dc013824fc3a2ac94f7b38",
+        "getSha256": "ea38961fd5f2ca9f71aaaf045c36cd4d323af3b1c2dc013824fc3a2ac94f7b38",
+        "putLine": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\nuploaded /opt/qfcore-gate8-m3-20270102/gate8-put.bin -> inbox",
+        "getLine": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ndownloaded inbox/gate8-put.bin -> /opt/qfcore-gate8-m3-20270102/gate8-get.bin",
+        "getBytes": 1048576
+      }
+    },
+    {
+      "step": "clipboardSet-clipboardGet",
+      "result": "PASS",
+      "detail": {
+        "marker": "gate8-clip-assistbridge-1798880122273",
+        "setLine": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite, ClipboardWrite]\nclipboard set (37 bytes)",
+        "getReturned": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite, ClipboardRead]\ngate8-clip-assistbridge-1798880122273",
+        "mockClipboard": true,
+        "note": "adapter returns controller stdout incl. session-open line"
+      }
+    },
+    {
+      "step": "reconnect-session",
+      "result": "PASS",
+      "detail": {
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ],
+        "frames": {
+          "device": "dev-1",
+          "generation": "1",
+          "frames": 30,
+          "framesDecoded": 30,
+          "keyframes": 1,
+          "gaps": 0
+        }
+      }
+    }
+  ]
+}

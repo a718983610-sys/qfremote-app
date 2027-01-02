@@ -1,0 +1,3 @@
+app_head=2be830e6 branch=candidate/gate8-m1m8-20270102
+kernel_bin_source=gate8-fullchain-20270102/kernel-bin (pinned 8c091501, SHA256SUMS in kernel-bin/)
+assistbridge_src=wt@2be830e6 server/assistbridge/src (identical to app-wt@8c091501, diff -rq clean)

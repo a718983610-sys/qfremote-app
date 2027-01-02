@@ -1,0 +1,13 @@
+1577011 --- SIGCHLD {si_signo=SIGCHLD, si_code=CLD_EXITED, si_pid=1577013, si_uid=1000, si_status=127, si_utime=0, si_stime=0} ---
+1577011 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577012 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577012 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577011 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577011 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577012 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577012 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577011 sendmsg(9, {msg_name={sa_family=AF_INET, sin_port=htons(19445), sin_addr=inet_addr("127.0.0.1")}, msg_namelen=16, msg_iov=[...], msg_iovlen=1, msg_control=[{cmsg_len=20, cmsg_level=SOL_IP, cmsg_type=IP_TOS, cmsg_data=[...]}], msg_controllen=24, msg_flags=0}, 0) = 1200
+1577010 --- SIGTERM {si_signo=SIGTERM, si_code=SI_USER, si_pid=1577227, si_uid=1000} ---
+1577012 +++ killed by SIGTERM +++
+1577011 +++ killed by SIGTERM +++
+1577010 +++ killed by SIGTERM +++

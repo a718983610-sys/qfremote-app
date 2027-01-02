@@ -1,0 +1,26 @@
+{
+  "total": 2,
+  "pass": 0,
+  "fail": 2,
+  "results": [
+    {
+      "step": "agent-reconnect-listDevices",
+      "result": "FAIL",
+      "detail": {
+        "attempts": 6,
+        "devices": [
+          {
+            "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: list-devices exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(TransportError(Error { code: Code::crypto(2e), frame: None, reason: \"invalid peer certificate: Other(OtherError(CaUsedAsEndEntity))\" }))"
+          }
+        ]
+      }
+    },
+    {
+      "step": "agent-reconnect-connectFrames",
+      "result": "FAIL",
+      "detail": {
+        "error": "QFCORE_CONTROLLER_FAILED: QFCORE_CONTROLLER_FAILED: connect exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(TransportError(Error { code: Code::crypto(2e), frame: None, reason: \"invalid peer certificate: Other(OtherError(CaUsedAsEndEntity))\" }))"
+      }
+    }
+  ]
+}
