@@ -1,0 +1,138 @@
+{
+ "gate": "gate1-positive-ownership",
+ "date": "2027-01-02",
+ "formal": "1/8 (only gate7 passed); gate1 HOLD, not self-signed",
+ "branch": "candidate/gate1-positive-ownership-20270102",
+ "head": "305d17bd9bea0bf691927d7e9fa0d668bde7b371",
+ "base": "b0e140cd6fa70420e804ca362baacc2c2821027e",
+ "ciRun": 53237893654,
+ "ciConclusion": "success",
+ "apkSha256": "02b6951df54ea3714fffcd7590e07b8ae98af247d073aaf5cd74a57f4740984c",
+ "apk": "com.qfremote.android 3.0.0/30001 isolation-defines rebuild, same cert a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f, not a release package",
+ "preset": "one device pre-bound to account A via LEA ledger recordBinding (same ledger write rebind handler performs after visibility/ownership checks); deviceIdSha256 43cc3e61eff30c5301602fca12bdffcc52f822269163bebba1e5582e9d71c528; directory id qfd_f8ebb12d…dca3; name QFRemote 设备 dca3",
+ "accounts": "A userSha256 a90e64e96a22b6fdc08cb811355b3cea8ab123c383b15022c7f4cd3423db5936; B userSha256 638346030d6471f1e603d5a2c4ea36eefea9eb8a2e5e74fc52d3bc1a6e23aaf4",
+ "counts": {
+  "protoDirectoryA": 1,
+  "protoDirectoryB": 0,
+  "protoDirectoryAAfterGrab": 1,
+  "postUiA": 1,
+  "postUiB": 0,
+  "bGrabRevalidate": 403,
+  "bGrabLeaRebind": 403,
+  "bGrabSelfBindIssue": 403,
+  "uiCheckpointsSamePid": 8,
+  "pid": 3044,
+  "hashChainEntries": 66,
+  "chainHead": "cd303353c44febf94ad3b572b9c7d3413f5a2ffc571b28990c03ba735679dbb8",
+  "independentWitnessEvents": 25,
+  "verifyChecks": "19/19 PASS",
+  "offlineLoginPosts": 0
+ },
+ "evidenceFiles": [
+  {
+   "file": "preset.json",
+   "bytes": 449,
+   "sha256": "0b0cfa0f3dae9807210f643af96da8cca79bf2307e0558e68579f840f147e538"
+  },
+  {
+   "file": "witness.json",
+   "bytes": 4929,
+   "sha256": "16b51d78372bb2013762a3035ea562ab07a59cbbba705fb4c90c7c07916d7f7c"
+  },
+  {
+   "file": "witness-post.json",
+   "bytes": 473,
+   "sha256": "e777dc0983b66b37e8f1cf08f89c5a0820321c4dcb308d67830bf4dcd0f07649"
+  },
+  {
+   "file": "witness-verify.json",
+   "bytes": 2752,
+   "sha256": "883bad7d05c1cbecab827c933af26082722d032df915e7c8c2769950c816f860"
+  },
+  {
+   "file": "witness-live.jsonl",
+   "bytes": 7481,
+   "sha256": "2553312a9baa9c23fbb285fa01d549656ee0662aa71cfb2c7b74fbcb948c0b1c"
+  },
+  {
+   "file": "ui-summary.txt",
+   "bytes": 7093,
+   "sha256": "eff50498fa07c82bc02608c86a552af0691a4a9d784b8143f0f0c1139227e5d3"
+  },
+  {
+   "file": "continuity.txt",
+   "bytes": 1410,
+   "sha256": "f23724c3a0745b736799e1e81846045cd1309389663b2ba193606eca37ff2366"
+  },
+  {
+   "file": "chain.txt",
+   "bytes": 10272,
+   "sha256": "40e6d1d960e987e797d1ec6d2fc12eb9fcea2f3440f2361030b6a9146931fc7c"
+  },
+  {
+   "file": "steps.tsv",
+   "bytes": 294,
+   "sha256": "171595af0557be3a5f8b75f73b41b51665cc2ed218b3da8dd283af3451515fd6"
+  },
+  {
+   "file": "apk-sha256.txt",
+   "bytes": 83,
+   "sha256": "9a628393af3f0664c50e7532209c88c286feb2d98ddce504d32fdce02cefe942"
+  },
+  {
+   "file": "badging.txt",
+   "bytes": 229,
+   "sha256": "c80560194605362fc8639ca1af1a4ad35092ab4a492c5789cb914cf108a9dcb9"
+  },
+  {
+   "file": "apksigner.txt",
+   "bytes": 1028,
+   "sha256": "7b9cc04b95831699441052ace41b0dd718b1dd1a92373cc6228592891d8b2668"
+  },
+  {
+   "file": "head.txt",
+   "bytes": 46,
+   "sha256": "08708f688eba4ea5c8c89b20aa6da463d1751fad534501fb92babad112c2beaa"
+  },
+  {
+   "file": "02-a-after-login.png",
+   "bytes": 106063,
+   "sha256": "7afc597e6a378ebd1b220e83082ff0f484e542ad0d11f33b0af4f93665632901"
+  },
+  {
+   "file": "04-b-after-login.png",
+   "bytes": 223960,
+   "sha256": "5283ee0e0cb37fdfd6bde41dc74299a64ad8be28aea98ebd6c73affc1a34b4c1"
+  },
+  {
+   "file": "06-offline-after-login.png",
+   "bytes": 68107,
+   "sha256": "5919e84534c933c2a4b9d614f5e05f1724f3f814676015c12071ca2017968daa"
+  },
+  {
+   "file": "08-recovered-after-login.png",
+   "bytes": 106134,
+   "sha256": "7a67da372749a7c761d94a73b27362bba5bcbf05a7d4bf860a990c197fbae5d8"
+  },
+  {
+   "file": "ui-02-a-after-texts.txt",
+   "bytes": 310,
+   "sha256": "f0c2e0dcb3dd6d1da4449cdecebe702dd988988e29cd2b961dca955e7fecff3d"
+  },
+  {
+   "file": "ui-04-b-after-texts.txt",
+   "bytes": 257,
+   "sha256": "da3f2629779c8ec781691a1556e0b8caae0e7a55a9f610a76e0d14cccc0b04aa"
+  },
+  {
+   "file": "ui-08-recovered-after-texts.txt",
+   "bytes": 310,
+   "sha256": "f0c2e0dcb3dd6d1da4449cdecebe702dd988988e29cd2b961dca955e7fecff3d"
+  }
+ ],
+ "residual": [
+  "APK UI logout still local-retire only; no server-side native ticket revocation observed in logout windows (separate line, not touched here).",
+  "Preset binding was written to the LEA ledger directly (recordBinding); binding creation via a real MC node + rebind was witnessed in the gate3 real-chain walk, not re-run here.",
+  "Isolation-defines package, emulator only; formal package / real device not in this line."
+ ]
+}
