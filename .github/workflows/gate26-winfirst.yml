@@ -49,17 +49,68 @@ jobs:
           "package_bytes=$($exe.Length)" | Out-File shots/package.txt -Append -Encoding utf8
           "source_run_id=$env:SRC_RUN_ID" | Out-File shots/package.txt -Append -Encoding utf8
 
-      - name: Silent install to C:\QFRemote
+      - name: Silent install to C:\QFRemote (background, poll + diagnose)
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath $env:PKG_EXE -ArgumentList '/S','/D=C:\QFRemote' -Wait -PassThru
-          Write-Host "installer exit=$($p.ExitCode)"
-          "installer_exit=$($p.ExitCode)" | Out-File shots/package.txt -Append -Encoding utf8
-          if (-not (Test-Path 'C:\QFRemote\QFRemote.exe')) {
-            Get-ChildItem 'C:\QFRemote' -ErrorAction SilentlyContinue | Format-Table | Out-String | Write-Host
-            throw 'C:\QFRemote\QFRemote.exe missing after silent install'
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          function Shot-Full($path) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Write-Host "shot $path screen=$($b.Width)x$($b.Height)"
           }
-          Get-Item 'C:\QFRemote\QFRemote.exe' | Format-List Name,Length,VersionInfo | Out-String | Write-Host
+          whoami | Tee-Object shots/whoami.txt | Write-Host
+          $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+          $isAdmin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+          "is_admin_token=$isAdmin user=$($id.Name)" | Tee-Object -Append shots/whoami.txt | Write-Host
+          Shot-Full 'shots/win-desktop-before-install.png'
+          $p = Start-Process -FilePath $env:PKG_EXE -ArgumentList '/S','/D=C:\QFRemote' -PassThru
+          Write-Host "installer pid=$($p.Id)"
+          $deadline = (Get-Date).AddMinutes(8)
+          $shotAt = @{60='shots/win-install-t60.png'; 180='shots/win-install-t180.png'; 360='shots/win-install-t360.png'}
+          $t0 = Get-Date
+          while ((Get-Date) -lt $deadline) {
+            Start-Sleep -Seconds 20
+            $elapsed = [int]((Get-Date) - $t0).TotalSeconds
+            $procs = Get-Process -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProcessName -match 'QFRemote|QFRSetup|QFRLEA|QFSysHelper|QFLock' } |
+              ForEach-Object { "$($_.ProcessName):$($_.Id):hwnd=$($_.MainWindowHandle):'$($_.MainWindowTitle)'" }
+            $appExe = Test-Path 'C:\QFRemote\QFRemote.exe'
+            $line = "t=${elapsed}s installer_exited=$($p.HasExited) app_exe=$appExe procs=[$($procs -join '; ')]"
+            $line | Tee-Object -Append shots/install-poll.txt | Write-Host
+            foreach ($k in @($shotAt.Keys)) {
+              if ($elapsed -ge $k -and -not (Test-Path $shotAt[$k])) { Shot-Full $shotAt[$k] }
+            }
+            if ($p.HasExited) { break }
+          }
+          if ($p.HasExited) {
+            Write-Host "installer exit=$($p.ExitCode)"
+            "installer_exit=$($p.ExitCode)" | Out-File shots/package.txt -Append -Encoding utf8
+          } else {
+            Write-Host 'installer still running after 8min poll; capturing diagnostics then killing installer processes'
+            "installer_exit=timeout-8min" | Out-File shots/package.txt -Append -Encoding utf8
+            Shot-Full 'shots/win-install-timeout.png'
+            Get-Process -ErrorAction SilentlyContinue |
+              Where-Object { $_.ProcessName -match 'QFRemote-Setup|QFRSetupAdmin' } |
+              ForEach-Object { Write-Host "killing $($_.ProcessName) $($_.Id)"; Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
+            Start-Sleep -Seconds 3
+          }
+          Get-ChildItem 'C:\QFRemote' -ErrorAction SilentlyContinue |
+            Select-Object Name,Length | Format-Table | Out-String |
+            Tee-Object shots/install-dir.txt | Write-Host
+          foreach ($f in @("$env:TEMP\qf-install-report.json")) {
+            if (Test-Path $f) { Copy-Item $f shots/ -Force; Write-Host "copied $f" }
+          }
+          Get-ChildItem 'C:\QFRemote','C:\ProgramData\QFR',$env:TEMP -Recurse -Filter 'qfr-verify.log' -ErrorAction SilentlyContinue |
+            Select-Object -First 3 | ForEach-Object { Copy-Item $_.FullName "shots/qfr-verify-$($_.Directory.Name).log" -Force; Write-Host "copied $($_.FullName)" }
+          if (-not (Test-Path 'C:\QFRemote\QFRemote.exe')) {
+            throw 'C:\QFRemote\QFRemote.exe missing after silent install poll'
+          }
+          Get-Item 'C:\QFRemote\QFRemote.exe' | Format-List Name,Length | Out-String | Write-Host
 
       - name: Wait for auto-launch, screenshot first screen (default launch)
         shell: pwsh
