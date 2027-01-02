@@ -533,6 +533,7 @@ function handleManualLogout() {
   }
   // 收编视图复位（2.3.2）：会话真正断开卸载、设备页清掉上个账号的清单
   devicesLanded = false;
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
     try { sessionView.webContents.loadURL('about:blank'); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
@@ -2072,9 +2073,17 @@ function ticketRecoveredToastAndReissue() {
 function startWatchdog() {
   if (PREVIEW || watchdog) return;
   // W-17：看护盯「当前活动视图」（控制台/会话），会话视图断线同样自动重连。
-  watchdog = createWatchdog(() => activeWc(), {
-    enabled: () => !!activeWc() && !offlineActive && (activeKey() === 'session' || activeKey() === 'console'),
-    maxAttempts: 5,
+  // Restore only the desktop the signed-in user explicitly opened. The
+  // account console, social tabs and other device views are never click targets.
+  watchdog = createWatchdog(() => sessionView?.webContents, {
+    target: () => sessionCtx,
+    enabled: () => !!sessionCtx?.nodeId && sessionCtx.mode === 'desktop' &&
+      viewMgr.state().loggedIn && !accountLogout && !settings.auth?.manualLogout &&
+      !gateDecision && (!forceWin || forceWin.isDestroyed()) && (!lockWin || lockWin.isDestroyed()) &&
+      !!win && !win.isDestroyed(),
+    maxAttempts: 5, persistentNetwork:true,
+    pollMs:600, healthyPollMs:1500, confirmScans:2,
+    backoffStartMs:1000, backoffMaxMs:15000,
     onStatus: (state, info) => { broadcastConnStatus(state, info); syncTrayStatus(state); },
     onAttempt: (info) => { broadcastConnStatus('reconnecting', info); },
     onReconnect: () => bumpStat('watchdogReconnectCount'),
@@ -3177,6 +3186,7 @@ async function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(base, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, modeLabel: devicesMod.MODE_LABELS[mode] || '', url, state: 'connecting', connectingSince: Date.now(), badStreak: 0 };
   // RC-03/07/08/09/10：会话绑定（sessionId 取票据会话 id，agentId 取
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
@@ -3217,6 +3227,7 @@ function closeSession({ stay = false } = {}) {
   try { qfProtocol.unbindSession('session-close'); } catch (e) { /* ignore */ }
   if (typeof stopSessionStatePoll === 'function') stopSessionStatePoll();
   setSessionState('lost');
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (detached) disposeDesktopWindow();
   if (sessionView && !sessionView.webContents.isDestroyed()) {

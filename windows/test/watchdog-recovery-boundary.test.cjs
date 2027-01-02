@@ -116,3 +116,114 @@ test('login navigation while dispatch is pending consumes budget but not the sta
   assert.deepEqual(f.events,['reconnecting','click','reconnect-stopped']);
   f.guard.stop();
 });
+
+// Run the actual probes returned by createWatchdog, with a separate VM for the page.
+function boundFixture(opts = {}) {
+  const tasks = new Map(), events = [], listeners = new Map();
+  let serial=0, now=1000, clicks=0, enabled=true, target={nodeId:'A',url:'https://test.invalid/?node=A&viewmode=11'};
+  const runtime={exports:{}};
+  vm.runInNewContext(fs.readFileSync(path,'utf8'),{
+    module:runtime,require:createRequire(path),URL,Date:{now:()=>now},
+    setTimeout(fn,ms){tasks.set(++serial,{fn,ms});return serial;},
+    clearTimeout(id){tasks.delete(id);}
+  });
+  const el=(textContent, extra={})=>Object.assign({
+    textContent,children:[],getBoundingClientRect:()=>({width:40,height:20}),
+    getAttribute:()=>null,closest(){return this;},click(){clicks++;}},extra);
+  const desk=el('Disconnected'),connect=el('Connect'),buttons=[connect],pw=[];
+  const page={
+    URL,window:{getComputedStyle:()=>({}),currentNode:{_id:'node//A'},location:new URL(target.url),performance:{timeOrigin:100}},
+    document:{querySelector:sel=>sel==='#deskstatus'?desk:sel.includes('password')?pw[0]:null,
+      querySelectorAll:q=>q.includes('password')?pw:q.startsWith('div')?[desk]:buttons,
+      addEventListener:(name,fn)=>listeners.set(name,fn)}
+  };
+  const wc={id:1,isDestroyed:()=>false,getURL:()=>page.window.location.href,
+    executeJavaScript:async src=>vm.runInNewContext(src,page)};
+  const guard=runtime.exports.createWatchdog(()=>wc,{
+    target:()=>target,persistentNetwork:true,pollMs:600,confirmScans:2,backoffStartMs:1000,backoffMaxMs:15000,
+    enabled:()=>enabled,onStatus:s=>events.push(s),onAttempt:x=>events.push(x),...opts
+  });
+  guard.start();
+  async function tick(){
+    assert.equal(tasks.size,1,'one pending timer');
+    const [id,task]=tasks.entries().next().value;
+    tasks.delete(id);now+=task.ms;
+    await task.fn();
+  }
+  return {tick,guard,desk,pw,buttons,page,events,el,tasks,now:()=>now,clicks:()=>clicks,
+    target:t=>{target=t;},enable:x=>{enabled=x;},
+    press:(label,trusted=true)=>listeners.get('click')?.({isTrusted:trusted,target:el(label)})};
+}
+test('network outages stay recoverable beyond five attempts with bounded backoff and no false denominator',async()=>{
+  const f=boundFixture();
+  for(let k=0;k<1000;k++) await f.tick();
+  assert.ok(f.clicks()>=35 && f.clicks()<55, 'bounded retries over ten virtual minutes: '+f.clicks());
+  assert.equal(f.guard.getAttemptInfo().stopped,false);
+  assert.equal(f.events.includes('reconnect-failed'),false);
+  assert.ok(f.events.filter(v=>v.attempt).every(v=>!v.maxAttempts));
+  f.guard.stop();
+  assert.equal(f.tasks.size,0);
+});
+test('clear confirmation across account, page, or visibility changes',async()=>{
+  const f=boundFixture();
+  await f.tick();
+  f.enable(false);await f.tick();
+  f.enable(true);await f.tick();
+  assert.equal(f.clicks(),0);
+  f.target({nodeId:'A',url:f.page.window.location.href});
+  await f.tick();
+  assert.equal(f.clicks(),0);
+  await f.tick();
+  assert.equal(f.clicks(),1);
+  f.guard.stop();
+});
+for (const reason of ['device','login','duplicate','manual','document','expired-view','aria-disabled']) {
+  test('final click rejects changed '+reason+' after async ticket request',async()=>{
+    const wait=deferred();
+    const f=boundFixture({onBeforeReconnect:()=>wait.promise});
+    await f.tick();
+    const pending=f.tick();await flush();
+    assert.ok(f.events.includes('reconnecting'));
+    if(reason==='device') f.page.window.currentNode._id='node//B';
+    if(reason==='login') f.pw.push(f.el('',{type:'password',getBoundingClientRect:()=>({width:0,height:0})}),f.el('',{type:'password'}));
+    if(reason==='duplicate') f.buttons.push(f.el('Connect'));
+    if(reason==='manual') f.press('断开连接');
+    if(reason==='document') f.page.window.performance.timeOrigin++;
+    if(reason==='expired-view') f.target({nodeId:'A',url:f.page.window.location.href});
+    if(reason==='aria-disabled') f.buttons[0].getAttribute=k=>k==='aria-disabled'?'true':null;
+    wait.done({proceed:true});await pending;
+    assert.equal(f.clicks(),0);
+    f.guard.stop();
+  });
+}
+test('a trusted disconnect remains stopped until a trusted reconnect and a fresh confirmation',async()=>{
+  const f=boundFixture();
+  await f.tick();
+  f.press('Disconnect');
+  for(let i=0;i<10;i++)await f.tick();
+  assert.equal(f.clicks(),0);
+  f.press('Connect',false);await f.tick();await f.tick();assert.equal(f.clicks(),0);
+  f.press('Connect');await f.tick();assert.equal(f.clicks(),0);
+  await f.tick();await f.tick();
+  assert.equal(f.clicks(),1);
+  f.guard.stop();
+});
+test('toolbar cancellation remains stopped through a stale connected report, reset starts a fresh intent',async()=>{
+  const f=boundFixture();
+  await f.tick();f.guard.cancel();
+  f.page.window.desktop={nodeid:'node//A',State:3,m:{State:3}};f.desk.textContent='Connected';
+  await f.tick();await f.tick();
+  f.desk.textContent='Disconnected';delete f.page.window.desktop;
+  await f.tick();await f.tick();assert.equal(f.clicks(),0);
+  f.guard.reset();await f.tick();await f.tick();assert.equal(f.clicks(),1);
+  f.guard.stop();
+});
+test('a different deep link never gets a retry even if its page globals are stale',async()=>{
+  const f=boundFixture();
+  for (const url of ['https://test.invalid/?node=B&viewmode=11','https://test.invalid/?node=A&viewmode=12','https://other.invalid/?node=A&viewmode=11']){
+    f.page.window.location=new URL(url);
+    await f.tick();await f.tick();
+  }
+  assert.equal(f.clicks(),0);
+  f.guard.stop();
+});
