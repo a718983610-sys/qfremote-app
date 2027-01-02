@@ -1,0 +1,21 @@
+{
+  "phase": "phase1",
+  "at": "2027-01-02T02:44:02.131Z",
+  "authorizedTo": "a262.5383536@muse.ai",
+  "unauthorizedProbe": {
+    "ok": false,
+    "status": 403,
+    "code": "TESTBOX_RECIPIENT_NOT_AUTHORIZED"
+  },
+  "submit": {
+    "ok": true,
+    "id": "5aac5d6d-38d8-4335-bc24-2e5632a156fa",
+    "feedbackId": "5aac5d6d-38d8-4335-bc24-2e5632a156fa",
+    "reference": "5aac5d6d-38d8-4335-bc24-2e5632a156fa",
+    "relayStatus": "relay-failed",
+    "msg": "反馈已收到，编号 5aac5d6d-38d8-4335-bc24-2e5632a156fa（转发状态：relay-failed，已记录待处理）"
+  },
+  "payloadReference": "5aac5d6d-38d8-4335-bc24-2e5632a156fa",
+  "storeSha256": "07b9ef66406f2d523601fc81bb13b7375d9eb3a3e1f414878b75081cea26bc58",
+  "ledgerSha256": "a77f6a605ac8ff9b44002c5d01fa967dd90bc408ac4881a27297545f50d3da94"
+}
