@@ -39,6 +39,9 @@ class LoginProbe {
   /// 'login' = 登录面板可见（掉登录了）；'console' = 已在控制台里；
   /// 'unknown' = 两个都认不出（页面还没画完/空白页），调用方这一拍不许动作。
   final String state;
+  final bool spa;
+  final bool manualLogout;
+  bool get passive => state == 'registration' || state == 'restricted';
 
   /// 当前登录框里的账号（登录页才有意义）。
   final String username;
@@ -56,6 +59,8 @@ class LoginProbe {
 
   const LoginProbe({
     required this.state,
+    this.spa = false,
+    this.manualLogout = false,
     this.username = '',
     this.rememberDevice,
     this.rememberPassword,
@@ -73,15 +78,36 @@ class LoginProbe {
       final v = jsonDecode(raw);
       if (v is! Map<String, dynamic>) return null;
       final state = v['state'];
-      if (state != 'login' && state != 'console' && state != 'unknown') {
+      final spa = v['template'] == 'spa';
+      if (v.containsKey('version') && v['version'] != 1) return null;
+      if (state is! String ||
+          !const {
+            'login',
+            'console',
+            'registration',
+            'restricted',
+            'loading',
+            'unknown',
+          }.contains(state)) {
+        return null;
+      }
+      if (spa &&
+          (v['version'] != 1 ||
+              (state == 'console' &&
+                  (v['manualLogout'] == true ||
+                      v['username'] is! String ||
+                      (v['username'] as String).trim().isEmpty)))) {
         return null;
       }
       return LoginProbe(
-        state: state as String,
+        state: state,
+        spa: spa,
+        manualLogout: spa && v['manualLogout'] == true,
         username: v['username'] is String ? v['username'] as String : '',
-        rememberDevice:
-            v['rememberDevice'] is bool ? v['rememberDevice'] as bool : null,
-        rememberPassword: v['rememberPassword'] is bool
+        rememberDevice: v['rememberDevice'] is bool
+            ? v['rememberDevice'] as bool
+            : null,
+        rememberPassword: !spa && v['rememberPassword'] is bool
             ? v['rememberPassword'] as bool
             : null,
         hasPasswordInput: v['hasPasswordInput'] == true,
@@ -94,39 +120,81 @@ class LoginProbe {
 }
 
 /// 探针脚本：只读页面状态，回传 JSON 字符串（见 LoginProbe.parse）。
-/// 2.4.5 B5 兜底：#loginpanel 不存在但页面含可见 input[type=password]
-/// 也判 login；同时回传 hasPasswordInput/hasLoginPanel 供 Dart 侧分级。
+/// SPA 使用公开的账号状态与可见表单，旧版只识别完整登录面板。
+/// 注册、受限和密码修改页面都不会触发自动提交。
 const String kLoginProbeJs = r'''(function () {
+  function byId(id) { return document.getElementById(id); }
   function visible(el) {
-    if (!el) return false;
-    var r = el.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return false;
-    var s = window.getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+    if (!el || el.hidden) return false;
+    var box = el.getBoundingClientRect(), s = window.getComputedStyle(el);
+    return !!(box && box.width && box.height && s.display !== 'none' &&
+      s.visibility !== 'hidden' && s.opacity !== '0');
   }
-  var panel = document.getElementById('loginpanel');
-  var pw = document.getElementById('password');
-  var pwAny = document.querySelector('input[type="password"]');
-  var pwVisible = !!(pwAny && visible(pwAny));
-  var isLogin = !!((panel && pw && visible(pw)) || (!panel && pwVisible));
-  var hasConsole = !!document.querySelector('#logoutControl, #logoutMenuOption, #masthead, #topMenu, #page_leftbar');
-  var rd = document.getElementById('qfRememberDevice');
-  var rp = document.getElementById('qfRememberPassword');
-  var u = document.getElementById('username');
-  return JSON.stringify({
-    state: isLogin ? 'login' : (hasConsole ? 'console' : 'unknown'),
-    username: u ? u.value : '',
-    rememberDevice: rd ? !!rd.checked : null,
-    rememberPassword: rp ? !!rp.checked : null,
-    hasPasswordInput: pwVisible,
-    hasLoginPanel: !!panel
-  });
+  function shown(el) {
+    if (!el || el.hidden) return false;
+    var s = window.getComputedStyle(el);
+    return s.display !== 'none' && s.visibility !== 'hidden';
+  }
+  var root = byId('authRoot'), shell = byId('shellRoot');
+  var out = {version:1, template:root || shell ? 'spa' : 'classic',state:'unknown',
+    manualLogout:false,username:'',rememberDevice:null,rememberPassword:null,
+    hasPasswordInput:false,hasLoginPanel:false};
+  if (root || shell) {
+    // Only read the published account state and the explicit device preference.
+    // Remembering an account name never means remembering a password.
+    var account = {};
+    try { account = window.__qf.state() || {}; } catch (_) {}
+    try {
+      var prefs = JSON.parse(localStorage.getItem('qf-console-login-prefs'));
+      if (prefs && typeof prefs.rem === 'boolean') out.rememberDevice = prefs.rem;
+    } catch (_) {}
+    try { out.manualLogout = localStorage.getItem('qf-console-manual-logout') === '1'; } catch (_) {}
+    out.state = 'loading';
+    if (shown(root)) {
+      var form = byId('loginForm'), reg = byId('regForm');
+      var u = byId('li-user'), p = byId('li-pass'), rd = byId('li-rem');
+      if (shown(reg) && root.contains(reg)) out.state = 'registration';
+      else if (shown(byId('gt-logout')) || shown(byId('gt-appeal')) ||
+          shown(byId('tokenpanel')) || shown(byId('waitpushpanel'))) out.state = 'restricted';
+      else if (shown(form) && root.contains(form) && form.contains(u) &&
+          form.contains(p) && visible(u) && visible(p)) {
+        out.state = 'login';
+        out.hasPasswordInput = out.hasLoginPanel = true;
+        if (rd && form.contains(rd)) out.rememberDevice = !!rd.checked;
+      }
+    } else if (shown(shell) && account.auth === 'in' && typeof account.user === 'string' &&
+               account.user.trim() && !out.manualLogout) {
+      out.state = 'console';
+      out.username = account.user.trim();
+    }
+    return JSON.stringify(out);
+  }
+  var panel = byId('loginpanel'), pw = byId('password'), u = byId('username');
+  var login = shown(panel) && visible(u) && visible(pw) && panel.contains(u) && panel.contains(pw);
+  var hasConsole = document.querySelector('#logoutControl, #logoutMenuOption, #masthead, #topMenu, #page_leftbar');
+  var rd = byId('qfRememberDevice'), rp = byId('qfRememberPassword');
+  out.state = login ? 'login' : (visible(hasConsole) ? 'console' : 'unknown');
+  out.username = login ? u.value : '';
+  out.rememberDevice = rd ? !!rd.checked : null;
+  out.rememberPassword = rp ? !!rp.checked : null;
+  out.hasPasswordInput = visible(pw);
+  out.hasLoginPanel = !!panel;
+  return JSON.stringify(out);
 })()''';
 
 /// 点登录按钮的脚本（自动恢复的静默登录用）：按钮在且可用才点，点到返回 true。
 const String kSubmitLoginJs = r'''(function () {
-  var b = document.getElementById('loginButton');
-  if (!b || b.disabled) return false;
+  function byId(id) { return document.getElementById(id); }
+  function shown(el) {
+    if (!el || el.hidden || el.disabled) return false;
+    var rect = el.getBoundingClientRect(), s = window.getComputedStyle(el);
+    return !!(rect.width && rect.height && s.display !== 'none' &&
+      s.visibility !== 'hidden' && s.opacity !== '0');
+  }
+  if (byId('authRoot') || byId('shellRoot')) return false;
+  var panel = byId('loginpanel'), b = byId('loginButton'), u = byId('username'), p = byId('password');
+  if (!shown(panel) || !shown(b) || !shown(u) || !shown(p) || !u.value || !p.value ||
+      !panel.contains(b) || !panel.contains(u) || !panel.contains(p)) return false;
   b.click();
   return true;
 })()''';
@@ -171,6 +239,7 @@ String buildLoginBridgeJs({
   final linkUnderlineHex = pal.linkUnderlineCssHex;
   return '''
 (function () {
+  if (document.getElementById('authRoot') || document.getElementById('shellRoot')) return 'spa-managed';
   var SAVED_U = $u;
   var SAVED_P = $p;
   var HAS_SAVED = $hasSaved;
@@ -355,9 +424,13 @@ String buildLoginBridgeJs({
 /// QF-04（3.0.0 中组）：[rememberDevice] 为真时才勾选 lgRemember——只有
 /// 用户在控制台登录处勾过「记住此设备」才建 30 天持久会话；默认不勾，
 /// 也不替用户改复选框状态（不强制勾选、也不强制取消，由页面默认值决定）。
-String buildChatBridgeJs(
-    {String? username, String? password, bool rememberDevice = false}) {
-  final hasCreds = username != null &&
+String buildChatBridgeJs({
+  String? username,
+  String? password,
+  bool rememberDevice = false,
+}) {
+  final hasCreds =
+      username != null &&
       username.isNotEmpty &&
       password != null &&
       password.isNotEmpty;

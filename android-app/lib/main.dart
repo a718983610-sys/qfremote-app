@@ -696,6 +696,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _episodeRunning = false;
   bool _episodeFinished = false;
   String _prevProbeState = 'unknown';
+  bool _spaLogin = false;
   bool _recoveryCover = false;
   DateTime? _stepWaitUntil;
   bool _injectedThisLoad = false;
@@ -2132,8 +2133,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // B13 返修：看护与登录探针相位错峰——看护首拍在启动后 800ms
     // （WatchdogCore.start），登录首拍错开到 1800ms，之后登录 2 秒一拍、
     // 看护 4 秒一拍，两拍起始错开 1 秒，避免同拍并发求值堆积。
-    _loginLoopStarter = Timer(const Duration(milliseconds: 1800), () {
+    _loginLoopStarter = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
+      unawaited(_loginTick());
       _loginTimer = Timer.periodic(
         const Duration(seconds: 2),
         (_) => _loginTick(),
@@ -2259,7 +2261,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<LoginProbe?> _probeLogin() async {
     final web = _web;
-    if (web == null) return null;
+    if (web == null || !_isConsolePage) return null;
+    final gen = _authGen;
+    final owner = _autoLogin.generation;
     try {
       // B13：探针求值 5 秒超时，挂起不拖下一拍。
       final r = await web
@@ -2274,7 +2278,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return null;
         }
       }
-      return LoginProbe.parse(s);
+      if (!mounted || !identical(web,_web) || gen != _authGen ||
+          owner != _autoLogin.generation || !_isConsolePage) {
+        return null;
+      }
+      final probe = LoginProbe.parse(s);
+      if (probe == null) return null;
+      _spaLogin = probe.spa;
+      if (probe.manualLogout && !_autoLogin.suppressedByManualLogout) {
+        _noteManualLogout();
+        return null;
+      }
+      if (probe.passive) {
+        _unknownProbeStreak = 0;
+        _prevProbeState = probe.state;
+        if (_episodeRunning || _recoveryCover || _splashVisible) _cancelRecovery();
+        if (_chromeVisible) setState(() => _chromeVisible = false);
+        return null;
+      }
+      return probe;
     } catch (_) {
       return null;
     }
@@ -2295,15 +2317,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 往登录页注入登录桥（勾选框＋钩子＋可选回填），重复注入安全。
-  Future<void> _injectBridge({required bool fillSaved}) async {
+  Future<bool> _injectBridge({required bool fillSaved}) async {
     final web = _web;
-    if (web == null) return;
+    if (web == null || !_isConsolePage || _spaLogin) return false;
+    final gen = _authGen;
+    final owner = _autoLogin.generation;
+    final canFill = fillSaved && !_autoLogin.cancelled &&
+        (_settings?.rememberPassword ?? false) &&
+        !_autoLogin.suppressedByManualLogout && !_autoLogin.credentialBlocked;
     final js = buildLoginBridgeJs(
-      savedUsername: _savedCreds?.username,
-      savedPassword: _savedCreds?.password,
+      savedUsername: canFill ? _savedCreds?.username : null,
+      savedPassword: canFill ? _savedCreds?.password : null,
       rememberPasswordChecked: _settings?.rememberPassword ?? false,
       rememberDeviceChecked: _settings?.rememberDevice ?? false,
-      fillSaved: fillSaved,
+      fillSaved: canFill,
       // A4：注入按钮底色跟随当前偏好主题。
       isDark: _themeMode == QfThemeMode.dark,
     );
@@ -2314,14 +2341,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .evaluateJavascript(source: js)
           .timeout(const Duration(seconds: 5));
       debugPrint('QFLOGIN bridge -> $r');
-      if (fillSaved && r?.toString().contains('filled') == true) {
+      if (!mounted || !identical(web,_web) || gen != _authGen ||
+          owner != _autoLogin.generation || !_isConsolePage) {
+        return false;
+      }
+      if (canFill && r?.toString().contains('filled') == true) {
         _filledThisLoad = true;
+        return true;
       }
     } on TimeoutException {
       debugPrint('QFLOGIN bridge inject timeout, skipped this tick');
     } catch (_) {
       // 页面正在跳转：这一拍算了，下一拍再来
     }
+    return false;
   }
 
   /// 聊天页判定：好友槽当前页为 /chat（聊天随好友槽保活，追加五）。
@@ -2479,7 +2512,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (probe.isConsole) {
         _unknownProbeStreak = 0;
         _prevProbeState = 'console';
-        await _onConsoleDetected();
+        await _onConsoleDetected(probe);
       } else if (probe.isLogin) {
         _unknownProbeStreak = 0;
         final fromConsole = _prevProbeState == 'console';
@@ -2521,16 +2554,31 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final probe = await _probeLogin();
     if (probe == null || !mounted) return;
     if (probe.isConsole) {
-      await _onConsoleDetected();
+      await _onConsoleDetected(probe);
     } else if (probe.isLogin) {
       await _onLoginPageDetected(fromConsole: _prevProbeState == 'console');
     }
   }
 
   /// 探针确认已在控制台：落盘挂起的登录提交、刷新会话快照、收尾恢复盖子。
-  Future<void> _onConsoleDetected() async {
+  Future<void> _onConsoleDetected(LoginProbe probe) async {
     // A6：每个 await 之后校验身份代数，变了即 return（本轮响应已过期）。
     final gen = _authGen;
+    if (probe.spa) {
+      _pendingSubmit = null;
+      _pendingSubmitAt = null;
+      final name = probe.username.trim();
+      if (_gateUsername != name) {
+        _gateCreds = null;
+        _gateUsername = name;
+        _licenseCheckedThisSession = false;
+      }
+      final remember = probe.rememberDevice;
+      if (remember != null && remember != _settings?.rememberDevice) {
+        await _settings?.setRememberDevice(remember);
+        if (gen != _authGen || !mounted) return;
+      }
+    }
     if (!_injectedThisLoad) {
       await _injectBridge(fillSaved: false);
       if (gen != _authGen) return;
@@ -2584,13 +2632,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 探针每 2 秒的常规命中不递增（否则代数永远在变）。
     final freshLogin = _episodeRunning || !_chromeVisible;
     _autoLogin.onLoginSuccess();
+    _autoSubmitInFlight = false;
     if (freshLogin) _authGen++;
+    final signedInGen = _authGen;
     _episodeRunning = false;
     _episodeFinished = false; // 回到控制台：下一次掉登录算新一轮
     _stepWaitUntil = null;
     _failureSnackShown = false;
     await _maybeSnapshotSession();
-    if (gen != _authGen && !freshLogin) return;
+    if (!mounted || signedInGen != _authGen) return;
     // 已登录：框架顶栏/标签出现，并预加载好友/论坛槽。
     // 落点切回首页槽（阶段 D 定版）：未登录期间 _slot 被收尾逻辑钉在
     // 设备槽（登录页所在，SUP-P0-06），只在 chrome 由无到有这一拍切回；
@@ -2604,7 +2654,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // B26：首屏任务排队错峰——许可门（拦人）立即跑，槽预加载（体验）
     // 500ms 后再跑，不与许可门/更新检查三路并发抢服务器。
     Future<void>.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) _preloadSlots();
+      if (mounted && signedInGen == _authGen && _chromeVisible) _preloadSlots();
     });
     // 2.3.1：会话建立成功后立即跑许可门（§3 时机：先于任何设备连接动作；
     // 函数内有每会话一次的守卫，探针反复命中不会重复打）
@@ -2749,7 +2799,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           expectedAccount: _snapshotExpectedAccount(),
         ) ??
         false;
-    final hasCreds = _savedCreds != null;
+    final hasCreds = !_spaLogin && _savedCreds != null && (_settings?.rememberPassword ?? false);
     final step = _autoLogin.next(
       hasFreshSession: hasSession,
       hasCredentials: hasCreds,
@@ -2793,6 +2843,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _splashVisible = true;
       });
     }
+    final web = _web;
+    final auth = _authGen;
+    final episode = _autoLogin.generation;
+    bool current() => mounted && web != null && identical(web, _web) &&
+        _episodeRunning && !_episodeFinished && _isConsolePage &&
+        episode == _autoLogin.generation && auth == _authGen &&
+        !_autoLogin.suppressedByManualLogout;
+    if (!current()) return;
     if (step == RecoveryStep.restoreSession) {
       // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401
       // 即判快照已死（服务端已撤销/过期），跳过 reload()+6 秒等待，
@@ -2804,7 +2862,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .map((e) => '${e.key}=${e.value}')
           .join('; ');
       final check = await verifySnapshotAlive(cookieHeader);
-      if (!mounted || !_episodeRunning || _savedSession != snap) return;
+      if (!current() || _savedSession != snap) return;
       if (check == SnapshotCheck.accessDenied) {
         _cancelRecovery();
         _snack('当前账号访问受限，请检查账号状态。');
@@ -2815,6 +2873,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         try {
           await _enqueueAuth(() => _credStore.clearSession());
         } catch (_) {}
+        if (!current() || _savedSession != snap) return;
         _savedSession = null;
         // 本轮快照已记一次？未记——直接改裁决：跳过快照步走凭据。
         // 记一笔 session 尝试（防无凭据时本轮空转），再重新裁决。
@@ -2825,7 +2884,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       _autoLogin.recordAttempt(step);
       debugPrint('QFLOGIN recovery: session restore');
-      await _applySessionSnapshot(snap);
+      await _applySessionSnapshot(snap, current);
+      if (!current() || _savedSession != snap) return;
       // B6：先 reload()，等 onLoadStop 回来再置 _stepWaitUntil（见
       // _onPageLoaded 里的 _awaitingRestoreLoad），避免「已发导航 +
       // 6 秒盲等」窗口；等待期内用户点退出立即 stopLoading + 清快照。
@@ -2834,40 +2894,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
       await _web?.reload();
     } else if (step == RecoveryStep.credentialLogin) {
-      debugPrint('QFLOGIN recovery: credential silent login');
       _recoveryStepText = '正在用已存账号登录…';
-      if (mounted) setState(() {});
-      await _injectBridge(fillSaved: true);
-      await Future<void>.delayed(const Duration(milliseconds: 450));
-      // B14：点不到登录按钮（clicked==false）不记凭据尝试——按钮出现
-      // 前最多等 4 秒（2 秒后重试一次点按钮），仍点不到才放手等下一拍，
-      // 不烧掉唯一一次凭据尝试。
-      var clicked = false;
-      for (var attempt = 0; attempt < 2 && !clicked; attempt++) {
-        if (attempt > 0) {
-          await Future<void>.delayed(const Duration(seconds: 2));
-        }
-        _autoSubmitInFlight = true;
-        clicked = await _evalJsBool(kSubmitLoginJs);
-        debugPrint('QFLOGIN silent submit clicked=$clicked (try $attempt)');
-      }
-      Future<void>.delayed(
-        const Duration(seconds: 2),
-        () => _autoSubmitInFlight = false,
+      setState(() {});
+      final clicked = await _autoLogin.tryCredentialLogin(
+        current: current,
+        fill: () => _injectBridge(fillSaved: true),
+        submit: () async {
+          _autoSubmitInFlight = true;
+          try { return await _evalJsBool(kSubmitLoginJs); }
+          finally {
+            if (episode == _autoLogin.generation) _autoSubmitInFlight = false;
+          }
+        },
       );
+      if (!current()) return;
       if (!clicked) {
-        // 本轮不记数、不锁死：短暂等待后由下一拍探针重新裁决。
-        _stepWaitUntil = DateTime.now().add(const Duration(seconds: 2));
+        _cancelRecovery();
         return;
       }
-      _autoLogin.recordAttempt(step);
       _stepWaitUntil = DateTime.now().add(const Duration(seconds: 8));
     }
   }
 
-  /// 取消恢复（A7/B14）：恢复盖上的「取消恢复，直接登录」——停掉本轮
-  /// 恢复、露出生登录页，用户可手动登录。
   void _cancelRecovery() {
+    _autoLogin.cancelPending();
+    _autoSubmitInFlight = false;
+    _awaitingRestoreLoad = false;
     _episodeRunning = false;
     _episodeFinished = true;
     _stepWaitUntil = null;
@@ -2881,10 +2933,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 把会话快照塞回 WebView 的 CookieManager（带回原 30 天到期时间）。
-  Future<void> _applySessionSnapshot(SessionSnapshot snap) async {
+  Future<void> _applySessionSnapshot(SessionSnapshot snap, bool Function() current) async {
     final cm = CookieManager.instance();
     final expires = snap.savedAt.add(kSessionLifetime);
     for (final e in snap.cookies.entries) {
+      if (!current()) return;
       try {
         await cm.setCookie(
           url: WebUri(kServerOrigin),
@@ -2910,6 +2963,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(_web?.stopLoading());
     _authGen++;
     _autoLogin.onManualLogout();
+    _autoSubmitInFlight = false;
     _pendingSubmit = null;
     _pendingSubmitAt = null;
     _episodeRunning = false;
@@ -4315,6 +4369,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (_offline) _exitOffline();
+    if (_isConsolePage) unawaited(_loginTick());
     if (!_firstLoaded) {
       _firstLoaded = true;
       final elapsed = DateTime.now().difference(_bornAt).inMilliseconds;

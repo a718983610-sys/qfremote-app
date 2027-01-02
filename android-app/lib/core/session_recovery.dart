@@ -58,11 +58,10 @@ class SessionSnapshot {
   }
 
   String toJson() => jsonEncode({
-        'cookies': cookies,
-        'savedAt': savedAt.millisecondsSinceEpoch,
-        if (accountId != null && accountId!.isNotEmpty)
-          'account': accountId,
-      });
+    'cookies': cookies,
+    'savedAt': savedAt.millisecondsSinceEpoch,
+    if (accountId != null && accountId!.isNotEmpty) 'account': accountId,
+  });
 
   /// 宽容解析：格式不对一律返回 null（按没有快照处理，不许猜）。
   static SessionSnapshot? fromJson(String raw) {
@@ -130,7 +129,43 @@ class AutoLoginController {
   int get credentialAttempts => _credentialAttempts;
 
   /// 新一轮掉登录：只清本轮计数，两道闸不跟着清。
+  bool _cancelled = false;
+  bool get cancelled => _cancelled;
+  int _generation = 0;
+  int get generation => _generation;
+  void cancelPending() {
+    _cancelled = true;
+    _generation++;
+  }
+
+  /// Reserve the only credential attempt before crossing the bridge. If the
+  /// page changes, filling fails or an acknowledgement is lost, never replay.
+  Future<bool> tryCredentialLogin({
+    required bool Function() current,
+    required Future<bool> Function() fill,
+    required Future<bool> Function() submit,
+  }) async {
+    final owner = generation;
+    bool active() =>
+        current() &&
+        owner == generation &&
+        !_cancelled &&
+        !_suppressedByManualLogout &&
+        !credentialBlocked;
+    if (!active() || _credentialAttempts >= maxCredentialAttempts) return false;
+    recordAttempt(RecoveryStep.credentialLogin);
+    try {
+      if (!await fill() || !active()) return false;
+      final clicked = await submit();
+      return active() && clicked;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void beginEpisode() {
+    _generation++;
+    _cancelled = false;
     _sessionAttempts = 0;
     _credentialAttempts = 0;
   }
@@ -153,7 +188,7 @@ class AutoLoginController {
     required bool hasFreshSession,
     required bool hasCredentials,
   }) {
-    if (_suppressedByManualLogout) return RecoveryStep.stop;
+    if (_cancelled || _suppressedByManualLogout) return RecoveryStep.stop;
     if (hasFreshSession && _sessionAttempts < maxSessionAttempts) {
       return RecoveryStep.restoreSession;
     }
