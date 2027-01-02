@@ -259,7 +259,7 @@ function syncNewCard() { document.getElementById('newCard').classList.toggle('hi
 
 async function loadMe() {
   var d = await api('/me');
-  if (!d.user) {
+  if (!d.user && new URLSearchParams(location.search).get('signin') !== 'manual') {
     // 已登录软件/控制台时凭控制台会话直接进，不再输第二次密码；
     // 没有控制台会话（或已手动退出论坛）就安静停在未登录态。
     try {
