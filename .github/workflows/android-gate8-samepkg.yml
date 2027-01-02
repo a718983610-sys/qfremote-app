@@ -38,6 +38,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: 取 2.4.4 包并校验摘要 (隔离栈 DNS 重定向前)
+        run: |
+          set -euo pipefail
+          mkdir -p apks gate8-evidence
+          curl -fsSL --retry 3 --connect-timeout 20 -o apks/old244.apk https://app.qfremote.top/dl/QFRemote-v2.4.4.apk
+          echo '6fe31de2109eeb166347108a70b5306df0a0a409a28e7cb52a381906cd31f651  apks/old244.apk' | sha256sum -c - \
+            | tee gate8-evidence/old244-sha256-check.txt
+          stat -c%s apks/old244.apk | tee gate8-evidence/old244-bytes.txt
       - name: 隔离栈供给 (公开标识对齐生产 vars, issuer 密钥隔离)
         env:
           PROD_QFR_NATIVE_GATEWAY: ${{ vars.QFR_NATIVE_GATEWAY }}
@@ -161,13 +169,6 @@ jobs:
             echo "meshcentral: $(unzip -p apks/formal.apk 2>/dev/null | strings | grep -ci 'meshcentral' || true)"
             echo ":8443: $(unzip -p apks/formal.apk 2>/dev/null | strings | grep -c ':8443' || true)"
           } | tee gate8-evidence/formal-static-scan.txt
-      - name: 取 2.4.4 包并校验摘要
-        run: |
-          set -euo pipefail
-          curl -fsSL -o apks/old244.apk https://app.qfremote.top/dl/QFRemote-v2.4.4.apk
-          echo '6fe31de2109eeb166347108a70b5306df0a0a409a28e7cb52a381906cd31f651  apks/old244.apk' | sha256sum -c - \
-            | tee gate8-evidence/old244-sha256-check.txt
-          stat -c%s apks/old244.apk | tee gate8-evidence/old244-bytes.txt
       - name: 启动 runner tcpdump (tcp port 8443)
         run: |
           sudo tcpdump -i any -nn -l 'tcp port 8443' > gate8-evidence/tcpdump-8443.txt 2>&1 &
