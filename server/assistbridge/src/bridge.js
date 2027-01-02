@@ -52,7 +52,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const { loadConfig, saveConfigPatch, isValidNodeId, DEFAULTS } = require('./config');
+const { loadConfig, saveConfigPatch, isValidNodeId, sanitizeMcBase, DEFAULTS } = require('./config');
 const { TokenStore, extractToken } = require('./tokens');
 const { AuditLog, textDetail, keyDetail, mouseDetail, snapshotDetail } = require('./audit');
 const { Outbox } = require('./notify');
@@ -278,6 +278,9 @@ class Bridge {
         // hand (tests, minimal config files) must never leave a path
         // undefined — _persistCooling would silently write nowhere.
         this.cfg = Object.assign({}, DEFAULTS, cfg);
+        // mcBase 只认 https 回环（config.js isValidMcBase）；直构 Bridge
+        // 不经 loadConfig 时同样 fail-closed 回落默认 127.0.0.1:8443。
+        this.cfg.mcBase = sanitizeMcBase(this.cfg.mcBase);
         this.tokens = new TokenStore(cfg.tokensPath);
         const grantFile=cfg.leaControlGrantsFile || process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
         if (grantFile) {
@@ -1200,6 +1203,7 @@ class Bridge {
             const headerHash = replay.writeMeta({ sessionId, nodeId, openedBy: a.rec.id, credFingerprint: creds.fingerprint });
             const kvm = this.kvmFactory({
                 nodeid: nodeId, creds, unicodeLE: !!this.cfg.unicodeLE,
+                base: this.cfg.mcBase,
                 // GAP-A: epoch provider for delayed-move capture (contract
                 // §1.4 capture-value rule). The KVM forwards it to the
                 // InputChannel so each move records its creation-time

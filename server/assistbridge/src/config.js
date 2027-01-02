@@ -27,7 +27,13 @@ const LAPTOP_NODEID = 'node//8tVIMXjJh50uyBWFCvfJzyEWfc7PFcmYgL1wMmMf3xiv2cFYhjn
 // 里的 24 小时值不在本项改动——生产配置修改 NOT_AUTHORIZED。
 // 新增参数一律经 loadConfig() 合法校验（见下）：非法值 fail-closed
 // 回落安全默认，绝不关闭健康检测、绝不用无限值兜底。
+const DEFAULT_MC_BASE = 'https://127.0.0.1:8443';
+
 const DEFAULTS = {
+    // MeshCentral 本机回环地址（同机部署端口可配，如隔离栈换端口）。
+    // 只允许 https 回环（见 isValidMcBase），非法值回落 DEFAULT_MC_BASE，
+    // 绝不让配置文件把桥的 MC 登录/中继指向外部主机。
+    mcBase: DEFAULT_MC_BASE,
     sockPath: '/opt/qfremote-bridge/bridge.sock',
     tcpPort: 18081,                 // loopback only (127.0.0.1), fallback when UDS is unavailable
     whitelist: [LAPTOP_NODEID],     // first release: only the owner's laptop
@@ -94,6 +100,20 @@ const DEFAULTS = {
 // 注意 '$' 是 shell 危险字符：经 shell 传节点 id 一律用单引号或写文件/JSON，绝不放双引号。
 function isValidNodeId(id) {
     return typeof id === 'string' && /^node\/\/[A-Za-z0-9@$]{8,}$/.test(id);
+}
+
+// mcBase 合法形态只有两种：https://127.0.0.1:<port> 或
+// https://localhost:<port>（端口必填、1..65535、无路径/查询/用户信息/
+// 尾斜杠）。其余一律非法，调用方 fail-closed 回落 DEFAULT_MC_BASE。
+function isValidMcBase(v) {
+    if (typeof v !== 'string') return false;
+    const m = /^https:\/\/(?:127\.0\.0\.1|localhost):([0-9]{1,5})$/.exec(v);
+    if (!m) return false;
+    const port = Number(m[1]);
+    return port >= 1 && port <= 65535 && String(port) === m[1];
+}
+function sanitizeMcBase(v) {
+    return isValidMcBase(v) ? v : DEFAULT_MC_BASE;
 }
 
 // P3 (BRIDGE-IDLE-FREEZE, 裁决 §18.2)：新增参数合法校验。
@@ -169,6 +189,10 @@ function loadConfig() {
     }
     const cfg = Object.assign({}, DEFAULTS, file);
     validateTimeoutConfig(cfg);
+    if (!isValidMcBase(cfg.mcBase)) {
+        console.error('[config] invalid mcBase=' + JSON.stringify(cfg.mcBase) + ' (want https://127.0.0.1:<port> or https://localhost:<port>); using default ' + DEFAULT_MC_BASE);
+        cfg.mcBase = DEFAULT_MC_BASE;
+    }
     // QF-24：白名单须为合法 node id 数组；文件里手写错的条目直接丢弃
     //（fail-closed：错条目不生效，不让坏配置把任意字符串当设备放行）。
     cfg.whitelist = Array.isArray(cfg.whitelist) ? cfg.whitelist.filter(isValidNodeId) : [...DEFAULTS.whitelist];
@@ -188,4 +212,4 @@ function saveConfigPatch(configPath, patch) {
     return merged;
 }
 
-module.exports = { loadConfig, saveConfigPatch, isValidNodeId, DEFAULTS, LAPTOP_NODEID, validateTimeoutConfig };
+module.exports = { loadConfig, saveConfigPatch, isValidNodeId, isValidMcBase, sanitizeMcBase, DEFAULT_MC_BASE, DEFAULTS, LAPTOP_NODEID, validateTimeoutConfig };
