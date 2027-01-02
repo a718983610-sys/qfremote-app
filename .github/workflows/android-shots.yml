@@ -69,7 +69,11 @@ jobs:
           flutter pub get
           flutter analyze --no-pub
           flutter test test/test_fixture_test.dart test/svc_urls_test.dart test/watchdog_core_test.dart
+          # QFR_SESSION_ENGINE 必带：看护/WebView 壳只在 legacy 引擎下构造
+          # （main.dart sessionRoot）；缺了它 debug 包只显示「连接配置不可用」
+          # 页，夹具页永不加载、看护永不点击（run 53238934968 session_clicks=0）。
           flutter build apk --debug \
+            --dart-define=QFR_SESSION_ENGINE=qfr.legacy.mesh.v1 \
             --dart-define=QF_TEST_URL=http://10.0.2.2:8791/start.html \
             --dart-define=QF_RELEASE_URL=http://10.0.2.2:8791/release.json
 
