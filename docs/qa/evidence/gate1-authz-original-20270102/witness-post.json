@@ -1,0 +1,24 @@
+[
+ {
+  "label": "A",
+  "userSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885",
+  "loginStatus": 200,
+  "ok": true,
+  "code": null,
+  "directoryStatus": 200,
+  "devices": 1,
+  "deviceNames": [
+   "QFRemote 设备 4aec"
+  ]
+ },
+ {
+  "label": "B",
+  "userSha256": "89e60c440b32d330430b64ce97c19a8f3992856c178f310a20339797f587f275",
+  "loginStatus": 200,
+  "ok": true,
+  "code": null,
+  "directoryStatus": 200,
+  "devices": 0,
+  "deviceNames": []
+ }
+]

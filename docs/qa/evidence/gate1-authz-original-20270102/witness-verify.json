@@ -1,0 +1,183 @@
+{
+ "overall": "PASS",
+ "checks": [
+  {
+   "name": "ui-chain-files-intact",
+   "ok": true,
+   "detail": "entries=66"
+  },
+  {
+   "name": "ui-chain-head-matches-summary",
+   "ok": true,
+   "detail": "f07ca8022b799ad0f51af522eca94b0e9e5f55b56d4c4bf1bd34b2b2ca3e2a52"
+  },
+  {
+   "name": "ui-chain-links-unique",
+   "ok": true,
+   "detail": "unique=66/66"
+  },
+  {
+   "name": "single-pid-continuous",
+   "ok": true,
+   "detail": "checkpoints=8 pids=3445"
+  },
+  {
+   "name": "witness-chain-intact",
+   "ok": true,
+   "detail": "events=41"
+  },
+  {
+   "name": "witness-started-before-ui",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "witness-login-a-server-200",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "witness-login-b-server-200",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "witness-recovery-server-200",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "witness-offline-zero-login-posts",
+   "ok": true,
+   "detail": "offline-login-posts=0"
+  },
+  {
+   "name": "ui-login-a-positive-device",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ui-login-b-device-invisible",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ui-offline-no-fake-login",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "ui-recovery-positive-device-a",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "proto-a-directory-1-preset-device",
+   "ok": true,
+   "detail": "{\"ok\":true,\"code\":null,\"revoked\":null,\"devices\":1,\"deviceIdsTrunc\":[\"qfd_125383c1…4aec\"],\"deviceNames\":[\"QFRemote 设备 4aec\"]}"
+  },
+  {
+   "name": "proto-b-directory-0",
+   "ok": true,
+   "detail": "{\"ok\":true,\"code\":null,\"revoked\":null,\"devices\":0,\"deviceIdsTrunc\":[],\"deviceNames\":[]}"
+  },
+  {
+   "name": "proto-b-grab-all-403",
+   "ok": true,
+   "detail": "native-revalidate B grab-revalidate expect403=403 B lea-rebind-grab expect403=403 B self-bind-issue-grab expect403=403"
+  },
+  {
+   "name": "authz-chain-steps-200",
+   "ok": true,
+   "detail": "authz-mc-createmesh A=200 authz-mc-agent-download A=200 authz-node-visible-to-A=200 authz-a-rebind-own-device=200 authz-ledger-binding=200 authz-audit-lea-rebind=200"
+  },
+  {
+   "name": "authz-original-owner-trigger-audit",
+   "ok": true,
+   "detail": "{\"by\":\"A\",\"trigger\":\"manual-rebind\",\"epoch\":1}"
+  },
+  {
+   "name": "authz-no-direct-ledger-preset-step",
+   "ok": true,
+   "detail": "preset-bind-to-A must be absent"
+  },
+  {
+   "name": "proto-a-still-1-after-grab",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "post-ui-a1-b0",
+   "ok": true,
+   "detail": "[\"A=1\",\"B=0\"]"
+  },
+  {
+   "name": "witness-logout-a-gateway-revoke",
+   "ok": true,
+   "detail": "gateway-logout-revoke-in-logout-a=1"
+  },
+  {
+   "name": "witness-logout-b-gateway-revoke",
+   "ok": true,
+   "detail": "gateway-logout-revoke-in-logout-b=1"
+  },
+  {
+   "name": "proto-native-logout-a-closure-gateway-logout",
+   "ok": true,
+   "detail": "status=200 revoked=true devices=null"
+  },
+  {
+   "name": "proto-native-directory-a-closure-old-ticket-directory-expect401",
+   "ok": true,
+   "detail": "status=401 revoked=null devices=null"
+  },
+  {
+   "name": "proto-native-identify-a-closure-old-ticket-identify-expect401",
+   "ok": true,
+   "detail": "status=401 revoked=null devices=null"
+  },
+  {
+   "name": "proto-native-directory-a-closure-after-relogin",
+   "ok": true,
+   "detail": "status=200 revoked=null devices=1"
+  },
+  {
+   "name": "proto-native-directory-a-closure-original-session-unaffected",
+   "ok": true,
+   "detail": "status=200 revoked=null devices=1"
+  }
+ ],
+ "gatewayLogoutRevokeInWindow": {
+  "logout-a": 1,
+  "logout-b": 1
+ },
+ "shimLogoutRevokeEventsNotCounted": 1,
+ "defect": null,
+ "steps": {
+  "login-a": {
+   "start": 1798860725,
+   "end": 1798860771
+  },
+  "logout-a": {
+   "start": 1798860772,
+   "end": 1798860785
+  },
+  "login-b": {
+   "start": 1798860785,
+   "end": 1798860825
+  },
+  "logout-b": {
+   "start": 1798860825,
+   "end": 1798860838
+  },
+  "offline": {
+   "start": 1798860841,
+   "end": 1798860880
+  },
+  "recovery": {
+   "start": 1798860891,
+   "end": 1798860930
+  }
+ },
+ "witnessEvents": 41
+}

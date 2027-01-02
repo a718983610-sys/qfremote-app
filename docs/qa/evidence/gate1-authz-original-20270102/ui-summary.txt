@@ -1,0 +1,76 @@
+[03:30:47] expected preset device name suffix 4aec
+[03:31:04] remount needs reboot; rebooting emulator
+[03:31:33] boot_completed after reboot
+[03:31:42] PASS ca-injected 26fdfdb7
+[03:31:46] PASS clean-install 
+[03:32:02] ui anr-check texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:32:02] screenshot 01-first.png 47201 bytes
+[03:32:05] ui 01-first texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:32:05] continuity 01-first pid=3445
+[03:32:05] PASS ca-in-app-namespace pid=3445
+[03:32:05] PASS gateway-marker-ok 
+[03:32:08] ui 02-a-relogin-pre texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:32:08] tap_text 02-a-relogin xy=540 390
+[03:32:16] screenshot 02-a-login-form.png 94651 bytes
+[03:32:18] ui 02-a-form texts: text="取消" text="密码" text="登录 QFRemote" text="登录" text="账号" 
+[03:32:31] ui 02-a-filled texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:32:33] ui 02-a-submit-pre texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:32:34] tap_text 02-a-submit xy=334 1049
+[03:32:49] screenshot 02-a-after-login.png 104898 bytes
+[03:32:51] ui 02-a-after texts: content-desc="QFRemote · 只读查看" content-desc="只读查看，QFRemote 设备 4aec，设备编号：qfd_125383c12581377617664cc9f9d04aec" content-desc="当前显示 1 台，不是账号设备总数，也不代表套餐名额。" content-desc="退出登录" content-desc="选择设备查看（只读）" 
+[03:32:52] continuity 02-a-after pid=3445
+[03:32:52] PASS login-a-positive-device preset-device-displayed-for-A
+[03:32:54] ui 03-logout-a-pre texts: content-desc="QFRemote · 只读查看" content-desc="只读查看，QFRemote 设备 4aec，设备编号：qfd_125383c12581377617664cc9f9d04aec" content-desc="当前显示 1 台，不是账号设备总数，也不代表套餐名额。" content-desc="退出登录" content-desc="选择设备查看（只读）" 
+[03:32:54] tap_text 03-logout-a xy=969 201
+[03:33:02] screenshot 03-after-logout-a.png 47353 bytes
+[03:33:05] ui 03-after-logout-a texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:33:05] continuity 03-after-logout-a pid=3445
+[03:33:05] PASS logout-a device-hidden-after-logout
+[03:33:07] ui 04-b-relogin-pre texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:33:07] tap_text 04-b-relogin xy=540 390
+[03:33:15] screenshot 04-b-login-form.png 94180 bytes
+[03:33:17] ui 04-b-form texts: text="取消" text="密码" text="登录 QFRemote" text="登录" text="账号" 
+[03:33:25] ui 04-b-filled texts: text="ACCOUNT-B" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:33:27] ui 04-b-submit-pre texts: text="ACCOUNT-B" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:33:27] tap_text 04-b-submit xy=334 1049
+[03:33:43] screenshot 04-b-after-login.png 223108 bytes
+[03:33:45] ui 04-b-after texts: content-desc="QFRemote · 只读查看" content-desc="官方接入指南" content-desc="暂无可查看设备" content-desc="退出并返回登录" content-desc="退出登录" content-desc="重新核对设备" text="https://qfremote.top/help/#qfcore-guide" 
+[03:33:45] continuity 04-b-after pid=3445
+[03:33:45] PASS login-b-device-invisible preset-device-not-visible-to-B
+[03:33:47] ui 05-logout-b-pre texts: content-desc="QFRemote · 只读查看" content-desc="官方接入指南" content-desc="暂无可查看设备" content-desc="退出并返回登录" content-desc="退出登录" content-desc="重新核对设备" text="https://qfremote.top/help/#qfcore-guide" 
+[03:33:47] tap_text 05-logout-b xy=969 201
+[03:33:56] screenshot 05-after-logout-b.png 47405 bytes
+[03:33:58] ui 05-after-logout-b texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:33:58] continuity 05-after-logout-b pid=3445
+[03:33:58] PASS logout-b 
+[03:34:03] ui 06-offline-relogin-pre texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[03:34:03] tap_text 06-offline-relogin xy=540 390
+[03:34:11] screenshot 06-offline-login-form.png 95265 bytes
+[03:34:13] ui 06-offline-form texts: text="取消" text="密码" text="登录 QFRemote" text="登录" text="账号" 
+[03:34:21] ui 06-offline-filled texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:34:23] ui 06-offline-submit-pre texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:34:23] tap_text 06-offline-submit xy=334 1049
+[03:34:38] screenshot 06-offline-after-login.png 67468 bytes
+[03:34:40] ui 06-offline-after texts: content-desc="QFRemote · 只读查看" content-desc="登录未完成。请点“重新登录以查看设备”重试。" content-desc="重新登录以查看设备" 
+[03:34:40] continuity 06-offline-after pid=3445
+[03:34:40] PASS offline-no-fake-login honest-failure-text-present
+[03:34:49] screenshot 07-recovered-first.png 67303 bytes
+[03:34:51] ui 07-recovered-first texts: content-desc="QFRemote · 只读查看" content-desc="登录未完成。请点“重新登录以查看设备”重试。" content-desc="重新登录以查看设备" 
+[03:34:51] continuity 07-recovered-first pid=3445
+[03:34:51] PASS recovery-same-screen offline-failure-screen-still-live
+[03:34:53] ui 08-recovered-relogin-pre texts: content-desc="QFRemote · 只读查看" content-desc="登录未完成。请点“重新登录以查看设备”重试。" content-desc="重新登录以查看设备" 
+[03:34:53] tap_text 08-recovered-relogin xy=540 390
+[03:35:00] screenshot 08-recovered-login-form.png 94660 bytes
+[03:35:02] ui 08-recovered-form texts: text="取消" text="密码" text="登录 QFRemote" text="登录" text="账号" 
+[03:35:11] ui 08-recovered-filled texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:35:13] ui 08-recovered-submit-pre texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[03:35:13] tap_text 08-recovered-submit xy=334 1049
+[03:35:28] screenshot 08-recovered-after-login.png 104971 bytes
+[03:35:30] ui 08-recovered-after texts: content-desc="QFRemote · 只读查看" content-desc="只读查看，QFRemote 设备 4aec，设备编号：qfd_125383c12581377617664cc9f9d04aec" content-desc="当前显示 1 台，不是账号设备总数，也不代表套餐名额。" content-desc="退出登录" content-desc="选择设备查看（只读）" 
+[03:35:31] continuity 08-recovered-after pid=3445
+[03:35:31] PASS online-recovery-positive-device-a preset-device-still-displayed-for-A-after-recovery
+[03:35:31] PASS no-crash 
+[03:35:31] PASS same-process-continuous checkpoints=8 distinct-pids=1
+[03:35:31] PASS same-install-continuous distinct-install-stamps=1
+[03:35:31] chain-head f07ca8022b799ad0f51af522eca94b0e9e5f55b56d4c4bf1bd34b2b2ca3e2a52 entries=66
+[03:35:31] OVERALL PASS

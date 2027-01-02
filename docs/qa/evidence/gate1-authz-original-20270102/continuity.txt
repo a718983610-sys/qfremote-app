@@ -1,0 +1,8 @@
+01-first epoch=1798860725 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+02-a-after epoch=1798860772 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+03-after-logout-a epoch=1798860785 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+04-b-after epoch=1798860825 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+05-after-logout-b epoch=1798860838 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+06-offline-after epoch=1798860880 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+07-recovered-first epoch=1798860891 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]
+08-recovered-after epoch=1798860931 pid=3445 top=[topResumedActivity=ActivityRecord{2e6cc93 u0 com.qfremote.android/.MainActivity t7}] install=[lastUpdateTime=2027-01-02 03:31:45]

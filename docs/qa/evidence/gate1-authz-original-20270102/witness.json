@@ -1,0 +1,496 @@
+[
+ {
+  "at": "2027-01-02T03:25:40.282Z",
+  "step": "register A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "userSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:40.355Z",
+  "step": "register B",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "userSha256": "89e60c440b32d330430b64ce97c19a8f3992856c178f310a20339797f587f275"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:40.422Z",
+  "step": "register C",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "userSha256": "3a14739093904438205087c8ff46bd8c63f57455762ccc1fe3a7cc5709c470d1"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:40.439Z",
+  "step": "authz-mc-control-ws A",
+  "status": 200,
+  "detail": {
+   "account": "A",
+   "userSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:40.460Z",
+  "step": "authz-mc-createmesh A",
+  "status": 200,
+  "detail": {
+   "meshIdSha256": "8f683c948e50616bf48a3fe6b7e830066b4b5b743cbedaad15c00f3c8c1e6cff",
+   "owner": "A"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:48.461Z",
+  "step": "authz-mc-addmeshuser svc",
+  "status": 0,
+  "detail": {
+   "err": "mc timeout addmeshuser"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:48.526Z",
+  "step": "authz-mc-agent-download A",
+  "status": 200,
+  "detail": {
+   "bytes": 3809443,
+   "agentSha256": "872014bc4e84932ac947ff510d21d1f61a5544e1e3aa625868a52b6ccd803c88"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:48.536Z",
+  "step": "authz-agent-started",
+  "status": 200,
+  "detail": {
+   "pid": 2677
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.539Z",
+  "step": "authz-node-visible-to-A",
+  "status": 200,
+  "detail": {
+   "deviceIdSha256": "a565dfad3c1e0fed206c29699058ad56e8b82c6ddf74dc84f57a9034593e03a7",
+   "deviceIdTrunc": "gDsTuYl2…9UpI"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.725Z",
+  "step": "shim-login A",
+  "status": 200,
+  "detail": {
+   "cookieNames": [
+    "xid",
+    "xid.sig",
+    "qfrem"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.742Z",
+  "step": "ext-me A authz-session",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "userSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885",
+   "code": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.787Z",
+  "step": "authz-a-rebind-own-device",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.797Z",
+  "step": "authz-ledger-binding",
+  "status": 200,
+  "detail": {
+   "deviceIdSha256": "a565dfad3c1e0fed206c29699058ad56e8b82c6ddf74dc84f57a9034593e03a7",
+   "owner": "A",
+   "ownerUserSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885",
+   "bindingEpoch": 1,
+   "state": "ACTIVE",
+   "trigger": "manual-rebind",
+   "devicesForA": 1,
+   "devicesForB": 0
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.797Z",
+  "step": "authz-audit-lea-rebind",
+  "status": 200,
+  "detail": {
+   "triggerReason": "manual-rebind",
+   "oldAccount": null,
+   "newOwner": "A",
+   "oldEpoch": 0,
+   "newEpoch": 1
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.862Z",
+  "step": "native-tls443-login A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "5cd391d2c3394f0b00ca78f9229f9940581e05da810b5e6be6a97ece738407a8"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.934Z",
+  "step": "native-directory A positive-ownership",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 1,
+   "deviceIdsTrunc": [
+    "qfd_125383c1…4aec"
+   ],
+   "deviceNames": [
+    "QFRemote 设备 4aec"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:50.966Z",
+  "step": "native-revalidate A own-device",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.015Z",
+  "step": "native-tls443-login B",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "878e3d938dec2b7c127eb7ef59f3efab12f3bcc3ca19e25c96279df65f536604"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.032Z",
+  "step": "native-directory B must-not-see",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 0,
+   "deviceIdsTrunc": [],
+   "deviceNames": []
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.039Z",
+  "step": "native-revalidate B grab-revalidate expect403",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_ACCESS_DENIED",
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.162Z",
+  "step": "shim-login B",
+  "status": 200,
+  "detail": {
+   "cookieNames": [
+    "xid",
+    "xid.sig",
+    "qfrem"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.180Z",
+  "step": "B lea-rebind-grab expect403",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "FORBIDDEN"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.182Z",
+  "step": "B self-bind-issue-grab expect403",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "QFR_LEA_NOT_BOUND"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.241Z",
+  "step": "native-directory A after-grab-attempts",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 1,
+   "deviceIdsTrunc": [
+    "qfd_125383c1…4aec"
+   ],
+   "deviceNames": [
+    "QFRemote 设备 4aec"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.272Z",
+  "step": "native-tls443-login A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "60fd718387d9280b5ed6d465647beb80ee3f5ded39284b892ff2c1388c51d7fa"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.326Z",
+  "step": "native-directory A closure-before-logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 1,
+   "deviceIdsTrunc": [
+    "qfd_125383c1…4aec"
+   ],
+   "deviceNames": [
+    "QFRemote 设备 4aec"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.334Z",
+  "step": "native-identify A closure-before-logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.352Z",
+  "step": "native-logout A closure-gateway-logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": true,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.355Z",
+  "step": "native-directory A closure-old-ticket-directory expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_AUTH_REQUIRED",
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.357Z",
+  "step": "native-identify A closure-old-ticket-identify expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_AUTH_REQUIRED",
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.388Z",
+  "step": "native-tls443-login A",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "5ce7cee2ab6a3a3f3685cff9b8407abda69985da6ec540160510c2c31b5e646d"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.440Z",
+  "step": "native-directory A closure-after-relogin",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 1,
+   "deviceIdsTrunc": [
+    "qfd_125383c1…4aec"
+   ],
+   "deviceNames": [
+    "QFRemote 设备 4aec"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.459Z",
+  "step": "native-logout A closure-relogin-logout-cleanup",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": true,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.510Z",
+  "step": "native-directory A closure-original-session-unaffected",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 1,
+   "deviceIdsTrunc": [
+    "qfd_125383c1…4aec"
+   ],
+   "deviceNames": [
+    "QFRemote 设备 4aec"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.600Z",
+  "step": "shim-login C",
+  "status": 200,
+  "detail": {
+   "cookieNames": [
+    "xid",
+    "xid.sig",
+    "qfrem"
+   ]
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.608Z",
+  "step": "ext-me C before logout",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "userSha256": "3a14739093904438205087c8ff46bd8c63f57455762ccc1fe3a7cc5709c470d1",
+   "code": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.640Z",
+  "step": "native-tls443-login C",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "ticketSha256": "397ee7c6ac0cb5f45e64bc8af547ee6e836c6b3540d5693d2944f4ba51db9268"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.652Z",
+  "step": "native-directory C via TLS443",
+  "status": 200,
+  "detail": {
+   "ok": true,
+   "code": null,
+   "revoked": null,
+   "devices": 0,
+   "deviceIdsTrunc": [],
+   "deviceNames": []
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.653Z",
+  "step": "native-directory C via http8448 expect403",
+  "status": 403,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_ACCESS_DENIED",
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.660Z",
+  "step": "shim-logout C",
+  "status": 302,
+  "detail": {}
+ },
+ {
+  "at": "2027-01-02T03:25:51.660Z",
+  "step": "ext-me C old cookie after logout expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "userSha256": null,
+   "code": "UNAUTHORIZED"
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.662Z",
+  "step": "native-directory C old ticket after logout expect401",
+  "status": 401,
+  "detail": {
+   "ok": false,
+   "code": "NATIVE_AUTH_REQUIRED",
+   "revoked": null,
+   "devices": null,
+   "deviceIdsTrunc": null,
+   "deviceNames": null
+  }
+ },
+ {
+  "at": "2027-01-02T03:25:51.662Z",
+  "step": "witness-overall",
+  "status": 200,
+  "detail": {
+   "fail": 0
+  }
+ }
+]

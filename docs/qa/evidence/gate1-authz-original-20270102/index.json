@@ -1,0 +1,59 @@
+{
+ "branch": "candidate/gate1-authz-original-20270102",
+ "witnessHead": "2cd0e86900b518349e1af3a020188be243c698b9",
+ "ciRun": 53241702034,
+ "apkSha256": "df1b813993f898b399fde3c80ce8c6ebf00bf80e52a83dcc5fcd27f6b66dee4f",
+ "verify": "29/29 PASS defect=null",
+ "files": [
+  {
+   "file": "authz-original.json",
+   "bytes": 1068,
+   "sha256": "ef7131524f68ff50e0b2939b2970b356b05dceff76b9fd3e516ad42c4c19eced"
+  },
+  {
+   "file": "preset.json",
+   "bytes": 462,
+   "sha256": "a92d38049ba1bf6fb0697b853a5f765b368e7c3e3ffb227acf916cb7c8e590a2"
+  },
+  {
+   "file": "witness.json",
+   "bytes": 9942,
+   "sha256": "282e3db3ed85498d24197fff902dcf2483ab2f1a3a1a256f4cdc7acd8c1e09b7"
+  },
+  {
+   "file": "witness-verify.json",
+   "bytes": 4096,
+   "sha256": "9d71867174a227d735fa001cb035c52bbee9153ab80ff3a2cefd4093d79239d9"
+  },
+  {
+   "file": "witness-post.json",
+   "bytes": 473,
+   "sha256": "a22098d826a33d22da8ccf9d95086c8fd4392c74fcf2157f17c74365e9fa2070"
+  },
+  {
+   "file": "apk-sha256.txt",
+   "bytes": 83,
+   "sha256": "8a02a800460f895b2dee8c77455cf0d4eaba89967fad4cae8b0a3f26d68856dc"
+  },
+  {
+   "file": "head.txt",
+   "bytes": 46,
+   "sha256": "0f0a26f1dda0c50f85872b1229c07da06e9fe02c4cb9bc37edaf9c4d0855fbce"
+  },
+  {
+   "file": "ui-summary.txt",
+   "bytes": 7093,
+   "sha256": "e60f396df2fd1e243b40efa9ec4b15ba01136a6f5b48bfbc7541a21550eb1267"
+  },
+  {
+   "file": "continuity.txt",
+   "bytes": 1410,
+   "sha256": "f7bc53040c673a85fb6214400416444e9236a4a2650926f2c3950ea822f43c95"
+  },
+  {
+   "file": "chain.txt",
+   "bytes": 10272,
+   "sha256": "b58215ddc5218d9f2352e735d32f74e8e75aaeb34e6ae032c11de7bb6577bccc"
+  }
+ ]
+}

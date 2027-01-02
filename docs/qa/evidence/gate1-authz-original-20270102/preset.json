@@ -1,0 +1,9 @@
+{
+ "preset": "real-authz-chain-a-createmesh-agent-rebind",
+ "deployment": "gate1ci-isolated",
+ "deviceIdSha256": "a565dfad3c1e0fed206c29699058ad56e8b82c6ddf74dc84f57a9034593e03a7",
+ "expectedDirectoryIdTrunc": "qfd_125383c1…4aec",
+ "expectedDeviceName": "QFRemote 设备 4aec",
+ "accountAUserSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885",
+ "accountBUserSha256": "89e60c440b32d330430b64ce97c19a8f3992856c178f310a20339797f587f275"
+}

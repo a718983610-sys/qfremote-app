@@ -1,0 +1,26 @@
+{
+ "schema": "qfr.gate1-authz-original/1",
+ "at": "2027-01-02T03:25:50.797Z",
+ "deployment": "gate1ci-isolated",
+ "authorizedBy": "A",
+ "authorizerUserSha256": "ffea5033b2735e21cfbbd0b75804db38e55dc5ada3ff115edd0ec73802687885",
+ "action": "A created MC device group, ran its agent (real node), then A authenticated console session POST /api/lea/v1/devices/{id}/rebind; route checked node visibility to A, svc-channel existence, not-bound-to-other, then recordBinding trigger=manual-rebind",
+ "meshIdSha256": "8f683c948e50616bf48a3fe6b7e830066b4b5b743cbedaad15c00f3c8c1e6cff",
+ "deviceIdSha256": "a565dfad3c1e0fed206c29699058ad56e8b82c6ddf74dc84f57a9034593e03a7",
+ "deviceIdTrunc": "gDsTuYl2…9UpI",
+ "expectedDirectoryIdTrunc": "qfd_125383c1…4aec",
+ "expectedDeviceName": "QFRemote 设备 4aec",
+ "rebindStatus": 200,
+ "bindingEpoch": 1,
+ "bindingState": "ACTIVE",
+ "bindingTrigger": "manual-rebind",
+ "audit": {
+  "ev": "lea-rebind",
+  "triggerReason": "manual-rebind",
+  "oldEpoch": 0,
+  "newEpoch": 1,
+  "newOwner": "A"
+ },
+ "devicesForA": 1,
+ "devicesForB": 0
+}
