@@ -1,0 +1,225 @@
+name: Gate26 Windows post-install first screen (CI only)
+
+# Candidate branch only. Downloads the exact Gate2 installer artifact from
+# run 53237561267, verifies its SHA-256, silent-installs it on a real
+# windows-latest runner, waits for the app to draw, and screenshots.
+# No merge to main, no deploy, no formal signing, no version change.
+# Formal acceptance stays 1/8; this only produces first-screen evidence.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['candidate/gate26-winfirst-20270102']
+    paths: ['.github/workflows/gate26-winfirst.yml']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  winfirst:
+    if: github.repository == 'a718983610-sys/qfremote-app'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA256: 2717efc67babc7bda8ce8e1ad4fae25977c463f0b7663ebca07fd616efd2692b
+      SRC_RUN_ID: '53237561267'
+    steps:
+      - name: Download exact Gate2 installer artifact (same package)
+        uses: actions/download-artifact@v4
+        with:
+          name: gate2-windows-installer-a4c36cb59f52d503657e1af8b460fe7501366dae
+          run-id: 53237561267
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: pkg
+
+      - name: Verify package SHA-256 matches registered package
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Recurse pkg -Filter 'QFRemote-Setup-v3.0.0.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'installer exe not found in artifact' }
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host "package: $($exe.FullName) bytes=$($exe.Length)"
+          Write-Host "sha256: $hash"
+          Write-Host "expected: $env:EXPECTED_SHA256"
+          if ($hash -ne $env:EXPECTED_SHA256) { throw 'package SHA mismatch, refusing to install a different package' }
+          "PKG_EXE=$($exe.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          New-Item -ItemType Directory -Force shots | Out-Null
+          "package_sha256=$hash" | Out-File shots/package.txt -Encoding utf8
+          "package_bytes=$($exe.Length)" | Out-File shots/package.txt -Append -Encoding utf8
+          "source_run_id=$env:SRC_RUN_ID" | Out-File shots/package.txt -Append -Encoding utf8
+
+      - name: Silent install to C:\QFRemote
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath $env:PKG_EXE -ArgumentList '/S','/D=C:\QFRemote' -Wait -PassThru
+          Write-Host "installer exit=$($p.ExitCode)"
+          "installer_exit=$($p.ExitCode)" | Out-File shots/package.txt -Append -Encoding utf8
+          if (-not (Test-Path 'C:\QFRemote\QFRemote.exe')) {
+            Get-ChildItem 'C:\QFRemote' -ErrorAction SilentlyContinue | Format-Table | Out-String | Write-Host
+            throw 'C:\QFRemote\QFRemote.exe missing after silent install'
+          }
+          Get-Item 'C:\QFRemote\QFRemote.exe' | Format-List Name,Length,VersionInfo | Out-String | Write-Host
+
+      - name: Wait for auto-launch, screenshot first screen (default launch)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32 {
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+            public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+          }
+          "@
+          function Shot-Full($path) {
+            $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $g.Dispose(); $bmp.Dispose()
+            Write-Host "full shot $path screen=$($b.Width)x$($b.Height)"
+          }
+          function Shot-Window($path) {
+            $proc = Get-Process QFRemote -ErrorAction SilentlyContinue |
+              Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+            if (-not $proc) { Write-Host "no QFRemote main window for $path"; return $false }
+            $hwnd = $proc.MainWindowHandle
+            [Win32]::ShowWindow($hwnd, 9) | Out-Null
+            [Win32]::SetForegroundWindow($hwnd) | Out-Null
+            Start-Sleep -Seconds 2
+            $rect = New-Object Win32+RECT
+            [Win32]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
+            $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+            Write-Host "window pid=$($proc.Id) title='$($proc.MainWindowTitle)' rect=$($rect.Left),$($rect.Top) ${w}x${h}"
+            if ($w -le 0 -or $h -le 0) { return $false }
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $hdc = $g.GetHdc()
+            $ok = [Win32]::PrintWindow($hwnd, $hdc, 2)
+            $g.ReleaseHdc($hdc); $g.Dispose()
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            Write-Host "window shot $path printwindow=$ok"
+            return $true
+          }
+          function Log-Procs($label) {
+            $lines = @("== $label $(Get-Date -Format o)")
+            Get-Process QFRemote -ErrorAction SilentlyContinue | ForEach-Object {
+              $lines += "pid=$($_.Id) handle=$($_.MainWindowHandle) title='$($_.MainWindowTitle)' ws=$($_.WorkingSet64)"
+            }
+            if (-not (Get-Process QFRemote -ErrorAction SilentlyContinue)) { $lines += 'no QFRemote process' }
+            $lines | Tee-Object -FilePath shots/processes.txt -Append | Write-Host
+          }
+          # Silent installer auto-launches the app (outer NSIS Exec). Give it time to draw.
+          Start-Sleep -Seconds 25
+          Log-Procs 't25-after-install'
+          if (-not (Get-Process QFRemote -ErrorAction SilentlyContinue)) {
+            Write-Host 'app not auto-launched, launching manually (default args)'
+            Start-Process 'C:\QFRemote\QFRemote.exe' -WorkingDirectory 'C:\QFRemote'
+            Start-Sleep -Seconds 25
+            Log-Procs 't25-after-manual-launch'
+          }
+          Shot-Full 'shots/win-first-full-t1.png'
+          Shot-Window 'shots/win-first-window-t1.png' | Out-Null
+          Start-Sleep -Seconds 20
+          Log-Procs 't2'
+          Shot-Full 'shots/win-first-full-t2.png'
+          Shot-Window 'shots/win-first-window-t2.png' | Out-Null
+
+      - name: Relaunch with --disable-gpu and screenshot again (comparison)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32b {
+            [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+            [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+            [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int cmd);
+            public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+          }
+          "@
+          Get-Process QFRemote -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 5
+          Start-Process 'C:\QFRemote\QFRemote.exe' -WorkingDirectory 'C:\QFRemote' -ArgumentList '--disable-gpu','--no-sandbox'
+          Start-Sleep -Seconds 30
+          Get-Process QFRemote -ErrorAction SilentlyContinue | ForEach-Object {
+            "disable-gpu pid=$($_.Id) handle=$($_.MainWindowHandle) title='$($_.MainWindowTitle)'" |
+              Tee-Object -FilePath shots/processes.txt -Append | Write-Host
+          }
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.X, $b.Y, 0, 0, $bmp.Size)
+          $bmp.Save('shots/win-first-full-nogpu.png', [System.Drawing.Imaging.ImageFormat]::Png)
+          $g.Dispose(); $bmp.Dispose()
+          $proc = Get-Process QFRemote -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+          if ($proc) {
+            $hwnd = $proc.MainWindowHandle
+            [Win32b]::ShowWindow($hwnd, 9) | Out-Null
+            [Win32b]::SetForegroundWindow($hwnd) | Out-Null
+            Start-Sleep -Seconds 2
+            $rect = New-Object Win32b+RECT
+            [Win32b]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
+            $w = $rect.Right - $rect.Left; $h = $rect.Bottom - $rect.Top
+            if ($w -gt 0 -and $h -gt 0) {
+              $bmp2 = New-Object System.Drawing.Bitmap $w, $h
+              $g2 = [System.Drawing.Graphics]::FromImage($bmp2)
+              $hdc = $g2.GetHdc()
+              $ok = [Win32b]::PrintWindow($hwnd, $hdc, 2)
+              $g2.ReleaseHdc($hdc); $g2.Dispose()
+              $bmp2.Save('shots/win-first-window-nogpu.png', [System.Drawing.Imaging.ImageFormat]::Png)
+              $bmp2.Dispose()
+              Write-Host "nogpu window shot ${w}x${h} printwindow=$ok title='$($proc.MainWindowTitle)'"
+            }
+          }
+
+      - name: Image stats (non-black check) and hashes
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $out = @()
+          Get-ChildItem shots -Filter '*.png' | Sort-Object Name | ForEach-Object {
+            $bmp = [System.Drawing.Bitmap]::FromFile($_.FullName)
+            $stepX = [Math]::Max(1, [int]($bmp.Width / 160))
+            $stepY = [Math]::Max(1, [int]($bmp.Height / 120))
+            $n = 0; $sum = 0.0; $nonblack = 0; $colors = @{}
+            for ($y = 0; $y -lt $bmp.Height; $y += $stepY) {
+              for ($x = 0; $x -lt $bmp.Width; $x += $stepX) {
+                $c = $bmp.GetPixel($x, $y)
+                $lum = 0.299*$c.R + 0.587*$c.G + 0.114*$c.B
+                $sum += $lum; $n++
+                if ($lum -gt 16) { $nonblack++ }
+                $colors["$($c.R),$($c.G),$($c.B)"] = 1
+              }
+            }
+            $sha = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            $line = "$($_.Name) $($bmp.Width)x$($bmp.Height) bytes=$($_.Length) mean_lum=$([Math]::Round($sum/$n,2)) nonblack_pct=$([Math]::Round(100.0*$nonblack/$n,2)) sampled_colors=$($colors.Count) sha256=$sha"
+            $out += $line; Write-Host $line
+            $bmp.Dispose()
+          }
+          $out | Out-File shots/image-stats.txt -Encoding utf8
+          Get-Content shots/package.txt | Write-Host
+          Get-Content shots/processes.txt -ErrorAction SilentlyContinue | Write-Host
+          @('## Gate26 Windows first screen','') + $out | Out-File $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+      - name: Upload screenshots artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate26-winfirst-shots-${{ github.sha }}
+          path: shots/
+          if-no-files-found: warn
+          retention-days: 14
