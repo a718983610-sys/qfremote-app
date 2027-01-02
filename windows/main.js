@@ -6,10 +6,12 @@ const https = require('https');
 const http = require('http');
 const svcUrlsMod = require('./svc-urls');
 const viewsMod = require('./views');
-const { createWatchdog } = require('./watchdog');
+const { createWatchdog, SESSION_DETECT_JS } = require('./watchdog');
+const sessionStateMod = require('./session-state');
 const updater = require('./update');
 const agentHeal = require('./agent-heal');
 const sysHelper = require('./sys-helper');
+const sysPrograms = require('./sys-programs');
 const installerLaunch = require('./installer-launch');
 const lockBridgeMod = require('./lock');
 const credsMod = require('./creds');
@@ -230,6 +232,10 @@ let gateUsername = '';         // 拦截面「当前账号」展示
 let gateForced = false;        // 当前拦截来自会话已被终止的路径（forceLogout/待审）
 let gateCredsMemory = null;    // {username, password} 仅内存
 let licenseCheckedSession = false; // 本会话已跑过许可门检查（契约 §3 时机：会话建立后一次）
+let accountGeneration = 0;
+let activeConsoleUser = null;
+let accountLogout = null;
+let lastAccountPost = 0;
 let licenseCheckBusy = false;
 let licenseErrorToastShown = false; // 接口全失败的诚实提示每会话只出一次
 let browsingExt = false;       // 首页视图正以「壳内网页」模式展示购买/查询/申诉/客服（带返回栏）
@@ -316,7 +322,60 @@ function scheduleCookieFlush() {
 // processAuthPage 永不跑，cookie 永不清——致登出后重启仍自动登录
 // （03:27/03:33 阿里真机实测）。此处登出即清（与 processAuthPage 登录
 // 分支同函数、同会话），不再押在一次可能永不发生的页面事件上。
+// A POST can replace the cookie before the SPA renders the new user. Retire
+// the old callbacks at request start, including a new login by the same user.
+function beginConsoleLogin() {
+  if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
+  if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
+  if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
+  accountGeneration++;
+  lastLoginPostAt = Date.now();
+  activeConsoleUser = null;
+  gateCredsMemory = null;
+  gateUsername = '';
+  gateDecision = null;
+  gateForced = false;
+  licenseCheckBusy = licenseCheckedSession = licenseErrorToastShown = false;
+  devicesLanded = false;
+  resetAdminStatus();
+}
+
+function observeConsoleAccount(user) {
+  const id = String(user || '').trim().toLowerCase();
+  if (!accountLogout && activeConsoleUser !== null && (!id || activeConsoleUser === id) &&
+      lastAccountPost === lastLoginPostAt) return;
+  if (activeConsoleUser && id && activeConsoleUser !== id) {
+    void notifyLeaLogout().catch(() => {});
+    gateCredsMemory = null;
+    gateUsername = '';
+    gateDecision = null;
+    gateForced = false;
+    devicesLanded = false;
+    if (typeof clearAccountPresentation === 'function') clearAccountPresentation();
+    if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
+    else if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
+  }
+  activeConsoleUser = id || activeConsoleUser || '';
+  resetAdminStatus();
+  lastAccountPost = lastLoginPostAt;
+  accountGeneration++;
+  accountLogout = null;
+  licenseCheckBusy = licenseCheckedSession = licenseErrorToastShown = false;
+}
+
 function handleManualLogout() {
+  if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
+  if (accountLogout && !lastLoginPostAt) return accountLogout.done;
+  const generation = ++accountGeneration;
+  activeConsoleUser = null;
+  licenseCheckBusy = false;
+  resetAdminStatus();
+  const retiring = accountLogout = {generation};
+  // Capture only the retiring identity. Network cleanup never reads cookies
+  // again and never holds up local logout, even when every service is down.
+  let snapshot;
+  try { snapshot = authSession().cookies.get({}).catch(() => []); }
+  catch (_) { snapshot = Promise.resolve([]); }
   viewMgr.noteLogout();
   // H07：登出通知 LEA，撤销当前绑定（best-effort，不阻塞登出）。
   notifyLeaLogout().catch(() => {});
@@ -332,20 +391,21 @@ function handleManualLogout() {
   saveSettings();
   // 子会话级联终止（好友/聊天/论坛/管理）＋保活视图回落到各自起始页；
   // 与「正式退出登录」共用同一条路径，不另造平行退出。
-  terminateSubSessions().catch(() => {});
-  reloadSocialViewsToStart();
-  // P1（2026-11-11）：登出即清控制台会话 cookie（fire-and-forget；
-  // /logout 请求照常放行，服务端会话失效与客户端 cookie 清除互不阻塞；
-  // 旧“回到登录页时清”路径在 SPA 登出下永不跑，见函数头注释）。
-  try {
-    autologinMod.clearConsoleSession(authSession(), CONSOLE_URL).then(
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } },
-      () => { try { flushConsoleCookies(); } catch (e) { /* ignore */ } }
-    );
-  } catch (e) { /* ignore */ }
-  // 许可门复位（2.3.1）：手动退出后内存核验凭据清掉、拦截消解、检查
-  // 标记复位，下次登录成功重新按 §3 时机跑门检查；首页视图回空白，
-  // 不许残留上一个账号的页面（设备码不清，口径见 device-code.js）。
+  void terminateSubSessions(snapshot).catch(() => bootLog('logout.remote-unavailable'));
+  const current = () => accountGeneration === generation && !lastLoginPostAt;
+  retiring.done = (async () => {
+    try {
+      const cookies = await snapshot;
+      if (!current()) return false;
+      const serviceUrls = [FRIENDS_URL, FRIENDS_FALLBACK_URL, svcUrls.forumApi('logout'), svcUrls.adminApi('logout')];
+      await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL, {cookies, current, serviceUrls});
+      if (!current()) return false;
+      await authSession().cookies.flushStore();
+    } catch (_) { bootLog('logout.local-clear-failed'); }
+    if (!current()) return false;
+    reloadSocialViewsToStart();
+    return true;
+  })();
   gateCredsMemory = null;
   gateDecision = null;
   gateForced = false;
@@ -363,9 +423,11 @@ function handleManualLogout() {
   }
   // 收编视图复位（2.3.2）：会话真正断开卸载、设备页清掉上个账号的清单
   devicesLanded = false;
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
+  if (typeof stopSessionStatePoll === 'function') stopSessionStatePoll();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
   }
   // r12②：登出只清不读——发 qf-devices-clear（清模型、清计数、藏报错态，
   // 废止在途 load），不再发 qf-devices-reset：reset 会跑 load()，登出时
@@ -376,6 +438,7 @@ function handleManualLogout() {
   }
   // P1-4a（2026-11-11）：登出后登录表单须立即出现（见 recoverConsoleViewAfterLogout）。
   recoverConsoleViewAfterLogout();
+  return retiring.done;
 }
 // P1-4a（2026-11-11）登出后控制台视图恢复：r4 真机实证——登出后内容区变深蓝
 // 空白（控制台视图底色 contentBg()=#0d2f66，实测像素 #0f2f68），工具栏刷新与
@@ -389,14 +452,15 @@ function handleManualLogout() {
 //    不触发；manualLogout 已清时不触发；/logout 慢回包时 state 仍为 'console'，
 //    不触发（等页内 showAuth 自行跑）。重载与否记 bootLog 供真机复核。
 function recoverConsoleViewAfterLogout() {
+  const generation = accountGeneration;
   try { showView('console'); } catch (e) { /* ignore */ }
   setTimeout(() => {
     try {
-      if (!settings.auth.manualLogout) return;
+      if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
       if (!view || view.webContents.isDestroyed()) return;
       view.webContents.executeJavaScript(autologinMod.DETECT_JS, true).then((det) => {
         try {
-          if (!settings.auth.manualLogout) return;
+          if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
           if (!det || det.state === 'other') {
             bootLog('logout.recover-reload', 'state=' + (det && det.state));
             if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
@@ -404,7 +468,7 @@ function recoverConsoleViewAfterLogout() {
         } catch (e) { /* ignore */ }
       }).catch(() => {
         try {
-          if (!settings.auth.manualLogout) return;
+          if (!settings.auth.manualLogout || lastLoginPostAt || accountGeneration !== generation) return;
           bootLog('logout.recover-reload', 'state=detect-failed');
           if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
         } catch (e) { /* ignore */ }
@@ -413,20 +477,24 @@ function recoverConsoleViewAfterLogout() {
   }, 3000);
 }
 // ---- end recoverConsoleViewAfterLogout ----
-// 子服务会话级联终止：复用 H 线各服务自己的退出端点（服务端会话作废＋
-// 落单点登录抑制标记），请求走 extRequest 的整罐 cookie 转发；5 秒内去重，
-// 避免多路检测命中时重复打。失败一律安静忽略（本地凭据与标记已先清）。
-let lastSubTerminateAt = 0;
-async function terminateSubSessions() {
-  const now = Date.now();
-  if (now - lastSubTerminateAt < 5000) return;
-  lastSubTerminateAt = now;
-  const targets = [];
+// 只发送退出前取得的 Cookie，按服务地址过滤。请求同时发出，
+// 共用一个超时信号，不重试，不占用新登录的会话。
+async function terminateSubSessions(snapshot) {
+  const cookies = await snapshot;
+  if (!cookies.length) return;
+  const deadline = AbortSignal.timeout(3500);
+  const targets = [new URL('logout', CONSOLE_URL).href];
   try { targets.push(new URL(FRIENDS_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ }
   if (FRIENDS_FALLBACK_URL) { try { targets.push(new URL(FRIENDS_FALLBACK_URL).origin + '/api/friends/logout'); } catch (e) { /* ignore */ } }
   try { targets.push(svcUrls.forumApi('logout')); } catch (e) { /* ignore */ }
   try { targets.push(svcUrls.adminApi('logout')); } catch (e) { /* ignore */ }
-  await Promise.all(targets.map((u) => extRequest('POST', u, {}, { retries: 2 }).catch(() => null)));
+  const results = await Promise.all([...new Set(targets)].map(async u => {
+    const cookieHeader = svcUrlsMod.cookiesHeaderForUrl(cookies,u);
+    if (!cookieHeader) return true;
+    const r = await extRequest('POST',u,{}, {retries:0, cookieHeader, signal:deadline});
+    return !!r && ((r.status >= 200 && r.status < 300) || r.status === 401);
+  }));
+  if (!results.every(Boolean)) bootLog('logout.remote-unavailable');
 }
 function reloadSocialViewsToStart() {
   const starts = { friends: FRIENDS_URL, chat: CHAT_URL, forum: FORUM_URL };
@@ -438,48 +506,24 @@ function reloadSocialViewsToStart() {
   }
 }
 async function silentLoginWithCreds(creds) {
+  const generation = accountGeneration;
+  const current = () => generation === accountGeneration && !settings.auth.manualLogout;
   try {
-    const r = await autologinMod.httpSilentLogin({
-      baseUrl: CONSOLE_URL,
-      username: creds.username,
-      password: creds.password,
-      timeoutMs: 8000,
-      clientVersion: clientVersion.getClientVersion()
+    if (!current()) return false;
+    // Only reachable after a positive legacy form detection. The SPA posts
+    // its own /qf-login with the user's current device preference.
+    const result = await autologinMod.httpSilentLogin({
+      baseUrl: new URL('/qf-login', CONSOLE_URL).href,
+      username: creds.username, password: creds.password,
+      rememberDevice: !!settings.auth.rememberDevice,
+      timeoutMs: 8000, clientVersion: clientVersion.getClientVersion()
     });
-
-    // 只有非空 xid 才继续；302/200 的页面形状不再作为成功依据。
-    if (!r.ok) return false;
-
-    if (r.setCookies && r.setCookies.length) {
-      const applied = await autologinMod.applySetCookies(authSession(), r.setCookies, CONSOLE_URL);
-      // 服务端下发了 cookie 却一条都没写进去 = 会话根本没落地，必须判失败，
-      // 不能静默当成功（门三存疑 1/S4）。个别条目失败但有成功写入则照常往下走，
-      // 最终由页面状态裁定。
-      if (!applied) return false;
-    }
+    if (!current() || !result.ok || !result.setCookies?.length) return false;
+    const applied = await autologinMod.applySetCookies(authSession(), result.setCookies, CONSOLE_URL, current);
+    if (!applied || !current()) return false;
     flushConsoleCookies();
-
-    // 探活仅作诊断/快速路径，不参与成败裁定；最终由页面 DETECT_JS 确认。
-    // 不 await，避免探活超时拖慢 reload。
-    (async () => {
-      try {
-        const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
-        const header = cookies.map((c) => c.name + '=' + c.value).join('; ');
-        if (header) {
-          await autologinMod.httpProbeSession({
-            baseUrl: CONSOLE_URL,
-            cookieHeader: header,
-            timeoutMs: 5000,
-            clientVersion: clientVersion.getClientVersion()
-          });
-        }
-      } catch (e) { /* ignore */ }
-    })();
-
     return true;
-  } catch (e) {
-    return false;
-  }
+  } catch (_) { return false; }
 }
 function showAuthNotice(wc, text) {
   if (!wc || wc.isDestroyed()) return;
@@ -501,11 +545,19 @@ async function processAuthPage() {
   const wc = view.webContents;
   if (!isTargetUrl(wc.getURL())) return;
 
+  const detectedAt = accountGeneration;
   authProcessing = true;
   try {
     let det = null;
     try { det = await wc.executeJavaScript(autologinMod.DETECT_JS, true); } catch (e) { return; }
-    if (!det || wc.isDestroyed()) return;
+    if (!det || wc.isDestroyed() || detectedAt !== accountGeneration) return;
+    if (det.template === 'spa' && (det.state === 'login' || det.state === 'console')) {
+      // Legacy vault data must never be replayed into the username-only SPA.
+      if (credStore.has()) {
+        try { credStore.clear(); } catch (_) { bootLog('creds.clear-failed'); }
+      }
+      gateCredsMemory = null;
+    }
 
     // 先裁定上一次静默登录的 pendingVerify。
     // 手动退出/用户清框优先，不能误判为假成功。
@@ -530,7 +582,7 @@ async function processAuthPage() {
     }
 
     // 振荡监控：非人工信号下又落登录页就计数；超阈值熔断停手并提示（第 10 项）。
-    if (det.state === 'login' && !det.manualLogout && !settings.auth.manualLogout && !det.fieldsCleared) {
+    if (det.template !== 'spa' && det.state === 'login' && !det.manualLogout && !settings.auth.manualLogout && !det.fieldsCleared) {
       if (noteLoginLanding() && !oscNoticeShown) {
         oscNoticeShown = true;
         authPolicy.noteFailure();
@@ -539,6 +591,16 @@ async function processAuthPage() {
     }
 
     if (det.state === 'console') {
+      if (settings.auth.manualLogout && !det.pending && !det.freshLogin) return;
+      if (settings.auth.manualLogout && det.template === 'spa' && !lastLoginPostAt) return;
+      observeConsoleAccount(det.username || det.pending?.u);
+      pendingManualClear = false;
+      if (det.template === 'spa' && typeof det.rememberDevice === 'boolean' &&
+          settings.auth.rememberDevice !== det.rememberDevice) {
+        settings.auth.rememberDevice = det.rememberDevice;
+        saveSettings();
+      }
+      const generation = accountGeneration;
       // QFR webapp 登录：detection 带回的用户名即当前账号——先落 gateUsername，
       // 使 currentGateUsername() 在 maybeInstallSystemServices 同步取 owner 时
       // 已有值（不等 runLicenseGateCheck 的 /me 网络回包，避免 no-owner 竞态）。
@@ -576,12 +638,14 @@ async function processAuthPage() {
         try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
       }
 
+      if (generation !== accountGeneration || settings.auth.manualLogout) return;
       authPolicy.noteSuccess();
       // 振荡计数只在「页面真实提交进的控制台」才清零（det.pending 在场）；
       // 壳静默登录进控制台不留 pending、不得清零，否则交替振荡永远攒不满阈值（门三 D-1）。
       if (det.pending) resetOscillation();
       authNoticePending = false;
       viewMgr.noteLogin();
+      void checkAdminStatus();
       schedulePreload();
 
       if (!devicesLanded) {
@@ -599,7 +663,9 @@ async function processAuthPage() {
         }
       }
 
-      runLicenseGateCheck().catch(() => {});
+      runLicenseGateCheck().then(() => {
+        if (typeof recoverDesktopAfterCrash === 'function') recoverDesktopAfterCrash(generation);
+      }).catch(() => {});
       // W-11：登录成功后触发锁组件＋SYSTEM helper 首装（每版本一次 UAC）。
       maybeInstallSystemServices().catch(() => {});
       // H07：登录／换号通知 LEA，绑定跟随当前账号（best-effort，不阻塞登录）。
@@ -627,12 +693,16 @@ async function processAuthPage() {
       // （pendingManualClear 也不消费，留给窗口过期后的下一发；跳过时记
       // bootLog 供真机复核）：① DETECT 已见 doLogin 写下的 freshLogin 标记；
       // ② 距最近一次 /qf-login POST 不足 15 秒（覆盖 /me 600ms 重试＋慢网 stats）。
+      const loginGeneration = accountGeneration;
+      const loginPost = lastLoginPostAt;
+      const sameLogin = () => loginGeneration === accountGeneration && loginPost === lastLoginPostAt;
       if (settings.auth.manualLogout || pendingManualClear) {
         const freshPost = Date.now() - lastLoginPostAt < LOGIN_POST_QUIET_MS;
         if (!det.freshLogin && !freshPost) {
           pendingManualClear = false;
           gateCredsMemory = null;
-          try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
+          try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL, {current: sameLogin}); } catch (e) { /* ignore */ }
+          if (!sameLogin()) return;
           flushConsoleCookies();
           try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
         } else {
@@ -640,6 +710,11 @@ async function processAuthPage() {
         }
       }
 
+      if (!sameLogin()) return;
+      if (det.template === 'spa') {
+        try { await wc.executeJavaScript(autologinMod.buildInjectScript({}), true); } catch (_) {}
+        return;
+      }
       if (det.fieldsCleared) {
         // 补-低（L-C）：同上，clear 失败须记 bootLog，不得静默当作已清。
         try { credStore.clear(); } catch (e) { bootLog('creds.clear-failed', e && e.message || String(e)); }
@@ -653,6 +728,7 @@ async function processAuthPage() {
         try { await wc.executeJavaScript(autologinMod.CLEAR_PAGE_STATE_JS, true); } catch (e) { /* ignore */ }
       }
 
+      if (!sameLogin() || det.template !== 'legacy') return;
       const creds = (!settings.auth.manualLogout && credStore.has()) ? credStore.load() : null;
       const decision = authPolicy.decide({
         pageState: 'login',
@@ -672,6 +748,7 @@ async function processAuthPage() {
           silentLoginInFlight = false;
         }
 
+        if (!sameLogin()) return;
         if (okLogin) {
           setPendingVerify('page');
           safeLoad(wc, CONSOLE_URL);
@@ -694,71 +771,26 @@ async function processAuthPage() {
     }
     // token 页不介入：等用户完成验证，进控制台时自然收割
   } finally {
-    authProcessing = false;
+    if (view?.webContents === wc) authProcessing = false;
   }
 }
 async function startupAuthFlow() {
+  // Never race SPA startup with a speculative credential submission. This
+  // read-only probe only schedules another observation of the rendered page.
+  const generation = accountGeneration;
+  const current = () => generation === accountGeneration && !settings.auth.manualLogout;
   try {
-    if (settings.auth.manualLogout) return;
-
-    let header = '';
-    try {
-      const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
-      header = cookies.map((c) => c.name + '=' + c.value).join('; ');
-    } catch (e) { /* ignore */ }
-
-    if (header) {
-      const probe = await autologinMod.httpProbeSession({
-        baseUrl: CONSOLE_URL,
-        cookieHeader: header,
-        timeoutMs: 5000,
-        clientVersion: clientVersion.getClientVersion()
-      });
-      // 只作快速路径；即使假阳性，页面落登录页后 processAuthPage 仍会兜底。
-      // 这里绝不 noteSuccess。
-      if (probe.alive) return;
-    }
-
-    if (!credStore.has()) return;
-    const creds = credStore.load();
-    if (!creds) return;
-    if (silentLoginInFlight) return;
-
-    const decision = authPolicy.decide({
-      pageState: 'login',
-      hasCreds: true,
-      manualLogout: false,
-      failedBanner: false
+    if (!current()) return;
+    const cookies = await authSession().cookies.get({ url: new URL('/license/api/me', CONSOLE_URL).href });
+    if (!current() || !cookies.length) return;
+    const cookieHeader = svcUrlsMod.cookiesHeaderForUrl(cookies, new URL('/license/api/me', CONSOLE_URL).href);
+    if (!cookieHeader) return;
+    const probe = await autologinMod.httpProbeSession({
+      baseUrl: CONSOLE_URL, cookieHeader,
+      timeoutMs: 5000, clientVersion: clientVersion.getClientVersion()
     });
-    if (decision.action !== 'silent-login') return;
-
-    silentLoginInFlight = true;
-    authPolicy.noteAttempt();
-    let okLogin = false;
-    try {
-      okLogin = await silentLoginWithCreds(creds);
-    } finally {
-      silentLoginInFlight = false;
-    }
-
-    if (okLogin) {
-      setPendingVerify('startup');
-      // 若页面已经加载在目标地址上，主动重载一次让 pendingVerify 得到裁定；
-      // 若尚未加载，后续首次 loadURL 会触发 processAuthPage。
-      try {
-        if (view && !view.webContents.isDestroyed()) {
-          const cur = view.webContents.getURL();
-          if (cur && isTargetUrl(cur)) safeLoad(view.webContents, CONSOLE_URL);
-        }
-      } catch (e) { /* ignore */ }
-    } else {
-      authPolicy.noteFailure();
-      authNoticePending = true;
-      try {
-        if (view && !view.webContents.isDestroyed()) showAuthNotice(view.webContents);
-      } catch (e) { /* ignore */ }
-    }
-  } catch (e) { /* ignore */ }
+    if (current() && probe.alive) await processAuthPage();
+  } catch (_) { /* The console owns offline and authentication prompts. */ }
 }
 function saveSettings() {
   try {
@@ -766,14 +798,39 @@ function saveSettings() {
     fs.writeFileSync(settingsFile(), JSON.stringify(settings));
   } catch (e) { /* ignore */ }
 }
+function readAutoLaunch() {
+  try {
+    const status = app.getLoginItemSettings();
+    if (typeof status?.openAtLogin !== 'boolean') return null;
+    return status.openAtLogin && status.executableWillLaunchAtLogin !== false;
+  } catch (_) { return null; }
+}
+function writeAutoLaunch(on, manual) {
+  if (process.platform !== 'win32' || PREVIEW || typeof on !== 'boolean') return {ok:false,actual:null};
+  if (manual) settings.autoLaunchPreference = on;
+  let written = true;
+  try { app.setLoginItemSettings({openAtLogin:on}); }
+  catch (_) { written = false; bootLog('autolaunch.set-failed'); }
+  const actual = readAutoLaunch();
+  const ok = written && actual === on;
+  if (written && !ok) bootLog('autolaunch.unconfirmed');
+  settings.autoLaunchConfigured = ok;
+  saveSettings();
+  return {ok,actual};
+}
 function applyAutoLaunchDefault() {
-  if (!app.isPackaged || PREVIEW) return;
-  if (settings.autoLaunchConfigured !== true) {
-    // W-23：setLoginItemSettings 失败记 bootLog，不再静默吞掉。
-    try { app.setLoginItemSettings({ openAtLogin: true }); } catch (e) { bootLog('autolaunch.set-failed', e && e.message || String(e)); }
+
+  if (!app.isPackaged || PREVIEW || process.platform !== 'win32' || settings.autoLaunchConfigured === true) return;
+  // Respect an explicit opt-out even when Windows rejected a previous write.
+  const wanted = settings.autoLaunchPreference !== false;
+  const active = readAutoLaunch();
+  if (active === null) { bootLog('autolaunch.read-failed'); return; }
+  if (active === wanted) {
     settings.autoLaunchConfigured = true;
     saveSettings();
+    return;
   }
+  writeAutoLaunch(wanted,false);
 }
 
 // ---------- 主题（亮蓝 / 深灰深色，工具栏与三页联动，选择持久化） ----------
@@ -788,6 +845,7 @@ let win = null;
 let view = null;
 let toolbarView = null;
 let splash = null;
+let appQuitting = false;
 let mainShown = false;
 let splashBornAt = 0;
 let offlineActive = false;
@@ -799,7 +857,7 @@ let friendsFallbackTried = false;
 // （滚动/已选设备/远程会话）切走再切回原样在位。预加载策略：登录
 // 成功后才开始，空闲分批（好友→聊天→论坛，步间 1200ms），论坛在
 // 创建时后台完成令牌交接；登录页出现前绝不创建，不拖慢冷启动。
-const viewMgr = viewsMod.createViewManager();
+let viewMgr = viewsMod.createViewManager();
 const socialViews = { friends: null, chat: null, forum: null };
 // 首页视图（2.3.1）：扩展源 /home 正本的保活视图，与社交视图同级并存；
 // 兼作购买/查询/申诉/客服等自有网页的壳内打开落点（browsingExt 模式）。
@@ -844,11 +902,16 @@ function broadcastViewState() {
 let failStreak = 0;
 let watchdog = null;
 
+function sessionInBackground() {
+  return !!sessionCtx && !gateDecision && (browsingExt || activeKey() !== 'session');
+}
+
 function layout() {
   if (!win || !view || !toolbarView) return;
   const { width, height } = win.getContentBounds();
   toolbarView.setBounds({ x: 0, y: 0, width, height: TOOLBAR_HEIGHT });
-  const rect = { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) };
+  const contentY = TOOLBAR_HEIGHT + (sessionInBackground() ? SESSION_BAR_HEIGHT : 0);
+  const rect = { x: 0, y: contentY, width, height: Math.max(0, height - contentY) };
   view.setBounds(rect);
   for (const k of Object.keys(socialViews)) {
     if (socialViews[k]) { try { socialViews[k].setBounds(rect); } catch (e) { /* ignore */ } }
@@ -856,7 +919,7 @@ function layout() {
   // 首页视图：壳内网页模式下让出顶部返回栏的高度，其余时候占满内容区
   if (homeView) {
     const hr = browsingExt
-      ? { x: 0, y: TOOLBAR_HEIGHT + EXT_BAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT - EXT_BAR_HEIGHT) }
+      ? { x: 0, y: contentY + EXT_BAR_HEIGHT, width, height: Math.max(0, height - contentY - EXT_BAR_HEIGHT) }
       : rect;
     try { homeView.setBounds(hr); } catch (e) { /* ignore */ }
   }
@@ -869,7 +932,7 @@ function layout() {
     try { sessionView.setBounds(sr); } catch (e) { /* ignore */ }
   }
   if (extBarView) {
-    try { extBarView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
+    try { extBarView.setBounds({ x: 0, y: contentY, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
   }
   if (gateView) { try { gateView.setBounds(rect); } catch (e) { /* ignore */ } }
 }
@@ -886,7 +949,12 @@ function applyViewVisibility() {
   if (homeView) { try { homeView.setVisible(browsingExt || (!showGate && k === 'home')); } catch (e) { /* ignore */ } }
   if (devicesView) { try { devicesView.setVisible(!browsingExt && !showGate && k === 'devices'); } catch (e) { /* ignore */ } }
   if (sessionView) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
-  if (sessionBarView) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
+  if (sessionBarView) {
+    const foreground = !browsingExt && !showGate && k === 'session';
+    const visible = !!sessionCtx && (foreground || sessionInBackground());
+    try { sessionBarView.setVisible(visible); } catch (_) {}
+    if (visible) sendSessionBarState();
+  }
   if (extBarView) { try { extBarView.setVisible(browsingExt); } catch (e) { /* ignore */ } }
   if (gateView) { try { gateView.setVisible(showGate); } catch (e) { /* ignore */ } }
 }
@@ -895,7 +963,30 @@ function applyViewVisibility() {
 // （BaseWindow 本身无 webContents，绝不能挂 win.webContents）。
 // 同一会话内最多重建 2 次，第 3 次弹原生提示并干净退出，防重建循环。
 let rendererCrashRebuilds = 0;
+let rendererRebuildPending = false;
+let rendererResumeTarget = null;
+
+function rememberInterruptedDesktop() {
+  if (!sessionCtx || sessionCtx.mode !== 'desktop' || !sessionCtx.nodeId || !activeConsoleUser ||
+      !viewMgr.state().loggedIn || accountLogout || settings.auth?.manualLogout || gateDecision ||
+      watchdog?.getAttemptInfo()?.stopped) return null;
+  return {account:activeConsoleUser,nodeId:sessionCtx.nodeId,name:sessionCtx.name};
+}
+
+function recoverDesktopAfterCrash(generation) {
+  if (!rendererResumeTarget || generation !== accountGeneration) return;
+  const target = rendererResumeTarget;
+  rendererResumeTarget = null;
+  if (activeConsoleUser !== target.account || !viewMgr.state().loggedIn || settings.auth?.manualLogout ||
+      !win || win.isDestroyed() || appQuitting || accountLogout || gateDecision || sessionCtx) return;
+  // Re-enter via the normal device route after authentication. Never reuse a
+  // renderer, URL, key, input or ticket from the retired window.
+  Promise.resolve(openSession(target.nodeId,target.name,'desktop')).catch(() => bootLog('desktop.restore-failed'));
+}
+
 function handleRenderProcessGone(event, details) {
+  if (rendererRebuildPending || appQuitting || !win || win.isDestroyed()) return;
+  rendererResumeTarget = rememberInterruptedDesktop();
   bootLog('mainWindow.render-process-gone', 'reason=' + (details && details.reason) + ' exitCode=' + (details && details.exitCode));
   if (rendererCrashRebuilds >= 2) {
     try {
@@ -905,15 +996,25 @@ function handleRenderProcessGone(event, details) {
     return;
   }
   rendererCrashRebuilds++;
-  try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) { /* ignore */ }
-  win = null; view = null; toolbarView = null;
+  // On Windows the last BaseWindow closing emits window-all-closed before
+  // setImmediate. Keep this narrow interval distinct from an explicit quit.
+  rendererRebuildPending = true;
+  const retiring = win;
+  try { retiring.destroy(); } catch (_) { bootLog('createWindow.destroy-failed'); }
   setImmediate(() => {
-    try { createWindow(); } catch (e) { bootLog('createWindow.rebuild.throw', e && e.stack || String(e)); }
+    try {
+      if (appQuitting) return;
+      if (!retiring.isDestroyed() || (!win && !createWindow())) {
+        rendererResumeTarget = null;
+        try { dialog.showErrorBox('QFRemote','窗口恢复失败，请重新打开应用。'); } catch (_) {}
+        app.exit(1);
+      }
+    } finally { rendererRebuildPending = false; }
   });
 }
 
 function showMain() {
-  if (mainShown || !win) return;
+  if (mainShown || !win || win.isDestroyed()) return;
   mainShown = true;
   if (splash && !splash.isDestroyed()) splash.close();
   splash = null;
@@ -924,7 +1025,8 @@ function showMain() {
 function scheduleShowMain() {
   // 启动画面至少停留一小段，让「启动 -> 主窗」衔接平稳，不闪烁
   const wait = Math.max(0, 850 - (Date.now() - splashBornAt));
-  setTimeout(showMain, wait);
+  const owner = win;
+  setTimeout(() => { if (win === owner) showMain(); }, wait);
 }
 
 function createSplash() {
@@ -1019,6 +1121,7 @@ function attachViewEvents() {
   const wc = view.webContents;
 
   wc.setWindowOpenHandler(({ url }) => {
+    if (view?.webContents !== wc) return {action:'deny'};
     const lt = licenseMod.licenseNavTarget(url, ALLOWED_HOST);
     if (lt) { openExtPage(lt).catch(() => {}); return { action: 'deny' }; }
     const wt = viewsMod.wrapperTarget(url);
@@ -1031,6 +1134,7 @@ function attachViewEvents() {
   // 登录页许可入口（16:37 定版）：服务端两行的相对 href 落在直连控制台
   // 源上不可用——拦截导航，改走扩展源壳内打开（与安卓接管点击同口径）。
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     const lt = licenseMod.licenseNavTarget(url, ALLOWED_HOST);
     if (lt) { event.preventDefault(); openExtPage(lt).catch(() => {}); }
   });
@@ -1038,6 +1142,7 @@ function attachViewEvents() {
   // 控制台页内点向好友/聊天/论坛的链接（控制台皮肤的「好友」入口等）：
   // 不把控制台视图导航走，改为切到对应的保活视图，控制台状态不丢。
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     const wt = viewsMod.wrapperTarget(url);
     if (wt) { event.preventDefault(); showView(wt); return; }
     const k = viewsMod.classifyUrl(url, urlCtx());
@@ -1046,12 +1151,14 @@ function attachViewEvents() {
 
   // 手动退出检测（第二路：页面导航）：跳向 /logout 即视为本人亲手退出
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     if (autologinMod.isLogoutUrl(url)) handleManualLogout();
   });
 
   // 整页加载失败 -> 自家断线友好页（只拦主框架、只拦目标主机；
   // -3 是被新导航打断的正常中止，不算失败）
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (view?.webContents !== wc) return;
     if (!isMainFrame || errorCode === -3) return;
     if (!isTargetUrl(validatedURL)) return;
     // 好友页打不开且有备选地址时试一次备选（地址备选，不是免密承诺）
@@ -1064,6 +1171,7 @@ function attachViewEvents() {
   });
 
   wc.on('did-finish-load', () => {
+    if (view?.webContents !== wc) return;
     const url = wc.getURL();
     if (isTargetUrl(url)) {
       offlineActive = false;
@@ -1085,6 +1193,7 @@ function attachViewEvents() {
   });
   // 聊天页保活期间的页内导航也重触发一次静默解锁（L 线补丁二.4）
   wc.on('did-navigate', () => {
+    if (view?.webContents !== wc) return;
     const u2 = wc.getURL();
     if (u2 && u2.startsWith(CHAT_URL_PREFIX)) maybeChatUnlock(u2, wc).catch(() => {});
   });
@@ -1095,6 +1204,7 @@ function attachViewEvents() {
   // 均有守门（licenseCheckedSession／leaLastNotifiedAccount／
   // systemServicesInstallTried＋每版本设置／devicesLanded），重复触发是廉价空转。
   wc.on('did-navigate-in-page', () => {
+    if (view?.webContents !== wc) return;
     processAuthPage().catch(() => {});
   });
 }
@@ -1189,6 +1299,8 @@ function createWindow() {
   }
   bootLog('createWindow.begin');
   try {
+  mainShown = false;
+  offlineActive = false;
   const saved = PREVIEW ? null : validBounds(settings.windowBounds);
   let bw = saved ? saved.width : 1280;
   let bh = saved ? saved.height : 820;
@@ -1222,6 +1334,7 @@ function createWindow() {
   if (saved && settings.windowMaximized) win.maximize();
   if (!PREVIEW && settings.alwaysOnTop) win.setAlwaysOnTop(true);
 
+  const windowOwner = win;
   toolbarView = new WebContentsView({
     webPreferences: {
       preload: path.join(__dirname, 'toolbar-preload.js'),
@@ -1231,18 +1344,20 @@ function createWindow() {
     }
   });
   toolbarView.webContents.loadFile(path.join(__dirname, 'toolbar.html'));
-  toolbarView.webContents.on('did-finish-load', () => broadcastAdmin());
+  toolbarView.webContents.on('did-finish-load', () => { if (win === windowOwner) broadcastAdmin(); });
   win.contentView.addChildView(toolbarView);
 
   const ses = session.fromPartition('persist:qfremote');
   consoleSes = ses;
   // 会话 cookie 有变动就及时刷盘：崩溃/强退也不丢登录态（自动恢复第一顺位）
-  try { ses.cookies.on('changed', () => scheduleCookieFlush()); } catch (e) { /* ignore */ }
+  function onCookieChanged() { if (win === windowOwner) scheduleCookieFlush(); }
+  try { ses.cookies.on('changed', onCookieChanged); } catch (_) {}
   // 手动退出检测（第一路：会话请求拦截，/logout 请求一出就记下）
   if (PREVIEW !== 'offline') {
     try {
-      ses.webRequest.onBeforeRequest({ urls: ['*://' + ALLOWED_HOST + '/logout*'] }, (details, cb) => {
-        handleManualLogout();
+      ses.webRequest.onBeforeRequest({ urls: ['*://' + ALLOWED_HOST + '/logout*', '*://' + ALLOWED_HOST + '/qf-login*'] }, (details, cb) => {
+        if (autologinMod.isLogoutUrl(details.url)) handleManualLogout();
+        else if (details.method === 'POST' && new URL(details.url).pathname === '/qf-login') beginConsoleLogin();
         cb({});
       });
     } catch (e) { /* ignore */ }
@@ -1298,7 +1413,9 @@ function createWindow() {
   view.setBackgroundColor(contentBg()); // 内容还没画出来时先垫主题底色，杜绝白屏闪烁
   win.contentView.addChildView(view);
 
-  view.webContents.on('render-process-gone', handleRenderProcessGone);
+  view.webContents.on('render-process-gone', (event, details) => {
+    if (win === windowOwner && !windowOwner.isDestroyed()) handleRenderProcessGone(event,details);
+  });
   attachViewEvents();
   attachShortcuts(view.webContents);
   attachShortcuts(toolbarView.webContents);
@@ -1318,8 +1435,29 @@ function createWindow() {
     }
   });
   win.on('closed', () => {
+    try { ses.cookies.removeListener('changed',onCookieChanged); } catch (_) {}
+    if (win !== windowOwner) return;
+    if (sessionCtx) {
+      try { closeSession({stay:true}); } catch (_) { bootLog('mainWindow.retire-session-failed'); }
+    }
+    stopSessionStatePoll();
+    sessionCtx = null;
+    accountGeneration++;
+    authProcessing = false;
+    devicesLanded = consoleLoaded = friendsFallbackTried = false;
+    browsingExt = extReturnGate = extReturnRecheck = false;
+    mainShown = offlineActive = false;
+    failStreak = 0;
+    viewMgr = viewsMod.createViewManager();
     bootLog('mainWindow.closed');
+    // A BaseWindow does not own the lifetime of its WebContentsViews.
+    const retiring = new Set([view,toolbarView,...Object.values(socialViews),homeView,gateView,
+      extBarView,devicesView,sessionView,sessionBarView]);
+    for (const child of retiring) {
+      try { if (child && !child.webContents.isDestroyed()) child.webContents.close(); } catch (_) {}
+    }
     win = null; view = null; toolbarView = null; socialViews.friends = null; socialViews.chat = null; socialViews.forum = null; homeView = null; gateView = null; extBarView = null;
+    devicesView = sessionView = sessionBarView = null;
     // W-22：主窗关闭后停掉看护/探活/积分心跳定时器，不空转；变量置空以便重建窗时重起。
     try { if (watchdog) { watchdog.stop(); watchdog = null; } } catch (e) { /* ignore */ }
     if (probeTimer) { clearInterval(probeTimer); probeTimer = null; }
@@ -1342,17 +1480,16 @@ function createWindow() {
       setTimeout(() => captureWindowPreview(), 6000); // 兜底
     }
   } else {
-    if (PREVIEW !== 'offline') createSplash();
+    if (PREVIEW !== 'offline') { if (!splash || splash.isDestroyed()) createSplash(); }
     else { win.show(); mainShown = true; }
-    setTimeout(showMain, 15000); // 兜底：无论如何不把用户卡在启动画面
+    setTimeout(() => { if (win === windowOwner) showMain(); }, 15000); // 兜底：无论如何不把用户卡在启动画面
     setTimeout(() => { if (PREVIEW === 'offline') { captureWindowPreview(); } }, 25000);
     if (!PREVIEW) {
-      // 先走启动恢复（探活持久会话/静默直提），再加载控制台，恢复不闪登录页
-      startupAuthFlow().then(() => {
-        if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
-      }).catch(() => {
-        if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL);
-      });
+      // 先展示登录页或控制台，后台探活不得阻塞首屏。
+      if (view && !view.webContents.isDestroyed()) {
+        view.webContents.loadURL(CONSOLE_URL).catch(() => bootLog('console.initial-unavailable'));
+      }
+      startupAuthFlow().catch(() => {});
     } else {
       view.webContents.loadURL(CONSOLE_URL);
     }
@@ -1374,8 +1511,17 @@ function createWindow() {
 function startWatchdog() {
   if (PREVIEW || watchdog) return;
   // W-17：看护盯「当前活动视图」（控制台/会话），会话视图断线同样自动重连。
-  watchdog = createWatchdog(() => activeWc(), {
-    enabled: () => !!activeWc() && !offlineActive && (activeKey() === 'session' || activeKey() === 'console'),
+  // Restore only the desktop the signed-in user explicitly opened. The
+  // account console, social tabs and other device views are never click targets.
+  watchdog = createWatchdog(() => sessionView?.webContents, {
+    target: () => sessionCtx,
+    enabled: () => !!sessionCtx?.nodeId && sessionCtx.mode === 'desktop' &&
+      viewMgr.state().loggedIn && !accountLogout && !settings.auth?.manualLogout &&
+      !gateDecision && (!forceWin || forceWin.isDestroyed()) && (!lockWin || lockWin.isDestroyed()) &&
+      !!win && !win.isDestroyed(),
+    maxAttempts: 5, persistentNetwork:true,
+    pollMs:600, healthyPollMs:1500, confirmScans:2,
+    backoffStartMs:1000, backoffMaxMs:15000,
     onStatus: (state) => {
       if (toolbarView) toolbarView.webContents.send('qf-conn-status', state);
     },
@@ -1465,7 +1611,7 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // opts.noCookie：不附会话 cookie（许可领取的无会话核验入口专用——体里
   // 带账号＋密码只核验不签发登录态，契约 §7.5.3；其余调用口径不变）。
   // opts.retries：显式重试次数（见 ext-retry.js；GET 默认 1、POST 默认 0）。
-  const cookie = (opts && opts.noCookie) ? '' : await getConsoleCookieHeader(urlStr);
+  const cookie = opts?.noCookie ? '' : (opts?.cookieHeader ?? await getConsoleCookieHeader(urlStr));
   let u;
   try { u = new URL(urlStr); } catch (e) { return { status: 0, json: null, text: '' }; }
   // 2026-10-29 审计 J-2 定案：本通道承载会话 Cookie 与密钥领取核验，只许
@@ -1487,7 +1633,7 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // 按幂等性显式 opt-in）；收到任何 HTTP 状态码即服务器已回答，不重试。
   const requestOnce = () => new Promise((resolve) => {
     let timedOut = false;
-    const req = lib.request(u, { method, headers, timeout: 8000 }, (res) => {
+    const req = lib.request(u, { method, headers, timeout: 8000, signal:opts?.signal }, (res) => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
@@ -1515,8 +1661,11 @@ function startPointsHeartbeat() {
     try {
       if (!win || win.isDestroyed() || !view || view.webContents.isDestroyed()) return;
       if (!consoleLoaded || !isTargetUrl(view.webContents.getURL())) return;
+      if (settings.auth.manualLogout || activeConsoleUser === null) return;
+      const generation = accountGeneration;
       const r = await extRequest('POST', svcUrls.pointsApi('heartbeat'), { client: 'win' }, { retries: 1 });
-      if (r && r.json && r.json.forceLogout) {
+      if (generation !== accountGeneration) return;
+      if (r && r.status === 200 && r.json && r.json.forceLogout) {
         await handleForceLogoutSignal(typeof r.json.gateCode === 'string' && r.json.gateCode ? r.json.gateCode : 'G1');
       }
     } catch (e) { /* 安静忽略 */ }
@@ -1562,9 +1711,11 @@ async function fetchLicenseMeRaw() {
 }
 // 取 /me 并顺带执行其顶层 forceLogout 信号（§7.5.7 三通道之一）
 async function fetchLicenseMe() {
+  const generation = accountGeneration;
   const me = await fetchLicenseMeRaw();
+  if (generation !== accountGeneration) return null;
   if (me && me.forceLogout) await handleForceLogoutSignal(me.gateCode || 'G1');
-  return me;
+  return generation === accountGeneration ? me : null;
 }
 async function reportDevice() {
   const code = deviceCodeStore.ensure();
@@ -1652,20 +1803,21 @@ function hideGate() {
 // 登录拉回（与安卓 _noteManualLogout 后果同口径）。
 async function gateTerminateSession() {
   const keep = gateCredsMemory || (credStore.has() ? credStore.load() : null);
-  handleManualLogout();
+  const done = handleManualLogout();
+  const generation = accountGeneration;
+  if (!await done || generation !== accountGeneration) return false;
   gateCredsMemory = keep;
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  flushConsoleCookies();
   if (view && !view.webContents.isDestroyed()) {
     try { view.webContents.loadURL(CONSOLE_URL); } catch (e) { /* ignore */ }
   }
+  return true;
 }
 // forceLogout 即时执行（契约 §7.5.7）：立即登出本机会话并落 G1 拦截面，
 // 不许延迟到下次冷启动。已在强制下线拦截态时不重复执行。
 async function handleForceLogoutSignal(gateCode) {
   if (gateDecision && gateDecision.forceLogout) return;
   const code = (typeof gateCode === 'string' && gateCode) ? gateCode : 'G1';
-  await gateTerminateSession();
+  if (!await gateTerminateSession()) return;
   showGate({ allow: false, code, shadow: false, enforce: true, forceLogout: true, endsAtMs: null, trialExpiresMs: null, banCode: null }, true);
 }
 // 执行门裁决。返回 true＝已落拦截/登出态，调用方到此为止。
@@ -1674,7 +1826,7 @@ async function applyGateAction(action) {
   if (action.kind === 'showGate') { showGate(action.decision, false); return true; }
   if (action.kind === 'deviceReview') {
     // §7.6：待审期间强制登出该设备会话＋落「设备异常登录」面
-    await gateTerminateSession();
+    if (!await gateTerminateSession()) return true;
     showGate(action.decision || { allow: false, code: 'DEVICE_REVIEW', shadow: false, enforce: true, forceLogout: false, endsAtMs: null, trialExpiresMs: null, banCode: null }, true);
     return true;
   }
@@ -1687,12 +1839,19 @@ async function applyGateAction(action) {
 // 许可门检查（契约 §3 写死时机：控制台会话建立成功后立即执行，先于
 // 任何设备连接动作）：上报设备码 → 读许可判定 → 按裁决落原生拦截面。
 // 每会话只跑一次；接口失败不拦人，只给一次诚实提示（不许拿假状态冒充）。
+function requestVerifiedServices(username) {
+  if (!username || username !== gateUsername || settings.auth?.manualLogout) return;
+  maybeInstallSystemServices().catch(() => {});
+}
+
 async function runLicenseGateCheck() {
   if (licenseCheckedSession || licenseCheckBusy) return;
+  const generation = accountGeneration;
   licenseCheckedSession = true;
   licenseCheckBusy = true;
   try {
     const report = await reportDevice();
+    if (generation !== accountGeneration) return;
     if (report) {
       const action = licenseMod.resolveGateAction({
         decision: report.decision || (report.reviewPending
@@ -1703,9 +1862,10 @@ async function runLicenseGateCheck() {
         // 待审与转赠门同走 forceLogout 字段：待审优先落 DEVICE_REVIEW 面
         forceLogoutSignal: report.deviceForceLogout && !report.reviewPending
       });
-      if (await applyGateAction(action)) return;
+      if (await applyGateAction(action) || generation !== accountGeneration) return;
     }
     const me = await fetchLicenseMeRaw();
+    if (generation !== accountGeneration) return;
     if (me) {
       if (me.username) gateUsername = me.username;
       const action = licenseMod.resolveGateAction({
@@ -1713,7 +1873,8 @@ async function runLicenseGateCheck() {
         forceLogoutSignal: me.forceLogout,
         forceLogoutGateCode: me.gateCode
       });
-      if (await applyGateAction(action)) return;
+      if (await applyGateAction(action) || generation !== accountGeneration) return;
+      requestVerifiedServices(me.username);
     }
     if (!report && !me && !licenseErrorToastShown) {
       licenseErrorToastShown = true;
@@ -1721,18 +1882,20 @@ async function runLicenseGateCheck() {
     }
   } catch (e) {
     // 许可检查本身失败不锁死使用：口径同上，只提示不拦截
-    if (!licenseErrorToastShown) {
+    if (generation === accountGeneration && !licenseErrorToastShown) {
       licenseErrorToastShown = true;
       licenseToast('许可信息读取失败，请检查网络后重试。');
     }
   } finally {
-    licenseCheckBusy = false;
+    if (generation === accountGeneration) licenseCheckBusy = false;
   }
 }
 // 拦截面「重新检查」/购买返回后复查：判定放行（或影子只记录）即消解
 // 拦截；仍是 enforce 的未允许判定则换上最新拦截面。
 async function recheckLicense() {
+  const generation = accountGeneration;
   const me = await fetchLicenseMeRaw();
+  if (generation !== accountGeneration) return {ok:false, cancelled:true};
   if (!me) return { ok: false, error: '许可信息读取失败，请检查网络后重试。' };
   if (me.username) gateUsername = me.username;
   const action = licenseMod.resolveGateAction({
@@ -1741,6 +1904,7 @@ async function recheckLicense() {
     forceLogoutGateCode: me.gateCode
   });
   if (action.kind === 'none') {
+    requestVerifiedServices(me.username);
     hideGate();
     licenseCheckedSession = false;
     return { ok: true };
@@ -1773,9 +1937,12 @@ ipcMain.handle('qf-gate-claim', async (event, key) => {
   if (!licenseMod.isKeyFormatValid(input)) {
     return { ok: false, display: licenseMod.claimDisplayText(input, null) };
   }
+  const generation = accountGeneration;
   const result = await claimLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   const display = licenseMod.claimDisplayText(input, result);
   if (result && result.ok) await afterClaimSuccess();
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
   return { ok: !!(result && result.ok), display };
 });
 ipcMain.on('qf-gate-open', (event, target) => { openExtPage(target).catch(() => {}); });
@@ -1783,9 +1950,10 @@ ipcMain.handle('qf-gate-recheck', async () => {
   try { return await recheckLicense(); } catch (e) { return { ok: false, error: '许可信息读取失败，请检查网络后重试。' }; }
 });
 // 拦截面「退出账号」：与正式退出登录（qf-logout-request）同一段口径——
-// 原生确认（同文案）-> 级联终止 -> handleManualLogout（内含许可门复位）
+// 原生确认后立即清理本机状态，旧会话请求后台并发退出。
 // -> 控制台回登录页；取消则什么都不发生。
 ipcMain.handle('qf-gate-logout', async () => {
+  const generation = accountGeneration;
   const owner = (aboutWin && !aboutWin.isDestroyed()) ? aboutWin : win;
   let r = null;
   try {
@@ -1796,20 +1964,10 @@ ipcMain.handle('qf-gate-logout', async () => {
     });
   } catch (e) { /* ignore */ }
   if (!r || r.response !== 0) return { ok: false, cancelled: true };
-  await terminateSubSessions().catch(() => {});
-  handleManualLogout();
-  // P1-4a（2026-11-11 第三轮）：登出清 cookie 须在回登录页之前完成。
-  // handleManualLogout 内是 fire-and-forget，loadURL 立即走会与重载后
-  // 页面的 checkSession /me 竞速；cookie 未清净时 /me 仍回 200，
-  // checkSession 把 S.auth 翻回 'in'、出登录态首页（r6 真机实测），
-  // 之后心跳 401 才落 BanLock 插页，表单迟迟不出。主进程登出路径不走
-  // webapp doLogout、不置 S._manualLogout/持久标记，checkSession 守门
-  // 对此路径无效，唯一确定性保障就是清净再 load。此处按
-  // gateTerminateSession 同款口径先等清净再 loadURL。
-  // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
-  // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  try { flushConsoleCookies(); } catch (e) { /* ignore */ }
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
+  const done = handleManualLogout();
+  const signedOut = accountGeneration;
+  if (!await done || signedOut !== accountGeneration) return {ok:false,cancelled:true};
   try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
@@ -1832,7 +1990,9 @@ ipcMain.handle('qf-license-me', async () => {
 ipcMain.handle('qf-license-bind', async (event, key) => {
   const input = String(key == null ? '' : key);
   if (!licenseMod.isKeyFormatValid(input)) return { ok: false, display: '密钥格式不正确，请检查后重新输入。' };
+  const generation = accountGeneration;
   const result = await bindLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   if (!result) return { ok: false, display: '网络异常，请稍后再试。' };
   return { ok: result.ok, display: result.msg ? result.msg : (result.ok ? '绑定成功。' : '绑定未成功，请核对后重试。') };
 });
@@ -1841,9 +2001,12 @@ ipcMain.handle('qf-license-claim', async (event, key) => {
   if (!licenseMod.isKeyFormatValid(input)) {
     return { ok: false, display: licenseMod.claimDisplayText(input, null) };
   }
+  const generation = accountGeneration;
   const result = await claimLicenseKey(input.trim());
+  if (generation !== accountGeneration) return {ok:false,cancelled:true,display:'登录状态已变更，请重新查看许可。'};
   const display = licenseMod.claimDisplayText(input, result);
   if (result && result.ok) await afterClaimSuccess();
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
   return { ok: !!(result && result.ok), display };
 });
 ipcMain.on('qf-license-open', (event, target) => {
@@ -1858,30 +2021,42 @@ function broadcastAdmin() {
     toolbarView.webContents.send('qf-admin-state', isAdminUser);
   }
 }
+let adminCheckSeq = 0;
+function resetAdminStatus() {
+  adminCheckSeq++;
+  lastAdminCheckAt = 0;
+  if (!isAdminUser) return;
+  isAdminUser = false;
+  broadcastAdmin();
+}
 async function checkAdminStatus() {
+  if (!activeConsoleUser || settings.auth.manualLogout) return;
   const now = Date.now();
-  if (now - lastAdminCheckAt < 30000) return;
+  if (lastAdminCheckAt && now - lastAdminCheckAt < 30000) return;
   lastAdminCheckAt = now;
-  try {
-    const me = await extRequest('GET', svcUrls.pointsApi('me'), null);
-    let admin = false;
-    if (me.status === 200 && me.json && (me.json.user || me.json.username || me.json.account)) {
-      const users = await extRequest('GET', svcUrls.adminApi('users'), null);
-      admin = users.status === 200;
-    }
-    if (admin !== isAdminUser) { isAdminUser = admin; }
-    broadcastAdmin();
-  } catch (e) { /* 安静忽略 */ }
+  const generation = accountGeneration;
+  const seq = ++adminCheckSeq;
+  let result;
+  try { result = await extRequest('GET', svcUrls.adminApi('me'), null, { retries: 0 }); }
+  catch (_) { /* A temporary outage should not cache the previous role. */ }
+  if (seq !== adminCheckSeq || generation !== accountGeneration) return;
+  const username = String(result?.json?.user || '').trim().toLowerCase();
+  isAdminUser = result?.status === 200 && result.json?.ok === true && username === activeConsoleUser;
+  if (!result || ![200, 401, 403].includes(result.status)) lastAdminCheckAt = 0;
+  broadcastAdmin();
 }
 ipcMain.on('qf-admin-open', async () => {
+  if (!isAdminUser || settings.auth.manualLogout) return;
+  const generation = accountGeneration;
   if (!view || view.webContents.isDestroyed()) return;
   showView('console');
   try {
     const r = await extRequest('POST', svcUrls.pointsApi('sso-token'), {});
+    if (generation !== accountGeneration || !isAdminUser) return;
     const token = r.json && (r.json.token || r.json.ssoToken);
     if (r.status === 200 && token) { view.webContents.loadURL(svcUrls.adminLoginUrl(token)); return; }
   } catch (e) { /* 落到直开管理页 */ }
-  view.webContents.loadURL(ADMIN_URL);
+  if (generation === accountGeneration && isAdminUser) view.webContents.loadURL(ADMIN_URL);
 });
 
 // ---------- 持久视图：创建 / 加载 / 切换 / 预加载（2.3.0 M 线） ----------
@@ -1946,11 +2121,13 @@ function createSocialView(key) {
 // xid——先把同一组 cookie 种到扩展源，视图打开这些页时即同源带上，
 // 不再被要求二次登录（与安卓 _transplantSessionToExt 同手法同名单）。
 async function transplantSessionToExt() {
+  const generation = accountGeneration;
   try {
     const origin = svcUrls.extOrigin();
     if (!origin) return;
     const cookies = await authSession().cookies.get({ url: CONSOLE_URL });
     for (const c of cookies) {
+      if (generation !== accountGeneration || settings.auth.manualLogout) return;
       if (['xid', 'xid.sig', 'qfrem'].indexOf(c.name) < 0 || !c.value) continue;
       const detail = { url: origin + '/', name: c.name, value: c.value, path: '/' };
       if (c.expirationDate) detail.expirationDate = c.expirationDate;
@@ -2175,9 +2352,18 @@ function createSessionView() {
     if (!isTargetUrl(url)) event.preventDefault(); // 会话页不许导航去外站/旧入口
   });
   wc.on('did-navigate', (event, url) => viewMgr.noteNavigate('session', url));
-  wc.on('did-finish-load', () => viewMgr.markLoaded('session'));
+  wc.on('did-start-loading', () => { if (sessionCtx) setSessionState('connecting'); });
+  wc.on('render-process-gone', () => { if (sessionCtx) setSessionState('lost'); });
+  wc.on('did-finish-load', () => {
+    if (sessionView !== v || !sessionCtx || wc.getURL() === 'about:blank') return;
+    viewMgr.markLoaded('session');
+    setSessionState(sessionStateMod.stateOnPageEvent({mode:sessionCtx.mode,event:'finish-load',url:wc.getURL()}));
+  });
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
+    if (sessionView !== v || !sessionCtx || (validatedURL && validatedURL !== wc.getURL() &&
+        validatedURL !== sessionCtx.url)) return;
+    setSessionState('failed');
     viewMgr.markUnloaded('session');
     // W-21：会话视图整页失败时载入本地断线友好页（带「立即重试」，
     // 顶栏仍可点返回回设备列表），不再留空白死页。
@@ -2195,9 +2381,75 @@ function createSessionView() {
   return v;
 }
 
+function sendSessionBarState() {
+  if (!sessionBarView || sessionBarView.webContents.isDestroyed() || !sessionCtx) return;
+  sessionBarView.webContents.send('qf-sessionbar-state', {
+    background: sessionInBackground(), barId: sessionCtx.barId,
+    title: sessionCtx.name || '远程会话',
+    mode: sessionCtx.modeLabel || '',
+    state: sessionCtx.state || 'connecting'
+  });
+}
+function setSessionState(state) {
+  if (!sessionCtx || !state) return;
+  if (state === 'connecting' && sessionCtx.state !== 'connecting') {
+    sessionCtx.connectingSince = Date.now();
+    sessionCtx.badStreak = 0;
+  }
+  if (state === 'connected') sessionCtx.badStreak = 0;
+  sessionCtx.state = state;
+  sendSessionBarState();
+}
+// 会话期真值轮询：每 2 秒在会话页跑严格探针（watchdog 同判据＋页面
+// node），经 session-state 判定后才翻 connected/降级/超时 failed。
+// 独立窗口透传同一 sessionCtx.state，自动跟随真值。
+let sessionStateTimer = null;
+function stopSessionStatePoll() {
+  if (sessionStateTimer) { clearInterval(sessionStateTimer); sessionStateTimer = null; }
+}
+function startSessionStatePoll(ctx) {
+  stopSessionStatePoll();
+  let checking = false;
+  const timer = sessionStateTimer = setInterval(async () => {
+    if (timer !== sessionStateTimer || checking) return;
+    if (!ctx || sessionCtx !== ctx || !sessionView || sessionView.webContents.isDestroyed()) {
+      if (sessionCtx !== ctx) stopSessionStatePoll();
+      return;
+    }
+    checking = true;
+    let probe = null;
+    try { probe = await sessionView.webContents.executeJavaScript(SESSION_DETECT_JS, true); } catch (e) { probe = null; }
+    checking = false;
+    if (timer !== sessionStateTimer || sessionCtx !== ctx) return; // 异步期间会话已换/已关，旧拍作废
+    const next = sessionStateMod.nextSessionState({
+      mode: ctx.mode, current: ctx.state,
+      detect: probe && probe.state, pageNodeId: probe && probe.nodeId,
+      expectedNodeId: ctx.nodeId, badStreak: ctx.badStreak || 0,
+      connectingSince: ctx.connectingSince || 0, now: Date.now()
+    });
+    ctx.badStreak = next.badStreak;
+    if (next.state !== ctx.state) setSessionState(next.state);
+  }, 2000);
+  if (sessionStateTimer.unref) sessionStateTimer.unref();
+}
+let sessionBarId = 0;
+function bringSessionForward() {
+  if (!sessionCtx || sessionCtx.accountGeneration !== accountGeneration || !viewMgr.state().loggedIn ||
+      accountLogout || settings.auth?.manualLogout || gateDecision || !sessionView ||
+      sessionView.webContents.isDestroyed() || !win || win.isDestroyed()) return false;
+  if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  viewMgr.switchTo('session');
+  applyViewVisibility();
+  layout();
+  broadcastViewState();
+  if (!win.isVisible()) win.show();
+  win.focus();
+  sessionView.webContents.focus();
+  return true;
+}
 function ensureSessionBarView(title, modeLabel) {
   if (sessionBarView && !sessionBarView.webContents.isDestroyed()) {
-    sessionBarView.webContents.send('qf-sessionbar-state', { title, mode: modeLabel });
+    sendSessionBarState();
     return sessionBarView;
   }
   if (!win || win.isDestroyed()) return null;
@@ -2210,6 +2462,7 @@ function ensureSessionBarView(title, modeLabel) {
     }
   });
   win.contentView.addChildView(sessionBarView);
+  sessionBarView.webContents.on('did-finish-load', () => sendSessionBarState());
   sessionBarView.webContents.loadFile(path.join(__dirname, 'session-bar.html'), {
     query: { t: currentTheme(), title: title || '', mode: modeLabel || '' }
   });
@@ -2222,30 +2475,44 @@ function ensureSessionBarView(title, modeLabel) {
 // 打开，不整页跳、不新开窗口。
 function openSession(nodeId, name, mode) {
   if (!win || win.isDestroyed()) return;
+  if (!viewMgr.state().loggedIn || accountLogout || settings.auth?.manualLogout || gateDecision) return;
+  if (sessionCtx?.nodeId === devicesMod.bareNodeId(nodeId) && sessionCtx.mode === mode &&
+      !['failed','lost'].includes(sessionCtx.state) && !watchdog?.getAttemptInfo().stopped && bringSessionForward()) return;
   const url = devicesMod.sessionUrl(SESSION_BASE_URL, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url };
+  if (sessionCtx) closeSession({stay:true});
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
+  sessionCtx = { barId:++sessionBarId, accountGeneration, nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url, modeLabel:devicesMod.MODE_LABELS[mode] || '', state:'connecting', connectingSince:Date.now(),badStreak:0 };
   createSessionView();
+  startSessionStatePoll(sessionCtx);
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
   viewMgr.switchTo('session');
   applyViewVisibility();
   layout();
   broadcastViewState();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL(url); } catch (e) { /* ignore */ }
+    const opening = sessionCtx;
+    try {
+      Promise.resolve(sessionView.webContents.loadURL(url)).catch(() => {
+        if (sessionCtx === opening && opening.state === 'connecting') setSessionState('failed');
+      });
+    } catch (_) { if (sessionCtx === opening) setSessionState('failed'); }
   }
   if (!win.isVisible()) win.show();
   win.focus();
 }
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
-function closeSession() {
+function closeSession({stay=false}={}) {
+  stopSessionStatePoll();
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); } catch (e) { /* ignore */ }
   }
   viewMgr.markUnloaded('session');
+  if (stay || !win || win.isDestroyed()) return;
   if (viewMgr.state().loggedIn) showView('devices');
   else showView('console');
 }
@@ -2288,7 +2555,22 @@ ipcMain.on('qf-devices-open', (event, payload) => {
   if (!payload || !payload.nodeId) return;
   openSession(payload.nodeId, payload.name, payload.mode);
 });
-ipcMain.on('qf-sessionbar-back', () => closeSession());
+ipcMain.on('qf-sessionbar-back', (event, action, barId) => {
+  if (!sessionBarView || event.sender !== sessionBarView.webContents || !sessionCtx ||
+      !Number.isSafeInteger(barId) || barId !== sessionCtx.barId) return;
+  const background = sessionInBackground();
+  if (action === 'resume' && background) {
+    bringSessionForward();
+  } else if (action === 'close') {
+    closeSession({stay:background});
+    if (background) {
+      if (activeKey() === 'session') viewMgr.switchTo('devices');
+      applyViewVisibility();
+      layout();
+      broadcastViewState();
+    }
+  }
+});
 
 // 预加载：登录成功后空闲分批创建（步间 1200ms），只建不切，
 // 用户点击时多半已是加载完成的登录态页面。
@@ -2500,10 +2782,7 @@ ipcMain.on('qf-nav', (event, action) => {
     // 主页 = 回设备列表（控制台视图）：在别的视图时只切回、状态在位；
     // 已在控制台时保持原口径，重新加载控制台首页。
     case 'home':
-      // 主页＝回设备列表（2.3.2 收编）：会话中先断开回列表；已登录落
-      // 新版设备页；未登录维持控制台原口径（登录引导面在控制台视图）。
-      if (activeKey() === 'session') closeSession();
-      else if (viewMgr.state().loggedIn) showView('devices');
+      if (viewMgr.state().loggedIn) showView('devices');
       else if (activeKey() !== 'console') showView('console');
       else view.webContents.loadURL(CONSOLE_URL);
       break;
@@ -2523,10 +2802,10 @@ ipcMain.on('qf-win', (event, action) => {
 });
 
 ipcMain.handle('qf-autolaunch-get', () => {
-  try { return app.getLoginItemSettings().openAtLogin; } catch (e) { return false; }
+  return readAutoLaunch();
 });
-ipcMain.on('qf-autolaunch-set', (event, on) => {
-  try { app.setLoginItemSettings({ openAtLogin: !!on }); } catch (e) { bootLog('autolaunch.set-failed', e && e.message || String(e)); }
+ipcMain.handle('qf-autolaunch-set', (event, on) => {
+  return writeAutoLaunch(on,true);
 });
 
 ipcMain.handle('qf-version', () => app.getVersion());
@@ -2649,10 +2928,10 @@ function broadcastUpdate() {
 }
 let forceSnoozed = false; // W-12③：强更放行后，本会话内不再重复弹强更提醒
 async function runUpdateCheck(timeoutMs) {
-  if (updateChecking) return updateState;
+  if (updateChecking || updateDownloading) return updateState;
   if (forceSnoozed) return updateState;
   updateChecking = true;
-  updateState = Object.assign({}, updateState, { phase: 'checking', error: null });
+  updateState = Object.assign({}, updateState, { phase: 'checking', error: null, download: null });
   broadcastUpdate();
   const r = await updater.checkForUpdate(app.getVersion(), timeoutMs);
   updateChecking = false;
@@ -2674,7 +2953,8 @@ async function runUpdateCheck(timeoutMs) {
 ipcMain.handle('qf-update-get', () => updateState);
 ipcMain.handle('qf-update-check', async () => runUpdateCheck(8000));
 ipcMain.on('qf-update-download', async () => {
-  if (updateDownloading || !updateState.manifest) return;
+  if (updateChecking || updateDownloading || !updateState.manifest) return;
+  const manifest = Object.freeze(Object.assign({}, updateState.manifest));
   updateDownloading = true;
   // 下载中显式置 downloading 阶段并广播：关于窗据此禁用按钮、显示进度条与百分比，
   // 不再只靠 progress 事件刷文本（无事件间隙时界面像卡住）。
@@ -2685,10 +2965,10 @@ ipcMain.on('qf-update-download', async () => {
     if (aboutWin && !aboutWin.isDestroyed()) aboutWin.webContents.send('qf-update-progress', p);
   };
   try {
-    const r = await updater.downloadUpdate(updateState.manifest, app.getPath('downloads'), sendProgress);
+    const r = await updater.downloadUpdate(manifest, app.getPath('downloads'), sendProgress);
     updateState = Object.assign({}, updateState, {
       phase: 'downloaded',
-      download: { file: r.file, name: path.basename(r.file), sha256: r.sha256, size: r.size }
+      download: { file: r.file, name: path.basename(r.file), sha256: r.sha256, size: r.size, version: manifest.version }
     });
   } catch (e) {
     updateState = Object.assign({}, updateState, { phase: 'download-failed', error: e.message });
@@ -2709,11 +2989,15 @@ function quitForInstaller() {
   try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) { /* ignore */ }
   try { app.exit(0); } catch (e) { try { app.quit(); } catch (e2) { /* ignore */ } }
 }
-ipcMain.on('qf-update-open', () => {
+let updateInstallerLaunching = false;
+ipcMain.on('qf-update-open', async () => {
+  if (updateInstallerLaunching) return;
   if (!updateState.download || !updateState.download.file) return;
   let launched = null;
-  try { launched = launchDownloadedInstaller(updateState.download.file); } catch (e) { launched = null; }
-  if (!launched) return;
+  updateInstallerLaunching = true;
+  try { launched = launchDownloadedInstaller(updateState.download.file); if (!launched || !await launched.ready) launched = null; } catch (e) { launched = null; }
+  updateInstallerLaunching = false;
+  if (!launched) { updateState = Object.assign({}, updateState, {phase:'download-failed',error:'安装器启动失败，请重新下载后重试。'}); broadcastUpdate(); return; }
   // 静默安装要替换本应用文件，应用不退会锁文件：先给用户一句话，再同强更口径退出交接。
   updateState = Object.assign({}, updateState, { phase: 'installing' });
   broadcastUpdate();
@@ -2820,11 +3104,15 @@ ipcMain.on('qf-force-download', async () => {
   forceDownloading = false;
   sendForceState();
 });
-ipcMain.on('qf-force-open', () => {
+let forceInstallerLaunching = false;
+ipcMain.on('qf-force-open', async () => {
+  if (forceInstallerLaunching) return;
   if (forceState.download && forceState.download.file) {
     let launched = null;
-    try { launched = launchDownloadedInstaller(forceState.download.file); } catch (e) { launched = null; }
-    if (!launched) return;
+    forceInstallerLaunching = true;
+    try { launched = launchDownloadedInstaller(forceState.download.file); if (!launched || !await launched.ready) launched = null; } catch (e) { launched = null; }
+    forceInstallerLaunching = false;
+    if (!launched) { forceState = Object.assign({}, forceState, {phase:'failed',error:'安装器启动失败，请重新下载后重试。'}); sendForceState(); return; }
     forceState = Object.assign({}, forceState, { phase: 'installing' });
     sendForceState();
     // 安装程序接手后本应用退出，为的是让安装顺利替换文件——交接，不是闪退
@@ -2974,11 +3262,10 @@ async function runStartupAgentHeal(opts) {
     });
     const outcome = (result && result.outcome) || 'unknown';
     const prev = settings.agentHeal || {};
-    const okOutcomes = ['fixed', 'already_correct', 'service_started', 'service_restarted', 'restarted_stale_config', 'no_agent'];
     settings.agentHeal = Object.assign({}, prev, {
       lastOutcome: outcome,
       lastHealCode: result.code || null,
-      consecutiveFailures: okOutcomes.includes(outcome) ? 0 : (prev.consecutiveFailures || 0) + 1
+      consecutiveFailures: agentHeal.healSucceeded(outcome) ? 0 : (prev.consecutiveFailures || 0) + 1
     });
     saveSettings();
     agentHeal.appendHealLog('outcome=' + outcome + ' code=' + (result.code || '') + ' rounds=' + (result.rounds || 0));
@@ -3032,6 +3319,9 @@ function recordHealOutcome(outcome, detail) {
       updater.fetchManifest(8000).catch(() => {});
     }
   } catch (e) { /* ignore */ }
+  // Missing optional legacy agents are reported in the manual check, never
+  // as successful repairs or as startup popups on clean installations.
+  if (outcome === 'no_agent') return;
   const msg = agentHeal.healOutcomeMessage(outcome, detail && detail.code);
   if (!msg) return;
   const st = settings.agentHeal || {};
@@ -3164,7 +3454,7 @@ function sha256File(p) {
 // 版本对齐是正确行为（强制对齐：旧应用未必理解新 LEA 协议）。
 // 三文件约 600KB 级，哈希毫秒级，每启一次不构成负担。LEA_DEGRADED
 // 标记与服务注册检查保留不动。
-function leaServiceInstalled() {
+async function leaServiceInstalled(quiet, registered) {
   try {
     const pf = process.env.ProgramFiles || '';
     if (!pf) return false;
@@ -3174,11 +3464,12 @@ function leaServiceInstalled() {
     if (!fs.existsSync(path.join(dir, 'version.json'))) return false;
     const pd = process.env.ProgramData || '';
     if (pd && fs.existsSync(path.join(pd, 'QFR', 'LEA', 'LEA_DEGRADED'))) return false;
-    try {
-      const cp = require('child_process');
-      const r = cp.spawnSync('sc.exe', ['query', 'QFRLEA'], { windowsHide: true, timeout: 10000, encoding: 'utf8' });
-      if (!r || r.status !== 0) return false;
-    } catch (e) { return false; }
+    if (registered === undefined) {
+      const result = await require('./service-install').query(require('child_process'),sysPrograms,
+        sysPrograms.scPath(),['query','QFRLEA'],1060);
+      registered = result !== null;
+    }
+    if (!registered) return false;
     for (const name of ['QFRLEA.exe', 'qf-lea-client.exe', 'QFUserHelper.exe']) {
       const pkg = leaPayloadPath(name);
       if (!pkg || !fs.existsSync(pkg)) continue;
@@ -3205,8 +3496,9 @@ function leaServiceInstalled() {
 // 内部命令经已安装的 qf-lea-client.exe --internal 发给 QFRLEA 服务
 // （服务只认安装目录下的客户端二进制，见 QFRLEA.c internal_caller_allowed）。
 // 全程 best-effort：LEA 未装／服务未起／服务端拒绝都不阻塞登录登出，
-// 只记 bootLog；换号后绑定留在 PENDING，等站长授权或下次登录重取票据。
+// 本机确认前一直处于待绑定状态，暂时断网时沿用原账号和设备继续确认。
 let leaLastNotifiedAccount = '';
+let leaBindingSession = null;
 function leaClientExePath() {
   try {
     const pf = process.env.ProgramFiles || '';
@@ -3218,105 +3510,60 @@ function leaClientExePath() {
   } catch (e) { /* ignore */ }
   return null;
 }
-function leaNotifyInternal(obj) {
+function leaNotifyInternalAsync(obj, timeout = 10000) {
   const exe = leaClientExePath();
-  if (!exe) return { ok: false, reason: 'lea-client-missing' };
-  try {
-    const cp = require('child_process');
-    const r = cp.spawnSync(exe, ['--internal', JSON.stringify(obj)], { windowsHide: true, timeout: 10000, encoding: 'utf8' });
-    if (r.error) return { ok: false, reason: 'spawn-failed' };
-    const lines = String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
-    if (!lines.length) return { ok: false, reason: 'empty-stdout' };
-    try { return JSON.parse(lines[lines.length - 1]); } catch (e) { return { ok: false, reason: 'bad-json' }; }
-  } catch (e) { return { ok: false, reason: 'throw' }; }
+  if (!exe) return Promise.resolve({ok:false,reason:'lea-client-missing'});
+  return new Promise(resolve => {
+    require('node:child_process').execFile(exe, ['--internal', JSON.stringify(obj)],
+      {windowsHide:true,timeout,maxBuffer:1024*1024,encoding:'utf8'}, (error,stdout) => {
+        if (error?.killed) return resolve({ok:false,reason:'timeout'});
+        const line = String(stdout || '').trim().split(/\r?\n/).pop();
+        try { resolve(JSON.parse(line)); }
+        catch (_) { resolve({ok:false,reason:error ? 'spawn-failed' : 'bad-json'}); }
+      });
+  });
 }
+function desktopBindingSession() {
+  if (leaBindingSession) return leaBindingSession;
+  const {createBindingSession} = require('./lea-binding');
+  leaBindingSession = createBindingSession({
+    currentAccount: () => settings.auth.manualLogout ? '' : currentGateUsername(),
+    currentGeneration: () => accountGeneration,
+    resolveDevice: () => resolveOwnNodeId(),
+    send: (message,timeout) => leaNotifyInternalAsync(message,timeout),
+    bareId: id => devicesMod.bareNodeId(id),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    beginLogin: async (ctx,dispatch,isCurrent) => {
+      const r = await dispatch({cmd:'session.login_changed',account_id:ctx.account,device_id:ctx.device});
+      return {accepted:r?.ok === true, result:r?.result, reason:r?.reason || 'login-rejected',
+        retryable:r?.reason === 'lea-client-missing'};
+    },
+    rebind: (ctx,signal) => {
+      const body = { account_id:ctx.account, binding_epoch:ctx.epoch };
+      return extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(ctx.device) +
+        '/rebind', body, {signal,retries:0});
+    },
+    onState: (phase,reason) => bootLog('lea.binding-' + phase,reason),
+    onStop: ctx => {
+      leaLastNotifiedAccount = '';
+    },
+    onActive: (ctx,isCurrent) => {
+      leaLastNotifiedAccount = ctx.account;
+      bootLog('lea.login-notify-ok');
+    },
+  });
+  return leaBindingSession;
+}
+
 async function notifyLeaLogin(account) {
-  try {
-    if (!account || account === leaLastNotifiedAccount) return { ok: false, reason: 'skip' };
-    let deviceId = null;
-    try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
-    const r = leaNotifyInternal({ cmd: 'session.login_changed', account_id: String(account), device_id: deviceId || '' });
-    if (!r || r.ok !== true) { bootLog('lea.login-notify-failed', (r && (r.code || r.reason)) || 'unknown'); return { ok: false, reason: 'notify-failed' }; }
-    leaLastNotifiedAccount = String(account);
-    // r8 副项（2026-11-11）：成功路径 boot log 只记失败项，登录成功在 boot log
-    // 里无行可查（r7 实证：17:25 之后零新行，尽管其间 6 次 LEA 事件）。此处
-    // 成功即记一行——去重保证同一账号一次登录只记一次（登出后重置），无账号、
-    // 令牌、cookie 内容；4a 通过时 boot log 即有可观测的成功行。
-    bootLog('lea.login-notify-ok');
-    // DS 第二轮 #1：result.binding_epoch 正常是 JSON number（C 端 %lld 裸整数），
-    // 但 stdout 万一被重序列化成字符串也不静默跳过——归一化后再验 isSafeInteger。
-    // 缺失／非数字时 Number 得 NaN，仍走下面的 lea.login-no-epoch 分支。
-    const rawEpoch = r.result && r.result.binding_epoch;
-    const epoch = (typeof rawEpoch === 'number' || typeof rawEpoch === 'string') ? Number(rawEpoch) : NaN;
-    if (deviceId && Number.isSafeInteger(epoch)) {
-      // 取服务端票据并确认绑定（H07 全流程）：rebind 带回客户端 epoch，
-      // 只许向前；票据原样送 binding.confirm（字段在顶层）。
-      const rb = await extRequest('POST', 'https://app.qfremote.top/api/lea/v1/devices/' + encodeURIComponent(deviceId) + '/rebind', { account_id: String(account), binding_epoch: epoch });
-      if (rb && rb.status === 200 && rb.json && rb.json.ticket) {
-        // #17：rebind 后把服务端吊销全集快照写入本机吊销表（C 侧第二写入方，
-        // keys.sync-revoked 经 lea_revoked_merge 并集合并写入——陈旧快照／
-        // 空集至多无操作、永不缩表；服务端 H21 下发前推送仍是主路径）。
-        // （lea-routes handleRebind 带的 H21 快照，recordBinding 刚把本次
-        // 吊销并入 revocations.json 全集后取的）；只发本次增量
-        // rb.json.revoked_key_ids 会缩表（全量替换语义下增量≠全集），故
-        // 不用它。快照缺失／非数组／元素非字符串时不发（H21 下次下发会
-        // 重推），不拿增量凑合。空全集照发——并集合并下空集即无操作。
-        const snap = rb.json.revocations;
-        const fullIds = (snap && Array.isArray(snap.revoked_key_ids)) ? snap.revoked_key_ids : null;
-        if (fullIds && fullIds.every((x) => typeof x === 'string' && x)) {
-          // #1 版本化：只认 generation 字段（新版服务端字段；顶层
-          // revocation_generation 与 revocations.generation 同值）。
-          // 旧版回包无此字段即按缺失处理——不拿 revocation_epoch 凑合、
-          // 不静默当最新；缺失时不发 generation，C 侧做无版本并集合并
-          // （不推进本机 generation）。存在但非法（非安全整数／负数）
-          // → 不发 sync（记 bootLog，等下次下发重推），绝不降级成无版
-          // 本合并——非法是服务端／传输出错的信号，与“旧版缺失”语义
-          // 不同，须与 C 侧 lea_json_top_level_long 的三态保持一致。
-          const hasSnapGen = snap && snap.generation !== undefined;
-          const genRaw = hasSnapGen ? snap.generation : rb.json.revocation_generation;
-          let gen = null;
-          let genBad = false;
-          if (genRaw !== undefined) {
-            if (typeof genRaw === 'number' && Number.isSafeInteger(genRaw) && genRaw >= 0) gen = genRaw;
-            else genBad = true;
-          }
-          if (genBad) {
-            bootLog('lea.sync-revoked-bad-generation', JSON.stringify(genRaw));
-          } else {
-            const syncObj = { cmd: 'keys.sync-revoked', key_ids: fullIds };
-            if (gen !== null) syncObj.generation = gen;
-            const sr = leaNotifyInternal(syncObj);
-            if (!sr || sr.ok !== true) bootLog('lea.sync-revoked-failed', (sr && (sr.code || sr.reason)) || 'unknown');
-          }
-        } else {
-          bootLog('lea.sync-revoked-no-snapshot', snap === undefined ? 'missing' : 'invalid');
-        }
-        const cf = leaNotifyInternal(Object.assign({ cmd: 'binding.confirm' }, rb.json.ticket));
-        if (!cf || cf.ok !== true) bootLog('lea.binding-confirm-failed', (cf && (cf.code || cf.reason)) || 'unknown');
-      } else {
-        // rebind 失败（如他人已绑设备上非站长换号 → 403）：只记日志，
-        // 绑定留 PENDING（fail-closed），等站长授权或下次登录。
-        bootLog('lea.rebind-failed', rb ? String(rb.status) : 'no-response');
-      }
-    } else if (deviceId) {
-      // 有 deviceId 但 LEA 响应里没有 binding_epoch：rebind/confirm 全
-      // 跳过，绑定留 PENDING。正常不应发生（C 端 login_changed 的
-      // result 格式由 lea_binding_login_result 锁死并单测覆盖），只记
-      // 日志不静默。
-      bootLog('lea.login-no-epoch', JSON.stringify(r && r.result));
-    }
-    // H25：锁组件 device.json 跟随新账号（见 syncLockOwner）。
-    try { await syncLockOwner(String(account)); } catch (e) { /* ignore */ }
-    return { ok: true };
-  } catch (e) { bootLog('lea.login-notify-throw', (e && e.message) || String(e)); return { ok: false, reason: 'throw' }; }
+  return desktopBindingSession().login(account);
 }
 async function notifyLeaLogout() {
-  try {
-    leaLastNotifiedAccount = '';
-    const r = leaNotifyInternal({ cmd: 'session.logout' });
-    if (!r || r.ok !== true) bootLog('lea.logout-notify-failed', (r && (r.code || r.reason)) || 'unknown');
-    return { ok: !!(r && r.ok) };
-  } catch (e) { bootLog('lea.logout-notify-throw', (e && e.message) || String(e)); return { ok: false }; }
+  const account = leaLastNotifiedAccount || gateUsername;
+  leaLastNotifiedAccount = '';
+  const result = await desktopBindingSession().stop(account);
+  if (!result?.ok) bootLog('lea.logout-notify-failed');
+  return result;
 }
 
 // 4e 路径登录不通知 LEA（2026-11-11，r6 实证）：页内导航登录成功时
@@ -3375,12 +3622,7 @@ function scheduleLoginNotifyCheck() {
 }
 // ---- end scheduleLoginNotifyCheck ----
 
-// H25／pkg4 DS-1：锁组件 device.json 的 ownerUsername 跟随当前登录账号。
-// 两处 device.json：%ProgramFiles%\QFRemote\Lock\device.json 与组件源目录
-// device.json。已是新账号则无事；否则先试直接写（保留其他字段），写不动
-// （ProgramFiles 需提权）则走一次 UAC 的 PowerShell 改写并重启锁服务
-// （QFLockSvc）。直接写成功的路径不主动碰服务——新机主在锁服务下次启
-// 动时生效，避免停服务后起不来的窗口。
+// A login can check the existing lock registration, never transfer it.
 function lockDeviceJsonPaths() {
   const out = [];
   try {
@@ -3391,213 +3633,140 @@ function lockDeviceJsonPaths() {
   return out;
 }
 async function syncLockOwner(account) {
-  if (!account) return { ok: false, reason: 'no-account' };
-  let changed = false;
-  const needUac = [];
-  for (const p of lockDeviceJsonPaths()) {
+  if (!account) return {ok:false, reason:'no-account'};
+  let found = false;
+  for (const location of new Set(lockDeviceJsonPaths())) {
     try {
-      if (!fs.existsSync(p)) continue;
-      let obj;
-      try { obj = JSON.parse(fs.readFileSync(p, 'utf8')); } catch (e) { continue; }
-      if (!obj || typeof obj !== 'object' || obj.ownerUsername === account) continue;
-      obj.ownerUsername = account;
-      try {
-        fs.writeFileSync(p, JSON.stringify(obj, null, 2), 'utf8');
-        changed = true;
-      } catch (e) {
-        // 直接写不动：记下来，最后一次 UAC 统一改写（H25 第二轮：两处
-        // 路径只弹一次提权，且只重启一次锁服务）。
-        needUac.push(p);
+      if (!fs.existsSync(location)) continue;
+      const record = JSON.parse(fs.readFileSync(location,'utf8').replace(/^\uFEFF/, ''));
+      if (!record || typeof record.ownerUsername !== 'string' || !record.ownerUsername) {
+        return {ok:false, reason:'owner-unconfirmed'};
       }
-    } catch (e) { /* ignore */ }
+      if (record.ownerUsername !== account) return {ok:false, reason:'owner-mismatch'};
+      found = true;
+    } catch (_) { return {ok:false, reason:'owner-unconfirmed'}; }
   }
-  if (needUac.length) {
-    try {
-      const cp = require('child_process');
-      const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-      // 一条 PowerShell 改全部路径，最后重启一次锁服务。
-      // DS 第二轮 #2：锁安装器写 device.json 用无 BOM 的 [IO.File]::WriteAllText
-      //（windows/privacy-lock/install.ps1:69）；Set-Content -Encoding UTF8 在
-      // PS5.1 下带 BOM，锁组件读到 BOM 可能拒解析，故 UAC 路径沿用同一写法。
-      const perFile = needUac.map((p) =>
-        "$j = Get-Content " + q(p) + " -Raw | ConvertFrom-Json; $j.ownerUsername = " + q(account) + "; [IO.File]::WriteAllText(" + q(p) + ", ($j | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)));").join(' ');
-      const inner = perFile + " Restart-Service -Name 'QFLockSvc' -ErrorAction SilentlyContinue";
-      cp.spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command',
-        "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-Command'," + q(inner) + " -Verb RunAs -WindowStyle Hidden"], { windowsHide: true });
-      bootLog('lea.lock-owner-uac', needUac.join(';'));
-      // UAC 是异步的（用户要点允许），这里不阻塞登录；8 秒后重读校验，
-      // 写上了记 uac-done，没写上记 uac-unconfirmed——下次登录再试一次。
-      setTimeout(() => {
-        try {
-          let done = true;
-          for (const p of needUac) {
-            try {
-              const obj = JSON.parse(fs.readFileSync(p, 'utf8'));
-              if (!obj || obj.ownerUsername !== account) done = false;
-            } catch (e) { done = false; }
-          }
-          bootLog(done ? 'lea.lock-owner-uac-done' : 'lea.lock-owner-uac-unconfirmed', account);
-        } catch (e) { /* ignore */ }
-      }, 8000);
-      // DS 第二轮 #3：UAC 只是已发起，不算“已更新”——changed 只记直接写成功；
-      // 提权结果见 8 秒后校验日志（uac-done／uac-unconfirmed），下次登录再试。
-    } catch (e2) { bootLog('lea.lock-owner-uac-failed', (e2 && e2.message) || String(e2)); }
-  }
-  if (changed) bootLog('lea.lock-owner-updated', account);
-  return { ok: true, changed, uacDispatched: needUac.length > 0 };
+  return found ? {ok:true,changed:false,uacDispatched:false} : {ok:false,reason:'owner-unconfirmed'};
 }
-
-// DS-6（M-C 中组，DS-REVIEW §3.4）：安装拉起须等结果、读 exit 码。
-// UAC 人工确认＋三件安装的上限 180 秒；超时杀掉子进程报 install-timeout。
+// The UI may stop waiting after three minutes. Only the child can report completion.
 const INSTALL_WAIT_MS = 180000;
 function waitInstallResult(child, timeoutMs) {
-  return new Promise((resolve) => {
-    let stderr = '';
-    let done = false;
-    const finish = (r) => { if (done) return; done = true; clearTimeout(timer); resolve(r); };
-    const timer = setTimeout(() => { try { child.kill(); } catch (e) {} finish({ timedOut: true, code: null, error: null, stderr }); }, timeoutMs || INSTALL_WAIT_MS);
-    try {
-      if (child.stderr && typeof child.stderr.on === 'function') child.stderr.on('data', (d) => { stderr += String(d); if (stderr.length > 4096) stderr = stderr.slice(-4096); });
-      if (child.stdout && typeof child.stdout.on === 'function') child.stdout.on('data', () => {});
-    } catch (e) { /* 流挂载失败不影响等退出码 */ }
-    child.on('error', (err) => finish({ timedOut: false, code: null, error: err, stderr }));
-    child.on('close', (code) => finish({ timedOut: false, code: code, error: null, stderr }));
-  });
+  return require('./service-install').observe(child,timeoutMs || INSTALL_WAIT_MS).visible;
 }
 
 async function maybeInstallSystemServices(force) {
-  if (process.platform !== 'win32') return { ok: false, reason: 'non-windows' };
-  if (systemServicesInstallTried && !force) return { ok: false, reason: 'already-tried' };
-  systemServicesInstallTried = true;
-  const triedVersion = settings.systemServicesTriedVersion;
-  const triedPayload = settings.systemServicesTriedPayload;
-  // r12（DS 方案复核阻断点 1）：守门键＝版本 OR 载荷签名。r10／r11／
-  // r12 同为 3.0.0，只比版本时同版号换载荷永不触发检查。版本变、或
-  // 载荷签名变时放行检查；载荷缺失无法签名（开发态／旧包）时退回只
-  // 比版本（旧行为）。入口即记两键（与旧 triedVersion 语义一致：同
-  // 一（版本，载荷）只试一次，UAC 被拒后不再每启弹框；手动重试走
-  // force=true）。triedPayload 是 r12 新键，旧设置里没有——已跑过
-  // r11 的机器首启 r12 即放行检查，复测无需手动重置。
-  const payloadSig = leaPayloadSignature();
-  if (!force && triedVersion === app.getVersion() && (!payloadSig || triedPayload === payloadSig)) return { ok: false, reason: 'tried-this-version' };
-  settings.systemServicesTriedVersion = app.getVersion();
-  if (payloadSig) settings.systemServicesTriedPayload = payloadSig;
-  saveSettings();
-  const owner = currentGateUsername();
-  if (!owner) { bootLog('system-services.no-owner'); return { ok: false, reason: 'no-owner' }; }
-  const srcDir = lockComponentSourceDir();
-  const installPs1 = path.join(srcDir, 'install.ps1');
-  // F1：原生消费的脚本须走解包路径（见 unpackedAppPath 注）——
-  // __dirname 在打包形态下是 app.asar 内路径，PowerShell 读不到。
-  const sysPs1 = preferUnpackedPath(path.join(__dirname, 'install-system-services.ps1'));
-  // helper 二进制：打包后在 resources/（解包后），开发态在 syshelper/。
-  const helperExeRaw = (process.resourcesPath && fs.existsSync(path.join(process.resourcesPath, 'QFSysHelper.exe')))
-    ? path.join(process.resourcesPath, 'QFSysHelper.exe')
-    : path.join(__dirname, 'syshelper', 'QFSysHelper.exe');
-  const helperExe = preferUnpackedPath(helperExeRaw);
-  if (!fs.existsSync(sysPs1)) {
-    // DS-6（M-C 中组，DS-REVIEW §3.4）：sysPs1 单独必须存在——旧检查是
-    // “两者都不存在才报”，installPs1 在、sysPs1 缺失时仍会拉起引用缺失
-    // sysPs1 的命令。installPs1 缺失仍可容忍（install-system-services.ps1
-    // 内部处理无锁源目录的情况），只把真正被执行的 sysPs1 卡死。
-    bootLog('system-services.no-component', 'install-system-services.ps1');
-    return { ok: false, reason: 'no-component' };
-  }
-  let leaBackfill = false; // B-LEA：本轮是否为 LEA 升级补装（供结果日志打标）。
-  if (lockServiceInstalled()) {
-    // H25：锁组件已装也不盲返——ownerUsername 须跟随当前登录账号。
-    const sync = await syncLockOwner(owner);
-    // B-LEA（3.0.0 升级补装）：锁已装≠LEA 已装。老版本升级上来的用户锁在、
-    // LEA 不在；此处若直接返 already-installed，install-system-services.ps1
-    // 永不拉起，LEA 永不补装（违反站长 13:44 定）。LEA 缺失／降级时不返回，
-    // 落到下面的白名单校验＋一次 UAC 拉起，由 install-system-services.ps1
-    // ③段补装 LEA（helper／锁重装是该脚本既有幂等分支）；LEA 齐全时才按原路返回。
-    // DS-R1 Q4 串行化：syncLockOwner 的 UAC 还在飞时不拉第二次 UAC——本轮
-    // defer（恢复每版本守门，下次登录再试；owner UAC 完成后 device.json 已
-    // 是新账号，下次即走直接补装），避免两次 UAC 叠加与两个提权脚本并发改服务。
-    if (!leaServiceInstalled()) {
-      if (sync.uacDispatched) {
-        systemServicesInstallTried = false;
-        settings.systemServicesTriedVersion = triedVersion;
-        settings.systemServicesTriedPayload = triedPayload;
-        saveSettings();
-        bootLog('system-services.lea-backfill-deferred', 'owner-uac-pending');
-        return { ok: false, reason: 'owner-uac-pending' };
-      }
-      leaBackfill = true;
-      bootLog('system-services.lea-missing', 'backfill');
-    } else {
-      // DS 第二轮 #3：直接写成功报 owner-updated；只发起了 UAC 报
-      // owner-uac-pending（结果见 8 秒后校验日志），不谎报已更新。
-      const reason = sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : 'already-installed');
-      bootLog('system-services.already-installed', sync.changed ? 'owner-updated' : (sync.uacDispatched ? 'owner-uac-pending' : undefined));
-      return { ok: true, reason };
+
+  if (process.platform !== 'win32') return {ok:false,reason:'non-windows'};
+  const installer = require('./service-install');
+  return installer.exclusive(maybeInstallSystemServices, async hold => {
+    // A saved login is not proof that this console session belongs to it.
+    const owner = gateUsername;
+    if (!owner || settings.auth?.manualLogout) { bootLog('system-services.no-owner'); return {ok:false,reason:'no-owner'}; }
+    const generation = accountGeneration;
+    const current = () => generation === accountGeneration && gateUsername === owner && !settings.auth?.manualLogout;
+    if (systemServicesInstallTried && !force) return {ok:false,reason:'already-tried'};
+    const version = app.getVersion();
+    const payloadSig = leaPayloadSignature();
+    if (!force && settings.systemServicesTriedVersion === version &&
+        (!payloadSig || settings.systemServicesTriedPayload === payloadSig) &&
+        !['launch-failed','install-busy'].includes(settings.systemServicesInstallState)) {
+      return {ok:false,reason:'tried-this-version',previous:settings.systemServicesInstallState};
     }
-  }
-  // SHA-256 白名单校验（sys-helper.js）：脚本/二进制被改过就绝不提权拉起。
-  // H20：install-lea.ps1 同在白名单（whitelist.json，5 件）；校验路径取
-  // 下面的 leaPs1，与将被执行的那一份完全一致（F1：打包形态下为
-  // $INSTDIR\LEA\install-lea.ps1，即 -LeaDir 指向的那一份；开发态为
-  // helperExe 旁的 LEA/install-lea.ps1，不存在时跳过、不阻塞）。
-  // 白名单加载异常即 fail-closed
-  //（不再只记日志继续拉起——否则一次异常就能绕过本白名单）。
-  // LEA 载荷目录（F1，深查发现）：SEC_LEA 把文件装到 $INSTDIR\LEA（与
-  // QFRemote.exe 同级），与 helperExe 所在目录无关——旧推导
-  // dirname(helperExe)/LEA 在打包形态下恒不存在，LEA 段永被跳过，
-  // -LeaScriptHash 也永不随行（H20 双重门在打包形态下形同虚设）。
-  // 打包形态按 process.execPath 取 $INSTDIR\LEA 并显式传 -LeaDir；
-  // 开发态不传 -LeaDir，沿用旧推导（不存在即跳过 LEA，不误拷开发目录）。
-  const packagedLeaDir = (app && app.isPackaged && process.execPath)
-    ? path.join(path.dirname(process.execPath), 'LEA') : '';
-  let leaScriptHash = '';
-  try {
-    const wl = sysHelper.loadWhitelist({ resourcesPath: process.resourcesPath || '', dirname: path.join(__dirname, 'syshelper') });
-    const leaPs1 = packagedLeaDir
-      ? path.join(packagedLeaDir, 'install-lea.ps1')
-      : path.join(path.dirname(helperExe), 'LEA', 'install-lea.ps1');
-    const bad = [];
-    for (const f of [sysPs1, helperExe, installPs1, leaPs1]) {
-      if (fs.existsSync(f) && !sysHelper.verifyFileHash(f, wl)) bad.push(path.basename(f));
-    }
-    if (bad.length) { bootLog('system-services.hash-mismatch', bad.join(',')); if (leaBackfill) bootLog('system-services.lea-backfill-failed', 'hash-mismatch'); return { ok: false, reason: 'hash-mismatch' }; }
-    if (fs.existsSync(leaPs1) && wl && wl.files && typeof wl.files['install-lea.ps1'] === 'string') {
-      leaScriptHash = wl.files['install-lea.ps1'];
-    }
-  } catch (e) { bootLog('system-services.whitelist-throw', e && e.message || String(e)); if (leaBackfill) bootLog('system-services.lea-backfill-failed', 'whitelist-throw'); return { ok: false, reason: 'hash-mismatch' }; }
-  const q = (s) => "'" + String(s).replace(/'/g, "''") + "'";
-  const inner = "Start-Process -FilePath 'powershell.exe' -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File'," +
-    q(sysPs1) + ",'-Owner'," + q(owner) + ",'-HelperExe'," + q(helperExe) + ",'-LockDir'," + q(srcDir) +
-    (packagedLeaDir ? ",'-LeaDir'," + q(packagedLeaDir) : '') +
-    (leaScriptHash ? ",'-LeaScriptHash'," + q(leaScriptHash) : '') + " -Verb RunAs -WindowStyle Hidden";
-  try {
+
     const childProcess = require('child_process');
-    const child = childProcess.spawn('powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', inner], { windowsHide: true });
-    // DS-6：spawn 后等结果、读 exit 码，UAC 被拒／脚本非零退出即报失败，
-    // 不再一拉起就返 launched。reason 仍为 'launched'（调用方与 B-LEA 测试
-    // 约定的成功串），但此时已是退出码为 0 后的确认，不再是仅拉起。
-    // 子进程无可观测的 stdout/stderr 时无法等结果（如 stdio 被设为 ignore），
-    // 退回 launched 并记日志——正常 spawn（默认 pipe）一律有流、一律等结果。
-    if (!child || typeof child.on !== 'function' || !child.stdout || !child.stderr) {
-      bootLog('system-services.launched-unobserved', 'owner-set');
-      return { ok: true, reason: 'launched' };
+    if (lockServiceInstalled()) {
+      const sync = await syncLockOwner(owner);
+      if (!sync.ok) return {ok:false,reason:sync.reason};
+      if (sync.uacDispatched) {
+        bootLog('system-services.lea-backfill-deferred','owner-uac-pending');
+        return {ok:false,reason:'owner-uac-pending'};
+      }
+      const snapshot = await installer.inspect({
+        fs,childProcess,sysPrograms,programFiles:process.env.ProgramFiles,owner,
+      });
+      if (!current()) return {ok:false,reason:'account-changed'};
+      if (snapshot.registration === 'owner-mismatch') return {ok:false,reason:'owner-mismatch'};
+      if (snapshot.registration === 'unreadable') return {ok:false,reason:'owner-unconfirmed'};
+      if (snapshot.probeFailed) return {ok:false,reason:'service-check-failed'};
+      if (snapshot.running && snapshot.leaRunning && await leaServiceInstalled(false,true)) {
+        bootLog('system-services.already-installed');
+        return {ok:true,reason:'already-installed',registration:snapshot.registration};
+      }
+
+      if (snapshot.running) bootLog('system-services.lea-missing','backfill');
+      bootLog('system-services.component-repair','required');
     }
-    const r = await waitInstallResult(child, INSTALL_WAIT_MS);
-    if (r.timedOut) { bootLog('system-services.install-timeout', ''); return { ok: false, reason: 'install-timeout' }; }
-    if (r.error) { bootLog('system-services.launch-failed', String((r.error && r.error.message) || r.error)); return { ok: false, reason: 'launch-failed' }; }
-    if (r.code !== 0) { bootLog('system-services.install-failed', 'code=' + r.code + (r.stderr ? ' ' + r.stderr : '')); return { ok: false, reason: 'install-failed' }; }
-    bootLog('system-services.launched', 'owner-set');
-    if (leaBackfill) {
-      // T21/D2：wrapper 与 install-lea.ps1 失败仍 exit 0（DESIGN §9.2）——
-      // 退出码 0 不代表 LEA 已装好；以 leaServiceInstalled()（含
-      // LEA_DEGRADED 标记）复核并留一条明确日志，仍非阻塞（返回值不变）。
-      bootLog(leaServiceInstalled() ? 'system-services.lea-installed' : 'system-services.lea-degraded', '');
+
+    const srcDir = lockComponentSourceDir();
+    const installPs1 = path.join(srcDir,'install.ps1');
+    const sysPs1 = preferUnpackedPath(path.join(__dirname,'install-system-services.ps1'));
+    const bundled = process.resourcesPath && path.join(process.resourcesPath,'QFSysHelper.exe');
+    const helperExe = preferUnpackedPath(bundled && fs.existsSync(bundled)
+      ? bundled : path.join(__dirname,'syshelper','QFSysHelper.exe'));
+    const packagedLeaDir = app.isPackaged && process.execPath ? path.join(path.dirname(process.execPath),'LEA') : '';
+    const leaPs1 = path.join(packagedLeaDir || path.join(path.dirname(helperExe),'LEA'),'install-lea.ps1');
+    const lockPayload = ['QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe']
+      .map(name=>path.join(srcDir,'app',name));
+    const leaPayload = packagedLeaDir
+      ? ['install-lea.ps1','QFRLEA.exe','qf-lea-client.exe','QFUserHelper.exe','version.txt']
+        .map(name=>path.join(packagedLeaDir,name))
+      : [];
+    for (const file of [sysPs1,helperExe,installPs1,...lockPayload,...leaPayload]) {
+      if (!fs.existsSync(file)) {
+        bootLog('system-services.no-component',path.basename(file));
+        return {ok:false,reason:'no-component'};
+      }
     }
-    return { ok: true, reason: 'launched' };
-  } catch (e) {
-    bootLog('system-services.launch-throw', e && e.message || String(e));
-    return { ok: false, reason: 'launch-failed' };
-  }
+    let leaScriptHash = '';
+    try {
+      const wl = sysHelper.loadWhitelist({resourcesPath:process.resourcesPath || '',dirname:path.join(__dirname,'syshelper')});
+      for (const file of [sysPs1,helperExe,installPs1,leaPs1]) {
+        if (file === leaPs1 && !fs.existsSync(file)) continue;
+        if (!sysHelper.verifyFileHash(file,wl)) {
+          bootLog('system-services.hash-mismatch',path.basename(file));
+          return {ok:false,reason:'hash-mismatch'};
+        }
+      }
+      if (fs.existsSync(leaPs1)) leaScriptHash = wl.files['install-lea.ps1'];
+    } catch (_) { bootLog('system-services.whitelist-throw'); return {ok:false,reason:'hash-mismatch'}; }
+    if (!current()) return {ok:false,reason:'account-changed'};
+
+    const attempt = require('crypto').randomUUID();
+    const remember = state => {
+      settings.systemServicesTriedVersion = version;
+      settings.systemServicesTriedPayload = payloadSig || '';
+      settings.systemServicesInstallState = state;
+      settings.systemServicesInstallAttempt = attempt;
+      systemServicesInstallTried = !['launch-failed','install-busy'].includes(state);
+      saveSettings();
+    };
+    const finish = result => {
+      const outcome = installer.outcome(result);
+      bootLog('system-services.'+outcome.reason,'attempt='+attempt+' code='+result.code);
+      if (settings.systemServicesInstallAttempt === attempt) remember(outcome.reason);
+      return outcome;
+    };
+    try {
+      const exe = sysPrograms.powershellPath();
+      const inner = installer.elevationCommand(exe,[
+        '-NoProfile','-ExecutionPolicy','Bypass','-File',sysPs1,
+        '-Owner',owner,'-HelperExe',helperExe,'-LockDir',srcDir,
+        ...(packagedLeaDir ? ['-LeaDir',packagedLeaDir] : []),
+        '-MainVersion',version,'-InstallAttempt',attempt,
+        ...(leaScriptHash ? ['-LeaScriptHash',leaScriptHash] : []),
+      ]);
+      const child = childProcess.spawn(exe,['-NoProfile','-ExecutionPolicy','Bypass','-Command',inner],
+        {windowsHide:true,cwd:sysPrograms.safeCwd()});
+      const monitor = installer.observe(child,INSTALL_WAIT_MS);
+      remember('installing');
+      const result = await monitor.visible;
+      if (result.timedOut) hold(monitor.completed.then(finish));
+      return finish(result);
+    } catch (_) {
+      bootLog('system-services.launch-failed','attempt='+attempt);
+      return {ok:false,reason:'launch-failed'};
+    }
+  });
 }
 
 // r11①：heal 弹窗单飞守卫＋同会话去重键。原生 showMessageBox 被连调
@@ -3742,35 +3911,62 @@ async function lockCall(fn) {
   catch (e) { return { ok: false, code: (e && e.code) || null, error: (e && e.message) || '操作失败，请稍后再试。' }; }
 }
 ipcMain.handle('qf-lock-devices', async () => {
+  const generation = accountGeneration, owner = gateUsername;
+  const current = () => lockBridge.mock || (owner && owner === gateUsername &&
+    generation === accountGeneration && !settings.auth?.manualLogout);
+  const login = {ok:false,code:'NEED_LOGIN'};
+  if (!current()) return login;
+  let node = '';
+  const localRead = lockBridge.mock ? Promise.resolve(null) : require('./service-install').inspect({
+    fs,childProcess:require('child_process'),sysPrograms,programFiles:process.env.ProgramFiles,owner,
+    onRegisteredNode:value=>{node=devicesMod.bareNodeId(value);}
+  }).catch(()=>({probeFailed:true}));
   try {
-    const devices = await lockBridge.listDevices();
-    // W-11：每台设备附 presence 在线态（online true/false/null=未知）与
-    // 是否本机（isLocal），面板据此拆三句文案＋离线一键修复。
-    const ownId = await resolveOwnNodeId().catch(() => null);
-    const enriched = await Promise.all(devices.map(async (d) => {
-      let online = null;
-      try {
+    const remote = lockBridge.readDevices ? lockBridge.readDevices() :
+      lockBridge.listDevices().then(devices=>({devices,partial:false,pending:0}));
+    const [{devices,partial,pending},local] = await Promise.all([remote,localRead]);
+    if (!current()) return login;
+    // Lock registration, not a hostname or editable display name, identifies
+    // the local device. Presence is advisory and has its own small time budget.
+    const enriched = devices.map(d=>({...d,online:null,
+      isLocal:!!(node && d.owner === true && devicesMod.bareNodeId(d.id) === node)}));
+    const controller = new AbortController();
+    const timeout = setTimeout(()=>controller.abort(),1500);
+    let next = 0;
+    async function worker() {
+      while (current() && !controller.signal.aborted && next < enriched.length) {
+        const d = enriched[next++];
         const bare = devicesMod.bareNodeId(d.id);
-        if (bare) {
-          const r = await extRequest('GET', 'https://app.qfremote.top/api/device/presence?nodeid=' + encodeURIComponent(bare), null);
-          if (r && r.status === 200 && r.json) {
-            const p = agentHeal.parsePresenceResponse(r.json);
-            if (p) online = p.verdict === 'online';
-          }
-        }
-      } catch (e) { /* 在线态取不到即未知，不挡面板 */ }
-      return Object.assign({}, d, { online, isLocal: !!(ownId && devicesMod.bareNodeId(d.id) === ownId) });
-    }));
-    return { ok: true, devices: enriched };
+        if (!bare || !d.owner) continue;
+        try {
+          const response = await extRequest('GET','https://app.qfremote.top/api/device/presence?nodeid=' +
+            encodeURIComponent(bare),null,{signal:controller.signal,retries:0});
+          if (controller.signal.aborted || !current() || response?.status !== 200) continue;
+          const p = agentHeal.parsePresenceResponse(response.json);
+          if (p?.verdict === 'online') d.online = true;
+          if (p?.verdict === 'offline') d.online = false;
+        } catch (_) { /* Unreachable or stale is unknown. */ }
+      }
+    }
+    try {
+      await Promise.race([
+        Promise.all(Array.from({length:Math.min(4,enriched.length)},worker)),
+        new Promise(done=>controller.signal.addEventListener('abort',()=>done(),{once:true})),
+      ]);
+    } finally {clearTimeout(timeout);}
+    return current() ? {ok:true,devices:enriched,partial,pending,local} : login;
   } catch (e) {
-    return { ok: false, code: (e && e.code) || null, error: (e && e.message) || '暂时无法连接隐私锁服务，请检查网络后重试。' };
+    if (!current() || e?.code === 'NEED_LOGIN') return login;
+    const local = await localRead;
+    if (!current()) return login;
+    return {ok:false,local,code:e?.code || null,error:e?.message || '暂时无法连接隐私锁服务，请检查网络后重试。'};
   }
 });
 // W-11：锁面板离线「一键修复」——走统一自愈阶梯（手动，不受每日封顶限）。
 ipcMain.handle('qf-lock-repair', async () => {
   try {
     const r = await runStartupAgentHeal({ manual: true });
-    return { ok: true, outcome: (r && r.outcome) || 'unknown', code: (r && r.code) || null };
+    return agentHeal.manualHealResult(r);
   } catch (e) { return { ok: false, outcome: 'unknown' }; }
 });
 // W-11：锁面板「立即安装锁组件」——再试一次系统服务首装。
@@ -3793,7 +3989,7 @@ ipcMain.on('qf-lock-open-devices', () => {
 ipcMain.handle('qf-heal-retry', async () => {
   try {
     const r = await runStartupAgentHeal({ manual: true });
-    return { ok: true, outcome: (r && r.outcome) || 'unknown', code: (r && r.code) || null };
+    return agentHeal.manualHealResult(r);
   } catch (e) { return { ok: false, outcome: 'unknown' }; }
 });
 ipcMain.handle('qf-lock-enable', (e, id, password) => lockCall(() => lockBridge.enable(id, password)));
@@ -3823,11 +4019,11 @@ ipcMain.on('qf-about-close', (event) => {
   const w = BrowserWindow.fromWebContents(event.sender);
   if (w) w.close();
 });
-// 正式「退出登录」（v2.3.0）：「我的」页入口 -> 原生确认 -> 级联终止各子
-// 会话 -> 走既有手动退出 machinery（清保险箱/标记）-> 控制台回登录页。
+// 正式「退出登录」由两个入口共享本地清理和后台并发退出。
 // 许可拦截面的退出按钮（qf-gate-logout）走同一段口径（确认文案、级联
 // 终止、handleManualLogout、回登录页逐项一致，不另造平行退出）。
 ipcMain.handle('qf-logout-request', async () => {
+  const generation = accountGeneration;
   const owner = (aboutWin && !aboutWin.isDestroyed()) ? aboutWin : win;
   let r = null;
   try {
@@ -3838,20 +4034,10 @@ ipcMain.handle('qf-logout-request', async () => {
     });
   } catch (e) { /* ignore */ }
   if (!r || r.response !== 0) return { ok: false, cancelled: true };
-  await terminateSubSessions().catch(() => {});
-  handleManualLogout();
-  // P1-4a（2026-11-11 第三轮）：登出清 cookie 须在回登录页之前完成。
-  // handleManualLogout 内是 fire-and-forget，loadURL 立即走会与重载后
-  // 页面的 checkSession /me 竞速；cookie 未清净时 /me 仍回 200，
-  // checkSession 把 S.auth 翻回 'in'、出登录态首页（r6 真机实测），
-  // 之后心跳 401 才落 BanLock 插页，表单迟迟不出。主进程登出路径不走
-  // webapp doLogout、不置 S._manualLogout/持久标记，checkSession 守门
-  // 对此路径无效，唯一确定性保障就是清净再 load。此处按
-  // gateTerminateSession 同款口径先等清净再 loadURL。
-  // clearConsoleSession 为本机 Electron cookies 操作、无网络 I/O，
-  // 正常毫秒级完成，不会久挂登出。
-  try { await autologinMod.clearConsoleSession(authSession(), CONSOLE_URL); } catch (e) { /* ignore */ }
-  try { flushConsoleCookies(); } catch (e) { /* ignore */ }
+  if (generation !== accountGeneration) return {ok:false,cancelled:true};
+  const done = handleManualLogout();
+  const signedOut = accountGeneration;
+  if (!await done || signedOut !== accountGeneration) return {ok:false,cancelled:true};
   try { if (view && !view.webContents.isDestroyed()) view.webContents.loadURL(CONSOLE_URL + 'logout'); } catch (e) { /* ignore */ }
   try { showView('console'); } catch (e) { /* ignore */ }
   try { if (aboutWin && !aboutWin.isDestroyed()) aboutWin.close(); } catch (e) { /* ignore */ }
@@ -3939,12 +4125,17 @@ app.whenReady().then(async () => {
   }
 });
 
-app.on('before-quit', () => flushConsoleCookies());
+app.on('before-quit', () => {
+  appQuitting = true;
+  if (leaBindingSession) void leaBindingSession.stop(null,false);
+  flushConsoleCookies();
+});
 
 app.on('window-all-closed', () => {
+  if (rendererRebuildPending && !appQuitting) return;
   if (process.platform !== 'darwin') app.quit();
 });
 
 app.on('activate', () => {
-  if (!win && gotSingleLock) createWindow();
+  if (!win && gotSingleLock && !appQuitting && !rendererRebuildPending) createWindow();
 });

@@ -288,7 +288,7 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
   const name = path.basename(u.pathname).replace(/[^\w.\- ]/g, '_') || 'QFRemote-Setup.exe';
   fs.mkdirSync(destDir, { recursive: true });
   const dest = path.join(destDir, name);
-  const part = dest + '.part';
+  const part = dest + '.' + crypto.randomBytes(12).toString('hex') + '.part';
   try {
     await downloadToFile(u, part, manifest, onProgress, opts || {});
   } catch (e) {
@@ -306,11 +306,18 @@ async function downloadUpdate(manifest, destDir, onProgress, opts) {
     if (st.size !== manifest.size) throw new Error('文件大小与清单不一致');
     const digest = await sha256File(part);
     if (digest.toLowerCase() !== manifest.sha256.toLowerCase()) throw new Error('SHA256 校验码不一致');
-    fs.renameSync(part, dest);
-    return { file: dest, sha256: digest, size: st.size };
+    let finalFile = dest;
+    try {
+      fs.copyFileSync(part, finalFile, fs.constants.COPYFILE_EXCL);
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      finalFile = path.join(destDir, path.parse(name).name + '-' + crypto.randomBytes(12).toString('hex') + path.extname(name));
+      fs.copyFileSync(part, finalFile, fs.constants.COPYFILE_EXCL);
+    }
+    try { fs.unlinkSync(part); } catch (e) { /* verified final file is available */ }
+    return { file: finalFile, sha256: digest, size: st.size };
   } catch (e) {
     try { fs.unlinkSync(part); } catch (err) { /* ignore */ }
-    try { if (fs.existsSync(dest)) fs.unlinkSync(dest); } catch (err) { /* ignore */ }
     if (e.message === '更新清单缺少有效的文件大小（size 必填）') throw new Error('更新清单不完整（缺少文件大小），已删除，请重新下载。');
     if (e.message === '文件大小与清单不一致') throw new Error('下载不完整（文件大小与清单不一致），已删除，请重新下载。');
     if (e.message === 'SHA256 校验码不一致') throw new Error('完整性核对未通过（SHA256 校验码不一致），已删除该文件，请重新下载。');

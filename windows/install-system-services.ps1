@@ -8,7 +8,7 @@
 # install-lea.ps1 的 SHA-256（H20：5 件），hash 不对绝不拉起；LEA 段
 # 执行前再把 install-lea.ps1 的哈希对一次 -LeaScriptHash（双重门）。
 # 本脚本自身只做固定动作：停旧服务→拷文件→sc create→sc start→调锁安装，
-# 不接受除 -Owner/-HelperExe/-LockDir/-LeaScriptHash 之外的任何参数，
+# 不接受除 -Owner/-HelperExe/-LockDir/-LeaDir/-LeaScriptHash/-MainVersion/-InstallAttempt 之外的任何参数，
 # 不执行任何其他脚本。
 # 失败能回滚：helper 安装失败时 sc delete＋删文件；锁安装失败时
 # helper 保留（可独立重试），只记日志＋exit 1。
@@ -18,18 +18,89 @@ param(
   [Parameter(Mandatory = $true)][string]$HelperExe,
   [Parameter(Mandatory = $true)][string]$LockDir,
   [string]$LeaDir = '', # LEA 随包暂存目录（$INSTDIR\LEA）；未传时按 HelperExe 旁的 LEA 目录推导；缺失即跳过 LEA，不阻塞
-  [string]$LeaScriptHash = '' # H20：install-lea.ps1 的期望 SHA-256（main.js 按 whitelist.json 传来）；提供时本段执行前再验一次，不对则跳过 LEA 段；未提供时记日志后继续（保兼容旧版 main.js）
+  [string]$LeaScriptHash = '', # H20：install-lea.ps1 的期望 SHA-256（main.js 按 whitelist.json 传来）；提供时本段执行前再验一次，不对则跳过 LEA 段；未提供时记日志后继续（保兼容旧版 main.js）
+  [string]$InstallAttempt = '',
+  [string]$MainVersion = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $logFile = Join-Path $env:TEMP 'qf-system-install.log'
+# An old report (including a successful one from the same second) cannot
+# establish success for this invocation. Only use explicit JSON booleans.
+function Get-LeaInstallResult([string]$ReportFile, [string]$MarkerFile,
+    [DateTime]$StartedAt, [int]$ExitCode, [string]$Version, [string]$Attempt) {
+  $state = 'missing'
+  $marker = $true
+  try {
+    $marker = Test-Path -LiteralPath $MarkerFile -ErrorAction Stop
+    if (Test-Path -LiteralPath $ReportFile -ErrorAction Stop) {
+      $item = Get-Item -LiteralPath $ReportFile -ErrorAction Stop
+      if ($item.LastWriteTime -lt $StartedAt.AddSeconds(-2)) {
+        $state = 'stale'
+      } elseif ($item.Length -gt 1048576) {
+        $state = 'unreadable'
+      } else {
+        $row = Get-Content -LiteralPath $ReportFile -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $row -or $row -is [array] -or $row.status -isnot [string] -or [string]::IsNullOrWhiteSpace($row.status)) {
+          $state = 'invalid'
+        } elseif ($row.status -cne 'ok') {
+          $state = 'degraded'
+        } elseif (-not $Attempt -or $row.attempt_id -isnot [string] -or $row.attempt_id -cne $Attempt) {
+          $state = 'other-attempt'
+        } elseif ([string]::IsNullOrWhiteSpace($Version) -or $row.versions.main_version -isnot [string] -or
+            $row.versions.main_version -cne $Version -or -not $row.versions.lea_version -or -not $row.versions.protocol_version) {
+          $state = 'version-mismatch'
+        } else {
+          $state = 'ok'
+          foreach ($field in @('service_running', 'service_present', 'client_present', 'version_bound', 'ush_present', 'ush_tasks', 'all_ok')) {
+            if ($row.checks.$field -isnot [bool] -or -not $row.checks.$field) {
+              $state = 'incomplete'
+              break
+            }
+          }
+        }
+      }
+    }
+  } catch { $state = 'unreadable' }
+  return [pscustomobject]@{
+    Ok = ($state -eq 'ok' -and $ExitCode -eq 0 -and -not $marker)
+    State = $state
+    Marker = $marker
+    ExitCode = $ExitCode
+  }
+}
+
 function Write-InstallLog([string]$s) {
   try {
     $line = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + ' ' + $s
     Add-Content -Path $logFile -Value $line
   } catch { }
 }
-Write-InstallLog 'QFRemote system services install start'
+function Get-InstallOutcomeCode([bool]$HelperOk,[bool]$LockOk,[bool]$LeaOk) {
+  if (!$HelperOk -or !$LockOk) { return 1 }
+  if (!$LeaOk) { return 2 }
+  return 0
+}
+if (!$InstallAttempt) { $InstallAttempt = [Guid]::NewGuid().ToString() }
+if ($InstallAttempt -notmatch '^[0-9a-fA-F-]{36}$') { throw 'Invalid install attempt' }
+# Serialize elevated installers even if the desktop restarts while one is active.
+$installGuard = New-Object Threading.Mutex($false, 'Global\QFRemote.SystemServices.Install')
+try { $ownsInstall = $installGuard.WaitOne(0) } catch [System.Threading.AbandonedMutexException] { $ownsInstall = $true }
+if (!$ownsInstall) { exit 1618 }
+Write-InstallLog ('QFRemote system services install start attempt=' + $InstallAttempt)
+$leaOk = $false
+# Check mandatory package files before stopping a working service.
+if (!(Test-Path -LiteralPath $HelperExe -PathType Leaf) -or
+    !(Test-Path -LiteralPath (Join-Path $LockDir 'install.ps1') -PathType Leaf)) {
+  Write-InstallLog 'system services package incomplete'
+  exit 1
+}
+foreach ($file in 'QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe') {
+  if (!(Test-Path -LiteralPath (Join-Path (Join-Path $LockDir 'app') $file) -PathType Leaf)) {
+    Write-InstallLog 'lock package incomplete'
+    exit 1
+  }
+}
 
 $helperName = 'QFSysHelper'
 $helperDir = Join-Path $env:ProgramFiles 'QFRemote'
@@ -75,7 +146,7 @@ try {
 # ---- ② QFLockSvc（调锁组件 install.ps1） ----
 # 2026-11-11 缺陷③修复：返回码不可单独作为安装成功的判据——
 # Lock\install.ps1 曾 exit 0 但服务实际 1060，主日志却记了 installed。
-# 此处以服务终态为准：必须同时满足“子脚本 exit 0 且服务存在且 Running”
+# 此处要求同时满足“子脚本 exit 0 且服务存在且 Running”
 # 才算装成；任一不满足即记失败并 exit 1（helper 保留，可独立重试）。
 try {
   $lockInstall = Join-Path $LockDir 'install.ps1'
@@ -95,7 +166,8 @@ try {
     exit 1
   }
   if ($lockExit -ne 0) {
-    Write-InstallLog ('lock install warning: QFLockSvc is Running but install.ps1 exit=' + $lockExit + ' (diagnostic quirk, install itself OK)')
+    Write-InstallLog ('lock install failed despite a running service, exit=' + $lockExit)
+    exit 1
   }
   Write-InstallLog 'QFLockSvc installed and running'
 } catch {
@@ -162,49 +234,18 @@ try {
           }
         }
       }
+      $leaAttempt = $InstallAttempt
       $leaInvokeAt = Get-Date
       Write-InstallLog 'installing QFRLEA'
-      & $leaScript -LeaDir $LeaDir
+      & $leaScript -LeaDir $LeaDir -MainVersion $MainVersion -InstallAttempt $leaAttempt
       $leaExit = $LASTEXITCODE
-      # T21/D2（5ad5bc6 问题 6 已改口径）：install-lea.ps1 失败 exit 1，
-      # 退出码即失败信号；本段仍显式读 LEA_DEGRADED 标记与 install-report.json
-      # 判定：有标记或报告 status 非 ok 即在安装日志里留一条明确的失败行，
-      # 仍不改本段非阻塞口径（本段自身仍 exit 0，主程序照常继续）。
-      # r10（F2）：报告三态——missing（没写成）/unreadable（读或解析失败，
-      # 空 DACL 即此态）/ok；三态中只有“存在、可读、status=ok”才算成功，
-      # 且 exit 码与报告内容交叉判定——exit 非 0 即判失败，绝不再印“report ok”。
-      # 新鲜度核验（DS 复核阻断项）：报告的 LastWriteTime 必须晚于本次调用
-      # 开始（容差 2 秒）；旧报告即使 status=ok 也不可信——清旧报告失败且
-      # install-lea 本次没写成时，读到的正是这份旧报告，必须判失败（stale）。
-      $leaMarkerPresent = Test-Path -LiteralPath (Join-Path $leaDataDir 'LEA_DEGRADED')
-      $leaFailed = $leaMarkerPresent
-      $leaReportState = 'missing'
-      $leaDetail = ''
-      try {
-        if (Test-Path -LiteralPath $leaReportFile) {
-          $leaReportItem = Get-Item -LiteralPath $leaReportFile -ErrorAction Stop
-          if ($leaReportItem.LastWriteTime -lt $leaInvokeAt.AddSeconds(-2)) {
-            $leaReportState = 'stale'
-            $leaFailed = $true
-          } else {
-            $leaReport = Get-Content -LiteralPath $leaReportFile -Raw -ErrorAction Stop | ConvertFrom-Json
-            $leaReportState = 'ok'
-            if ($leaReport.status -and $leaReport.status -ne 'ok') { $leaFailed = $true; $leaReportState = 'degraded' }
-            if ($leaReport.detail) { $leaDetail = [string]$leaReport.detail }
-          }
-        }
-      } catch {
-        $leaReportState = 'unreadable'
-        $leaFailed = $true
-      }
-      if ($leaExit -ne 0) { $leaFailed = $true }
-      if ($leaFailed) {
-        # WinPS 5.1 不支持 PS7 三元运算符，改用 if/else。
-        $leaDetailSuffix = ''
-        if ($leaDetail) { $leaDetailSuffix = ' detail=' + $leaDetail }
-        Write-InstallLog ('LEA install FAILED (install-lea exit=' + $leaExit + ' report=' + $leaReportState + ' marker=' + $leaMarkerPresent + $leaDetailSuffix + ')')
+      $leaMarkerFile = Join-Path $leaDataDir 'LEA_DEGRADED'
+      $result = Get-LeaInstallResult $leaReportFile $leaMarkerFile $leaInvokeAt $leaExit $MainVersion $leaAttempt
+      if (-not $result.Ok) {
+        Write-InstallLog ('LEA install FAILED (install-lea exit=' + $result.ExitCode + ' report=' + $result.State + ' marker=' + $result.Marker + ')')
       } else {
-        Write-InstallLog ('LEA install ok (install-lea exit=' + $leaExit + ' report=' + $leaReportState + ')')
+        $leaOk = $true
+        Write-InstallLog ('LEA install ok (install-lea exit=' + $result.ExitCode + ' report=' + $result.State + ')')
       }
     }
   }
@@ -212,5 +253,11 @@ try {
   Write-InstallLog ('LEA install threw (non-blocking): ' + $_.Exception.Message)
 }
 
-Write-InstallLog 'QFRemote system services install done'
-exit 0
+# A zero launcher exit cannot override an incomplete installation. Preserve
+# working components and signal a degraded LEA separately to the desktop.
+$helperFinal = Get-Service -Name 'QFSysHelper' -ErrorAction SilentlyContinue
+$lockFinal = Get-Service -Name 'QFLockSvc' -ErrorAction SilentlyContinue
+$leaFinal = Get-Service -Name 'QFRLEA' -ErrorAction SilentlyContinue
+$code = Get-InstallOutcomeCode ($helperFinal.Status -eq 'Running') ($lockFinal.Status -eq 'Running') ($leaOk -and $leaFinal.Status -eq 'Running')
+Write-InstallLog ('QFRemote system services install done attempt=' + $InstallAttempt + ' exit=' + $code)
+exit $code

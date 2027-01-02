@@ -45,13 +45,18 @@ function launchInstallerSilent(file, opts) {
   const args = buildSilentArgs(installDir);
   const spawnFn = o.spawn || childProcess.spawn;
   const child = spawnFn(file, args, { detached: true, stdio: 'ignore' });
-  if (child) {
-    // 拉起失败（如文件被删）走异步 error：吞掉不许把主进程带崩，
-    // 调用方该退出的退出、该停留的停留，与既有交接口径一致。
-    if (typeof child.on === 'function') child.on('error', () => {});
-    if (typeof child.unref === 'function') child.unref();
-  }
-  return { file, args, installDir };
+  if (!child || typeof child.on !== 'function') return null;
+  const ready = new Promise(resolve => {
+    let done = false;
+    let timer;
+    const finish = ok => { if (done) return; done = true; clearTimeout(timer); resolve(ok); };
+    timer = setTimeout(() => finish(false), o.timeoutMs || 10000);
+    if (timer.unref) timer.unref();
+    child.on('spawn', () => finish(true));
+    child.on('error', () => finish(false));
+  });
+  if (typeof child.unref === 'function') child.unref();
+  return {file, args, installDir, ready};
 }
 
 module.exports = { currentInstallDir, buildSilentArgs, launchInstallerSilent };

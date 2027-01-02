@@ -69,7 +69,7 @@ const QUIET_MS = (() => {
   const freshArm = body.includes('!det.freshLogin');
   const postArm = body.includes('Date.now() - lastLoginPostAt < LOGIN_POST_QUIET_MS');
   const skipLog = body.includes("bootLog('auth.skip-cookie-clear-fresh-login')");
-  const wipeInside = body.includes('clearConsoleSession(authSession(), CONSOLE_URL)');
+  const wipeInside = body.includes('clearConsoleSession(authSession(), CONSOLE_URL, {current: sameLogin})');
   ok('R3_guard_two_arms_and_skip_log', QUIET_MS === 15000 && freshArm && postArm && skipLog && wipeInside,
     { QUIET_MS, freshArm, postArm, skipLog, wipeInside });
 }
@@ -100,7 +100,7 @@ async function runAuthPage(opts) {
   const settings = { auth: { manualLogout: !!opts.manualLogout, rememberDevice: false } };
   const sandbox = {
     PREVIEW: false,
-    authProcessing: false,
+    authProcessing: false, accountGeneration: 1,
     view: {
       webContents: {
         isDestroyed: () => false,
@@ -210,7 +210,7 @@ function runScheduler(times) {
 }
 // R10（r8 副项）：notifyLeaLogin 成功后记一行 bootLog（去重点之后、无账号内容）。
 {
-  const at = mainJs.indexOf('leaLastNotifiedAccount = String(account);');
+  const at = mainJs.indexOf('leaLastNotifiedAccount = ctx.account;');
   const body = at >= 0 ? mainJs.slice(at, at + 400) : '';
   ok('R10_login_notify_ok_bootlog', body.includes("bootLog('lea.login-notify-ok')"), {});
 }

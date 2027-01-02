@@ -37,7 +37,8 @@ param(
   [Parameter(Mandatory = $true)][string]$LeaDir,
   [string]$MainVersion = '',
   [string]$ProtocolVersion = '1',
-  [string]$Rollback = ''
+  [string]$Rollback = '',
+  [string]$InstallAttempt = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -474,7 +475,15 @@ function Test-LeaSelfCheck {
   $checks.service_present = Test-Path -LiteralPath (Join-Path $installDir $serviceExeName)
   $checks.ush_present = Test-Path -LiteralPath (Join-Path $installDir $ushExeName)
   $checks.version_bound = (Test-Path -LiteralPath (Join-Path $installDir 'version.json'))
-  $checks.all_ok = $checks.service_running -and $checks.client_present -and $checks.service_present -and $checks.version_bound
+  $checks.core_ok = $checks.service_running -and $checks.client_present -and $checks.service_present -and $checks.version_bound
+  $checks.ush_tasks = ($script:ushTasksOk -eq $true)
+  if ($null -eq $script:ushTasksOk) {
+    try {
+      $task = Get-ScheduledTask -TaskName 'QFRLEA User Helper' -ErrorAction Stop
+      $checks.ush_tasks = ($task.State -ne 'Disabled' -and $task.Actions.Execute -contains (Join-Path $installDir $ushExeName))
+    } catch { $checks.ush_tasks = $false }
+  }
+  $checks.all_ok = $checks.core_ok -and $checks.ush_present -and $checks.ush_tasks
   return $checks
 }
 
@@ -494,10 +503,12 @@ function Write-InstallReport([hashtable]$checks, [string]$status, [string]$detai
   try {
     New-Item -ItemType Directory -Force -Path $dataDir | Out-Null
     $report = @{
+      attempt_id = $InstallAttempt
       trace_id = $traceId
       status = $status
       detail = $detail
       checks = $checks
+      versions = @{ lea_version = $leaVersion; main_version = $MainVersion; protocol_version = $ProtocolVersion }
       at = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
     } | ConvertTo-Json -Depth 4
   } catch {
@@ -764,10 +775,12 @@ try {
   # 'QFRLEA User Helper - <DOMAIN_user>'（任务名不含 '\'）。主用户注册失败
   # 走重试；其余用户单次尝试、失败只记日志不影响其他用户；尚无配置文件的新
   # 用户由主程序登录时补注册兜底。
+  $script:ushTasksOk = $false
   $ushTarget = Join-Path $installDir $ushExeName
   if (Test-Path -LiteralPath $ushTarget) {
     $installUser = $env:USERNAME
     $ok = Invoke-WithRetry 'register-ush-task' { Register-UshTaskForUser $installUser 'QFRLEA User Helper' $ushTarget }
+    $script:ushTasksOk = [bool]$ok
     if (-not $ok) { Write-LeaLog 'USH task registration failed for install user (non-blocking, main app will retry on login)' }
     foreach ($u in (Get-LeaInteractiveUsers)) {
       $short = ($u -split '\\')[-1]
@@ -776,7 +789,7 @@ try {
       try {
         Register-UshTaskForUser $u $taskName $ushTarget
         Write-LeaLog ("USH task registered for user: " + $u)
-      } catch { Write-LeaLog ("USH task registration failed for user (non-blocking): " + $u + " " + $_.Exception.Message) }
+      } catch { $script:ushTasksOk = $false; Write-LeaLog ("USH task registration failed for user (non-blocking): " + $u + " " + $_.Exception.Message) }
     }
   } else {
     Write-LeaLog 'USH exe not in payload yet, skipping task registration (LEA service unaffected)'
@@ -787,11 +800,21 @@ try {
 
   # ⑦ 自检并上报
   $checks = Test-LeaSelfCheck
-  if ($checks.all_ok) {
+  if ($checks.core_ok) {
     # P2-02 问题 5：成功路径必须清掉陈旧标记并重写报告；清不掉／写不进即改判
     # degraded（标记残留时 leaServiceInstalled() 恒 false，报 ok 是谎报）。
     # 顺序是先写报告、后删标记（DS 评审意见）：报告写失败时标记还在，
     # wrapper 凭标记判 degraded，不会因“标记已删＋报告没写成”误判已装。
+    # Keep the working core running when optional helper registration
+    # failed. Never report full installation or erase its repair marker.
+    if (-not $checks.all_ok -or [string]::IsNullOrWhiteSpace($MainVersion)) {
+      $reason = if (-not $checks.all_ok) { 'ush-unavailable' } else { 'main-version-missing' }
+      Write-LeaLog ('LEA core running, repair required: ' + $reason)
+      $null = Write-Degraded $reason
+      $null = Write-InstallReport $checks 'degraded' $reason
+      if ($script:ushWasStopped) { Start-LeaUshTask | Out-Null }
+      exit 1
+    }
     $reportOk = Write-InstallReport $checks 'ok' ("lea " + $leaVersion)
     if (-not $reportOk) {
       # r10：报告写不进即改判 degraded——必须补写 LEA_DEGRADED 标记。旧代码

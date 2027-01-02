@@ -31,7 +31,67 @@ class SessionSnapshot {
     required this.cookies,
     required this.savedAt,
     this.accountId,
+    this.cookieExpiry,
   });
+
+  /// Never extend the lifetime of an existing session on a heartbeat.
+  /// The shorter of the browser's actual expiry and the local limit wins.
+  final DateTime? cookieExpiry;
+
+  DateTime get expiresAt {
+    final limit = savedAt.add(kSessionLifetime);
+    final expiry = cookieExpiry;
+    return expiry != null && expiry.isBefore(limit) ? expiry : limit;
+  }
+
+  /// Capture only a complete signed pair from a single browser read. A
+  /// partial or ambiguous sample must not overwrite the last usable pair.
+  static SessionSnapshot? capture({
+    required DateTime now,
+    required String? account,
+    required Iterable<({String name, String value, int? expires})> cookies,
+    SessionSnapshot? previous,
+  }) {
+    if (account == null || account.trim().isEmpty) return null;
+    final fields = <String, String>{};
+    DateTime? expiry;
+    for (final cookie in cookies) {
+      if (!const {'xid', 'xid.sig', 'qfrem'}.contains(cookie.name)) continue;
+      if (cookie.value.isEmpty) continue;
+      final prior = fields[cookie.name];
+      if (prior != null && prior != cookie.value) return null;
+      fields[cookie.name] = cookie.value;
+      final ms = cookie.expires;
+      if (ms != null && ms > 0 && cookie.name != 'qfrem') {
+        if (ms > 8640000000000000) return null;
+        final date = DateTime.fromMillisecondsSinceEpoch(ms);
+        if (!date.isAfter(now)) return null;
+        if (expiry == null || date.isBefore(expiry)) expiry = date;
+      }
+    }
+    if (fields['xid'] == null || fields['xid.sig'] == null) return null;
+    var issued = now;
+    if (previous != null && previous.cookies['xid'] == fields['xid']) {
+      if (previous.accountId != account) return null;
+      issued = previous.savedAt;
+      final originalExpiry = previous.cookieExpiry;
+      if (originalExpiry != null &&
+          (expiry == null || originalExpiry.isBefore(expiry))) {
+        expiry = originalExpiry;
+      }
+      if (fields.length == previous.cookies.length &&
+          fields.entries.every((e) => previous.cookies[e.key] == e.value) &&
+          expiry == originalExpiry) {
+        return previous;
+      }
+    }
+    return SessionSnapshot(
+      cookies: fields,
+      savedAt: issued,
+      accountId: account,
+      cookieExpiry: expiry,
+    );
+  }
 
   /// 还新鲜：有会话 cookie（含签名 xid.sig）、没超过 30 天、时间没倒流
   /// （改系统时间防误判，留 5 分钟宽限）、账号一致（见类注释）。
@@ -54,15 +114,15 @@ class SessionSnapshot {
       return false;
     }
     if (savedAt.isAfter(ref.add(const Duration(minutes: 5)))) return false;
-    return ref.difference(savedAt) < kSessionLifetime;
+    return ref.isBefore(expiresAt);
   }
 
   String toJson() => jsonEncode({
-        'cookies': cookies,
-        'savedAt': savedAt.millisecondsSinceEpoch,
-        if (accountId != null && accountId!.isNotEmpty)
-          'account': accountId,
-      });
+    'cookies': cookies,
+    'savedAt': savedAt.millisecondsSinceEpoch,
+    if (cookieExpiry != null) 'expiresAt': cookieExpiry!.millisecondsSinceEpoch,
+    if (accountId != null && accountId!.isNotEmpty) 'account': accountId,
+  });
 
   /// 宽容解析：格式不对一律返回 null（按没有快照处理，不许猜）。
   static SessionSnapshot? fromJson(String raw) {
@@ -80,9 +140,14 @@ class SessionSnapshot {
       }
       if (cookies.isEmpty) return null;
       final account = v['account'];
+      final expiry = v['expiresAt'];
+      if (expiry != null && expiry is! int) return null;
       return SessionSnapshot(
         cookies: cookies,
         savedAt: DateTime.fromMillisecondsSinceEpoch(t),
+        cookieExpiry: expiry is int
+            ? DateTime.fromMillisecondsSinceEpoch(expiry)
+            : null,
         accountId: account is String && account.isNotEmpty ? account : null,
       );
     } catch (_) {
@@ -130,7 +195,43 @@ class AutoLoginController {
   int get credentialAttempts => _credentialAttempts;
 
   /// 新一轮掉登录：只清本轮计数，两道闸不跟着清。
+  bool _cancelled = false;
+  bool get cancelled => _cancelled;
+  int _generation = 0;
+  int get generation => _generation;
+  void cancelPending() {
+    _cancelled = true;
+    _generation++;
+  }
+
+  /// Reserve the only credential attempt before crossing the bridge. If the
+  /// page changes, filling fails or an acknowledgement is lost, never replay.
+  Future<bool> tryCredentialLogin({
+    required bool Function() current,
+    required Future<bool> Function() fill,
+    required Future<bool> Function() submit,
+  }) async {
+    final owner = generation;
+    bool active() =>
+        current() &&
+        owner == generation &&
+        !_cancelled &&
+        !_suppressedByManualLogout &&
+        !credentialBlocked;
+    if (!active() || _credentialAttempts >= maxCredentialAttempts) return false;
+    recordAttempt(RecoveryStep.credentialLogin);
+    try {
+      if (!await fill() || !active()) return false;
+      final clicked = await submit();
+      return active() && clicked;
+    } catch (_) {
+      return false;
+    }
+  }
+
   void beginEpisode() {
+    _generation++;
+    _cancelled = false;
     _sessionAttempts = 0;
     _credentialAttempts = 0;
   }
@@ -153,7 +254,7 @@ class AutoLoginController {
     required bool hasFreshSession,
     required bool hasCredentials,
   }) {
-    if (_suppressedByManualLogout) return RecoveryStep.stop;
+    if (_cancelled || _suppressedByManualLogout) return RecoveryStep.stop;
     if (hasFreshSession && _sessionAttempts < maxSessionAttempts) {
       return RecoveryStep.restoreSession;
     }

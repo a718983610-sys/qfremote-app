@@ -91,7 +91,15 @@ const String kSessionStateJs = r'''(function () {
       (function loop(){ fc.n++; requestAnimationFrame(loop); })();
     }
     out.fps = fc.n; fc.n = 0;
+  } catch (e) {}
   try {
+    if (typeof window.qfSessionSnapshot === "function") {
+      var snapshot = window.qfSessionSnapshot();
+      if (snapshot && snapshot.version === 1) {
+        snapshot.fps = out.fps;
+        return JSON.stringify(snapshot);
+      }
+    }
     var pre = window.QF_PRE || null;
     if (pre) { out.frameExists = !!pre.frame; out.frameReady = !!pre.ready; out.winReady = !!pre.winReady; }
     var f = document.querySelector('#qfFrame') || (pre && pre.frame) || null;
@@ -234,8 +242,8 @@ class DevicePresence {
 }
 
 /// 预检失败表现分级（A9）：四级，8 秒内出卡，不进「正在建立会话…」。
-/// QF-07：authExpired＝服务端 401/403（登录已过期），与网络超时分开。
-enum PreflightOutcome { ok, offlineStale, offlineConn, preflightTimeout, authExpired }
+/// QF-07：authExpired＝服务端 401（登录已过期），与网络超时分开。
+enum PreflightOutcome { ok, offlineStale, offlineConn, preflightTimeout, authExpired, accessDenied }
 
 /// 预检分类（纯函数，可单测）：服务端 code 为 ONLINE/STALE/OFFLINE/
 /// NOT_FOUND/TIMEOUT/UNKNOWN；STALE＝agent 心跳超 120 秒（即使 node.conn
@@ -297,6 +305,11 @@ PreflightOutcome classifyPreflight(DevicePresence? p, {bool timedOut = false}) {
       return (
         title: '无法确认设备状态',
         body: '服务器响应超时（8 秒内未确认 $name 的状态），请检查网络后重试。',
+      );
+    case PreflightOutcome.accessDenied:
+      return (
+        title: '暂时无法访问',
+        body: '当前账号没有访问 $name 的权限，请检查设备共享或账号状态。',
       );
     case PreflightOutcome.authExpired:
       return (

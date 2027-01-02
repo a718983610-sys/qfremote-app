@@ -21,7 +21,7 @@
 const fs = require('fs');
 const crypto = require('crypto');
 let WebSocket;
-try { WebSocket = require('/opt/meshcentral/node_modules/ws'); } catch (e) { WebSocket = require('ws'); }
+try { WebSocket = require('ws'); } catch (e) { WebSocket = require('/opt/meshcentral/node_modules/ws'); }
 const envelope = require('./lock-envelope');
 
 const ERR = {

@@ -19,7 +19,7 @@ class LicenseSection extends StatefulWidget {
   final VoidCallback onPurchase;
   final VoidCallback onStatusQuery;
 
-  /// B7 返修：许可拉取遇 401/403（登录已过期）时为真——许可区显示
+  /// B7 返修：许可拉取遇 401（登录已过期）时为真——许可区显示
   /// 「登录已过期，请重新登录」＋重新登录入口，不再显示空白占位。
   final bool authDead;
 

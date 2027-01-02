@@ -11,7 +11,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { createLeaCore } = require('../lea-core');
+const { createLeaCore: createRawCore } = require('../lea-core');
+// Exercise the same signing path as a configured installation, using
+// only a throwaway in-memory key local to this fixture.
+const signingKeyPem=crypto.generateKeyPairSync('ed25519').privateKey.export({format:'pem',type:'pkcs8'});
+const createLeaCore=opts=>createRawCore(opts.signingKeyFile ? opts : {signingKeyPem,...opts});
 const { createLeaRoutes } = require('../lea-routes');
 const { createLeaChannel, bareNodeId, nodeMatchesId } = require('../lea-channel');
 
@@ -24,6 +28,8 @@ function t(name, cond, extra) {
 function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-'));
+process.env.QFR_PERMISSION_FILE = path.join(tmpDir, 'permissions.json');
+fs.writeFileSync(process.env.QFR_PERMISSION_FILE, '{}', { mode: 0o600 });
 const core = createLeaCore({ dir: tmpDir, enableSweeps: false, whitelist: ['node//test-device-1', 'node//test-device-2', 'node//test-device-3', 'node//never-bound', 'node//other'] });
 // 注：never-bound／other 须在白名单内，§3／§11 的断言才能走到绑定／scope
 // 分支（白名单检查在 ③⑥ 之前，否则先报 NOT_WHITELISTED）。
@@ -119,7 +125,7 @@ t('device_id 与 Key 绑定不一致 → 403 QFR_SCOPE_DENIED', adm.ok === false
 // Key 可达，generateKey 建不出来，见 H06）。
 core.grantMuse('carol', 'owner');
 core.recordBinding(DEV, 'carol', 'test-login-carol'); // 换绑到 carol：alice 的旧 Key 应随之失效（见 §7.4，下组断言）
-const genNoGrant = core.generateKey('carol', { device_scope: DEV });
+const genNoGrant = core.generateKey('carol', { device_scope: DEV, scopes:['muse.execute'] });
 core.revokeGrant('carol', 'owner');
 adm = core.admit({ key: core.findKeyById(genNoGrant.record.key_id), deviceId: DEV, command: 'ui.click' });
 t('账号授权已撤销 → 403 QFR_GRANT_REVOKED', adm.ok === false && adm.code === 'QFR_GRANT_REVOKED');
@@ -180,7 +186,7 @@ core.grantMuse(USER, 'owner'); // 恢复供路由测试
 
 // ---------- 6b) H04 白名单 + H06 Key 生成门 ----------
 adm = core.admit({ key: core.findKeyById(g5.record.key_id), deviceId: 'node//not-whitelisted', command: 'ui.click' });
-t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false && adm.status === 403 && adm.code === 'QFR_DEVICE_NOT_WHITELISTED');
+t('H04 密钥设备范围外仍拒绝', adm.ok === false && adm.status === 403 && adm.code === 'QFR_SCOPE_DENIED');
 {
   const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-'));
   fs.writeFileSync(path.join(dir2, 'whitelist.json'), JSON.stringify({ devices: [DEV] }));
@@ -191,7 +197,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
   const admWl = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: DEV, command: 'ui.click' });
   t('H04 whitelist.json 内设备准入通过', admWl.ok === true);
   const admWl2 = coreWl.admit({ key: coreWl.findKeyById(gWl.record.key_id), deviceId: 'node//other', command: 'ui.click' });
-  t('H04 whitelist.json 外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', admWl2.ok === false && admWl2.code === 'QFR_DEVICE_NOT_WHITELISTED');
+  t('H04 旧名单不决定权限，密钥仍限定原设备', admWl2.ok === false && admWl2.code === 'QFR_SCOPE_DENIED');
   const dir3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl2-'));
   const coreNoWl = createLeaCore({ dir: dir3, enableSweeps: false });
   coreNoWl.grantMuse(USER, 'owner');
@@ -228,7 +234,7 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
     const dirN3 = fs.mkdtempSync(path.join(os.tmpdir(), 'lea-test-wl-norm3-'));
     fs.writeFileSync(path.join(dirN3, 'whitelist.json'), JSON.stringify({ devices: ['node//', ''] }));
     const coreN3 = createLeaCore({ dir: dirN3, enableSweeps: false });
-    t('归一化 退化白名单条目（node//／空串）不放行真设备', coreN3.isWhitelisted(DEV) === false && coreN3.isWhitelisted(BARE) === false);
+    t('归一化 退化的旧名单不影响合法设备编号', coreN3.isWhitelisted(DEV) === true && coreN3.isWhitelisted(BARE) === true);
     // getBinding 双向命中：全形查到裸形入账的绑定
     t('归一化 getBinding 全形查到裸形入账的绑定', coreN.getBinding(DEV) !== null && coreN.getBinding(DEV).account_id === USER);
     t('归一化 getBinding 裸形查到裸形入账的绑定', coreN.getBinding(BARE) !== null && coreN.getBinding(BARE).account_id === USER);
@@ -250,10 +256,10 @@ t('H04 白名单外设备 → 403 QFR_DEVICE_NOT_WHITELISTED', adm.ok === false 
   try { autoGrantKey = coreSS.generateKey('self-service-user', { device_scope: DEV }); } catch (e) { autoGrantKey = null; }
   t('H06 无 muse.execute 授权生成 Key → 自动授权生成成功', !!autoGrantKey && !!autoGrantKey.record);
 }
-// H06：自助选 dangerous scope 拒绝
-let threwDg = null;
-try { core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] }); } catch (e) { threwDg = e; }
-t('H06 无 dangerous 授权自选 dangerous scope → 抛 QFR_SCOPE_DENIED', !!threwDg && threwDg.code === 'QFR_SCOPE_DENIED');
+// Check the owned-device scope contract independently of the admin grant flag.
+const explicitDg = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
+t('H06 已绑定账号显式选择 scope，不改变管理员授权标记', explicitDg.record.scopes.includes('muse.execute.dangerous') && !core.hasDangerousGrant(USER));
+t('H06 显式关闭危险范围时不继承上一把密钥的 scope', eq(core.generateKey(USER, { device_scope: DEV, scopes:['muse.execute'] }).record.scopes, ['muse.execute']));
 // H06：站长授 dangerous 后可生成；撤销授权后 dangerous 一并失效
 core.grantMuse(USER, 'owner', { dangerous: true });
 t('H06 站长授 dangerous 后 hasDangerousGrant 为真', core.hasDangerousGrant(USER) === true);
@@ -279,10 +285,11 @@ admRelogin = core.admit({ key: core.findKeyById(gRelogin.record.key_id), deviceI
 t('H07 同账号重登后旧 Key 准入仍通过', admRelogin.ok === true);
 
 // ---------- 7) 签名验签（占位实现，明确标注） ----------
-t('未配真实私钥时 signing 模式为 placeholder-ephemeral', core.signingInfo().mode === 'placeholder-ephemeral');
+t('测试实例使用本次进程生成的签名密钥', core.signingInfo().mode === 'real');
+t('未配置签名密钥时默认禁用', createRawCore({dir:path.join(tmpDir,'no-signing'),enableSweeps:false}).signingInfo().mode === 'disabled');
 const env = core.buildEnvelope({
   requestId: 'req-000001', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-  keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000001',
+  keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000001',
   command: 'ui.click', params: { x: 1 }, timeoutMs: 5000,
 });
 t('信封时间窗 expires-issued = 60s', env.expires_at - env.issued_at === 60);
@@ -291,20 +298,22 @@ const tampered = Object.assign({}, env, { command: 'script.run' });
 t('篡改命令后验签失败', core.verifyEnvelope(tampered) === false);
 t('信封带 signature 字段', typeof env.signature === 'string' && env.signature.length > 40);
 
-// ---------- 7b) 规范串 v1（S1/S4 定稿；与 C 单测同一向量） ----------
+// ---------- 7b) 规范串 v2（S1/S4 定稿；与 C 单测同一向量） ----------
 const VEC_ENV = {
-  version: 1, request_id: 'req-0000001', batch_id: 'batch-0001', seq: 1,
+  version: 2, request_id: 'req-0000001', batch_id: 'batch-0001', seq: 1,
   device_id: 'node-1', account_id: 'alice', api_key_id: 'key-abc12345',
-  binding_epoch: 3, nonce: 'nonce-00001', issued_at: 1780000000, expires_at: 1780000060,
+  binding_epoch: 3, grant_epoch: 1, nonce: 'nonce-00001', issued_at: 1780000000, expires_at: 1780000060,
   idempotency_key: 'idem-key-0001', command: 'ui.click',
   params: { b: 2, a: 1 }, timeout_ms: 5000,
 };
 const VEC_ENVELOPE_CANONICAL = [
-  'qfr-lea-envelope-v1', '1', 'req-0000001', 'batch-0001', '1', 'node-1', 'alice',
-  'key-abc12345', '3', 'nonce-00001', '1780000000', '1780000060', 'idem-key-0001',
+  'qfr-lea-envelope-v2', '2', 'req-0000001', 'batch-0001', '1', 'node-1', 'alice',
+  'key-abc12345', '3', '1', 'nonce-00001', '1780000000', '1780000060', 'idem-key-0001',
   'ui.click', '43258cff783fe7036d8a43033f830adfc60ec037382473548ac742b888292777', '5000',
+  // B1：规范串 20 行（VEC_ENV 未设 job_id／mode／deadline_ms，缺省 ''／''／0）。
+  '', '', '0',
 ].join('\n');
-t('信封规范串 v1 与定稿向量字节相等', core.envelopeSigningBytes(VEC_ENV) === VEC_ENVELOPE_CANONICAL);
+t('信封规范串 v2 与定稿向量字节相等', core.envelopeSigningBytes(VEC_ENV) === VEC_ENVELOPE_CANONICAL);
 t('params 键序不同时规范串相同（归一化）',
   core.envelopeSigningBytes(Object.assign({}, VEC_ENV, { params: { a: 1, b: 2 } })) === VEC_ENVELOPE_CANONICAL);
 t('stableStringify 递归排序嵌套对象',
@@ -312,7 +321,7 @@ t('stableStringify 递归排序嵌套对象',
 // 线上形式：buildEnvelope 发出的 params 子串即 stable JSON
 const wireEnv = core.buildEnvelope({
   requestId: 'req-vec-1', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-  keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-vec-1',
+  keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-vec-1',
   command: 'ui.click', params: { b: 2, a: 1 }, timeoutMs: 5000,
 });
 t('线上信封 params 子串为 stable 形式', JSON.stringify(wireEnv).includes('"params":{"a":1,"b":2}'));
@@ -343,7 +352,7 @@ let threw = false;
 try {
   core.buildEnvelope({
     requestId: 'req-bad-1', batchId: null, seq: 1, deviceId: DEV, accountId: 'a\nb',
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-bad-1',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-bad-1',
     command: 'ui.click', params: {}, timeoutMs: 5000,
   });
 } catch (e) { threw = true; }
@@ -397,7 +406,7 @@ t('normalizeParams 保留 __proto__ 键',
 // 整数键信封：线上 params 子串的哈希即签名哈希，验签通过
 const intKeyEnv = core.buildEnvelope({
   requestId: 'req-000011', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-  keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000011',
+  keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000011',
   command: 'ui.click', params: intKeyParams, timeoutMs: 5000,
 });
 t('整数键信封签名可验', core.verifyEnvelope(intKeyEnv) === true);
@@ -406,7 +415,7 @@ t('整数键信封线上 params 子串哈希等于 stable 哈希',
     === crypto.createHash('sha256').update(core._test.stableStringify(intKeyParams), 'utf8').digest('hex'));
 // timeout：缺失取默认，非法（0／负／超上限）抛错
 t('timeout 缺失时规范串取命令默认值',
-  core.envelopeSigningBytes(Object.assign({}, VEC_ENV, { timeout_ms: undefined })).split('\n')[15] === '5000');
+  core.envelopeSigningBytes(Object.assign({}, VEC_ENV, { timeout_ms: undefined })).split('\n')[16] === '5000');
 for (const [name, v] of [['timeout 0', 0], ['timeout 负数', -5], ['timeout 超上限 ui.click 60000', 60000], ['timeout 非整数', 1.5]]) {
   let bad = false;
   try { core.envelopeSigningBytes(Object.assign({}, VEC_ENV, { timeout_ms: v })); } catch (e) { bad = true; }
@@ -416,7 +425,8 @@ for (const [name, v] of [['timeout 0', 0], ['timeout 负数', -5], ['timeout 超
 for (const [name, patch] of [
   ['seq 0', { seq: 0 }],
   ['seq 缺失', { seq: undefined }],
-  ['version 2', { version: 2 }],
+  ['version 1', { version: 1 }],
+  ['version 3', { version: 3 }],
   ['未知命令', { command: 'rm -rf' }],
   ['空 device_id', { device_id: '' }],
   ['超长 account_id（128 字符）', { account_id: 'a'.repeat(128) }],
@@ -443,7 +453,7 @@ for (const [name, patch] of [
   t('固定密钥两实例 signing 模式为 real', coreF1.signingInfo().mode === 'real' && coreF2.signingInfo().mode === 'real');
   const fEnv = coreF1.buildEnvelope({
     requestId: 'req-000012', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000012',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000012',
     command: 'ui.click', params: { x: 1 }, timeoutMs: 5000,
   });
   t('固定密钥实例 A 签名可被实例 B 验签', coreF2.verifyEnvelope(fEnv) === true);
@@ -496,7 +506,7 @@ for (const [name, badParams] of [
   try {
     core.buildEnvelope({
       requestId: 'req-000013', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-      keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000013',
+      keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000013',
       command: 'ui.click', params: badParams, timeoutMs: 5000,
     });
   } catch (e) { bad = true; }
@@ -512,7 +522,7 @@ for (const [name, badParams] of [['数组 params', []], ['字符串 params', 'x'
   try {
     core.buildEnvelope({
       requestId: 'req-000014', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-      keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000014',
+      keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000014',
       command: 'ui.click', params: badParams, timeoutMs: 5000,
     });
   } catch (e) { bad = true; }
@@ -521,7 +531,7 @@ for (const [name, badParams] of [['数组 params', []], ['字符串 params', 'x'
 t('buildEnvelope params 缺失时取空对象',
   core.verifyEnvelope(core.buildEnvelope({
     requestId: 'req-000015', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000015',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000015',
     command: 'ui.click', params: null, timeoutMs: 5000,
   })) === true);
 // id 字段长度按 UTF-8 字节计（100 个汉字 = 300 字节 > 127）
@@ -589,7 +599,7 @@ t('envelopeSigningBytes seq 4294967297 规范串含原值',
   try {
     core.buildEnvelope({
       requestId: 'req-000016', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-      keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000016',
+      keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000016',
       command: 'ui.click', params: {}, timeoutMs: null,
     });
   } catch (e) { bad = true; }
@@ -604,6 +614,17 @@ core.idemRecord(USER, 'k_x', 'idem-a', { status: 'SUCCEEDED', result: { job_id: 
 t('幂等 SUCCEEDED 带缓存结果', core.idemLookup(USER, 'k_x', 'idem-a').result.job_id === 'job_1');
 
 // ---------- 9) runcommands 下发构造（mock 通道） ----------
+function dispatchEnvelopeOf(cmd) {
+  if (typeof cmd !== 'string' || !cmd.includes(' dispatch ')) return null;
+  try {
+    const b64 = cmd.trim().split(/\s+/).pop();
+    return JSON.parse(Buffer.from(b64, 'base64').toString('utf8'));
+  } catch (e) { return null; }
+}
+function isHandshakeDispatch(cmd) {
+  const env = dispatchEnvelopeOf(cmd);
+  return !!(env && env.command === 'sys.handshake');
+}
 const calls = [];
 const mockChannel = {
   async runCommand(nodeId, cmd, timeoutMs) {
@@ -616,7 +637,7 @@ const mockChannel = {
 (async () => {
   const env2 = core.buildEnvelope({
     requestId: 'req-000002', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000002',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000002',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const d = await core.dispatchEnvelope(mockChannel, env2, { timeoutMs: 5000 });
@@ -625,7 +646,10 @@ const mockChannel = {
   // （powershell 写 revoked_keys.txt），故 calls[0] 是同步命令；下发命令
   // 须按“含 ' dispatch '”过滤出来断言（exe 路径带引号，'exe dispatch'
   // 连写匹配不上）。
-  const disp1 = calls.filter((c) => c.cmd.includes(' dispatch '));
+  const dispAll = calls.filter((c) => c.cmd.includes(' dispatch '));
+  const hs1 = dispAll.filter((c) => isHandshakeDispatch(c.cmd));
+  const disp1 = dispAll.filter((c) => !isHandshakeDispatch(c.cmd));
+  t('RC-01 业务下发前先有一次握手下发', hs1.length === 1 && calls.indexOf(hs1[0]) < calls.indexOf(disp1[0]));
   t('下发目标为绑定设备', disp1.length === 1 && disp1[0].nodeId === DEV);
   t('下发命令含 LEA 客户端路径', disp1.length === 1 && disp1[0].cmd.includes('qf-lea-client.exe'));
   t('下发命令含 dispatch 动词', disp1.length === 1 && disp1[0].cmd.includes('dispatch'));
@@ -640,7 +664,7 @@ const mockChannel = {
   calls.length = 0;
   const bigEnv = core.buildEnvelope({
     requestId: 'req-000003', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000003',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000003',
     command: 'ui.input', params: { text: 'x'.repeat(9000) }, timeoutMs: 5000,
   });
   const d2 = await core.dispatchEnvelope(mockChannel, bigEnv, { timeoutMs: 5000 });
@@ -653,7 +677,7 @@ const mockChannel = {
   const errChannel = { async runCommand(nodeId, cmd) { calls.push({ nodeId, cmd }); throw new Error('boom'); }, async nodeOnline() { return true; } };
   const dangEnv = core.buildEnvelope({
     requestId: 'req-000004', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000004',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000004',
     command: 'script.run', params: {}, timeoutMs: 5000,
   });
   const d3 = await core.dispatchEnvelope(errChannel, dangEnv, { timeoutMs: 5000 });
@@ -662,7 +686,7 @@ const mockChannel = {
   calls.length = 0;
   const normalEnv = core.buildEnvelope({
     requestId: 'req-000005', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-000005',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-000005',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const d4 = await core.dispatchEnvelope(errChannel, normalEnv, { timeoutMs: 5000 });
@@ -680,7 +704,7 @@ const mockChannel = {
   const failChannel = { async runCommand() { return JSON.stringify({ ok: false, code: 'QFR_LEA_EXEC_FAILED' }); }, async nodeOnline() { return true; } };
   const envF = core.buildEnvelope({
     requestId: 'req-h15-1', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-h15-1',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-h15-1',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const dF = await core.dispatchEnvelope(failChannel, envF, { timeoutMs: 5000 });
@@ -717,7 +741,7 @@ const mockChannel = {
   const transcriptChannel = { async runCommand() { return TRANSCRIPT_OK; }, async nodeOnline() { return true; } };
   const envT = core.buildEnvelope({
     requestId: 'req-r9-1', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-r9-1',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-r9-1',
     command: 'ui.click', params: { x: 500, y: 500 }, timeoutMs: 5000,
   });
   const dT = await core.dispatchEnvelope(transcriptChannel, envT, { timeoutMs: 5000 });
@@ -726,7 +750,7 @@ const mockChannel = {
   const failTranscriptChannel = { async runCommand() { return TRANSCRIPT_FAIL; }, async nodeOnline() { return true; } };
   const envTF = core.buildEnvelope({
     requestId: 'req-r9-2', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-r9-2',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-r9-2',
     command: 'ui.snapshot', params: {}, timeoutMs: 5000,
   });
   const dTF = await core.dispatchEnvelope(failTranscriptChannel, envTF, { timeoutMs: 5000 });
@@ -744,7 +768,7 @@ const mockChannel = {
   };
   const envR = core.buildEnvelope({
     requestId: 'req-r9-3', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-r9-3',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-r9-3',
     command: 'ui.tree', params: { max_depth: 2, max_nodes: 50 }, timeoutMs: 5000,
   });
   const dR = await core.dispatchEnvelope(flakyTranscript, envR, { timeoutMs: 5000 });
@@ -765,7 +789,7 @@ const mockChannel = {
   };
   const envG = core.buildEnvelope({
     requestId: 'req-r9-5', batchId: null, seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-r9-5',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-r9-5',
     command: 'ui.click', params: { x: 1, y: 1 }, timeoutMs: 5000,
   });
   const dG = await core.dispatchEnvelope(garbageChannel, envG, { timeoutMs: 5000 });
@@ -782,7 +806,7 @@ const mockChannel = {
   };
   const envB = core.buildEnvelope({
     requestId: 'req-r9-4-1', batchId: 'batch_r9', seq: 1, deviceId: DEV, accountId: USER,
-    keyId: g5.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-r9-4-1',
+    keyId: g5.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-r9-4-1',
     command: 'ui.click', params: { x: 1, y: 1 }, timeoutMs: 5000,
   });
   const dB = await core.dispatchEnvelope(batchFlaky, envB, { timeoutMs: 5000 });
@@ -929,6 +953,11 @@ const mockChannel = {
     bearerHeaders(g6.key),
     { device_id: DEV, command: 'sys.info', params: {} });
   t('路由 execute 缺 Idempotency-Key → 400', r.code === 400);
+  // FIX1：派生步级键 helper（与路由同款算法：基础键 + '-' + 步号 + '-' + 步指纹前 12 位）。
+  function stepKeyFor(base, i, step) {
+    return base + '-' + (i + 1) + '-' + crypto.createHash('sha256').update(JSON.stringify(step)).digest('hex').slice(0, 12);
+  }
+  function stepFpOf(step) { return crypto.createHash('sha256').update(JSON.stringify(step)).digest('hex'); }
   // batches 成功
   r = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-1' }),
@@ -938,7 +967,7 @@ const mockChannel = {
   const batchB64 = calls[calls.length - 1].cmd.trim().split(/\s+/).pop();
   const batchEnv = JSON.parse(Buffer.from(batchB64, 'base64').toString('utf8'));
   t('批量步 request_id 用 - 连接且合 token 规则', /^[A-Za-z0-9_-]{8,128}$/.test(batchEnv.request_id) && batchEnv.request_id.endsWith('-2'));
-  t('批量步幂等键用 - 连接且合 token 规则', batchEnv.idempotency_key === 'route-batch-1-2');
+  t('批量步幂等键用 - 连接且含步指纹（FIX1）', batchEnv.idempotency_key === stepKeyFor('route-batch-1', 1, { command: 'ui.snapshot', params: {} }));
   let rh;
   // H13：批量级幂等——重复提交返回缓存，不重跑步骤
   const callsBeforeDup = calls.length;
@@ -947,37 +976,55 @@ const mockChannel = {
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
   t('H13 路由 batches 重复提交返回缓存 duplicate', rh.code === 200 && rh.obj.duplicate === true && rh.obj.status === 'SUCCEEDED');
   t('H13 路由 batches 重复提交不重跑步骤', calls.length === callsBeforeDup);
-  // H13：步级幂等键已写入 idemSeen
-  t('H13 步级幂等键已写入 idemSeen', core.idemLookup(USER, g6.record.key_id, 'route-batch-1-1', core.IDEM_NS.STEP) !== null
-    && core.idemLookup(USER, g6.record.key_id, 'route-batch-1-1', core.IDEM_NS.STEP).status === 'SUCCEEDED'
-    && core.idemLookup(USER, g6.record.key_id, 'route-batch-1-2', core.IDEM_NS.STEP).status === 'SUCCEEDED');
-  // H13：含失败步的批次终态 FAILED（不谎称 SUCCEEDED）
+  // H13：步级幂等键已写入 idemSeen（FIX1：派生键，含步指纹）
+  t('H13 步级幂等键已写入 idemSeen', core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 0, { command: 'sys.info', params: {} }), core.IDEM_NS.STEP) !== null
+    && core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 0, { command: 'sys.info', params: {} }), core.IDEM_NS.STEP).status === 'SUCCEEDED'
+    && core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 1, { command: 'ui.snapshot', params: {} }), core.IDEM_NS.STEP).status === 'SUCCEEDED');
+  // No command in the batch may be dispatched when a step has no permission mapping.
+  const beforeUnknown = calls.length;
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-badstep' }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'no.such', params: {} }] });
-  t('H13 含失败步的批次终态 FAILED', rh.code === 200 && rh.obj.status === 'FAILED');
+  t('H13 未知步骤在下发前拒绝', rh.code === 400 && rh.obj.code === 'VALIDATION' && calls.length === beforeUnknown);
+  // Independently exercise the terminal failure path for a valid step.
+  const originalRun = mockChannel.runCommand;
+  mockChannel.runCommand = async function(nodeId, cmd, timeout) {
+    const e = dispatchEnvelopeOf(cmd);
+    if (e && e.command === 'ui.snapshot') return JSON.stringify({ ok:false, code:'QFR_SNAPSHOT_FAILED', request_id:e.request_id });
+    return originalRun.call(this, nodeId, cmd, timeout);
+  };
+  try {
+    rh = await callRoute('POST', '/api/lea/v1/batches',
+      Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fail' }),
+      { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
+    t('H13 含失败步的批次终态 FAILED', rh.code === 200 && rh.obj.status === 'FAILED' &&
+      rh.obj.results[0].ok && rh.obj.results[1].code === 'QFR_SNAPSHOT_FAILED');
+  } finally { mockChannel.runCommand = originalRun; }
   // H13（DS 复查）：UNKNOWN 重试时 steps 指纹不一致 → 步级缓存不复用
   const fpSteps = [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }];
   const fpMatch = crypto.createHash('sha256').update(JSON.stringify(fpSteps)).digest('hex');
+  for (const id of ['job_fp','job_fp2']) {
+    core.createJob({ job_id:id, batch_id:'batch_'+id, account_id:USER, api_key_id:g6.record.key_id, device_id:DEV, status:'UNKNOWN' });
+  }
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp', { status: 'UNKNOWN', job_id: 'job_fp', steps_fp: 'different-fingerprint' }, core.IDEM_NS.BATCH);
-  core.idemRecord(USER, g6.record.key_id, 'route-batch-fp-1', { status: 'SUCCEEDED', job_id: 'job_fp', result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
-  core.idemRecord(USER, g6.record.key_id, 'route-batch-fp-2', { status: 'SUCCEEDED', job_id: 'job_fp', result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
+  core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 0, fpSteps[0]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
+  core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 1, fpSteps[1]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[1]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   const callsBeforeFp = calls.length;
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹不一致时不复用步级缓存（全部重跑）', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && calls.length === callsBeforeFp + 2 && !(rh.obj.results || []).some((x) => x.duplicate));
+  t('H13 指纹不一致时拒绝复用，无步骤重跑', rh.code === 409 && rh.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH'
+    && calls.length === callsBeforeFp && !rh.obj.results);
   // 指纹一致 → 复用已成功步
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp2', { status: 'UNKNOWN', job_id: 'job_fp2', steps_fp: fpMatch }, core.IDEM_NS.BATCH);
-  core.idemRecord(USER, g6.record.key_id, 'route-batch-fp2-1', { status: 'SUCCEEDED', job_id: 'job_fp2', result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
-  core.idemRecord(USER, g6.record.key_id, 'route-batch-fp2-2', { status: 'SUCCEEDED', job_id: 'job_fp2', result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
+  core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp2', 0, fpSteps[0]), { status: 'SUCCEEDED', job_id: 'job_fp2', step_fp: stepFpOf(fpSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
+  core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp2', 1, fpSteps[1]), { status: 'SUCCEEDED', job_id: 'job_fp2', step_fp: stepFpOf(fpSteps[1]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   const callsBeforeFp2 = calls.length;
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp2' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹一致时复用步级缓存（不重跑）', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && calls.length === callsBeforeFp2 && (rh.obj.results || []).every((x) => x.duplicate === true));
+  t('H13 同指纹的未决批次返回原任务，不重新下发', rh.code === 409 && rh.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN'
+    && rh.obj.job_id === 'job_fp2' && calls.length === callsBeforeFp2 && !rh.obj.results);
   // H12：batches 设备离线 → 503（handleExecute 查了，handleBatches 原来没查）
   const nodeOnlineOrig = mockChannel.nodeOnline;
   mockChannel.nodeOnline = async () => false;
@@ -1006,15 +1053,20 @@ const mockChannel = {
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-bad-reqid', 'x-qfr-request-id': 'bad:req' }),
     { device_id: DEV, command: 'sys.info', params: {} });
   t('路由 execute 非 token request_id → 400', rBadReq.code === 400);
-  // 批量：128 字符基础幂等键加 '-N' 后缀超限 → 400；120 字符放行
+  // 批量：128 字符基础幂等键加后缀超限 → 400；113 字符放行（FIX1：步级后缀
+  // 改为 '-N-<12 位步指纹>'，2 步时占 15 字符，113+15=128 恰好放行；114 字符 → 400）
   const rBatchLong = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'i'.repeat(128) }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
   t('路由 batches 128 字符基础幂等键 → 400（后缀留长）', rBatchLong.code === 400);
   const rBatchOk = await callRoute('POST', '/api/lea/v1/batches',
-    Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'i'.repeat(120) }),
+    Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'i'.repeat(113) }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
-  t('路由 batches 120 字符基础幂等键 → 200', rBatchOk.code === 200);
+  t('路由 batches 113 字符基础幂等键 → 200', rBatchOk.code === 200);
+  const rBatchTooLong = await callRoute('POST', '/api/lea/v1/batches',
+    Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'i'.repeat(114) }),
+    { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
+  t('路由 batches 114 字符基础幂等键 → 400（FIX1 步指纹后缀）', rBatchTooLong.code === 400);
   // 批量某步 params 非对象 → 400
   const rBatchBadParams = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-badp' }),
@@ -1066,8 +1118,8 @@ const mockChannel = {
   // Key 生成：密码二次确认
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV });
   t('路由生成 Key 200 且返回明文一次', r.code === 200 && /^qfr_lea_/.test(r.obj.key || ''));
-  r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'wrong' });
-  t('路由生成 Key 密码错误 → 401', r.code === 401);
+  r = await callRoute('POST', '/api/lea/v1/keys', {}, { device_id: DEV });
+  t('已登录用户自助生成原设备密钥', r.code === 200 && !!r.obj.manual);
   r = await callRoute('GET', '/api/lea/v1/keys', {}, {});
   t('路由 Key 列表 200 且无明文字段', r.code === 200 && Array.isArray(r.obj.keys)
     && r.obj.keys.every((k) => !('key' in k) && !('hash' in k)));
@@ -1155,7 +1207,7 @@ const mockChannel = {
   calls.length = 0;
   const env21 = core.buildEnvelope({
     requestId: 'req-h21-1', batchId: null, seq: 1, deviceId: DEV2, accountId: USER2,
-    keyId: postRegrant.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-h21-1',
+    keyId: postRegrant.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-h21-1',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const d21 = await core.dispatchEnvelope(mockChannel, env21, { timeoutMs: 5000 });
@@ -1169,7 +1221,7 @@ const mockChannel = {
   calls.length = 0;
   const env21b = core.buildEnvelope({
     requestId: 'req-h21-2', batchId: null, seq: 1, deviceId: DEV2, accountId: USER2,
-    keyId: postRegrant.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-h21-2',
+    keyId: postRegrant.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-h21-2',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const d21b = await core.dispatchEnvelope(mockChannel, env21b, { timeoutMs: 5000 });
@@ -1180,7 +1232,7 @@ const mockChannel = {
   core.revokeKey(rvKey2.record.key_id, USER2, 'test-h21b');
   const env21c = core.buildEnvelope({
     requestId: 'req-h21-3', batchId: null, seq: 1, deviceId: DEV2, accountId: USER2,
-    keyId: postRegrant.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-h21-3',
+    keyId: postRegrant.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-h21-3',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const d21c = await core.dispatchEnvelope(flaky, env21c, { timeoutMs: 5000 });
@@ -1207,7 +1259,7 @@ const mockChannel = {
   calls.length = 0;
   const envGen = core.buildEnvelope({
     requestId: 'req-h21-gen-1', batchId: null, seq: 1, deviceId: DEV2, accountId: USER2,
-    keyId: postRegrant.record.key_id, bindingEpoch: 1, idempotencyKey: 'idem-h21-gen-1',
+    keyId: postRegrant.record.key_id, bindingEpoch: 1, grantEpoch: 1, idempotencyKey: 'idem-h21-gen-1',
     command: 'sys.info', params: {}, timeoutMs: 5000,
   });
   const dGen = await core.dispatchEnvelope(mockChannel, envGen, { timeoutMs: 5000 });
@@ -1289,9 +1341,9 @@ const mockChannel = {
   t('H07 recordBinding 接受 LEA epoch（向前）', rbEpoch.binding_epoch === 99);
   const rbEpoch2 = core.recordBinding('node//epoch-dev', USER, 'test-h07-epoch2', { bindingEpoch: 5 });
   t('H07 recordBinding epoch 永不倒退', rbEpoch2.binding_epoch === 99);
-  // H06 路由：自选 dangerous scope → 403（device_id 明示：DC-A-1 后无 device_id 时按绑定设备数自动取／拒绝）
+  // H06 路由：自选 scope 仍限定当前设备（device_id 明示：DC-A-1 后无 device_id 时按绑定设备数自动取／拒绝）
   r = await callRoute('POST', '/api/lea/v1/keys', {}, { password: 'correct-password', device_id: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
-  t('H06 路由生成 dangerous scope Key（无审批）→ 403', r.code === 403 && r.obj.code === 'QFR_SCOPE_DENIED');
+  t('H06 路由显式选择 scope 仍绑定当前设备', r.code === 200 && r.obj.record.device_scope === DEV && r.obj.record.scopes.includes('muse.execute.dangerous'));
   // H06 路由：站长授 dangerous 后可生成
   r = await callAdminRoute('POST', '/api/lea/v1/grants', {}, { account_id: USER, action: 'grant', dangerous: true });
   t('H06 路由站长授 dangerous → 200 且带 dangerous', r.code === 200 && r.obj.dangerous === true);
@@ -1329,23 +1381,42 @@ const mockChannel = {
   {
     const t30 = core.generateKey(USER, { device_scope: DEV });
     r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, {});
-    t('T30 路由吊销单个 Key 无密码 → 400', r.code === 400);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'wrong' });
-    t('T30 路由吊销单个 Key 密码错误 → 401', r.code === 401);
-    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, { password: 'correct-password' });
-    t('T30 路由吊销单个 Key 密码正确 → 200', r.code === 200 && r.obj.record.status === 'revoked');
+    t('T30 已登录用户可立即吊销自己的密钥', r.code === 200 && r.obj.record.status === 'revoked');
+    t('T30 吊销后原密钥不能继续派发', core.keyStatus(core.findKeyById(t30.record.key_id)) === 'revoked');
+    r = await callRoute('POST', '/api/lea/v1/keys/' + t30.record.key_id + '/revoke', {}, {});
+    t('T30 重复吊销不会恢复密钥', r.code === 200 && r.obj.record.status === 'revoked');
   }
   // T21：调用方显式读 LEA_DEGRADED／报告。Windows 提权脚本在沙箱跑不了
   // 真机，此处作静态接线守卫（接线被删即失败）；真机行为见阿里冒烟。
   {
     const repoRoot = path.join(__dirname, '..', '..', '..', '..');
     const sysSvcPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-system-services.ps1'), 'utf8');
-    t('T21 wrapper 读 LEA_DEGRADED 标记并记明确失败行', sysSvcPs1.includes('LEA_DEGRADED') && sysSvcPs1.includes('LEA install FAILED (degraded marker/report'));
-    t('T21 wrapper 读 install-report.json', sysSvcPs1.includes('install-report.json'));
+    t('T21 wrapper 仅接受本次报告，降级标记和退出码均参与判定',
+      sysSvcPs1.includes("Join-Path $leaDataDir 'LEA_DEGRADED'") &&
+      sysSvcPs1.includes('Get-LeaInstallResult $leaReportFile $leaMarkerFile $leaInvokeAt $leaExit $MainVersion $leaAttempt') &&
+      sysSvcPs1.includes("$state -eq 'ok' -and $ExitCode -eq 0 -and -not $marker") &&
+      sysSvcPs1.includes('if (-not $result.Ok)'));
+    t('T21 wrapper 核对 install-report.json 和安装编号', sysSvcPs1.includes('install-report.json') &&
+      sysSvcPs1.includes('$row.attempt_id -cne $Attempt'));
     const leaPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-lea.ps1'), 'utf8');
-    t('T21 install-lea.ps1 失败返回 exit 1（5ad5bc6 口径：LEA 段失败非零，wrapper 自身仍 exit 0 不阻塞主程序）', leaPs1.includes('exit 1 # P2-02 问题 6'));
+    t('T21 install-lea.ps1 失败返回 exit 1，由外层区分整体失败和部分降级', leaPs1.includes('exit 1 # P2-02 问题 6'));
     const mainJs = fs.readFileSync(path.join(repoRoot, 'windows', 'main.js'), 'utf8');
-    t('T21 main.js 补装后复核 LEA_DEGRADED（lea-degraded／lea-installed 日志）', mainJs.includes('system-services.lea-degraded') && mainJs.includes('system-services.lea-installed'));
+    const install = require(path.join(repoRoot, 'windows', 'service-install.js'));
+    t('T21 wrapper waits for the real result and checks final service state',
+      install.elevationCommand('installer.exe',[]).includes('-Wait -PassThru') &&
+      sysSvcPs1.includes('Get-InstallOutcomeCode ($helperFinal.Status') &&
+      sysSvcPs1.includes("$leaOk -and $leaFinal.Status -eq 'Running'") &&
+      sysSvcPs1.trim().endsWith('exit $code'));
+    t('T21 main consumes the result for this installation attempt',
+      mainJs.includes('installer.observe(child,INSTALL_WAIT_MS)') &&
+      mainJs.includes('installer.outcome(result)') &&
+      mainJs.includes('settings.systemServicesInstallAttempt === attempt'));
+    for (const [code, reason] of [[0,'installed'],[1,'install-failed'],[2,'lea-degraded'],[1223,'user-cancelled']]) {
+      const state = install.outcome({code});
+      t('T21 real exit '+code+' maps to '+reason, state.reason === reason && state.ok === (code === 0));
+    }
+    t('T21 timeout cannot report a completed installation',
+      install.outcome({code:0,timedOut:true}).reason === 'install-timeout');
   }
 
   // ---------- 12) DC-A 发版前兜底深查新发现 ----------

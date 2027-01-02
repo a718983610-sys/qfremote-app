@@ -186,19 +186,11 @@ function esc(s) {
 function todayKey() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
-function atomicWriteJson(file, obj) {
-  const tmp = file + '.tmp-' + process.pid;
-  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1), { mode: 0o600 });
-  fs.renameSync(tmp, file);
-}
-function loadJson(file, fallback) {
-  try { const v = JSON.parse(fs.readFileSync(file, 'utf8')); return v == null ? fallback : v; }
-  catch (e) { return fallback; }
-}
-
-// —— 冻结状态（垫片是唯一写者） ——
-let freezeState = loadJson(FREEZE_FILE, { accounts: {} });
-if (!freezeState.accounts) freezeState = { accounts: {} };
+const {createJsonStore, record} = require('./json-store');
+const freezeStore = createJsonStore(FREEZE_FILE, () => ({accounts:{}}), v => record(v.accounts));
+const appealStore = createJsonStore(APPEALS_FILE, () => ({appeals:[]}), v => Array.isArray(v.appeals) && v.appeals.every(record));
+const resetProgress = require('./reset-progress').createResetProgress(appealStore);
+let freezeState = freezeStore.read();
 function accountState(key) {
   const t = todayKey();
   let st = freezeState.accounts[key];
@@ -207,7 +199,7 @@ function accountState(key) {
 }
 // DS-R28：saveFreeze 返回是否落盘成功（原调用方不接返回值，行为不变）；
 // clear-freeze 端点据此如实回 500，不许内存已清、落盘失败却报成功。
-function saveFreeze() { try { atomicWriteJson(FREEZE_FILE, freezeState); return true; } catch (e) { console.error('freeze 落盘失败：', e.message); return false; } }
+function saveFreeze() { try { freezeStore.save(freezeState); return true; } catch (e) { console.error('freeze 落盘失败：', e.message); return false; } }
 
 // ===== 内网 clear-freeze 专用响应 =====
 function jsonReply(res, status, obj) {
@@ -304,8 +296,8 @@ const WHOAMI_SITEADMIN_FULL = 4294967295;
 let _whoamiWebSocket = null;
 function whoamiLoadWebSocket() {
   if (_whoamiWebSocket) return _whoamiWebSocket;
-  try { _whoamiWebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _whoamiWebSocket = require('ws'); }
+  try { _whoamiWebSocket = require('ws'); }
+  catch (e) { _whoamiWebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _whoamiWebSocket;
 }
 function whoamiSessionIp(cookieHeader) {
@@ -800,13 +792,8 @@ server.on('upgrade', (req, socket, head) => {
 
 /* ================= 申诉 ================= */
 
-function loadAppeals() {
-  const v = loadJson(APPEALS_FILE, { appeals: [] });
-  if (!v || !Array.isArray(v.appeals)) return { appeals: [] };
-  v.appeals = v.appeals.filter((a) => a && typeof a === 'object'); // 历史文件曾混入 null，先过滤防崩
-  return v;
-}
-function saveAppeals(data) { atomicWriteJson(APPEALS_FILE, data); }
+function loadAppeals() { return appealStore.read(); }
+function saveAppeals(data) { appealStore.save(data); }
 function appealKey(username) { return String(username || '').trim().toLowerCase(); }
 function latestAppeal(data, key) {
   let best = null;
@@ -1064,28 +1051,35 @@ function handleResetPost(req, res, p) {
   if (pw.length < 8) return sendHtml(res, 200, resetFormPage(token, '新密码至少为 8 位。'));
   if (pw !== pw2) return sendHtml(res, 200, resetFormPage(token, '两次输入的新密码不一致，请重新输入。'));
   if (!passmod) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
+  let claimed;
+  try { claimed = resetProgress.claim(token); }
+  catch (e) { return sendHtml(res, 409, resetFormPage(token, '该改密请求正在处理或等待核对，请勿重复提交。')); }
+  const releaseClaim = () => { try { resetProgress.finish(claimed, 'not-executed'); } catch (e) {} };
   passmod.hash(pw, (err, salt, hash) => {
-    if (err) return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
+    if (err) { releaseClaim(); return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。')); }
     let spoolFile;
     try {
       fs.mkdirSync(SPOOL_DIR, { recursive: true });
       spoolFile = path.join(SPOOL_DIR, token + '.json');
       fs.writeFileSync(spoolFile, JSON.stringify({ username: a.username, salt, hash }), { mode: 0o600 });
     } catch (e) {
+      releaseClaim();
       return sendHtml(res, 500, resetFormPage(token, '服务器暂时无法处理，请稍后再试或联系站长。'));
     }
     execFile('sudo', ['-n', SETPASS_CMD, token], { timeout: 90000 }, (e2) => {
       if (e2) {
         try { fs.unlinkSync(spoolFile); } catch (e) {}
         console.error('申诉改密执行失败：', e2.message);
-        return sendHtml(res, 500, resetFormPage(token, '修改未成功，请稍后再试；如仍不成功，请联系站长。'));
+        try { resetProgress.finish(claimed, 'execution-unknown'); } catch (e) {}
+        return sendHtml(res, 500, resetFormPage(token, '修改结果未确认，请联系站长核对，勿重复执行。'));
       }
-      a.status = 'done';
-      delete a.token;
-      a.doneAt = Date.now();
-      try { saveAppeals(data); } catch (e) {}
-      const st = freezeState.accounts[a.key];
-      if (st) { st.fails = 0; st.frozen = false; saveFreeze(); }
+      try { resetProgress.finish(claimed, 'done'); }
+      catch (e) { return sendHtml(res, 500, resetFormPage(token, '密码操作已执行，申诉记录尚未保存，请联系站长核对，勿重复执行。')); }
+      const st = freezeState.accounts[claimed.key];
+      if (st) {
+        st.fails = 0; st.frozen = false;
+        if (!saveFreeze()) return sendHtml(res, 500, pageShell('修改密码', '<div class="err">密码已修改，解除冻结尚未确认，请联系站长处理。</div>'));
+      }
       return sendHtml(res, 200, pageShell('修改密码',
         '<div class="ok">密码已修改，冻结已解除。请用新密码登录。</div>'
         + '<a class="btn" href="/">去登录</a>'));

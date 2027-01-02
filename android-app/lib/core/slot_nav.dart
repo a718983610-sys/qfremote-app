@@ -59,6 +59,8 @@ class SlotLoadTracker {
 
   bool isLoaded(AppSlot slot) => _loaded.contains(slot);
 
+  void invalidate(AppSlot slot) => _loaded.remove(slot);
+
   void invalidateAll() => _loaded.clear();
 }
 

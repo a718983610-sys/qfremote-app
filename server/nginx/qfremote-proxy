@@ -6,9 +6,19 @@ map $http_cookie $qf_has_xid   { default 0; "~(^|;\s*)xid=" 1; }
 map $http_cookie $qf_has_sig   { default 0; "~(^|;\s*)xid\.sig=" 1; }
 map $http_cookie $qf_has_qfrem { default 0; "~(^|;\s*)qfrem=" 1; }
 map $http_cookie $qf_dup_xid   { default 0; "~(^|;\s*)xid=[^;]*;.*;\s*xid=" 1; }
-log_format qfcookie '$time_iso8601 "$uri" $status bytes=$bytes_sent has_xid=$qf_has_xid has_sig=$qf_has_sig has_qfrem=$qf_has_qfrem dup_xid=$qf_dup_xid ua="$http_user_agent"';
-# Diagnostic log for Host/Origin/IP chain (2026-11-12, temporary; headers + flags only, NO cookie values).
-log_format qfdiag '$time_iso8601 "$request" $status bytes=$bytes_sent host="$http_host" xff="$http_x_forwarded_for" xrip="$http_x_real_ip" cfip="$http_cf_connecting_ip" up="$upstream_addr" up_status="$upstream_status" referer="$http_referer" has_xid=$qf_has_xid has_sig=$qf_has_sig has_qfrem=$qf_has_qfrem';
+# Stable route categories avoid recording opaque identifiers and query values.
+map $uri $qf_log_route {
+    default other;
+    ~^/api/ api;
+    ~^/license/ license;
+    ~^/support/ support;
+    ~^/home/ home;
+    ~^/forum/ forum;
+    ~^/qf/ console;
+    ~^/dl/ download;
+}
+log_format qfcookie '$time_iso8601 id=$request_id method=$request_method route=$qf_log_route status=$status duration=$request_time';
+log_format qfdiag '$time_iso8601 id=$request_id method=$request_method route=$qf_log_route status=$status duration=$request_time upstream_status=$upstream_status';
 
 # QFRemote 临时通道本机反代：只听回环，cloudflared 快速隧道只对它开口。
 # / 及全部路径 -> MeshCentral 控制台(8443)；/register 与 /api/register -> 注册服务(8444)。
@@ -37,8 +47,8 @@ limit_req_zone $binary_remote_addr zone=bridge_gateway:10m rate=10r/s;
 server {
     listen 127.0.0.1:8080;
     server_name _;
-    access_log /var/log/nginx/qf-ws-cookie.log qfcookie;
-    access_log /var/log/nginx/qf-diag.log qfdiag;
+    # Temporary cookie diagnostics are disabled.
+    access_log /var/log/nginx/qf-access.log qfdiag;
 
     client_max_body_size 512m;
     absolute_redirect off; # P2-010（2026-10-26 巡查）：收口 return 302 一律相对路径，防经隧道生成 http://域名:8080 死链

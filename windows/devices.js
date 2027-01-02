@@ -77,8 +77,8 @@ function normalizeNodes(grouped, meshes) {
         name: String(n.name || n.rname || ''),
         host: String(n.host || ''),
         desc: String(n.desc || ''),
-        online: n.conn === 1,
-        status: n.conn === 1 ? 'online' : (n.conn ? 'connecting' : 'offline'),
+        online: Number.isSafeInteger(n.conn) && n.conn >= 0 && (n.conn & 1) !== 0,
+        status: Number.isSafeInteger(n.conn) && n.conn >= 0 && (n.conn & 1) !== 0 ? 'online' : (Number.isSafeInteger(n.conn) && n.conn > 0 ? 'connecting' : 'offline'),
         power: (typeof n.pwr === 'number') ? n.pwr : null
       };
       devices.push(dev);
@@ -127,7 +127,10 @@ function probeNodes(wsUrl, timeoutMs) {
       try { msg = JSON.parse(ev.data); } catch (e) { return; }
       if (msg && msg.responseid === 'qf-nodes-probe') {
         clearTimeout(timer);
-        finish({ nodes: msg.nodes || {}, meshes: msg.meshes || {} });
+        const valid = msg.result == null || msg.result === 'ok' || msg.result === 'OK';
+        const nodes = msg.nodes;
+        if (!valid || !nodes || typeof nodes !== 'object' || Array.isArray(nodes) || !Object.values(nodes).every(Array.isArray)) { finish(null); return; }
+        finish({ nodes, meshes: msg.meshes || {} });
       }
     };
     ws.onerror = () => { clearTimeout(timer); finish(null); };

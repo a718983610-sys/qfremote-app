@@ -269,6 +269,9 @@ function isHealInProgress(logText, now) {
 // 人话提示（失败才有文案；成功／无需修复返回 null＝不打扰）。
 // W-13：unknown 不再让用户重启电脑背锅；unverified 给 server 端口径文案。
 function healOutcomeMessage(outcome, code) {
+  if (outcome === 'unverified' && ['dns-fail','tcp-fail','tls-fail'].includes(code)) outcome = code;
+  if (outcome === 'no_agent') return '未检测到本机远程服务，请使用正式安装包检查或修复。';
+  if (outcome === 'skipped' && code === 'in-progress') return '已有修复任务正在进行，请稍后刷新。';
   if (outcome === 'denied') return '远程服务配置没修好：刚才的确认框点了否。下次打开软件时还会再问一次，点“是”就能修好。';
   if (outcome === 'service_restart_failed') return '本机远程服务配置改好了，但服务没重启起来，设备可能仍显示离线。重启一次电脑试试；如果还是离线，请联系客服。';
   if (outcome === 'unknown') return '本机远程服务配置没修好，设备可能仍显示离线。下次打开软件时会再试一次；如果还是离线，请联系客服。';
@@ -284,6 +287,17 @@ function healOutcomeMessage(outcome, code) {
   if (outcome === 'tcp-fail') return '连不上服务器：网络不通（8443 端口），请检查本机网络或防火墙后重试。';
   if (outcome === 'tls-fail') return '连不上服务器：安全连接失败，可能是证书或时间不对，请检查本机时间后重试。';
   return null;
+}
+
+function healSucceeded(outcome) {
+  return ['fixed','already_correct','service_started','service_restarted','restarted_stale_config'].includes(outcome);
+}
+function manualHealResult(result) {
+  const outcome = result?.outcome || 'unknown', code = result?.code || null;
+  const ok = healSucceeded(outcome);
+  const message = ok ? (outcome === 'already_correct' ? '本机远程服务运行正常。' : '本机服务修复完成，请刷新查看在线状态。')
+    : healOutcomeMessage(outcome,code) || '暂时无法确认修复结果，请稍后重试。';
+  return {ok,outcome,code,message};
 }
 
 // 自愈助手脚本的运行时路径：打包后 resources/ 下的松散文件优先，
@@ -742,6 +756,8 @@ module.exports = {
   readHealLogText,
   isHealInProgress,
   healOutcomeMessage,
+  healSucceeded,
+  manualHealResult,
   unpackedAppPath,
   resolveHealScriptPath,
   healLogPath,

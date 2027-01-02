@@ -86,6 +86,36 @@ try {
   const aDrift = mutatedDoc((d) => { d.android.minUsable = '2.4.4'; });
   const rADrift = check(aDrift);
   t('回归：android.minUsable 漂移即失败（QF-14）', rADrift.status === 1 && rADrift.stderr.includes('android minUsable'), rADrift.stderr);
+
+  const unsigned = genDoc();
+  const rejected = check(unsigned.docPath, ['--require-signature']);
+  t('R03 unsigned release fails strict publication check', rejected.status===1 && rejected.stderr.includes('无签名'), rejected.stderr);
+  const signing = crypto.generateKeyPairSync('ed25519');
+  const signingFile = path.join(dir,'fixture-signing.pem');
+  fs.writeFileSync(signingFile,signing.privateKey.export({type:'pkcs8',format:'pem'}),{mode:0o600});
+  const signedPath = path.join(dir,'signed.json');
+  const signed = run(['--exe',exe,'--apk',apk,'--version','3.0.0','--min-usable','3.0.0','--sign-key',signingFile,'--out',signedPath]);
+  const signingPublic = signing.publicKey.export({type:'spki',format:'der'}).toString('base64');
+  const verified = check(signedPath,['--require-signature','--verify-key',signingPublic]);
+  t('R03 signed fixture passes with its isolated verification key',signed.status===0 && verified.status===0,verified.stderr);
+
+  for (const [version, minimum, valid] of [
+    ['2.4.10','2.4.9',true], ['2.4.9','2.4.10',false],
+    ['3.0.0','3.0.0',true], ['3.0.0','3.0.1',false], ['3.0.0','invalid',false]
+  ]) {
+    const generated = run(['--exe',exe,'--apk',apk,'--version',version,'--min-usable',minimum,'--out',path.join(dir,'boundary.json')]);
+    t('R04 generation '+version+' / '+minimum, (generated.status===0)===valid,generated.stderr);
+  }
+  for (const platform of ['windows','android']) {
+    const higher = mutatedDoc(d => {
+      if (platform==='windows') d.minUsable='3.0.1';
+      else d.android.minUsable='3.0.1';
+    });
+    for (const flags of [[],['--allow-min-usable']]) {
+      const r = check(higher,flags);
+      t('R04 check refuses higher minimum '+platform+' '+flags.join(','),r.status===1 && r.stderr.includes('不得高于'),r.stderr);
+    }
+  }
 } catch (e) {
   failed++;
   console.log('FAIL- 异常：' + e.message);

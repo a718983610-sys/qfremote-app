@@ -131,7 +131,7 @@ function _modalFocusables(box) {
   return Array.from(box.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex]:not([tabindex="-1"])'))
     .filter(el => el.offsetParent !== null || el === document.activeElement);
 }
-function showModal(title, bodyHtml, buttons) {
+function showModal(title, bodyHtml, buttons, options) {
   const root = $('#modalRoot');
   const id = ++_modalSeq;
   const trigger = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
@@ -140,7 +140,7 @@ function showModal(title, bodyHtml, buttons) {
   mask.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle-${id}" tabindex="-1"><button type="button" class="modal-close" aria-label="关闭对话框">${ic('x')}</button><h3 id="modalTitle-${id}">${esc(title)}</h3><div class="mbody">${bodyHtml}</div><p class="modal-feedback" role="alert" hidden></p><div class="mops"></div></div>`;
   root.appendChild(mask);
   root.dataset.modalId = String(id);
-  const inst = { id, mask, trigger, busy: false };
+  const inst = { id, mask, trigger, busy: false, onClose: options && options.onClose };
   _modalStack.push(inst);
   syncModalIsolation();
   $('.modal-close', mask).onclick = () => { if (!inst.busy) closeModal(id); };
@@ -188,6 +188,7 @@ function closeModal(id) {
   const wasTop = idx === _modalStack.length - 1;
   const inst = _modalStack.splice(idx, 1)[0];
   inst.mask.remove();
+  if (inst.onClose) { const callback = inst.onClose; inst.onClose = null; try { callback(); } catch (e) {} }
   const root = $('#modalRoot');
   if (root) { const top = _modalStack[_modalStack.length - 1]; if (top) root.dataset.modalId = String(top.id); else delete root.dataset.modalId; }
   if (_leavePrompt && _leavePrompt.id === inst.id) _leavePrompt = null;
@@ -222,7 +223,17 @@ async function onceFlight(key, fn) {
 }
 function confirmModal(title, text, okLabel, onOk, onCancel) {
   const gen = S.sessGen;
-  showModal(title, `<p>${esc(text)}</p>`, [{ label: '取消', onClick: () => { if (gen === S.sessGen && onCancel) return onCancel(); } }, { label: okLabel || '确认', primary: true, onClick: () => { if (gen === S.sessGen && onOk) return onOk(); } }]);
+  let confirmed = false, cancelled = false;
+  const cancel = () => { if (!confirmed && !cancelled) { cancelled = true; if (onCancel) return onCancel(); } };
+  return showModal(title, `<p>${esc(text)}</p>`, [
+    {label:'取消', onClick:cancel},
+    {label:okLabel || '确认', primary:true, onClick:async () => {
+      if (gen !== S.sessGen) return;
+      const result = onOk ? await onOk() : undefined;
+      if (result !== false) confirmed = true;
+      return result;
+    }}
+  ], {onClose:cancel});
 }
 
 /* ---------------- 接口层：正式失败提示、超时兜底、失败按白名单重试一次 ---------------- */
@@ -1842,6 +1853,9 @@ window.addEventListener('storage', (e) => {
     if (S.auth === 'in') { S.sessGen++; S.auth = 'out'; S.user = null; clearAccountData(); Cache.clear(); showAuth('login', { notice: '您已退出登录。' }); }
     return;
   }
+  if (e.key === 'qf-console-cache' && e.newValue) {
+    try { const incoming = JSON.parse(e.newValue); if (S.auth === 'in' && incoming && incoming.user === S.user) return; } catch (_) {}
+  }
   if (S.auth === 'in') checkSession(true).then(() => { if (S.auth === 'in' && !BanLock.active()) { renderNavs(); render(); } }).catch(() => {});
 });
 
@@ -2530,6 +2544,19 @@ const STAGE_TEXT = {
   'iframe-load': '正在加载控制台页面…',
 };
 /* UX-28~30 连接阶段步序：文案带「第 n/6 步」，用户能判断卡在哪一步而非只见转圈。 */
+// A01: read-only snapshot for native polling, scoped to the active session.
+// video-ready is a pending web stage. Only setConnected confirms success.
+window.qfSessionSnapshot = function () {
+  const active = Sess.active && QF_PRE.owner === (S.user || '');
+  const frame = active && (Sess.frame || QF_PRE.frame);
+  return Object.freeze({
+    version: 1, generation: Sess.gen, nodeid: active ? Sess.nodeid : '',
+    frameExists: !!frame, frameReady: !!(frame && QF_PRE.ready),
+    winReady: !!(active && Sess.webappReady),
+    sessState: active ? Sess.state : '', stage: active ? Sess.stage : '',
+    deskStatus: '', canvasW: 0, canvasH: 0,
+  });
+};
 const STAGE_ORDER = ['resolving', 'preflight', 'iframe-attach', 'iframe-load', 'webapp-ready', 'peer-connecting', 'video-ready'];
 function setStage(view, stage) {
   Sess.stage = stage; Sess.stageAt = performance.now(); Sess.lastProgressAt = Sess.stageAt;
@@ -3620,6 +3647,7 @@ function askMorphRebuild(view) {
   if (Sess.morphAwaitConfirm) return; // RC08 确认框唯一
   Sess.morphAwaitConfirm = true;
   Sess.pendingVm = 0; Sess.morphRetryAt = 0;
+  const morphGeneration = Sess.gen;
   const kindCn = Sess.kind === 'terminal' ? '终端' : (Sess.kind === 'files' ? '文件管理' : '桌面');
   confirmModal('切换形态需要重建会话', '切换到' + kindCn + '需要重建会话，当前画面将中断，是否继续？', '重建会话', () => {
     Sess.morphAwaitConfirm = false;
@@ -3633,7 +3661,7 @@ function askMorphRebuild(view) {
     armFrameLoad(view, () => onFrameLoad(view, Sess.gen));
     frameNavigate(sessionDeepLinkCurrent());
     startSentinel(view);
-  }, () => { Sess.morphAwaitConfirm = false; morphRestorePrev(view); }); // RC07 取消恢复旧选择
+  }, () => { if (Sess.gen !== morphGeneration) return; Sess.morphAwaitConfirm = false; morphRestorePrev(view); }); // RC07 取消恢复旧选择
 }
 /* X-11：已连接态下待办形态的自动再试一次——哨兵每轮复核，到点（setMorph 第一次
    失败后 1.5 秒，给引擎一点就绪时间）才试一次 go()，只试一次：成功即切过去并
@@ -4068,9 +4096,22 @@ Views.devices = async function (view, param, seq) {
   }
 };
 Views.device = async function (view, name, seq) {
-  if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
+  const entryUser = S.user, entryGeneration = S.sessGen;
+  const statsCurrent = () => entryUser === S.user && entryGeneration === S.sessGen && (seq == null || seq === renderSeq);
+  if (!S.stats) { try { const st = await api('/home/api/stats'); if (!statsCurrent()) return; if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (!statsCurrent()) return; }
   const devs = (S.stats && S.stats.devices) || [];
-  const d = devs.find(x => x.name === name) || { name, os: '', group: '', online: false };
+  const candidates = devs.filter(x => x.name === name || bareNodeId(x.nodeid || x.nodeId || x.id || '') === bareNodeId(name));
+  if (candidates.length > 1) {
+    view.innerHTML = '<h1 class="pt">请选择设备</h1><p>存在同名设备，请按分组和设备标识选择。</p>' + candidates.map((x, i) => '<button class="row" data-device-choice="' + i + '">' + esc(x.name) + ' · ' + esc(x.group || '') + ' · ' + esc(x.nodeid || x.nodeId || x.id || '标识缺失') + '</button>').join('');
+    view.querySelectorAll('[data-device-choice]').forEach(button => {
+      const device = candidates[Number(button.dataset.deviceChoice)];
+      const id = device.nodeid || device.nodeId || device.id;
+      button.disabled = !id;
+      if (id) button.onclick = () => navigate('device', bareNodeId(id));
+    });
+    return;
+  }
+  const d = candidates[0] || { name, os: '', group: '', online: false };
   // X-08：离线时三行远程入口初始即置灰不可点（原来头部说「不可连接」，下面三行照点不误）。
   const dis = d.online ? '' : ' disabled';
   view.innerHTML = `<h1 class="pt">设备详情 · ${esc(d.name)}</h1><p class="psub"><a href="#devices" data-back>← 返回上一页</a></p>
@@ -4477,7 +4518,9 @@ async function loadSentList(root, seq) {
   }).join('');
 }
 Views.files = async function (view, name, seq) {
-  if (!S.stats) { try { const st = await api('/home/api/stats'); if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (seq != null && seq !== renderSeq) return; }
+  const entryUser = S.user, entryGeneration = S.sessGen;
+  const statsCurrent = () => entryUser === S.user && entryGeneration === S.sessGen && (seq == null || seq === renderSeq);
+  if (!S.stats) { try { const st = await api('/home/api/stats'); if (!statsCurrent()) return; if (st.status === 200 && st.json && st.json.ok) S.stats = st.json; } catch (e) {} if (!statsCurrent()) return; }
   const devs = (S.stats && S.stats.devices) || [];
   view.innerHTML = `<h1 class="pt">我的文件</h1><p class="psub">浏览单台设备的文件请进入设备详情或远程桌面；把文件发到同账号的另一台设备，可直接在本页发送与接收。</p>
     <div class="card"><h3>选择设备进入文件管理</h3><div id="fileDevs">${devs.length ? devs.map(devRowHtml).join('') : '<div class="statebox"><b>暂无设备</b><p>设备上线后可进入文件管理。</p></div>'}</div></div>
@@ -5212,6 +5255,7 @@ async function chSendMessage() {
   const input = chEl('chInput'); if (!input) return;
   const text = input.value.trim();
   if (!text) return;
+  chDraftSave(target, input.value);
   if (CH.sending.has(target)) return;
   CH.sending.add(target);
   const gen0 = CH.gen;
@@ -5234,7 +5278,7 @@ async function chSendMessage() {
     CH.lastOutSeq[target] = Math.max(CH.lastOutSeq[target] || 0, Number(r.seq) || 0);
     if (CH.currentWith === target) { chAppendMessageDom(m); chMarkRead(); }
     chRefreshMeta().catch(() => {});
-  } catch (e) { if (gen0 === CH.gen) { chDraftSave(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } }
+  } catch (e) { if (gen0 === CH.gen) { if (CH.currentWith === target) chDraftSave(target, input.value); toast((e.message || '发送失败') + ' 内容已保留在输入框，可直接重发。', 'err'); if (CH.currentWith === target) input.focus(); } }
   finally { if (gen0 === CH.gen) CH.sending.delete(target); }
 }
 async function chRecallMessage(msgId) {
@@ -5613,7 +5657,13 @@ Views.chat = async function (view, param, seq) {
 let forumBoard = null;
 let forumPaintSeq = 0;
 const forumScrollByBoard = {}; // UX-49 各板块列表滚动位置（切板块/进帖返回均恢复）
+function accountDraftKey(kind, id, user) {
+  const legacy = kind === 'forum' ? 'qf-forum-draft' : (kind === 'support' ? 'qf-support-draft' : 'qf-reply-draft:' + id);
+  try { sessionStorage.removeItem(legacy); } catch (e) {}
+  return 'qf-account-draft:' + encodeURIComponent(user || 'guest') + ':' + kind + ':' + encodeURIComponent(id || '');
+}
 Views.forum = async function (view, param, seq) {
+  const forumDraftKey = accountDraftKey('forum', '', S.user);
   const alive = () => (seq == null || seq === renderSeq) && S.route.name === 'forum' && view.isConnected;
   view.innerHTML = `<h1 class="pt">论坛</h1><p class="psub">使用求助、建议与反馈、官方公告。游客可浏览，登录后发帖；公告帖可评论。</p>
     <div class="tabs" id="foTabs"><div class="skel" style="height:34px;width:240px"></div></div>
@@ -5666,24 +5716,34 @@ Views.forum = async function (view, param, seq) {
   paintPosts();
   /* UX-51 发帖草稿：切路由/刷新后恢复，发布成功才清除 */
   try {
-    const fd = JSON.parse(sessionStorage.getItem('qf-forum-draft') || 'null');
+    const fd = JSON.parse(sessionStorage.getItem(forumDraftKey) || 'null');
     if (fd) { if (fd.title) $('#fo-title', view).value = fd.title; if (fd.body) $('#fo-body', view).value = fd.body; }
   } catch (e) {}
-  const foSaveDraft = () => { try { sessionStorage.setItem('qf-forum-draft', JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
+  const foSaveDraft = () => { try { sessionStorage.setItem(forumDraftKey, JSON.stringify({ title: $('#fo-title', view).value, body: $('#fo-body', view).value })); } catch (e) {} };
   $('#fo-title', view).addEventListener('input', foSaveDraft);
   $('#fo-body', view).addEventListener('input', foSaveDraft);
+  let publishing = false;
   $('#fo-pub', view).onclick = async () => {
-    const msg = $('#fo-msg', view);
-    const board = forumBoard;
-    const title = $('#fo-title', view).value.trim(), body = $('#fo-body', view).value.trim();
-    // 发帖前走一次性 SSO 换论坛会话（与现行口径一致）
-    const so = await api('/api/forum/sso-token', { method: 'POST', json: {} });
-    if (so.json && so.json.loginPath) await api(so.json.loginPath);
-    const r = await forumFetch('/api/forum/posts', { method: 'POST', json: { board, title, body } });
-    if (!alive()) return;
-    msg.textContent = (r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。'))) || '发布未成功，请稍后再试。';
-    if (r.json && r.json.ok) { $('#fo-title', view).value = ''; $('#fo-body', view).value = ''; try { sessionStorage.removeItem('qf-forum-draft'); } catch (e) {} paintPosts(); }
-    else if (title || body) msg.textContent += ' 内容已保留，可修改后重新发布。';
+    if (publishing || !alive()) return;
+    const button = $('#fo-pub', view), msg = $('#fo-msg', view);
+    const titleInput = $('#fo-title', view), bodyInput = $('#fo-body', view);
+    const board = forumBoard, author = S.user, generation = S.sessGen;
+    const originalTitle = titleInput.value, originalBody = bodyInput.value;
+    publishing = true; button.disabled = true;
+    try {
+      const so = await api('/api/forum/sso-token', {method:'POST',json:{}});
+      if (!alive() || author !== S.user || generation !== S.sessGen || forumBoard !== board) return;
+      if (so.json && so.json.loginPath) await api(so.json.loginPath);
+      if (!alive() || author !== S.user || generation !== S.sessGen || forumBoard !== board) return;
+      const r = await forumFetch('/api/forum/posts', {method:'POST',json:{board,title:originalTitle.trim(),body:originalBody.trim()}});
+      if (!alive() || author !== S.user || generation !== S.sessGen) return;
+      msg.textContent = r.json && (r.json.msg || (r.json.ok ? '已提交，审核通过后显示。' : '发布未成功，请稍后再试。')) || '发布未成功，请稍后再试。';
+      if (r.json && r.json.ok && board === forumBoard && titleInput.value === originalTitle && bodyInput.value === originalBody) {
+        titleInput.value = ''; bodyInput.value = '';
+        try { sessionStorage.removeItem(forumDraftKey); } catch (e) {}
+        paintPosts();
+      }
+    } finally { publishing = false; if (alive()) button.disabled = false; }
   };
 };
 
@@ -5741,6 +5801,7 @@ function pfAuthor(x) {
 }
 
 Views.post = async function (view, param, seq) {
+  const replyDraftKey = accountDraftKey('reply', String(param || ''), S.user);
   const id = String(param || '');
   view.innerHTML = `<div class="pf-backrow"><button class="btn ghost sm" id="pf-back">← 返回</button></div>
     <div id="pfPost"><div class="card"><div class="skel" style="height:52px"></div></div></div>
@@ -5804,13 +5865,13 @@ Views.post = async function (view, param, seq) {
     const renderEditor = () => {
       const prevTa = $('#pf-text', view); // UX-50 重绘前抢救已输入回复
       let pfDraft = prevTa ? prevTa.value : '';
-      if (!pfDraft) { try { pfDraft = sessionStorage.getItem('qf-reply-draft:' + id) || ''; } catch (e) {} }
+      if (!pfDraft) { try { pfDraft = sessionStorage.getItem(replyDraftKey) || ''; } catch (e) {} }
       box.innerHTML = `<div class="card"><h3>${replyTarget ? '回复 ' + esc(replyTarget.name || '该评论') : '发表回复'}</h3>${replyTarget ? '<p style="margin:0 0 8px"><button class="btn sm grey" id="pf-cancel-target" type="button">取消回复对象</button></p>' : ''}
         <div class="field"><textarea id="pf-text" rows="3" placeholder="请输入回复内容"></textarea><div class="hint">回复内容为 1 至 2000 字，提交后先审后发。</div></div>
         <button class="btn sm" id="pf-send">发表回复</button> <span id="pf-msg" style="font-size:13px"></span></div>`;
       const btn = $('#pf-send', view), ta = $('#pf-text', view), msg = $('#pf-msg', view);
       if (pfDraft) ta.value = pfDraft;
-      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem('qf-reply-draft:' + id, ta.value); else sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} });
+      ta.addEventListener('input', () => { try { if (ta.value) sessionStorage.setItem(replyDraftKey, ta.value); else sessionStorage.removeItem(replyDraftKey); } catch (e) {} });
       const cancelT = $('#pf-cancel-target', view); if (cancelT) cancelT.onclick = () => { replyTarget = null; paintComposer(); };
       let sending = false;
       btn.onclick = async () => {
@@ -5829,7 +5890,7 @@ Views.post = async function (view, param, seq) {
           }
           if (r.status === 0) { fail('网络暂时不可用，请稍后再试。'); return; }
           const j = r.json || {};
-          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; try { sessionStorage.removeItem('qf-reply-draft:' + id); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
+          if (j.ok) { msg.textContent = j.msg || '回复成功。'; msg.style.color = 'var(--ok)'; ta.value = ''; try { sessionStorage.removeItem(replyDraftKey); } catch (e) {} replyTarget = null; reloadPost(); paintComposer(); }
           else fail((j.msg || '提交未成功，请稍后再试。') + ' 内容已保留，可直接重新发表。');
         } finally { sending = false; btn.disabled = false; ta.disabled = false; }
       };
@@ -5884,6 +5945,7 @@ Views.post = async function (view, param, seq) {
 
 /* ================= 智能客服（AI 通道 + 知识库兜底 + 转人工） ================= */
 Views.support = async function (view, _p, _s, opts) {
+  const supportDraftKey = accountDraftKey('support', '', S.user);
   opts = opts || {};
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">智能客服</h1><p class="psub">先由智能客服自动回答；解决不了可转人工。未登录、账号被冻结或封禁时也可使用本页。</p>'}
     <div class="note blue">与智能客服的对话不使用端到端加密，内容仅用于客服处理。涉及账号状态时，客服只查询您本人的状态；办理类事项会先核验账号与密码，只核验、不登录。</div>
@@ -5996,10 +6058,10 @@ Views.support = async function (view, _p, _s, opts) {
   } else { addMsg('cs', '客服会话建立失败，请稍后重新进入本页。', false); }
   const supSendBtn = $('#sup-send', view), supIn = $('#sup-in', view), supHumanBtn = $('#sup-human', view);
   if (supIn) { // UX-53 草稿保留：切路由/刷新回来仍在，发送成功才清除
-    try { const sd = sessionStorage.getItem('qf-support-draft'); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
-    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem('qf-support-draft', supIn.value); else sessionStorage.removeItem('qf-support-draft'); } catch (e) {} });
+    try { const sd = sessionStorage.getItem(supportDraftKey); if (sd && !supIn.value) supIn.value = sd; } catch (e) {}
+    supIn.addEventListener('input', () => { try { if (supIn.value) sessionStorage.setItem(supportDraftKey, supIn.value); else sessionStorage.removeItem(supportDraftKey); } catch (e) {} });
   }
-  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem('qf-support-draft'); } catch (e) {} } else if (!supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
+  if (supSendBtn && supIn) supSendBtn.onclick = async () => { const v = supIn.value.trim(); if (!v) return; supIn.value = ''; const ok = await send(v); if (ok) { try { sessionStorage.removeItem(supportDraftKey); } catch (e) {} } else if (!supIn.value) { supIn.value = v; supIn.focus(); } };   // P2-3 失败回填原文可一键重发
   if (supIn && supSendBtn) supIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') supSendBtn.click(); });
   if (supHumanBtn) supHumanBtn.onclick = () => send('转人工');
 };
@@ -6051,6 +6113,9 @@ function orderPill(o) {
 }
 
 Views.purchase = async function (view, param, _s, opts) {
+  const owner = S.user, generation = S.sessGen, token = {};
+  view._purchaseToken = token;
+  const alive = () => view.isConnected && view._purchaseToken === token && S.user === owner && S.sessGen === generation && (_s == null || _s === 0 || _s === renderSeq);
   opts = opts || {};
   const guest = !!opts.guest || S.auth !== 'in';
   const hasPerm = !guest && S.license && /永久/.test(S.license.planName || '');
@@ -6099,7 +6164,7 @@ Views.purchase = async function (view, param, _s, opts) {
     if (!Number.isFinite(deadlineMs)) return; // B03：无效期限不建计时器
     const tick = () => {
       const el = view.querySelector('[data-cd="' + planId + '"]');
-      if (!el || !el.isConnected || expanded !== planId) { stopTimer(); return false; }
+      if (!alive() || !el || !el.isConnected || expanded !== planId) { stopTimer(); return false; }
       const left = Math.max(0, Math.floor((deadlineMs - Date.now()) / 1000));
       el.textContent = fmtSecText(left);
       if (left <= 0) {
@@ -6120,6 +6185,7 @@ Views.purchase = async function (view, param, _s, opts) {
   }
 
   function renderDrawer(planId) {
+    if (!alive()) return;
     const dr = drawerEl(planId); if (!dr) return;
     const plan = PLANS.find(x => x.id === planId);
     if (guest) {
@@ -6234,7 +6300,9 @@ Views.purchase = async function (view, param, _s, opts) {
         let j = null;
         try {
           const b64 = await readFileBase64(f);
+          if (!alive()) return;
           const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/recognize', { method: 'POST', json: { imageBase64: b64 } });
+          if (!alive()) return;
           j = r && r.json ? r.json : null;
         } catch (e) { j = null; }
         if (my !== ocrSeq) return; // 已重选图/已提交/已超时，旧响应作废
@@ -6280,12 +6348,13 @@ Views.purchase = async function (view, param, _s, opts) {
         const mySeq = (st._methodSeq = (st._methodSeq || 0) + 1);
         dr.querySelectorAll('[data-method]').forEach(t => { t.disabled = true; });
         const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/continue', { method: 'POST', json: { method: m } });
+        if (!alive()) return;
         if (mySeq !== st._methodSeq) return; // 旧响应作废，不覆盖新选择
         if (r.json && r.json.ok && r.json.pay) { st.pay = r.json.pay; st.order = Object.assign({}, st.order, { method: r.json.pay.method, remainingSec: r.json.pay.remainingSec, payDeadline: Date.now() + (Number(r.json.pay.remainingSec) || 0) * 1000 }); renderDrawer(planId); }
         else { dr.querySelectorAll('[data-method]').forEach(t => { t.disabled = false; }); toast(apiErrText(r, '切换支付方式失败，请稍后再试。'), 'err'); }
       };
     });
-    dr.querySelectorAll('[data-act]').forEach(el => {
+    dr.querySelectorAll('[data-act=orders], [data-act=leave], [data-act=paid], [data-act=submit]').forEach(el => {
       el.onclick = async () => {
         const act = el.getAttribute('data-act');
         const out = dr.querySelector('[data-out]');
@@ -6319,7 +6388,9 @@ Views.purchase = async function (view, param, _s, opts) {
           const st = byPlan[planId]; if (st) st._submitting = true;
           try {
             const b64 = await readFileBase64(f);
+            if (!alive()) return;
             const r = await api('/license/api/pay/orders/' + encodeURIComponent(st.order.id) + '/submit', { method: 'POST', json: { orderNo: ono, imageBase64: b64 } });
+            if (!alive()) return;
             el.disabled = false; el.textContent = '提交审核'; if (st) st._submitting = false;
             if (r.json && r.json.ok) { st.order = r.json.order || Object.assign({}, st.order, { status: 'reviewing', statusText: '已提交，状态待确认（请在我的订单核对）' }); stopTimer(); renderDrawer(planId); toast('已提交，正在审核。', 'ok'); }
             else fail(apiErrText(r, '提交失败，请稍后再试。'));
@@ -6342,6 +6413,7 @@ Views.purchase = async function (view, param, _s, opts) {
     renderDrawer(planId); // 加载态（UX-52 flight 先置位，信息分支据此显创建中）
     try {
       const r = await api('/license/api/pay/orders', { method: 'POST', json: { plan: planId, method: 'wechat' } });
+      if (!alive()) return;
       if (r.json && r.json.ok && r.json.order) byPlan[planId] = { order: r.json.order, pay: r.json.pay || null };
       else if (r.status === 401 || r.status === 403) byPlan[planId] = { error: '登录状态已失效，请重新登录后再购买。' };
       else byPlan[planId] = { error: apiErrText(r, '订单创建未成功，请稍后再试。') };
@@ -6366,6 +6438,7 @@ Views.purchase = async function (view, param, _s, opts) {
   if (param && !guest) {
     const myGen = selectionGen; // B02：记录发起时代次
     const r = await api('/license/api/pay/orders/' + encodeURIComponent(param) + '/continue', { method: 'POST', json: {} });
+    if (!alive()) return;
     if (r.json && r.json.ok && r.json.pay) {
       const pay = r.json.pay;
       const planId = pay.plan;
@@ -6571,12 +6644,16 @@ Views.points = async function (view) {
  *   POST /api/lea/v1/keys/{key_id}/revoke、POST /api/lea/v1/keys/revoke-all。
  * 网页／Windows（Electron 载控制台）／安卓（WebView 槽载控制台）三端共用本页；
  * 安卓另在原生「我的」页加同名入口（见 android-app/lib/ui/me_page.dart）。 */
-let _akPendingPlain = '';
+
 Views.apikeys = async function (view) {
+  const owner = S.user, generation = S.sessGen, token = {}, sequence = renderSeq;
+  view._apiKeysToken = token;
+  const alive = () => view.isConnected && view._apiKeysToken === token && owner === S.user && generation === S.sessGen && sequence === renderSeq;
   view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">API 密钥是 Muse 操作本机设备的凭证。密钥必须由你手动生成——生成就是一次显式授权；吊销后密钥立即失效，Muse 再调用会被拒绝。</p>
     <div id="akBody"><div class="card"><div class="skel" style="height:60px"></div></div></div>`;
   const box = $('#akBody', view);
   const r = await api('/api/lea/v1/keys');
+  if (!alive()) return;
   if (r.status === 401 || r.status === 403) { box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return; }
   if (r.status !== 200 || !r.json || !r.json.ok) {
     box.innerHTML = stateBox('API 密钥服务暂时不可用', r.json && r.json.code === 'LEA_UNAVAILABLE' ? 'LEA 服务端模块未加载或密码核验未接入，请稍后再试。' : '请稍后重新加载。', true);
@@ -6588,10 +6665,14 @@ Views.apikeys = async function (view) {
     return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${k.created_at ? fmtDate(k.created_at) : '—'} · ${k.last_used_at ? '最后使用 ' + fmtDate(k.last_used_at) : '未使用过'}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}">撤销</button></span>` : ''}</div>`).join('');
   };
   const keys = Array.isArray(r.json.keys) ? r.json.keys : [];
+  const permItems = [['screen','画面'],['input','键鼠'],['clipboard','剪贴板'],['files','文件'],['audio','音频'],['system','系统层级']];
   box.innerHTML = `
     <div class="card"><h3>权限开关</h3>
-      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">所有用户默认全开，含系统层级；已授权直通不逐次审批，关掉立即停。说明书与此同步。</p>
-      ${[['master','全开'],['screen','画面'],['input','键鼠'],['clipboard','剪贴板'],['files','文件'],['audio','音频'],['system','系统层级']].map(([k,label])=>`<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-perm="${k}" checked></label>`).join('')}
+      <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">关闭总开关会保留分项选择。一键全开会同时开启总开关和所有分项，包含系统层级。</p>
+      ${[['master','权限总开关'], ...permItems].map(([k,label])=>`<label style="display:flex;justify-content:space-between;padding:8px 0"><span>${label}</span><input type="checkbox" data-perm="${k}" disabled></label>`).join('')}
+      <button type="button" class="btn sm" id="ak-perm-all" disabled>一键全开</button>
+      <button type="button" class="btn sm" id="ak-perm-retry" hidden>重新读取</button>
+      <span id="ak-perm-status" role="status">正在读取权限…</span>
     </div>
     <div class="card"><h3>生成 API 密钥</h3>
       <p style="color:var(--sub);font-size:13px;margin:6px 0 10px">点“生成”即手动授权 Muse 使用你的设备。生成须重新输入账号密码作二次确认；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
@@ -6608,17 +6689,53 @@ Views.apikeys = async function (view) {
       <button class="btn red" id="ak-revoke-all">吊销全部密钥</button>
       <div id="ak-all-out" style="margin-top:10px"></div>
     </div>`;
-  // 权限开关绑定：读取服务端设置回填，变更即写入；刷新保留，关闭立即停旧会话。
   const permEls = box.querySelectorAll('[data-perm]');
-  const applyPerm = (st) => { permEls.forEach(el => { const k = el.getAttribute('data-perm'); el.checked = k === 'master' ? !!st.master : !!(st.items && st.items[k]); }); };
-  api('/api/lea/v1/permissions').then(rr => { if (rr.json && rr.json.ok) applyPerm(rr.json.settings); });
-  permEls.forEach(el => { el.onchange = async () => {
-    const k = el.getAttribute('data-perm');
-    const payload = k === 'master' ? { master: el.checked } : { items: { [k]: el.checked } };
-    const rr = await api('/api/lea/v1/permissions', { method: 'POST', json: payload });
-    if (rr.json && rr.json.ok) { applyPerm(rr.json.settings); toast(rr.json.msg || '权限已保存。', 'ok'); }
-    else { el.checked = !el.checked; toast(apiErrText(rr, '权限保存失败。'), 'err'); }
+  const allPerms = $('#ak-perm-all', box), retryPerms = $('#ak-perm-retry', box);
+  const permStatus = $('#ak-perm-status', box);
+  let loading = false, known = false;
+  function enablePermControls(enabled) {
+    allPerms.disabled = !enabled;
+    permEls.forEach(el => { el.disabled = !enabled; el.indeterminate = !enabled; });
+  }
+  function applyPerm(rr) {
+    const st = rr && rr.status === 200 && rr.json && rr.json.ok && rr.json.settings;
+    if (!st || typeof st.master !== 'boolean' || !st.items ||
+        !permItems.every(([key]) => typeof st.items[key] === 'boolean')) return false;
+    permEls.forEach(el => { el.checked = el.dataset.perm === 'master' ? st.master : st.items[el.dataset.perm]; });
+    return true;
+  }
+  async function updatePerms(patch) {
+    if (!alive() || loading || (patch && !known)) return;
+    loading = true;
+    retryPerms.hidden = true;
+    enablePermControls(false);
+    permStatus.textContent = patch ? '正在保存…' : '正在读取权限…';
+    const path = '/api/lea/v1/permissions';
+    let reply;
+    try { reply = await api(path, patch ? {method: 'POST', json: patch} : undefined); }
+    catch (_) { /* A failed POST may have been committed. Read it back once. */ }
+    if (!alive()) return;
+    known = applyPerm(reply);
+    let message = patch ? '权限已保存。' : '';
+    if (patch && !known) {
+      message = '未收到保存确认，已重新读取当前权限。';
+      let actual;
+      try { actual = await api(path); } catch (_) {}
+      if (!alive()) return;
+      known = applyPerm(actual);
+    }
+    permStatus.textContent = known ? message : '暂时无法确认权限，请重新读取。';
+    retryPerms.hidden = known;
+    loading = false;
+    enablePermControls(known);
+  }
+  retryPerms.onclick = () => updatePerms();
+  allPerms.onclick = () => updatePerms({ master:true, items:Object.fromEntries(permItems.map(([key]) => [key,true])) });
+  permEls.forEach(el => { el.onchange = () => {
+    const key = el.dataset.perm;
+    return updatePerms(key === 'master' ? { master:el.checked } : { items:{[key]:el.checked} });
   }; });
+  updatePerms();
   const pwEl = $('#ak-pw', box);
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);
@@ -6633,7 +6750,8 @@ Views.apikeys = async function (view) {
           const pw = pwEl ? pwEl.value : '';
           if (!pw) { toast('撤销密钥须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
           const rr = await api('/api/lea/v1/keys/' + encodeURIComponent(keyId) + '/revoke', { method: 'POST', json: { password: pw } });
-          if (rr.json && rr.json.ok) { toast('密钥已吊销，立即失效。', 'ok'); refreshList(); }
+          if (!alive()) return;
+          if (rr.json && rr.json.ok) { if (newEl) newEl.replaceChildren(); toast('密钥已吊销，立即失效。', 'ok'); refreshList(); }
           else toast(apiErrText(rr, '吊销失败，请稍后再试。'), 'err');
         }));
       };
@@ -6641,22 +6759,23 @@ Views.apikeys = async function (view) {
   };
   const refreshList = async () => {
     const lr = await api('/api/lea/v1/keys');
+    if (!alive()) return;
     if (lr.json && lr.json.ok) {
       const listEl = $('#ak-list', box);
       if (listEl) { listEl.innerHTML = renderList(Array.isArray(lr.json.keys) ? lr.json.keys : []); bindRevoke(listEl); }
     }
   };
   bindRevoke(box);
-  if (_akPendingPlain && newEl && !newEl.innerHTML) { newEl.innerHTML = `<div class="note warn" style="margin:0">上次生成的密钥明文（只显示一次）：</div><input type="text" readonly value="${esc(_akPendingPlain)}" style="width:100%;height:38px;margin-top:8px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px">`; }
   if (genBtn) genBtn.onclick = async () => {
     const pw = pwEl ? pwEl.value : '';
     if (!pw) { toast('请先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
     genBtn.disabled = true; genBtn.textContent = '生成中…';
     const rr = await api('/api/lea/v1/keys', { method: 'POST', json: { password: pw } });
+    if (!alive()) return;
     genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
     if (pwEl) pwEl.value = '';
     if (rr.json && rr.json.ok && rr.json.key) {
-      const plain = rr.json.key; _akPendingPlain = plain;
+      const plain = rr.json.key;
       newEl.innerHTML = `<div class="note warn" style="margin:0">请立即复制保存：关闭后不再明文展示。</div>
         <div style="display:flex;gap:8px;margin-top:8px;align-items:center"><input id="ak-plain" type="text" readonly value="${esc(plain)}" style="flex:1;min-width:0;height:38px;border:1px solid var(--btn-line);border-radius:10px;padding:0 12px;font-size:16px;background:var(--card);color:var(--fg)"><button class="btn sm" id="ak-copy">复制</button></div>`;
       const copyBtn = $('#ak-copy', box);
@@ -6681,14 +6800,16 @@ Views.apikeys = async function (view) {
       const pw = pwEl ? pwEl.value : '';
       if (!pw) { toast('吊销全部须先输入账号密码作二次确认。', 'err'); if (pwEl) pwEl.focus(); return; }
       const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: { password: pw } });
+      if (!alive()) return;
       const allOut = $('#ak-all-out', box);
-      if (rr.json && rr.json.ok) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），Muse 立即失权。', 'ok'); refreshList(); }
+      if (rr.json && rr.json.ok) { if (newEl) newEl.replaceChildren(); toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），Muse 立即失权。', 'ok'); refreshList(); }
       else if (allOut) allOut.innerHTML = `<div class="note err" style="margin:0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
     }));
   };
 };
 
 /* ================= 我的（我的账户） ================= */
+
 Views.profile = async function (view) {
   const gen = S.sessGen;
   const stale = () => gen !== S.sessGen || !view.isConnected;

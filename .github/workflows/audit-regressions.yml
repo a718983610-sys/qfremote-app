@@ -1,0 +1,84 @@
+name: Audit regression checks
+on:
+  pull_request:
+  push:
+    branches: [main, 'codex/**']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+        working-directory: server/webapp/tests
+      - run: npm test
+        working-directory: server/webapp/tests
+      - name: Install isolated service dependencies and exercise offline entry points
+        run: |
+          for service in ext friends loginshim register; do
+            npm ci --prefix server/$service --ignore-scripts --no-fund --no-audit
+          done
+          node server/ext/test-presence.js
+          node server/ext/test-guardcheck.js
+          node server/friends/test-lock-bridge.js
+          node --test server/forum/test-forum-auth.cjs
+      - run: node --test server/ext/tests/*.test.js
+      - run: node --test android-app/test/session_probe_syntax.test.cjs android-app/test/login_bridge_test.mjs
+      - run: python -m unittest discover -s windows/scripts -p 'test_*.py'
+      - run: python -m unittest discover -s ops/tests
+      - run: node server/ext/test-make-release-json.js
+      - name: Windows portable tests including account isolation and login lifecycle
+        run: |
+          # Electron and signed release receipts run in their platform or candidate jobs.
+          for suite in windows/test/*-test.js; do
+            case "$suite" in
+              */autologin-page-test.js|*/watchdog-test.js|*/watchdog-session-test.js|*/background-bar-test.js|*/window-recovery-test.js|*/release-gate-test.js) continue ;;
+            esac
+            echo "Running $suite"
+            QFTEST_OUT="$RUNNER_TEMP/$(basename "$suite").json" timeout 90s node "$suite"
+          done
+          node --test windows/test/auto-launch.test.cjs windows/test/watchdog-recovery-boundary.test.cjs windows/test/background-session.test.cjs windows/test/window-retirement.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs windows/test/lea-auto-bind.test.cjs
+      - run: node --test windows/test/remaining.test.cjs
+      - run: node server/ext/lea/test/test-lea.js
+      - run: node --test server/ext/lea/test/*.test.cjs
+      - run: python windows/syshelper/gen_whitelist.py --check
+      - run: pwsh -NoProfile -File windows/test/lea-install-report.ps1
+      - run: npx playwright install --with-deps chromium
+        working-directory: server/webapp/tests
+      - run: node --test server/webapp/tests/spa-login-browser.cjs server/webapp/tests/windows-panel.test.cjs
+      - run: node --test server/forum/test-login-browser.cjs
+      - run: npm run test:e2e
+        working-directory: server/webapp/tests
+
+  desktop-shell:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check Electron 45 runtime against its published checksum
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive=electron-v45.0.0-linux-x64.zip
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --retry 2 \
+            -o "$archive" "https://github.com/electron/electron/releases/download/v45.0.0/$archive"
+          echo "22f6a10bd3f7fef987ddbb379d3375ce664ad0c98a9a50f80c89f1718a0c3e3a  $archive" | sha256sum -c -
+          unzip -q "$archive" -d electron-fixture
+      - name: Check session controls and crash recovery with isolated fixtures
+        working-directory: windows
+        run: |
+          ulimit -c 0
+          for suite in autologin-page watchdog watchdog-session background-bar window-recovery; do
+            echo "Electron fixture $suite"
+            QFTEST_OUT="$RUNNER_TEMP/$suite.json" timeout 90s xvfb-run -a \
+              "$RUNNER_TEMP/electron-fixture/electron" --disable-gpu \
+              --user-data-dir="$RUNNER_TEMP/isolated-$suite" "test/$suite-test.js"
+          done

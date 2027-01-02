@@ -143,6 +143,8 @@ function createLicenseCore(opts) {
     return err;
   }
   const plainRecord = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const initializedFile = path.join(dir, 'state.initialized');
+  let persisted = false;
   function loadState() {
     let raw;
     try { raw = fs.readFileSync(stateFile, 'utf8'); }
@@ -161,7 +163,7 @@ function createLicenseCore(opts) {
       let prior = [];
       try { prior = fs.readdirSync(dir); }
       catch (probe) { if (probe.code !== 'ENOENT') throw stateUnavailable('directory-read'); }
-      if (prior.some((name) => name.startsWith('state.json.') || ['bans.jsonl', 'mail-queue.jsonl'].includes(name))) {
+      if (prior.some((name) => name === 'state.initialized' || name.startsWith('state.json.') || ['bans.jsonl', 'mail-queue.jsonl'].includes(name))) {
         throw stateUnavailable('prior-state-artifacts');
       }
       return defaultState();
@@ -172,10 +174,13 @@ function createLicenseCore(opts) {
     const mapFields = ['accounts', 'keys', 'keyStrHashes', 'orders', 'grantsByOrder', 'deviceAccounts', 'regLedger', 'bindAbuse'];
     const arrayFields = ['bans', 'deviceReviews', 'transfers', 'shadowEvents', 'audit'];
     if (!plainRecord(saved) || saved.version !== 1 ||
-        !['accounts', 'keys', 'keyStrHashes'].every((field) => Object.hasOwn(saved, field)) ||
+        !['accounts','keys','keyStrHashes','grantsByOrder','bans','regLedger'].every((field) => Object.hasOwn(saved, field)) ||
         !mapFields.every((field) => !Object.hasOwn(saved, field) || plainRecord(saved[field])) ||
         !arrayFields.every((field) => !Object.hasOwn(saved, field) || Array.isArray(saved[field])) ||
         !Object.values(saved.keys).every(plainRecord)) throw stateUnavailable('schema');
+    try { fs.writeFileSync(initializedFile, '1\n', {flag:'wx',mode:0o600}); }
+    catch (e) { if (e.code!=='EEXIST') throw stateUnavailable('marker-write'); }
+    persisted = true;
     return Object.assign(defaultState(), saved);
   }
   let state = loadState();
@@ -188,10 +193,17 @@ function createLicenseCore(opts) {
     try { return Object.assign(dflt, JSON.parse(fs.readFileSync(configFile, 'utf8'))); } catch (e) { return dflt; }
   }
   function save() {
+    if (persisted && !fs.existsSync(stateFile)) {
+      const error = new Error('License state disappeared. Restore before restarting.');
+      error.code = 'LICENSE_STATE_UNAVAILABLE';
+      throw error;
+    }
     fs.mkdirSync(dir, { recursive: true });
     const tmp = stateFile + '.tmp-' + process.pid;
     fs.writeFileSync(tmp, JSON.stringify(state, null, 1), { mode: 0o600 });
     fs.renameSync(tmp, stateFile);
+    persisted = true;
+    fs.writeFileSync(initializedFile, '1\n', { mode: 0o600 });
     writeMirror();
   }
   function appendLine(file, obj) { try { fs.appendFileSync(file, JSON.stringify(obj) + '\n', { mode: 0o600 }); } catch (e) {} }
@@ -2216,6 +2228,29 @@ function createLicenseCore(opts) {
     };
   }
 
+  // 2026-12-25 16:10 quota hot path: the authority publisher asks for the
+  // same account many times in one tick (up to 1000 bindings). Recomputing
+  // activeKeys/slot unions for every row is O(rows * keys). Return the same
+  // authorized slot set once per account so the publisher can memoize it.
+  // This is a read-only derived view; it performs no write and grants no
+  // entitlement by itself.
+  function fastDeviceHashSet(account, now=Date.now()) {
+    const set = new Set();
+    if (typeof account!=='string' || !state.accounts[account] || activeBansFor(account,now).length) return set;
+    for (const h of accountSlotHashes(account,'pc',now)) set.add(h);
+    for (const h of accountSlotHashes(account,'mobile',now)) set.add(h);
+    for (const hash of [...set]) {
+      if (activeDeviceBan(hash,now) || (state.deviceAccounts[hash] && state.deviceAccounts[hash].banned===true)) set.delete(hash);
+    }
+    return set;
+  }
+  function ownsFastDeviceHash(account, hash, now=Date.now()) {
+    if (typeof account!=='string'||typeof hash!=='string'||!/^([0-9a-f]{64})$/.test(hash)) return false;
+    return fastDeviceHashSet(account,now).has(hash);
+  }
+  function ownsFastPcHash(account, hash, now=Date.now()) {
+    return ownsFastDeviceHash(account,hash,now) && accountSlotHashes(account,'pc',now).has(hash);
+  }
   function proveApiDevice(account, deviceId, token, now) {
     const nowMs = Number.isFinite(now) ? now : Date.now();
     const tokenOk = typeof token === 'string' && token.length >= 8 && token.length <= 256 && !/[\u0000\r\n]/.test(token);
@@ -2247,7 +2282,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, ownsFastDeviceHash, ownsFastPcHash, fastDeviceHashSet, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,

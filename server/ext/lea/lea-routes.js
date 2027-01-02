@@ -434,6 +434,34 @@ function createLeaRoutes(core, channel, deps) {
     return outcome;
   }
 
+  // An idempotency key identifies one request on one device. A timeout,
+  // cancellation or lost reply never proves the host did not act. Replay
+  // only completed, still-authorized results. Never create a second job.
+  function repeatResponse(req,res,{key,deviceId,requestId,prev,steps,command,params,fp}) {
+    const batch = !!steps;
+    const recorded = batch ? prev.steps_fp : prev.req_fp;
+    const prior = core.getJob(prev.job_id,{metadataOnly:true});
+    if (!prior || prior.account_id !== key.account_id || prior.api_key_id !== key.key_id ||
+        !bareNodeId(deviceId) || bareNodeId(prior.device_id) !== bareNodeId(deviceId) ||
+        !!prior.batch_id !== batch || (!batch && prior.command !== command) ||
+        (batch && prev.batch_id && prior.batch_id !== prev.batch_id) || !recorded || recorded !== fp) {
+      return fail(res,409,ERR.IDEMPOTENT_MISMATCH,'幂等键与原任务、设备或请求内容不一致，未再次发送。');
+    }
+    // Quota has already been charged for the original request. This
+    // read-only path must not spend another unit to retrieve its result.
+    for (const step of steps || [{command,params}]) {
+      const check=core.admit({key,deviceId,command:step.command,params:step.params,
+        requestId,ip:clientIp(req),quotaReserved:true});
+      if (!check.ok) return fail(res,check.status,check.code,check.msg);
+    }
+    if ((prev.status === 'SUCCEEDED' || prev.status === 'FAILED') && prior.status === prev.status) {
+      return sendJson(res,200,Object.assign({ok:prev.status === 'SUCCEEDED',duplicate:true,request_id:requestId},prev.result || {}));
+    }
+    const pending = prev.status === 'RUNNING' && prior.status === 'RUNNING';
+    return sendJson(res,409,{ok:false,code:pending ? ERR.DUPLICATE : ERR.UNKNOWN,
+      msg:'原操作已受理，未再次发送。请按 job_id 查询原任务。',job_id:prior.job_id,status:prior.status});
+  }
+
   async function handleExecute(req, res) {
     const requestId = requestIdOf(req);
     const auth = bearerAuth(req);
@@ -489,21 +517,7 @@ function createLeaRoutes(core, channel, deps) {
     const reqFp = crypto.createHash('sha256').update(JSON.stringify({ command, params, timeout_ms: timeoutMs })).digest('hex');
     // 幂等：已完成返回缓存结果不重复执行；执行中返回 DUPLICATE_IN_PROGRESS。
     const prev = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.EXEC);
-    if (prev && prev.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的命令正在执行中。');
-    if (prev && (prev.status === 'SUCCEEDED' || prev.status === 'FAILED')) {
-      // 指纹不一致（同键换命令／换 params／换超时）或旧记录无指纹（FIX1 前落盘，
-      // 无法核对）→ 拒绝复用旧结果，不执行、不回旧成功。
-      if (!prev.req_fp || prev.req_fp !== reqFp) {
-        return fail(res, 409, ERR.IDEMPOTENT_MISMATCH, '同一幂等键已绑定另一请求内容，拒绝复用旧结果；请换新幂等键重发。');
-      }
-      return sendJson(res, 200, Object.assign({ ok: prev.status === 'SUCCEEDED', duplicate: true, request_id: requestId }, prev.result || {}));
-    }
-    // FIX1：危险操作 UNKNOWN 不自动重试——上次结果未知时不得凭同键重发；
-    // 须先用 job_id 查询或快照确认，确认后换新幂等键重发。
-    if (prev && prev.status === 'UNKNOWN' && dangerous) {
-      return fail(res, 409, ERR.UNKNOWN, '危险操作上次执行结果未知，禁止自动重试；请先用 job_id 查询或快照确认，确认后换新幂等键重发。');
-    }
-    // 准入七项校验（服务端先拦）
+    if (prev) return repeatResponse(req,res,{key,deviceId,requestId,prev,command,params,fp:reqFp});
     let adm = core.admit({key, deviceId, command, params, requestId, ip:clientIp(req)});
     if (!adm.ok) {
       auditCall(Object.assign({}, baseAudit, { result: 'denied', error_code: adm.code }));
@@ -684,7 +698,10 @@ function createLeaRoutes(core, channel, deps) {
     // 各步 params 须为 JSON 对象（数组／标量不得签出）；timeout_ms 显式
     // 非法（非数字、非整数、<1、>该命令上限）即 400，不得 clamp 后签名。
     for (const st of steps) {
-      if (st && st.params != null && (typeof st.params !== 'object' || Array.isArray(st.params))) {
+      if (typeof st?.command !== 'string' || !Object.hasOwn(core.COMMANDS,st.command)) {
+        return fail(res,400,ERR.VALIDATION,'批量包含未知命令，未发送任何步骤。');
+      }
+      if (st.params != null && (typeof st.params !== 'object' || Array.isArray(st.params))) {
         return fail(res, 400, ERR.VALIDATION, '批量某步 params 须为 JSON 对象。');
       }
       if (st && st.timeout_ms !== undefined) {
@@ -716,22 +733,17 @@ function createLeaRoutes(core, channel, deps) {
     // 也不写入 idemSeen，重复提交重跑全部步骤）。UNKNOWN 不拦重放
     //（H14 推进器已把失联 RUNNING 转 UNKNOWN），继续执行并覆盖记录。
     const prevBatch = core.idemLookup(key.account_id, key.key_id, idemKey, core.IDEM_NS.BATCH);
-    if (prevBatch && prevBatch.status === 'RUNNING') return fail(res, 409, ERR.DUPLICATE, '同一幂等键的批量任务正在执行中。');
-    // FIX1：批量级复用须指纹一致——同键换 steps 不得返回旧批次结果。
-    // 旧记录无 steps_fp（FIX1 前落盘）时无法核对，同样拒绝复用。
-    if (prevBatch && (prevBatch.status === 'SUCCEEDED' || prevBatch.status === 'FAILED')) {
-      if (!prevBatch.steps_fp || prevBatch.steps_fp !== stepsFp) {
-        return fail(res, 409, ERR.IDEMPOTENT_MISMATCH, '同一幂等键已绑定另一批量内容，拒绝复用旧结果；请换新幂等键重发。');
+    if (prevBatch) return repeatResponse(req,res,{key,deviceId,requestId,prev:prevBatch,steps,fp:stepsFp});
+    const batchDangerous = steps.some(st => core.isDangerous(st.command,st.params));
+    for (const [index,step] of steps.entries()) {
+      const check=core.admit({key,deviceId,command:step.command,params:step.params,requestId,ip:clientIp(req)});
+      if (!check.ok) return fail(res,check.status,check.code,check.msg);
+      // A retained step may outlive its batch record. Do not mix its
+      // result or uncertain side effects into a new request.
+      if (core.idemLookup(key.account_id,key.key_id,stepKey(index),core.IDEM_NS.STEP)) {
+        return fail(res,409,ERR.UNKNOWN,'存在先前的批量步骤，未再次发送。请核对原任务。');
       }
-      return sendJson(res, 200, Object.assign({ ok: prevBatch.status === 'SUCCEEDED', duplicate: true, request_id: requestId }, prevBatch.result || {}));
     }
-    // 任一步危险则按 30 天保留（下文 idemRecord 用；提前算出供 UNKNOWN 换 steps 守卫共用）。
-    const batchDangerous = steps.some(st => core.isDangerous(String(st?.command || ''),st?.params));
-    if (prevBatch && prevBatch.status === 'UNKNOWN' && prevBatch.steps_fp && prevBatch.steps_fp !== stepsFp && batchDangerous) {
-      return fail(res, 409, ERR.UNKNOWN, '上批危险步骤执行结果未知，换 steps 后禁止自动重试；请先用 job_id 查询或快照确认，确认后换新幂等键重发。');
-    }
-    // UNKNOWN 重试：只有 steps 指纹一致才复用已成功步的缓存。
-    const reuseSteps = !prevBatch || !prevBatch.steps_fp || prevBatch.steps_fp === stepsFp;
     // H12：批量接口查设备在线（handleExecute 查了，handleBatches 没查）。
     // 离线／通道不可达即拒，不建 job、不记幂等 RUNNING。
     let online = null;
@@ -793,24 +805,6 @@ function createLeaRoutes(core, channel, deps) {
         if (!permission.ok) {
           results.push({ seq: i + 1, command, ok: false, code: permission.code });
           failed = true; break;
-        }
-        // H13：步级幂等——已成功的步不再重跑，复用缓存结果（仅当 steps
-        // 指纹一致；UNKNOWN 重试改了 steps 时不复用，见 reuseSteps）。
-        // FIX1：步级复用另须步指纹一致（步级键已含步指纹前 12 位，此处再以
-        // 全指纹核对兜底；旧记录无 step_fp 时不复用）。
-        const prevStep = core.idemLookup(key.account_id, key.key_id, stepKey(i), core.IDEM_NS.STEP);
-        if (reuseSteps && prevStep && prevStep.status === 'SUCCEEDED' && prevStep.step_fp && prevStep.step_fp === stepFp(steps[i])) {
-          results.push({ seq: i + 1, command, ok: true, result: prevStep.result || null, duplicate: true });
-          core.updateJob(job.job_id, { results, steps_done: i + 1 });
-          continue;
-        }
-        // FIX1：危险步上次结果 UNKNOWN 时禁止自动重发（同键同 steps 重试亦然）——
-        // 须人工确认后换新幂等键重发；LEA 端对 UNKNOWN 键同样拒绝执行（双保险）。
-        if (prevStep && prevStep.status === 'UNKNOWN' && dangerous) {
-          results.push({ seq: i + 1, command, ok: false, code: ERR.UNKNOWN, detail: 'dangerous-unknown-no-auto-retry' });
-          setJobTerminalUnlessCancelled(job.job_id, { status: 'UNKNOWN', error_code: ERR.UNKNOWN, results, steps_done: i + 1 });
-          core.idemRecord(key.account_id, key.key_id, idemKey, { status: 'UNKNOWN', job_id: job.job_id, batch_id: batchId, dangerous: batchDangerous, steps_fp: stepsFp, result: { job_id: job.job_id, batch_id: batchId, status: 'UNKNOWN', results, steps_done: i + 1 } }, core.IDEM_NS.BATCH);
-          return;
         }
         core.idemRecord(key.account_id, key.key_id, stepKey(i), { status: 'RUNNING', job_id: job.job_id, batch_id: batchId, dangerous, step_fp: stepFp(steps[i]) }, core.IDEM_NS.STEP);
         const env = core.buildEnvelope({

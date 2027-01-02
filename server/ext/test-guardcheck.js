@@ -9,10 +9,8 @@ const os = require('os');
 const path = require('path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'qfext-guardcheck-'));
-process.env.QFEXT_NO_LISTEN = '1';
-process.env.QFEXT_DATA_DIR = path.join(tmp, 'data');
-process.env.QFEXT_DB_FILE = path.join(tmp, 'no-such.db');
-process.env.QFEXT_LEDGER_FILE = path.join(tmp, 'no-ledger.json');
+process.on('exit', () => fs.rmSync(tmp, {recursive:true, force:true}));
+require('./tests/isolated-ext.cjs').isolate(tmp);
 
 const S = require('./server');
 const F = require('../friends/server.js');

@@ -67,8 +67,8 @@ const CONFIG_PATH = process.env.QFREG_CONFIG || '/opt/qfremote-register/config.j
 let _WebSocket = null;
 function loadWebSocket() {
   if (_WebSocket) return _WebSocket;
-  try { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
-  catch (e) { _WebSocket = require('ws'); }
+  try { _WebSocket = require('ws'); }
+  catch (e) { _WebSocket = require('/opt/meshcentral/node_modules/ws'); }
   return _WebSocket;
 }
 
@@ -132,14 +132,10 @@ function main() {
   const PAGE = fs.readFileSync(path.join(__dirname, 'register.html'), 'utf8');
   const stateFile = cfg.stateFile, logFile = cfg.logFile, accountsFile = cfg.accountsFile;
 
-  let state = { devices: {}, ipWindows: {} };
-  try { state = JSON.parse(fs.readFileSync(stateFile, 'utf8')); } catch (e) { /* 首次运行 */ }
-  if (!state.devices) state.devices = {};
-  if (!state.ipWindows) state.ipWindows = {};
-  function saveState() {
-    fs.writeFileSync(stateFile + '.tmp', JSON.stringify(state));
-    fs.renameSync(stateFile + '.tmp', stateFile);
-  }
+  const {createJsonStore, record} = require('./json-store');
+  const stateStore = createJsonStore(stateFile, () => ({devices:{},ipWindows:{}}), v => record(v.devices) && record(v.ipWindows));
+  let state = stateStore.read();
+  function saveState() { stateStore.save(state); }
   function log(obj) {
     const line = JSON.stringify(Object.assign({ at: new Date().toISOString() }, obj)) + '\n';
     try { fs.appendFileSync(logFile, line); } catch (e) { /* 日志写不了不拦正事 */ }

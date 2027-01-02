@@ -18,11 +18,12 @@
 const fs = require('fs');
 const path = require('path');
 const SRC = path.join(__dirname, '..');
-const SKIN = path.join(SRC, '..', 'console-skin');
+const SKIN = path.join(SRC, '..', 'server', 'meshcentral', 'public', 'scripts');
 const result = { cases: {}, pass: false };
 const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !!cond }, extra || {}); };
 
 const COPY = '退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？';
+const WEB_COPY = '退出登录仅结束本次会话，本机保存的账号将保留，下次登录需手动输入密码。是否继续？';
 const aboutHtml = fs.readFileSync(path.join(SRC, 'about.html'), 'utf8');
 const aboutPreload = fs.readFileSync(path.join(SRC, 'about-preload.js'), 'utf8');
 const mainJs = fs.readFileSync(path.join(SRC, 'main.js'), 'utf8');
@@ -38,22 +39,27 @@ const handler = handlerAt >= 0 ? mainJs.slice(handlerAt, handlerAt + 1600) : '';
 ok('C1_confirm_copy_exact', handler.includes("message: '" + COPY + "'"));
 ok('C2_confirm_buttons', handler.includes("buttons: ['退出登录', '取消'], defaultId: 1, cancelId: 1"));
 ok('C3_cancel_is_noop', /if \(!r \|\| r\.response !== 0\) return \{ ok: false, cancelled: true \};/.test(handler));
-ok('D1_cascade_first', handler.indexOf('terminateSubSessions()') >= 0 && handler.indexOf('terminateSubSessions()') < handler.indexOf('handleManualLogout()'));
+ok('D1_no_network_barrier', !handler.includes('await terminateSubSessions(') &&
+  handler.includes('if (!await done || signedOut !== accountGeneration)'));
 ok('D2_reuses_manual_logout', handler.includes('handleManualLogout();'));
 ok('D3_console_to_logout', handler.includes("loadURL(CONSOLE_URL + 'logout')"));
 ok('D4_no_parallel_vault_clear', !/credStore\.clear\(\)/.test(handler));
 
 const mlAt = mainJs.indexOf('function handleManualLogout()');
-const ml = mlAt >= 0 ? mainJs.slice(mlAt, mlAt + 700) : '';
+const ml = mlAt >= 0 ? mainJs.slice(mlAt, mainJs.indexOf('\n}', mlAt)) : '';
 ok('E1_manual_flags', ml.includes('settings.auth.manualLogout = true;') && ml.includes('settings.auth.rememberDevice = false;'));
 ok('E2_vault_clear', ml.includes('credStore.clear()'));
 ok('E3_settings_saved', ml.includes('saveSettings();'));
-ok('E4_subsession_cascade_shared', ml.includes('terminateSubSessions()'));
+ok('E4_subsession_cascade_shared', ml.includes('terminateSubSessions(snapshot)') && ml.includes('authSession().cookies.get({})'));
 
-ok('F1_web_copy_exact', customJs.includes("var QF_LOGOUT_TEXT = '" + COPY + "';"));
+ok('F1_web_copy_exact', customJs.includes("var QF_LOGOUT_TEXT = '" + WEB_COPY + "';"));
 ok('F2_web_epoch', customJs.includes("localStorage.setItem('qfLogoutEpoch'"));
 ok('F3_web_cascade_endpoints', customJs.includes('/api/friends/logout') && customJs.includes('/api/forum/logout') && customJs.includes('/admin/api/logout'));
-ok('F4_web_marks_cleared', customJs.includes("localStorage.removeItem('qfCredUser')"));
+// R4-7＋2026-12-13 补改：网页退出保留 qfCredUser/qfCredOn 只回填账号；
+// 旧明文密码副本 qfCredPass 必须清除，并置持久退出标记 qfManualLogout，
+// 登录页据此不自动回填密码/不程序化提交。
+ok('F4_web_user_kept_pass_cleared', !customJs.includes("localStorage.removeItem('qfCredUser')") && customJs.includes("localStorage.removeItem('qfCredPass')") && !customJs.includes("localStorage.removeItem('qfCredOn')"));
+ok('F5_web_manual_logout_marker', customJs.includes("localStorage.setItem('qfManualLogout', '1')"));
 
 result.pass = Object.values(result.cases).every(c => c.pass);
 console.log(JSON.stringify(result, null, 2));
