@@ -12,11 +12,23 @@
     -webkit-user-select:none; user-select:none;
   }
   html[data-theme="dark"] body { background:#22262e; color:#eceff3; border-bottom-color:rgba(255,255,255,.08); }
-  .dot { width:9px; height:9px; border-radius:50%; background:#1db954; flex:none; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#8793a5; flex:none; }
+  .dot[data-state="connected"] { background:#14934c; }
+  .dot[data-state="connecting"] { background:#d97706; }
+  .dot[data-state="failed"], .dot[data-state="lost"] { background:#dc2626; }
   .title { font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
   .mode { font-size:13px; color:#5d6e84; white-space:nowrap; }
   html[data-theme="dark"] .mode { color:rgba(228,232,238,.60); }
   .spacer { flex:1; }
+  .background-status { flex:none; font-size:12px; font-weight:500; white-space:nowrap; }
+  #resume[hidden], .background-status[hidden] { display:none; }
+  body.background #back { color:var(--danger, #c52626); }
+  @media (max-width:580px) {
+    body.background { padding:0 6px; gap:5px; }
+    body.background .mode, body.background .spacer { display:none; }
+    body.background .title { flex:1; }
+    body.background button { padding:0 6px; }
+  }
   button {
     appearance:none; border:1px solid #c9d6ea; background:#ffffff; color:#2470e0;
     border-radius:8px; cursor:pointer; font-family:inherit; font-size:13px;
@@ -29,10 +41,12 @@
 </style>
 </head>
 <body>
-  <span class="dot"></span>
+  <span class="dot" id="dot" data-state="connecting" role="status" aria-label="连接中"></span>
   <span class="title" id="title">远程会话</span>
   <span class="mode" id="mode"></span>
   <span class="spacer"></span>
+  <span id="summary" class="background-status" aria-live="polite" hidden></span>
+  <button id="resume" title="返回当前会话，保留连接" hidden>返回会话</button>
   <button id="back" title="断开当前会话并返回设备列表">断开并返回</button>
 <script>
   const q = new URLSearchParams(location.search);
@@ -46,7 +60,23 @@
       if (!s) return;
       if (s.title) titleEl.textContent = s.title;
       if (typeof s.mode === 'string') modeEl.textContent = s.mode;
+      const st = ['connecting','connected','loaded','lost','failed'].includes(s.state) ? s.state : 'connecting';
+      const dot = document.getElementById('dot');
+      dot.dataset.state = st;
+      dot.setAttribute('aria-label', {connecting:'连接中',connected:'已连接',loaded:'页面已载入',lost:'连接已断开',failed:'连接失败'}[st]);
+      const background = s.background === true && !document.body.classList.contains('detached');
+      document.body.classList.toggle('background', background);
+      const summary = document.getElementById('summary');
+      summary.hidden = !background;
+      summary.textContent = background ? '后台会话 · ' + dot.getAttribute('aria-label') : '';
+      document.getElementById('resume').hidden = !background;
+      if (!document.body.classList.contains('detached')) {
+        const back = document.getElementById('back');
+        back.textContent = background ? '断开会话' : '断开并返回';
+        back.title = background ? '断开后台会话，留在本页' : '断开当前会话并返回设备列表';
+      }
     });
+    document.getElementById('resume').addEventListener('click', () => qfSessionBar.resume());
     qfSessionBar.onTheme((t) => {
       if (t === 'dark') document.documentElement.dataset.theme = 'dark';
       else delete document.documentElement.dataset.theme;

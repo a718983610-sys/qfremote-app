@@ -6,7 +6,8 @@ const https = require('https');
 const http = require('http');
 const svcUrlsMod = require('./svc-urls');
 const viewsMod = require('./views');
-const { createWatchdog } = require('./watchdog');
+const { createWatchdog, SESSION_DETECT_JS } = require('./watchdog');
+const sessionStateMod = require('./session-state');
 const updater = require('./update');
 const agentHeal = require('./agent-heal');
 const sysHelper = require('./sys-helper');
@@ -324,6 +325,7 @@ function scheduleCookieFlush() {
 // A POST can replace the cookie before the SPA renders the new user. Retire
 // the old callbacks at request start, including a new login by the same user.
 function beginConsoleLogin() {
+  if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
   if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
   accountGeneration++;
   lastLoginPostAt = Date.now();
@@ -349,7 +351,8 @@ function observeConsoleAccount(user) {
     gateForced = false;
     devicesLanded = false;
     if (typeof clearAccountPresentation === 'function') clearAccountPresentation();
-    if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
+    if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
+    else if (typeof stopDesktopWindow === 'function') stopDesktopWindow();
   }
   activeConsoleUser = id || activeConsoleUser || '';
   resetAdminStatus();
@@ -420,8 +423,9 @@ function handleManualLogout() {
   devicesLanded = false;
   if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
+  if (typeof stopSessionStatePoll === 'function') stopSessionStatePoll();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
   }
   // r12②：登出只清不读——发 qf-devices-clear（清模型、清计数、藏报错态，
   // 废止在途 load），不再发 qf-devices-reset：reset 会跑 load()，登出时
@@ -893,11 +897,16 @@ function broadcastViewState() {
 let failStreak = 0;
 let watchdog = null;
 
+function sessionInBackground() {
+  return !!sessionCtx && !gateDecision && (browsingExt || activeKey() !== 'session');
+}
+
 function layout() {
   if (!win || !view || !toolbarView) return;
   const { width, height } = win.getContentBounds();
   toolbarView.setBounds({ x: 0, y: 0, width, height: TOOLBAR_HEIGHT });
-  const rect = { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) };
+  const contentY = TOOLBAR_HEIGHT + (sessionInBackground() ? SESSION_BAR_HEIGHT : 0);
+  const rect = { x: 0, y: contentY, width, height: Math.max(0, height - contentY) };
   view.setBounds(rect);
   for (const k of Object.keys(socialViews)) {
     if (socialViews[k]) { try { socialViews[k].setBounds(rect); } catch (e) { /* ignore */ } }
@@ -905,7 +914,7 @@ function layout() {
   // 首页视图：壳内网页模式下让出顶部返回栏的高度，其余时候占满内容区
   if (homeView) {
     const hr = browsingExt
-      ? { x: 0, y: TOOLBAR_HEIGHT + EXT_BAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT - EXT_BAR_HEIGHT) }
+      ? { x: 0, y: contentY + EXT_BAR_HEIGHT, width, height: Math.max(0, height - contentY - EXT_BAR_HEIGHT) }
       : rect;
     try { homeView.setBounds(hr); } catch (e) { /* ignore */ }
   }
@@ -918,7 +927,7 @@ function layout() {
     try { sessionView.setBounds(sr); } catch (e) { /* ignore */ }
   }
   if (extBarView) {
-    try { extBarView.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
+    try { extBarView.setBounds({ x: 0, y: contentY, width, height: EXT_BAR_HEIGHT }); } catch (e) { /* ignore */ }
   }
   if (gateView) { try { gateView.setBounds(rect); } catch (e) { /* ignore */ } }
 }
@@ -935,7 +944,12 @@ function applyViewVisibility() {
   if (homeView) { try { homeView.setVisible(browsingExt || (!showGate && k === 'home')); } catch (e) { /* ignore */ } }
   if (devicesView) { try { devicesView.setVisible(!browsingExt && !showGate && k === 'devices'); } catch (e) { /* ignore */ } }
   if (sessionView) { try { sessionView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
-  if (sessionBarView) { try { sessionBarView.setVisible(!browsingExt && !showGate && k === 'session'); } catch (e) { /* ignore */ } }
+  if (sessionBarView) {
+    const foreground = !browsingExt && !showGate && k === 'session';
+    const visible = !!sessionCtx && (foreground || sessionInBackground());
+    try { sessionBarView.setVisible(visible); } catch (_) {}
+    if (visible) sendSessionBarState();
+  }
   if (extBarView) { try { extBarView.setVisible(browsingExt); } catch (e) { /* ignore */ } }
   if (gateView) { try { gateView.setVisible(showGate); } catch (e) { /* ignore */ } }
 }
@@ -2264,9 +2278,18 @@ function createSessionView() {
     if (!isTargetUrl(url)) event.preventDefault(); // 会话页不许导航去外站/旧入口
   });
   wc.on('did-navigate', (event, url) => viewMgr.noteNavigate('session', url));
-  wc.on('did-finish-load', () => viewMgr.markLoaded('session'));
+  wc.on('did-start-loading', () => { if (sessionCtx) setSessionState('connecting'); });
+  wc.on('render-process-gone', () => { if (sessionCtx) setSessionState('lost'); });
+  wc.on('did-finish-load', () => {
+    if (sessionView !== v || !sessionCtx || wc.getURL() === 'about:blank') return;
+    viewMgr.markLoaded('session');
+    setSessionState(sessionStateMod.stateOnPageEvent({mode:sessionCtx.mode,event:'finish-load',url:wc.getURL()}));
+  });
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
+    if (sessionView !== v || !sessionCtx || (validatedURL && validatedURL !== wc.getURL() &&
+        validatedURL !== sessionCtx.url)) return;
+    setSessionState('failed');
     viewMgr.markUnloaded('session');
     // W-21：会话视图整页失败时载入本地断线友好页（带「立即重试」，
     // 顶栏仍可点返回回设备列表），不再留空白死页。
@@ -2284,9 +2307,75 @@ function createSessionView() {
   return v;
 }
 
+function sendSessionBarState() {
+  if (!sessionBarView || sessionBarView.webContents.isDestroyed() || !sessionCtx) return;
+  sessionBarView.webContents.send('qf-sessionbar-state', {
+    background: sessionInBackground(), barId: sessionCtx.barId,
+    title: sessionCtx.name || '远程会话',
+    mode: sessionCtx.modeLabel || '',
+    state: sessionCtx.state || 'connecting'
+  });
+}
+function setSessionState(state) {
+  if (!sessionCtx || !state) return;
+  if (state === 'connecting' && sessionCtx.state !== 'connecting') {
+    sessionCtx.connectingSince = Date.now();
+    sessionCtx.badStreak = 0;
+  }
+  if (state === 'connected') sessionCtx.badStreak = 0;
+  sessionCtx.state = state;
+  sendSessionBarState();
+}
+// 会话期真值轮询：每 2 秒在会话页跑严格探针（watchdog 同判据＋页面
+// node），经 session-state 判定后才翻 connected/降级/超时 failed。
+// 独立窗口透传同一 sessionCtx.state，自动跟随真值。
+let sessionStateTimer = null;
+function stopSessionStatePoll() {
+  if (sessionStateTimer) { clearInterval(sessionStateTimer); sessionStateTimer = null; }
+}
+function startSessionStatePoll(ctx) {
+  stopSessionStatePoll();
+  let checking = false;
+  const timer = sessionStateTimer = setInterval(async () => {
+    if (timer !== sessionStateTimer || checking) return;
+    if (!ctx || sessionCtx !== ctx || !sessionView || sessionView.webContents.isDestroyed()) {
+      if (sessionCtx !== ctx) stopSessionStatePoll();
+      return;
+    }
+    checking = true;
+    let probe = null;
+    try { probe = await sessionView.webContents.executeJavaScript(SESSION_DETECT_JS, true); } catch (e) { probe = null; }
+    checking = false;
+    if (timer !== sessionStateTimer || sessionCtx !== ctx) return; // 异步期间会话已换/已关，旧拍作废
+    const next = sessionStateMod.nextSessionState({
+      mode: ctx.mode, current: ctx.state,
+      detect: probe && probe.state, pageNodeId: probe && probe.nodeId,
+      expectedNodeId: ctx.nodeId, badStreak: ctx.badStreak || 0,
+      connectingSince: ctx.connectingSince || 0, now: Date.now()
+    });
+    ctx.badStreak = next.badStreak;
+    if (next.state !== ctx.state) setSessionState(next.state);
+  }, 2000);
+  if (sessionStateTimer.unref) sessionStateTimer.unref();
+}
+let sessionBarId = 0;
+function bringSessionForward() {
+  if (!sessionCtx || sessionCtx.accountGeneration !== accountGeneration || !viewMgr.state().loggedIn ||
+      accountLogout || settings.auth?.manualLogout || gateDecision || !sessionView ||
+      sessionView.webContents.isDestroyed() || !win || win.isDestroyed()) return false;
+  if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  viewMgr.switchTo('session');
+  applyViewVisibility();
+  layout();
+  broadcastViewState();
+  if (!win.isVisible()) win.show();
+  win.focus();
+  sessionView.webContents.focus();
+  return true;
+}
 function ensureSessionBarView(title, modeLabel) {
   if (sessionBarView && !sessionBarView.webContents.isDestroyed()) {
-    sessionBarView.webContents.send('qf-sessionbar-state', { title, mode: modeLabel });
+    sendSessionBarState();
     return sessionBarView;
   }
   if (!win || win.isDestroyed()) return null;
@@ -2299,6 +2388,7 @@ function ensureSessionBarView(title, modeLabel) {
     }
   });
   win.contentView.addChildView(sessionBarView);
+  sessionBarView.webContents.on('did-finish-load', () => sendSessionBarState());
   sessionBarView.webContents.loadFile(path.join(__dirname, 'session-bar.html'), {
     query: { t: currentTheme(), title: title || '', mode: modeLabel || '' }
   });
@@ -2311,32 +2401,44 @@ function ensureSessionBarView(title, modeLabel) {
 // 打开，不整页跳、不新开窗口。
 function openSession(nodeId, name, mode) {
   if (!win || win.isDestroyed()) return;
+  if (!viewMgr.state().loggedIn || accountLogout || settings.auth?.manualLogout || gateDecision) return;
+  if (sessionCtx?.nodeId === devicesMod.bareNodeId(nodeId) && sessionCtx.mode === mode &&
+      !['failed','lost'].includes(sessionCtx.state) && !watchdog?.getAttemptInfo().stopped && bringSessionForward()) return;
   const url = devicesMod.sessionUrl(SESSION_BASE_URL, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  if (sessionCtx) closeSession({stay:true});
   if (typeof watchdog !== 'undefined') watchdog?.reset();
-  sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url };
+  sessionCtx = { barId:++sessionBarId, accountGeneration, nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url, modeLabel:devicesMod.MODE_LABELS[mode] || '', state:'connecting', connectingSince:Date.now(),badStreak:0 };
   createSessionView();
+  startSessionStatePoll(sessionCtx);
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
   viewMgr.switchTo('session');
   applyViewVisibility();
   layout();
   broadcastViewState();
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL(url); } catch (e) { /* ignore */ }
+    const opening = sessionCtx;
+    try {
+      Promise.resolve(sessionView.webContents.loadURL(url)).catch(() => {
+        if (sessionCtx === opening && opening.state === 'connecting') setSessionState('failed');
+      });
+    } catch (_) { if (sessionCtx === opening) setSessionState('failed'); }
   }
   if (!win.isVisible()) win.show();
   win.focus();
 }
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
-function closeSession() {
+function closeSession({stay=false}={}) {
+  stopSessionStatePoll();
   if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
-    try { sessionView.webContents.loadURL('about:blank'); } catch (e) { /* ignore */ }
+    try { Promise.resolve(sessionView.webContents.loadURL('about:blank')).catch(() => {}); } catch (e) { /* ignore */ }
   }
   viewMgr.markUnloaded('session');
+  if (stay || !win || win.isDestroyed()) return;
   if (viewMgr.state().loggedIn) showView('devices');
   else showView('console');
 }
@@ -2379,7 +2481,22 @@ ipcMain.on('qf-devices-open', (event, payload) => {
   if (!payload || !payload.nodeId) return;
   openSession(payload.nodeId, payload.name, payload.mode);
 });
-ipcMain.on('qf-sessionbar-back', () => closeSession());
+ipcMain.on('qf-sessionbar-back', (event, action, barId) => {
+  if (!sessionBarView || event.sender !== sessionBarView.webContents || !sessionCtx ||
+      !Number.isSafeInteger(barId) || barId !== sessionCtx.barId) return;
+  const background = sessionInBackground();
+  if (action === 'resume' && background) {
+    bringSessionForward();
+  } else if (action === 'close') {
+    closeSession({stay:background});
+    if (background) {
+      if (activeKey() === 'session') viewMgr.switchTo('devices');
+      applyViewVisibility();
+      layout();
+      broadcastViewState();
+    }
+  }
+});
 
 // 预加载：登录成功后空闲分批创建（步间 1200ms），只建不切，
 // 用户点击时多半已是加载完成的登录态页面。
@@ -2591,10 +2708,7 @@ ipcMain.on('qf-nav', (event, action) => {
     // 主页 = 回设备列表（控制台视图）：在别的视图时只切回、状态在位；
     // 已在控制台时保持原口径，重新加载控制台首页。
     case 'home':
-      // 主页＝回设备列表（2.3.2 收编）：会话中先断开回列表；已登录落
-      // 新版设备页；未登录维持控制台原口径（登录引导面在控制台视图）。
-      if (activeKey() === 'session') closeSession();
-      else if (viewMgr.state().loggedIn) showView('devices');
+      if (viewMgr.state().loggedIn) showView('devices');
       else if (activeKey() !== 'console') showView('console');
       else view.webContents.loadURL(CONSOLE_URL);
       break;
