@@ -571,6 +571,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DeviceListSource _scopedDeviceSource(Services services, String owner) {
     final epoch = _deviceAccount.epoch;
     return DeviceListFetcher(apiClient: services.apiClient,
+      isCurrent: () => mounted && !_logout.busy && epoch == _deviceAccount.epoch,
       cookieProvider: _consoleCookieHeader, expectedOwner: owner,
       onOwnerLost: () {
         if (!mounted || epoch != _deviceAccount.epoch) return;
@@ -981,6 +982,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         apiClient: QfApiClient(
           baseUrl: SvcUrls.instance.extOrigin,
           onUnauthorized: _handleApiUnauthorized,
+          authGeneration: () => _authGen,
         ),
       ),
       onError: (e) => debugPrint('QFSERVICES build failed: $e'),
