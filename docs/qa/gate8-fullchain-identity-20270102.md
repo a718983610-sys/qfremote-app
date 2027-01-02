@@ -104,4 +104,11 @@ mg09 隔离拷贝清单（test-mg09-rework3-strict 等三件）漏基线新增�
 本轮已补三件清单，本地 rework4 29/29。候选包静态门 run 53249501492、
 Windows 集成 run 53249504469 结果同首轮（既有红，非本轮引入）。
 
-第三轮同头运行号在本文件下一次登记提交中补齐；红项不冒充绿。
+第三轮同头运行（头 `675bae9f`，本登记提交仅改本文档、
+包组件与 packageDigest 不变）：
+- 桥回归 run 53250162916：**success**（bridge/browser/android 三 job 全绿）；
+- 候选包静态门 run 53250165817：failure（同首轮 known-residue ledger
+  既有漂移，windows/android 件，非本轮引入）；
+- Windows 集成 run 53250168749：failure（同首轮 windows 套件 3 红，
+  非本轮改动范围）。
+红项不冒充绿；两类既有红的修复不在第八门本轮范围，登记待各自线处理。
