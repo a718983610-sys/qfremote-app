@@ -43,7 +43,7 @@ jobs:
             echo "Running $suite"
             QFTEST_OUT="$RUNNER_TEMP/$(basename "$suite").json" timeout 90s node "$suite"
           done
-          node --test windows/test/auto-launch.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs windows/test/lea-auto-bind.test.cjs
+          node --test windows/test/auto-launch.test.cjs windows/test/watchdog-recovery-boundary.test.cjs windows/test/service-install.test.cjs windows/test/account-lifetime.test.cjs windows/test/spa-login.test.cjs windows/test/lea-binding-lifetime.test.cjs windows/test/lea-auto-bind.test.cjs
       - run: node --test windows/test/remaining.test.cjs
       - run: node server/ext/lea/test/test-lea.js
       - run: node --test server/ext/lea/test/*.test.cjs

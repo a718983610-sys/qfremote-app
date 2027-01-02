@@ -418,6 +418,7 @@ function handleManualLogout() {
   }
   // 收编视图复位（2.3.2）：会话真正断开卸载、设备页清掉上个账号的清单
   devicesLanded = false;
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
     try { sessionView.webContents.loadURL('about:blank'); viewMgr.markUnloaded('session'); } catch (e) { /* ignore */ }
@@ -1422,8 +1423,17 @@ function createWindow() {
 function startWatchdog() {
   if (PREVIEW || watchdog) return;
   // W-17：看护盯「当前活动视图」（控制台/会话），会话视图断线同样自动重连。
-  watchdog = createWatchdog(() => activeWc(), {
-    enabled: () => !!activeWc() && !offlineActive && (activeKey() === 'session' || activeKey() === 'console'),
+  // Restore only the desktop the signed-in user explicitly opened. The
+  // account console, social tabs and other device views are never click targets.
+  watchdog = createWatchdog(() => sessionView?.webContents, {
+    target: () => sessionCtx,
+    enabled: () => !!sessionCtx?.nodeId && sessionCtx.mode === 'desktop' &&
+      viewMgr.state().loggedIn && !accountLogout && !settings.auth?.manualLogout &&
+      !gateDecision && (!forceWin || forceWin.isDestroyed()) && (!lockWin || lockWin.isDestroyed()) &&
+      !!win && !win.isDestroyed(),
+    maxAttempts: 5, persistentNetwork:true,
+    pollMs:600, healthyPollMs:1500, confirmScans:2,
+    backoffStartMs:1000, backoffMaxMs:15000,
     onStatus: (state) => {
       if (toolbarView) toolbarView.webContents.send('qf-conn-status', state);
     },
@@ -2304,6 +2314,7 @@ function openSession(nodeId, name, mode) {
   const url = devicesMod.sessionUrl(SESSION_BASE_URL, nodeId, mode);
   if (!url) return;
   if (browsingExt) { browsingExt = false; extReturnGate = false; extReturnRecheck = false; }
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = { nodeId: devicesMod.bareNodeId(nodeId), name: String(name || ''), mode, url };
   createSessionView();
   ensureSessionBarView(sessionCtx.name || '远程会话', devicesMod.MODE_LABELS[mode] || '');
@@ -2320,6 +2331,7 @@ function openSession(nodeId, name, mode) {
 
 // 断开会话并返回：卸载会话页（relay 随页关闭真正断开），回设备页。
 function closeSession() {
+  if (typeof watchdog !== 'undefined') watchdog?.reset();
   sessionCtx = null;
   if (sessionView && !sessionView.webContents.isDestroyed()) {
     try { sessionView.webContents.loadURL('about:blank'); } catch (e) { /* ignore */ }

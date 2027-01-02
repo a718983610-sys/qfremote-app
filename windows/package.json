@@ -27,6 +27,7 @@
       "views.js",
       "update.js",
       "watchdog.js",
+      "reconnect-policy.js",
       "lock.js",
       "creds.js",
       "autologin.js",

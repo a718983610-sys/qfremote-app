@@ -1,166 +1,250 @@
 'use strict';
-/*
- * QFRemote 连接看护（watchdog）——「断线不顾一切自动重连」的实现
- * ================================================================
- * 背景：MeshCentral 控制台里，远程桌面会话断开后，页面只显示一行
- * 「已断线」状态和一个「连接」按钮，原版要用户手动点。远程场景下
- * 人往往不在电脑旁，所以由应用外壳盯着这个状态、自动把按钮点掉。
- *
- * 判定逻辑（宁可慢一拍确认，也绝不在正常使用中乱触发）：
- *   1. 登录页豁免：页面上只要有可见的密码输入框，一律判定 'login'，
- *      看护不介入（会话还没建立，谈不上重连，也避免误点登录相关按钮）。
- *   2. 双标记同现才算断开：必须同时找到
- *        a) 文本恰好等于「已断线 / 已断开 / 未连接 / Disconnected」的可见叶子元素；
- *        b) 文本恰好等于「连接 / 重新连接 / Connect / Reconnect」的可见按钮。
- *      只有一个标记时判定 'partial'，不采取任何动作。
- *   3. 两次确认：连续两次轮询都判定 'disconnected' 才真正去点按钮，
- *      避开页面切换瞬间的残影。
- *   4. 点击前用同一套严格条件在页面里重新找一遍按钮，找不到就不点。
- *
- * 重试策略（不设次数上限、永不放弃、但不疯狂刷屏）：
- *   - 轮询间隔 pollMs（默认 4 秒）；
- *   - 每次点击后进入冷却，冷却时长从 backoffStartMs（默认 5 秒）起
- *     每次翻倍，封顶 backoffMaxMs（默认 30 秒）：5s -> 10s -> 20s -> 30s -> 30s ...
- *   - 一旦检测恢复正常（'ok'），退避与确认计数全部清零；
- *   - 全程不弹任何对话框，状态只通过 onStatus 回调交给工具栏显示一行小字。
- *
- * 与整页加载失败的关系：整页都加载不出来时走 main.js 的断线友好页
- * （did-fail-load），不归本模块管；本模块只处理「页面在、会话断」。
- */
+const reconnectPolicy = require('./reconnect-policy');
 
-// 页面内状态检测脚本：返回 'login' | 'disconnected' | 'partial' | 'ok'
-const DETECT_JS = `(function () {
-  function visible(el) {
-    if (!el) return false;
-    var r = el.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return false;
-    var s = window.getComputedStyle(el);
+// Runs in the console page. Use the same checks for observation and dispatch.
+// A scoped request carries only a device ID and an origin, never login cookies,
+// a reconnect ticket or a URL that may include credentials.
+function pageProbe(click, target, expected) {
+  const visible = el => {
+    if (!el || el.hidden) return false;
+    const r = el.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return false;
+    const s = window.getComputedStyle(el);
     return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+  };
+  const text = el => String(el?.textContent || el?.value || '').trim();
+  const bare = id => String(id || '').replace(/^node\/\//, '');
+  const isConnect = el => /^(?:连接|重新连接|重连|Connect|Reconnect)$/i.test(text(el));
+  const controls = 'button, a, input[type="button"], input[type="submit"]';
+  const d = window.desktop, cn = window.currentNode, status = document.querySelector('#deskstatus');
+  let intent = null;
+  const documentId = window.performance?.timeOrigin;
+  const result = state => {
+    if (click) return false;
+    if (!target) return state;
+    return {state, documentId, revision:intent?.revision};
+  };
+  for (const pw of document.querySelectorAll('input[type="password"]')) {
+    if (pw.type === 'password' && visible(pw)) return result('login');
   }
-  var pw = document.querySelector('input[type="password"]');
-  if (pw && visible(pw)) return 'login';
-  var STATUS = ['已断线', '已断开', '未连接', 'Disconnected', 'Not connected'];
-  var BTNS = ['连接', '重新连接', 'Connect', 'Reconnect'];
-  var statusHit = false, btnHit = false;
-  var texts = document.querySelectorAll('div, span, td, li, label, p');
-  for (var i = 0; i < texts.length; i++) {
-    var el = texts[i];
-    if (el.children.length !== 0) continue;
-    var t = (el.textContent || '').trim();
-    if (STATUS.indexOf(t) >= 0 && visible(el)) { statusHit = true; break; }
+  if (target) {
+    const id = target.nodeId;
+    const here = new URL(window.location.href);
+    const nodes = here.searchParams.getAll('node');
+    const modes = here.searchParams.getAll('viewmode');
+    if (!id || here.origin !== target.origin || !visible(status) ||
+        (nodes.length && (nodes.length !== 1 || bare(nodes[0]) !== id)) ||
+        (modes.length && (modes.length !== 1 || modes[0] !== '11')) ||
+        (cn?._id && bare(cn._id) !== id) || (d?.nodeid && bare(d.nodeid) !== id) ||
+        (!cn?._id && !(nodes.length === 1 && modes.length === 1))) return result('unknown');
+    intent = window.__qfDesktopReconnectIntent;
+    if (!intent) {
+      if (click) return false;
+      intent = window.__qfDesktopReconnectIntent = {revision:0, paused:false, restarted:false};
+      document.addEventListener('click', event => {
+        if (!event.isTrusted) return;
+        const el = event.target?.closest?.(controls);
+        if (!el || !visible(el)) return;
+        const disconnect = /^(?:断开|断开连接|停止重连|Disconnect|Stop reconnecting)$/i.test(text(el));
+        if (!disconnect && !isConnect(el)) return;
+        intent.paused = disconnect;
+        intent.restarted = !disconnect;
+        intent.revision++;
+      }, true);
+    }
+    if (click && (!expected || expected.documentId !== documentId ||
+        expected.revision !== intent.revision)) return false;
+    if (intent.paused) return result('manual-stop');
+    if (intent.restarted) {
+      if (!click) intent.restarted = false;
+      return result('manual-start');
+    }
   }
-  var btns = document.querySelectorAll('button, a, input[type="button"], input[type="submit"]');
-  for (var j = 0; j < btns.length; j++) {
-    var b = btns[j];
-    var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { btnHit = true; break; }
+  if (visible(status) && /^(?:Connected\b|已连接)/i.test(text(status)) &&
+      cn?._id && bare(d?.nodeid) === bare(cn._id) && d.State === 3 && d.m?.State === 3) return result('ok');
+  const disconnected = el => /^(?:已断线|已断开|未连接|Disconnected|Not connected)$/i.test(text(el)) && visible(el);
+  // Only a positive desktop status authorizes a scoped reconnect. Unscoped
+  // diagnostics can still classify pre-3.0 fixture pages lacking #deskstatus.
+  let statusHit = status && disconnected(status);
+  if (!status && !target) {
+    statusHit = Array.from(document.querySelectorAll('div, span, td, li, label, p'))
+      .some(el => !el.children.length && disconnected(el));
   }
-  if (statusHit && btnHit) return 'disconnected';
-  if (statusHit || btnHit) return 'partial';
-  return 'ok';
-})()`;
+  if (target && !statusHit) return result('unknown');
+  let candidate = null;
+  for (const el of document.querySelectorAll(controls)) {
+    if (!isConnect(el) || !visible(el)) continue;
+    if (candidate || el.disabled || el.getAttribute?.('aria-disabled') === 'true') return result('partial');
+    candidate = el;
+  }
+  if (!candidate || !statusHit) return result(candidate || statusHit ? 'partial' : 'unknown');
+  if (!click) return result('disconnected');
+  candidate.click();
+  return true;
+}
 
-// 页面内点击脚本：用与检测完全相同的严格条件重新定位按钮再点，点到返回 true
-const CLICK_JS = `(function () {
-  function visible(el) {
-    if (!el) return false;
-    var r = el.getBoundingClientRect();
-    if (!r || r.width === 0 || r.height === 0) return false;
-    var s = window.getComputedStyle(el);
-    return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
-  }
-  var BTNS = ['连接', '重新连接', 'Connect', 'Reconnect'];
-  var btns = document.querySelectorAll('button, a, input[type="button"], input[type="submit"]');
-  for (var j = 0; j < btns.length; j++) {
-    var b = btns[j];
-    var bt = ((b.textContent || b.value || '') + '').trim();
-    if (BTNS.indexOf(bt) >= 0 && visible(b)) { b.click(); return true; }
-  }
-  return false;
-})()`;
+function probeScript(click, scope, expected) {
+  const target = scope ? {nodeId:scope.nodeId, origin:new URL(scope.url).origin} : null;
+  const sample = expected && {documentId:expected.documentId, revision:expected.revision};
+  return '(' + pageProbe.toString() + ')(' + click + ',' + JSON.stringify(target) + ',' + JSON.stringify(sample || null) + ')';
+}
+const DETECT_JS = probeScript(false);
+const CLICK_JS = probeScript(true);
 
 function createWatchdog(getWebContents, options) {
   const opts = Object.assign({
-    pollMs: 4000,
-    confirmScans: 2,
-    backoffStartMs: 5000,
-    backoffMaxMs: 30000,
-    enabled: () => true,
-    onStatus: () => {},
-    log: () => {}
+    pollMs:4000, confirmScans:2, backoffStartMs:5000, backoffMaxMs:30000,
+    maxAttempts:reconnectPolicy.DEFAULT_MAX_ATTEMPTS, persistentNetwork:false,
+    enabled:()=>true, onAttempt:()=>{}, onStatus:()=>{}, log:()=>{}
   }, options || {});
-
-  let stopped = false;
-  let timer = null;
-  let confirmCount = 0;
-  let backoffMs = opts.backoffStartMs;
-  let nextAttemptAt = 0;
-  let reconnecting = false;
-
+  let stopped = false, timer = null, generation = 0, lastView = null;
+  let confirmCount = 0, attemptCount = 0, nextAttemptAt = 0;
+  let reconnecting = false, episodeStopped = false, userCancelled = false, receiptEligible = false;
+  const persistent = opts.persistentNetwork && typeof opts.target === 'function';
+  const limit = persistent ? 0 : opts.maxAttempts;
+  function identity(wc) {
+    return {id:wc.id, url:wc.getURL?.(), scope:opts.target?.()};
+  }
+  function sameView(a,b) {
+    return a && b && a.id === b.id && a.url === b.url && a.scope === b.scope;
+  }
+  function ready(wc) {
+    return wc && !wc.isDestroyed() && !wc.isLoadingMainFrame?.() && opts.enabled();
+  }
+  function current(wc, owner, gen) {
+    if (stopped || gen !== generation) return false;
+    const active = getWebContents();
+    return ready(wc) && ready(active) && sameView(owner,identity(active)) && sameView(owner,identity(wc));
+  }
   function schedule(ms) {
     if (stopped) return;
     clearTimeout(timer);
-    timer = setTimeout(tick, ms);
+    timer = setTimeout(tick,ms);
   }
-
-  function setReconnecting(v) {
-    if (reconnecting === v) return;
-    reconnecting = v;
-    try { opts.onStatus(v ? 'reconnecting' : 'ok'); } catch (e) { /* ignore */ }
+  function status(state, info) {
+    try { opts.onStatus(state,info); } catch (_) {}
   }
-
-  async function tick() {
-    if (stopped) return;
-    let wc = null;
-    try { wc = getWebContents(); } catch (e) { wc = null; }
-    if (!wc || wc.isDestroyed() || !opts.enabled()) { schedule(opts.pollMs); return; }
-
-    let state = 'unknown';
-    try {
-      state = await wc.executeJavaScript(DETECT_JS, true);
-    } catch (e) {
-      state = 'unknown'; // 页面正在跳转/重载：这一拍跳过，下一拍再看
-    }
-    if (stopped) return;
-    opts.log('detect=' + state);
-
-    if (state === 'disconnected') {
-      confirmCount++;
-      const now = Date.now();
-      if (confirmCount >= opts.confirmScans && now >= nextAttemptAt) {
-        setReconnecting(true);
-        let clicked = false;
-        try { clicked = await wc.executeJavaScript(CLICK_JS, true); } catch (e) { clicked = false; }
-        opts.log('reconnect click -> ' + clicked);
-        if (clicked && typeof opts.onReconnect === 'function') {
-          try { opts.onReconnect(); } catch (e) { /* ignore */ }
-        }
-        nextAttemptAt = Date.now() + backoffMs;
-        backoffMs = Math.min(backoffMs * 2, opts.backoffMaxMs);
-        confirmCount = 0;
+  function clearEpisode() {
+    confirmCount = attemptCount = nextAttemptAt = 0;
+    reconnecting = episodeStopped = userCancelled = receiptEligible = false;
+  }
+  function reset() {
+    generation++;
+    lastView = null;
+    clearEpisode();
+    if (timer !== null) schedule(0);
+  }
+  function cancel() {
+    generation++;
+    userCancelled = episodeStopped = true;
+    confirmCount = 0;
+    reconnecting = receiptEligible = false;
+    status('reconnect-cancelled');
+    if (timer !== null) schedule(opts.pollMs);
+  }
+  function stopEpisode(reason) {
+    episodeStopped = true;
+    confirmCount = 0;
+    reconnecting = receiptEligible = false;
+    try { opts.onStatus('reconnect-stopped', reason ? {reason} : undefined); } catch (_) {}
+  }
+  async function scan(gen) {
+    const wc = getWebContents();
+    if (!ready(wc)) { confirmCount = 0; return; }
+    const owner = identity(wc);
+    if (opts.target && !owner.scope?.nodeId) { confirmCount = 0; return; }
+    if (!sameView(lastView,owner)) {
+      // A navigation in the same tab must not reset the retry budget.
+      if (!lastView || lastView.id !== owner.id || lastView.scope !== owner.scope) {
+        if (!userCancelled) clearEpisode();
       }
-      schedule(opts.pollMs);
+      confirmCount = 0;
+      receiptEligible = false;
+      lastView = owner;
+    }
+    const sample = await wc.executeJavaScript(owner.scope ? probeScript(false,owner.scope) : DETECT_JS, true);
+    if (gen !== generation) return;
+    if (!current(wc,owner,gen)) { confirmCount = 0; return; }
+    const state = owner.scope ? sample?.state : sample;
+    opts.log('detect=' + state);
+    if (state === 'manual-stop') {
+      if (!userCancelled) cancel();
       return;
     }
-
+    if (state === 'manual-start') { clearEpisode(); status('connecting'); return; }
+    if (userCancelled) return;
     if (state === 'ok') {
-      // 恢复正常：退避清零，工具栏状态行消失
-      confirmCount = 0;
-      backoffMs = opts.backoffStartMs;
-      nextAttemptAt = 0;
-      setReconnecting(false);
-    } else {
-      // login / partial / unknown：不动作，只把断开确认计数清掉，避免跨状态攒确认数
-      confirmCount = 0;
+      const recovered = receiptEligible && !episodeStopped && reconnecting;
+      clearEpisode();
+      if (recovered) { status('ok'); opts.onRecovered?.(); }
+      return opts.healthyPollMs;
     }
-    schedule(opts.pollMs);
+    if (state !== 'disconnected' || episodeStopped) {
+      confirmCount = 0;
+      if (state === 'login' && !episodeStopped && (reconnecting || attemptCount > 0)) stopEpisode();
+      return;
+    }
+    confirmCount++;
+    if (confirmCount < opts.confirmScans || Date.now() < nextAttemptAt) return;
+    const decision = reconnectPolicy.decide(attemptCount,'network',{
+      maxAttempts:persistent ? Infinity : opts.maxAttempts,
+      minIntervalMs:opts.backoffStartMs,backoffMaxMs:opts.backoffMaxMs
+    });
+    if (!decision.retry) {
+      episodeStopped = true;
+      reconnecting = receiptEligible = false;
+      status('reconnect-failed');
+      return;
+    }
+    if (!reconnecting) { reconnecting = true; status('reconnecting'); }
+    if (opts.onBeforeReconnect) {
+      let verdict;
+      try { verdict = await opts.onBeforeReconnect({attempt:attemptCount+1,maxAttempts:limit}); }
+      catch (_) {
+        // Scoped callbacks handle network recovery explicitly. An unexpected
+        // exception must not turn into an action on a different account.
+        if (owner.scope) return;
+      }
+      if (gen !== generation) return;
+      if (!current(wc,owner,gen) || episodeStopped) { confirmCount = 0; return; }
+      if (verdict?.stop) { stopEpisode(verdict.code || verdict.reason || 'credential'); return; }
+    }
+    if (!current(wc,owner,gen) || episodeStopped) { confirmCount = 0; return; }
+    // Count at dispatch. Navigation can invalidate its receipt but cannot
+    // reset the budget. A stale click never generates a recovery message.
+    attemptCount++;
+    nextAttemptAt = Date.now() + decision.delayMs;
+    confirmCount = 0;
+    receiptEligible = false;
+    const clicked = await wc.executeJavaScript(owner.scope ? probeScript(true,owner.scope,sample) : CLICK_JS,true);
+    if (!current(wc,owner,gen) || episodeStopped) return;
+    opts.log('reconnect click -> ' + clicked);
+    receiptEligible = clicked === true;
+    if (receiptEligible) opts.onReconnect?.();
+    opts.onAttempt({attempt:attemptCount,maxAttempts:limit,reconnecting});
+    nextAttemptAt = Date.now() + decision.delayMs;
   }
-
+  async function tick() {
+    if (stopped) return;
+    const gen = generation;
+    let delay;
+    try { delay = await scan(gen); }
+    catch (_) { if (generation === gen) confirmCount = 0; }
+    finally { if (generation === gen) schedule(delay || opts.pollMs); }
+  }
   return {
-    start() { if (!stopped && !timer) schedule(800); },
-    stop() { stopped = true; clearTimeout(timer); timer = null; },
-    isReconnecting() { return reconnecting; }
+    start() { if (!stopped && timer === null) schedule(opts.target ? Math.min(800,opts.pollMs) : 800); },
+    stop() { stopped = true; generation++; clearTimeout(timer); timer = null; },
+    isReconnecting() { return reconnecting; },
+    cancel, reset,
+    getAttemptInfo() { return {attempt:attemptCount,maxAttempts:limit,stopped:episodeStopped,cancelled:userCancelled}; }
   };
 }
 
-module.exports = { createWatchdog, DETECT_JS, CLICK_JS };
+const SESSION_DETECT_JS = `(function () {
+  var state = ${DETECT_JS};
+  var cn = window.currentNode, d = window.desktop;
+  return { state: state, nodeId: (cn && cn._id) || (d && d.nodeid) || '' };
+})()`;
+
+module.exports = { createWatchdog, DETECT_JS, CLICK_JS, SESSION_DETECT_JS };
