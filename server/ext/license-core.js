@@ -2236,6 +2236,9 @@ function createLicenseCore(opts) {
     if (typeof account!=='string'||typeof hash!=='string'||!/^([0-9a-f]{64})$/.test(hash)) return false;
     return fastDeviceHashSet(account,now).has(hash);
   }
+  function ownsFastPcHash(account, hash, now=Date.now()) {
+    return ownsFastDeviceHash(account,hash,now) && accountSlotHashes(account,'pc',now).has(hash);
+  }
   function proveApiDevice(account, deviceId, token, now) {
     const nowMs = Number.isFinite(now) ? now : Date.now();
     const tokenOk = typeof token === 'string' && token.length >= 8 && token.length <= 256 && !/[\u0000\r\n]/.test(token);
@@ -2267,7 +2270,7 @@ function createLicenseCore(opts) {
   return {
     PLANS, readConfig, save, ensureAccount, accountKeys, activeKeys, effectiveExpiry,
     activeBansFor, activeDeviceBan, applyBan, liftBan, expireBans, syncAccountLinkage,
-    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, ownsFastDeviceHash, fastDeviceHashSet, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
+    issueKey, issueWelfareKey, lookupWelfareKey, generateUnboundKey, listGeneratedKeys, voidGeneratedKey, reclaimAccountKeys, lazyExpireKeys, expireDeadPausedKeys, evaluate, reportDevice, reserveDeviceSlot, bindKey, proveApiDevice, ownsFastDeviceHash, ownsFastPcHash, fastDeviceHashSet, registerCheck, registerSuccess, registrationLedgerIP, purgeRegistrationLedger,
     createOrder, simPayCallback, buildStatusView, audit, maskKey, state: () => state,
     grantPurchase, grantPro, grantProDays, lookupProGrant, grantPermanentPro, revokePermanentPro, grantNormalDays, revokeDaysGrant, paidStandardState, proPurchaseGate, proState, initiateTransfer, confirmTransfer, rejectTransfer, cancelTransfer, listTransfers, expireTransfers, transferTtlMs, claimByKeyString, listClaimableTransfers, forceLogoutState, decideDeviceReview, overrideDeviceReview, sealedExpired, markPurged,
     activateKey, activateIssuedKey, primaryKeyOf, expiredText, remainTextForKey,

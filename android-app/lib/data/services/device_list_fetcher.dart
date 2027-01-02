@@ -1,4 +1,7 @@
+import 'dart:async';
 import 'dart:collection';
+
+import 'request_budget.dart';
 
 import '../repositories/device_repository.dart';
 import '../services/api_client.dart';
@@ -30,6 +33,7 @@ class DeviceListFetcher implements DeviceListSource {
     required this.apiClient,
     required this.cookieProvider,
     this.expectedOwner,
+    this.isCurrent,
     this.onOwnerLost,
     this.timeout = const Duration(seconds: 10),
   });
@@ -38,6 +42,11 @@ class DeviceListFetcher implements DeviceListSource {
   final ConsoleCookieProvider cookieProvider;
   final Duration timeout;
   final String? expectedOwner;
+  final bool Function()? isCurrent;
+
+  void _checkOwner() {
+    if (isCurrent?.call() == false) throw const RequestSuperseded();
+  }
   final void Function()? onOwnerLost;
 
   /// 拉一轮服务端设备全量，返回带 nodeId 的 [DeviceInfo] 列表。
@@ -45,17 +54,23 @@ class DeviceListFetcher implements DeviceListSource {
   /// 取数失败抛错（调用方不得把失败当空列表）。
   @override
   Future<List<DeviceInfo>> fetchDevices() async {
-    final cookie = await cookieProvider();
+    _checkOwner();
+    final budget = RequestBudget(timeout);
+    final left = budget.remaining;
+    final cookie = await cookieProvider().timeout(left);
+    _checkOwner();
     final headers = <String, String>{
       if (cookie != null && cookie.isNotEmpty) 'Cookie': cookie,
     };
     late final Map<String, Object?> stats;
     try {
-      stats = await apiClient.getJson('/home/api/stats', headers: headers, timeout: timeout);
+      stats = await apiClient.getJson('/home/api/stats', headers: headers, timeout: budget.remaining);
     } on UnauthorizedException {
+      _checkOwner();
       onOwnerLost?.call();
       rethrow;
     }
+    _checkOwner();
     if (expectedOwner != null && stats['user'] != expectedOwner) {
       onOwnerLost?.call();
       throw const DeviceListFetchException('设备列表的账号已变更，请重新核实。');
@@ -84,9 +99,19 @@ class DeviceListFetcher implements DeviceListSource {
       if (name.isEmpty) continue;
       byName.putIfAbsent(name, () => []).add(item);
     }
+    TimeoutException? timeoutError;
     final resolved = await Future.wait(
-      byName.keys.map((name) => _resolveName(name, headers)),
+      byName.keys.map((name) async {
+        try {
+          return await _resolveName(name, headers, budget);
+        } on TimeoutException catch (error) {
+          timeoutError = error;
+          return const <_ResolvedDevice>[];
+        }
+      }),
+      eagerError: true,
     );
+    _checkOwner();
     final out = <DeviceInfo>[];
     var i = 0;
     for (final name in byName.keys) {
@@ -117,6 +142,7 @@ class DeviceListFetcher implements DeviceListSource {
     final seen = <String>{};
     final rows = out.where((d) => seen.add(d.nodeId)).toList();
     // 仅明确空清单能对账删除；按名补出的非空清单不是完整身份快照。
+    if (rows.isEmpty && timeoutError != null) throw timeoutError!;
     return DeviceInventory(rows, complete: raw.isEmpty);
   }
 
@@ -189,15 +215,17 @@ class DeviceListFetcher implements DeviceListSource {
   /// （NOT_FOUND／TIMEOUT／网络错）返回空列表（本轮跳过该设备，
   /// 不删本地旧行）。
   Future<List<_ResolvedDevice>> _resolveName(
-    String name, Map<String, String> headers,
+    String name, Map<String, String> headers, RequestBudget budget,
   ) async {
     // Use the same session snapshot as stats for this whole inventory.
     try {
+      _checkOwner();
       final res = await apiClient.getJson(
         '/api/device/resolve?name=${Uri.encodeQueryComponent(name)}',
         headers: headers,
-        timeout: timeout,
+        timeout: budget.remaining,
       );
+      _checkOwner();
       final nodeId = (res['nodeid'] as String?)?.trim();
       if ((res['ok'] == true || res['code'] == 'OFFLINE') &&
           nodeId != null && nodeId.isNotEmpty) {
@@ -222,7 +250,12 @@ class DeviceListFetcher implements DeviceListSource {
       }
       return const [];
     } on UnauthorizedException {
+      _checkOwner();
       onOwnerLost?.call();
+      rethrow;
+    } on TimeoutException {
+      rethrow;
+    } on RequestSuperseded {
       rethrow;
     } catch (_) {
       return const [];

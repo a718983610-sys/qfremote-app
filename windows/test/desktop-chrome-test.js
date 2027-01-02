@@ -3,7 +3,7 @@
 const fs=require('node:fs'), path=require('node:path'), vm=require('node:vm'), assert=require('node:assert/strict');
 const source=fs.readFileSync(path.join(__dirname,'../main.js'),'utf8');
 const variables=['TOOLBAR_HEIGHT','SESSION_BAR_HEIGHT','EXT_BAR_HEIGHT','DESKTOP_CHROME_HEIGHT','DESKTOP_FOCUS_HEIGHT'].map(key=>source.match(new RegExp('const '+key+' = [0-9]+;'))[0]);
-const sections=['desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent','broadcastViewState','layout','applyViewVisibility','broadcastFs','toggleFullscreen','attachShortcuts','sendSessionBarState','setSessionState','closeSession'];
+const sections=['desktopChromeActive','desktopChromeState','exitDesktopFocus','refreshDesktopChrome','focusDesktopContent','broadcastViewState','sessionInBackground','layout','applyViewVisibility','broadcastFs','toggleFullscreen','attachShortcuts','sendSessionBarState','setSessionState','closeSession'];
 const methods=sections.map(k=>{
  const start=source.indexOf('function '+k+'(');
  assert.ok(start>0,k);
@@ -47,7 +47,7 @@ win.full=false;win.calls=[];s.toggleFullscreen();s.gateDecision={};s.applyViewVi
 test('gate takes priority',s.gateView.visible&&!s.sessionView.visible&&!s.sessionBarView.visible&&s.toolbarView.bounds.height===52&&!win.full&&s.desktopChromeState()===null);
 s.gateDecision=null;s.applyViewVisibility();test('gate cleared',s.sessionView.visible&&box().y===44&&!s.desktopFocus);
 s.toggleFullscreen();s.browsingExt=true;s.applyViewVisibility();
-test('external page takes priority',s.extBarView.visible&&s.homeView.visible&&!s.sessionView.visible&&!s.sessionBarView.visible&&!win.full&&s.homeView.bounds.y===92&&s.desktopChromeState()===null);
+test('external page retains labelled session controls above content',s.extBarView.visible&&s.homeView.visible&&!s.sessionView.visible&&s.sessionBarView.visible&&!win.full&&s.extBarView.bounds.y===92&&s.homeView.bounds.y===132&&s.desktopChromeState()===null);
 s.browsingExt=false;s.applyViewVisibility();
 s.toggleFullscreen();open();test('replacement session clears old focus',!s.desktopFocus&&!win.full&&box().y===44);
 s.toggleFullscreen();normal();test('disconnect restores main layout',!win.full&&s.desktopChromeState()===null&&!s.sessionBarView.visible&&s.toolbarView.bounds.height===52&&s.devicesView.visible);
@@ -66,7 +66,7 @@ for(const [width,height] of [[900,600],[1024,680],[1366,768],[1920,1080],[2560,1
  }
 }
 normal();s.toggleFullscreen();test('ordinary F11 still independent of desktop',win.full&&s.desktopFocus===null&&s.devicesView.bounds.y===52);
-test('desktop disconnect still wired to the existing application home action',source.includes("if (activeKey() === 'session') closeSession();"));
+test('desktop disconnect remains a dedicated explicit action',source.includes("if (activeKey() === 'session') closeSession();"));
 // Exercise the actual local home callback and close path. All native and transport calls are inert.
 const events=[],handlers={};
 Object.assign(s,{
@@ -81,11 +81,11 @@ const start=source.indexOf("trustedOn('qf-nav',");
 assert.ok(start>0);
 vm.runInNewContext(source.slice(start,source.indexOf('\n});',start)+4),s);
 win.full=false;open();s.toggleFullscreen();
-handlers['qf-nav']({},'home');
-test('existing home action unloads once',events.join('|')==='stop|unbind|about:blank|unload'&&s.openSessionSeq===1);
+handlers['qf-nav']({},'disconnect');
+test('explicit disconnect unloads once',events.join('|')==='stop|unbind|about:blank|unload'&&s.openSessionSeq===1);
 test('exit to local device view',key==='devices'&&!win.full&&!s.sessionCtx&&!s.desktopFocus&&s.devicesView.visible&&s.devicesView.webContents.focuses===1);
 test('exit no stale title',s.toolbarView.webContents.messages.at(-1)[2]===null);
-open();win.focused=false;handlers['qf-nav']({},'home');
+open();win.focused=false;handlers['qf-nav']({},'disconnect');
 test('inactive exit does not grab focus',s.devicesView.webContents.focuses===1);
 const passed=cases.filter(c=>c.passed).length;
 const output={mode:'inert test doubles; no native Electron, transport, IPC or backend',total:cases.length,passed,cases};

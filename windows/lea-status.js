@@ -31,7 +31,7 @@ function defaults() {
     device_id: '',
     last_command: '',
     last_result: '',
-    last_command_at: 0,
+    last_command_at: 0, binding_epoch: 0,
     emergency_stopped: false,
     emergency_stop_event_id: '',
     emergency_sync_status: ''
@@ -60,6 +60,7 @@ function parseLeaStatusResponse(resp) {
     if (isStr(r.last_command)) out.last_command = r.last_command;
     if (isStr(r.last_result)) out.last_result = r.last_result;
     if (isNum(r.last_command_at)) out.last_command_at = r.last_command_at;
+    if (Number.isSafeInteger(r.binding_epoch) && r.binding_epoch > 0) out.binding_epoch = r.binding_epoch;
     // emergency_stop（GPT 2026-11-18 裁决问题 1）：停控标记在位／
     // 活动事件 ID／同步状态（pending／synced，未停控即空串）。
     if (isBool(r.emergency_stopped)) out.emergency_stopped = r.emergency_stopped;

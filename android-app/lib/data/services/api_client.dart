@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'request_budget.dart';
 import '../db/app_database.dart';
 import '../../core/constants.dart';
 import '../../services/probe.dart' show trustedHttpClient;
@@ -16,6 +17,7 @@ class QfApiClient {
   QfApiClient({
     required String baseUrl,
     this.onUnauthorized,
+    this.authGeneration,
     HttpClient Function()? clientFactory,
   }) : _baseUrl = baseUrl,
        _clientFactory = clientFactory ?? trustedHttpClient {
@@ -29,6 +31,8 @@ class QfApiClient {
   /// 401 单飞登出回调（由 Services 层接线到登出流程）。
   final Future<void> Function()? onUnauthorized;
 
+  final int Function()? authGeneration;
+  bool _disposed = false;
   Future<void>? _logoutFuture;
 
   String get baseUrl => _baseUrl;
@@ -56,51 +60,88 @@ class QfApiClient {
     String path, {
     Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 15),
-  }) async {
-    final client = _http;
-    final uri = Uri.parse(_baseUrl).resolve(path);
-    final req = await client.getUrl(uri).timeout(timeout);
-    headers?.forEach(req.headers.set);
-    final res = await req.close().timeout(timeout);
-    final text = await res.transform(utf8.decoder).join().timeout(timeout);
-    if (res.statusCode == 401 || res.statusCode == 403) {
-      unawaited(_logoutOnce());
-      throw UnauthorizedException(res.statusCode);
-    }
-    if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException(res.statusCode, text);
-    }
-    final decoded = jsonDecode(text);
-    if (decoded is! Map<String, Object?>) {
-      throw const ApiException(0, '响应不是 JSON 对象');
-    }
-    return decoded;
-  }
+  }) => _request(path, headers, timeout);
 
-  /// 发一个 JSON POST，返回解码后的 Map。401 时触发单飞登出并抛
-  /// [UnauthorizedException]；其余非 2xx 抛 [ApiException]。
   Future<Map<String, Object?>> postJson(
     String path,
     Map<String, Object?> body, {
     Map<String, String>? headers,
     Duration timeout = const Duration(seconds: 15),
+  }) => _request(path, headers, timeout, body: body);
+
+  Future<Map<String, Object?>> _request(
+    String path,
+    Map<String, String>? headers,
+    Duration timeout, {
+    Map<String, Object?>? body,
   }) async {
+    final budget = RequestBudget(timeout);
+    final owner = authGeneration?.call();
     final client = _http;
+    void current() {
+      if (_disposed ||
+          !identical(client, _http) ||
+          owner != authGeneration?.call()) {
+        throw const RequestSuperseded();
+      }
+      budget.remaining;
+    }
+
+    current();
     final uri = Uri.parse(_baseUrl).resolve(path);
-    final req = await client.postUrl(uri).timeout(timeout);
-    req.headers.contentType = ContentType.json;
-    headers?.forEach(req.headers.set);
-    req.write(jsonEncode(body));
-    final res = await req.close().timeout(timeout);
-    final text = await res.transform(utf8.decoder).join().timeout(timeout);
+    final left = budget.remaining;
+    final opening = body == null ? client.getUrl(uri) : client.postUrl(uri);
+    var abandoned = false;
+    final req = await opening
+        .then((r) {
+          try {
+            if (abandoned) throw TimeoutException('请求超时', timeout);
+            current();
+            return r;
+          } catch (_) {
+            r.done.ignore();
+            r.abort();
+            rethrow;
+          }
+        })
+        .timeout(
+          left,
+          onTimeout: () {
+            abandoned = true;
+            throw TimeoutException('请求超时', timeout);
+          },
+        );
+    StreamIterator<String>? chunks;
+    late final HttpClientResponse res;
+    final text = StringBuffer();
+    try {
+      current();
+      if (body != null) req.headers.contentType = ContentType.json;
+      headers?.forEach(req.headers.set);
+      if (body != null) req.write(jsonEncode(body));
+      final beforeClose = budget.remaining;
+      res = await req.close().timeout(beforeClose);
+      chunks = StreamIterator(res.transform(utf8.decoder));
+      current();
+      while (await chunks.moveNext().timeout(budget.remaining)) {
+        current();
+        text.write(chunks.current);
+      }
+      current();
+    } catch (_) {
+      req.done.ignore();
+      req.abort();
+      chunks?.cancel().ignore();
+      rethrow;
+    }
     if (res.statusCode == 401 || res.statusCode == 403) {
       unawaited(_logoutOnce());
       throw UnauthorizedException(res.statusCode);
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException(res.statusCode, text);
+      throw ApiException(res.statusCode, text.toString());
     }
-    final decoded = jsonDecode(text);
+    final decoded = jsonDecode(text.toString());
     if (decoded is! Map<String, Object?>) {
       throw const ApiException(0, '响应不是 JSON 对象');
     }
@@ -114,6 +155,7 @@ class QfApiClient {
   }
 
   void dispose() {
+    _disposed = true;
     try {
       _http.close(force: true);
     } catch (_) {}

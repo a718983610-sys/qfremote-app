@@ -29,6 +29,18 @@ const WEBAPP_DIR = path.join(__dirname, '..', '..', 'server', 'webapp');
 const ASSETS = JSON.parse(fs.readFileSync(path.join(WEBAPP_DIR, 'ASSETS.json'), 'utf8')).files;
 const SRC = path.join(WEBAPP_DIR, (ASSETS && ASSETS['app.js']) || 'app.js');
 const src = fs.readFileSync(SRC, 'utf8');
+// The product directory replaced the legacy MeshCentral node lookup on 3.0.
+// Keep the historical cases for builds containing the legacy controller.
+if (src.includes('function renderProductDirectory(')) {
+  require('./product-directory-identity.cjs')(src, ok).then(() => {
+    result.pass = Object.values(result.cases).every(c => c.pass);
+    fs.mkdirSync(path.dirname(OUT), { recursive: true });
+    fs.writeFileSync(OUT, JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(result));
+    if (!result.pass) process.exitCode = 1;
+  }).catch(e => { console.error(e); process.exitCode = 1; });
+  return;
+}
 
 // ---------- 抽取函数源码（brace 配对；目标函数内花括号均成对） ----------
 function extractFn(source, name) {

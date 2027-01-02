@@ -43,8 +43,8 @@
 //  - _emitBatchAction 各步 await 真实异步发送（UG-F01）；批末 end-flush await。
 //  - 三路由结局恒 SENT_UNCONFIRMED（UG-F05；changed 不产生 EFFECT_VERIFIED）。
 //  - sendStats/steps 新增 unknown/framesUnknown 桶（UG-F04 结算口径）。
-//  - _refreshHealthFromKvm 不动（U-3 生产者属 GAP-B）；门禁第 5 项消费
-//    sess.transportHealth === 'HEALTHY'，U-3 未补前恒拒，见报告。
+// 已验证身份、且两个通道仍可写时，RTT/画面状态只作观测。
+// strictInputHealth=true 可切回严格准入；不会改写 RTT 资格。
 const http = require('http');
 const { ConnectSession } = require('./connect-session');
 const net = require('net');
@@ -70,6 +70,13 @@ const { createSessionQueue } = require('./session-queue');
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Visual feedback is optional and never an execution receipt. Let the KVM
+// own the sole timer so a timeout removes its waiter from the channel too.
+function observeChange(kvm, body, fallback = 0) {
+    const ms = body.waitMs == null ? fallback : Math.max(0, Math.min(2000, Math.floor(Number(body.waitMs) || 0)));
+    return ms > 0 ? kvm.waitChange(null, ms) : null;
+}
 
 // P3 (BRIDGE-IDLE-FREEZE, 裁决 QFR-300-BRIDGE-IDLE-FREEZE-20261204-001)：
 // 单调时钟——全部期限判定一律用单调源；Date.now() 只用于审计时间戳
@@ -272,6 +279,16 @@ class Bridge {
         // undefined — _persistCooling would silently write nowhere.
         this.cfg = Object.assign({}, DEFAULTS, cfg);
         this.tokens = new TokenStore(cfg.tokensPath);
+        const grantFile=cfg.leaControlGrantsFile || process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
+        if (grantFile) {
+            const policy = ['product-session','../product-session','../../product-session']
+                .map(dir=>path.resolve(__dirname,dir,'lea-bridge-grant.cjs')).find(f=>fs.existsSync(f));
+            if (!policy) throw Error('Missing product-session/lea-bridge-grant.cjs');
+            this._localGrants=require(policy).createGrantFile(grantFile,cfg.leaControlSecret || process.env.QFR_LEA_BRIDGE_SECRET);
+        }
+        // Preserve the grant identity without a token or digest on the
+        // serialized session, including when an id is reused on rotation.
+        this._liveGrantHashes = new WeakMap();
         this.audit = new AuditLog(cfg.auditDir);
         this.outbox = new Outbox(cfg.outboxPath, cfg.acksPath);
         this.fastAuthority = deps.fastAuthority;
@@ -314,12 +331,14 @@ class Bridge {
         this._recovery = new Map();
         // P3：最近一次关闭记录（含重连建议，供 /status 回显，BF-T05）。
         this._lastClosed = null;
+        // A reconnecting client may have missed the final stream line or be
+        // using snapshots only. Remember intentional stops for that token.
+        this._manualStops = new Map();
         // Fair single-session queue: notice only; authentication, ACK and all
         // gates still run for a promoted waiter. See session-queue.js.
         this._openQueue = createSessionQueue({ ttlMs: 15000 });
         this._lastOpenFailure = null;
         this._hostReceipts = new Map();
-        this._earlyReceipts = new Map();
         this._hostSent = new Set();
         // 2026-12-26 field fix: a real host round trip (relay + injectInput)
         // regularly exceeds 200 ms, so every fast op ended as a 409 TIMEOUT.
@@ -380,6 +399,10 @@ class Bridge {
             return;
         }
         if (sess.state !== 'live') return;
+        if (!this._grantActive(sess)) {
+            this._closeSession('authorization-revoked', sess).catch(() => {});
+            return;
+        }
         reviewFastAuthority(this,sess);
         // 1. 消费 P1/P2 健康信号：唯一适配层（GAP-B；合同 V2 §三）。
         // 适配层判定关闭（closeRequired）时立即关闭（§10.5），不等下个周期。
@@ -399,7 +422,14 @@ class Bridge {
         // DEGRADED 且无在途刷新且退避已过时，启动后台共享刷新（fire-and-forget，
         // 不续命、不阻塞 _tick；结算后重跑适配层，第二次有效失败即关闭）。
         if (sess.desktopHealth === 'STALE' || sess.desktopHealth === 'DEGRADED') {
-            this._requestSharedRefresh(sess, 'tick-background').catch(() => {});
+            // A partial update dirties KVM's single JPEG, even when the live
+            // stream can repaint the entire desktop from its tiles. Avoid
+            // injecting redundant full-screen refreshes into that stream.
+            // Explicit snapshots and recovery from a gap still request one.
+            const livePicture = sess.desktopHealth === 'STALE' && this.cfg.strictInputHealth !== true &&
+                sess.fastOpened === true && typeof sess.fastStreamEnd === 'function' &&
+                sess.framePlane?.latest()?.ok === true;
+            if (!livePicture) this._requestSharedRefresh(sess, 'tick-background').catch(() => {});
         }
         // 5. 稳定清除：连续健康验证满 recoveryStableMs 才清除故障计数。
         if (this._isHealthVerified(sess)) {
@@ -510,9 +540,10 @@ class Bridge {
         // ---- 桌面归约（合同 §三 3.3 六级顺序）----
         let snap = null;
         if (typeof kvm.snapshot === 'function') {
-            try { snap = kvm.snapshot(); } catch (e) { snap = null; }
+            try { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); } catch (e) { snap = null; }
         }
         const sOk = snap && typeof snap === 'object';
+        const writable = this._liveControlTransport(sess, kvm, h);
         const gen = sOk ? snap.sessionGeneration : null;
         const count = sOk && Number.isInteger(snap.consecutiveRefreshFailures) && snap.consecutiveRefreshFailures >= 0 ? snap.consecutiveRefreshFailures : null;
         const countUnknown = count == null;
@@ -536,12 +567,13 @@ class Bridge {
         } else if (gen == null) {
             // 代次未绑定（GAP-A U-1 未落地）：帧无法归因于本会话 → UNKNOWN，不得判 HEALTHY。
             out.desktopHealth = 'UNKNOWN';
-        } else if (count != null && count >= 2) {
-            // UG-T15：两次有效刷新失败按合同关闭（P2 刷新失败证据由桥侧消费）。
+        } else if (count != null && count >= 2 && !writable) {
+            // Strict mode retains the two-failure cutoff. With both channels
+            // writable a failed full refresh degrades the picture only.
             out.desktopHealth = 'DEAD';
             if (!out.closeReason) { out.closeReason = 'refresh-failed'; out.reasonCode = 'refresh-failed'; }
             out.closeRequired = true;
-        } else if (count != null && count === 1) {
+        } else if (count != null && count >= 1) {
             out.desktopHealth = 'DEGRADED';
         } else if (isStale) {
             out.desktopHealth = 'STALE';
@@ -560,20 +592,19 @@ class Bridge {
         const nowMono = monoMs();
         let screenState = 'unknown';
         try { screenState = (typeof kvm.screenState === 'function') ? kvm.screenState() : 'unknown'; } catch (e) { screenState = 'unknown'; }
-        const inputLocked = kvm.inputLocked === true;
-        const leaseValid = !!(sess.lease && nowMono <= sess.lease.expiresAtMono);
-        const idleOk = (nowMono - sess.lastEffectiveActivityMono < this.cfg.idleTimeoutMs) || leaseValid;
+        const leaseValid = !sess.lease || nowMono <= sess.lease.expiresAtMono;
+        const idleOk = nowMono - sess.lastEffectiveActivityMono < this.cfg.idleTimeoutMs;
         const absOk = (nowMono - sess.openedAtMono) < this.cfg.maxSessionMs;
         out.inputAvailable =
             typeof sess.id === 'string' && sess.id.length > 0 &&           // ① 会话身份
             Number.isInteger(sess.generation) && sess.generation > 0 &&    // ① 会话代次
             sess.cancelled === false &&                                    // ② 未撤销
-            out.transportHealth === 'HEALTHY' &&                          // ③ 传输健康
-            out.desktopHealth === 'HEALTHY' &&                            // ④ 桌面健康
-            frameComplete && frameFresh && !isStale &&                    // ⑤ 帧完整且新鲜
+            !out.closeRequired && this._grantActive(sess) &&
+            (writable || (out.transportHealth === 'HEALTHY' && out.desktopHealth === 'HEALTHY' &&
+                frameComplete && frameFresh && !isStale)) &&
             this.cfg.controlEnabled === true &&                           // ⑥ 控制已启用
-            !inputLocked && screenState === 'desktop' &&                  // ⑦ 未锁屏且桌面可辨
-            absOk && idleOk &&                                            // ⑧ 未到绝对／空闲期限
+            this._allowsDesktopInput(sess, kvm, screenState, writable) &&                  // ⑦ 未锁屏且桌面可辨
+            absOk && idleOk && leaseValid &&                                            // ⑧ 未到绝对／空闲期限
             sess.state === 'live' && sess.inputCancelled === false && !this._closeInFlight; // ⑨ 未关闭／未取消
         this._writeAdapterOutput(sess, out);
         return out;
@@ -611,7 +642,7 @@ class Bridge {
         if (sess._sharedRefresh) return sess._sharedRefresh;
         const nowMono = monoMs();
         const last = sess._lastRefreshAttempt;
-        if (last && last.settledMono != null && nowMono - last.settledMono < REFRESH_RETRY_MIN_GAP_MS) {
+        if (last && last.outcome !== 'verified' && last.settledMono != null && nowMono - last.settledMono < REFRESH_RETRY_MIN_GAP_MS) {
             return Promise.resolve({ ok: false, backoff: true, retryAfterMs: REFRESH_RETRY_MIN_GAP_MS - (nowMono - last.settledMono), cause: 'refresh-backoff' });
         }
         const startedMono = nowMono;
@@ -627,7 +658,8 @@ class Bridge {
                     : Math.max(1000, Math.min(this.cfg.refreshVerifyMs + 3000, 20000));
                 const deadline = new Promise((resolve) => { timer = setTimeout(() => resolve('__deadline__'), deadlineMs); if (timer.unref) timer.unref(); });
                 const raced = await Promise.race([
-                    kvm.refresh().then((r) => ({ ok: true, r }), (e) => ({ ok: false, e })),
+                    Promise.resolve().then(() => kvm.refresh(this.cfg.strictInputHealth === true ? {} :
+                        { settleQuietMs: 0, settleLimitMs: 0 })).then((r) => ({ ok: true, r }), (e) => ({ ok: false, e })),
                     deadline,
                 ]);
                 if (raced === '__deadline__') {
@@ -782,10 +814,16 @@ class Bridge {
     }
     _err(res, code, error, extra = {}) { this._json(res, code, { ok: false, error, ...extra }); }
 
+    _findGrant(id) {
+        return this.tokens.findById(id) || this._localGrants?.find(id);
+    }
+    _verifyGrant(req,tok) {
+        return this.tokens.verify(tok) || this._localGrants?.verify(req,tok);
+    }
     _auth(req, roles) {
         const tok = extractToken(req);
         if (!tok) return { ok: false, code: 401, error: 'missing-token' };
-        const rec = this.tokens.verify(tok);
+        const rec = this._verifyGrant(req,tok);
         if (!rec) return { ok: false, code: 401, error: 'bad-token' };
         if (roles && !roles.includes(rec.role)) return { ok: false, code: 403, error: 'role-forbidden', role: rec.role };
         return { ok: true, rec };
@@ -864,7 +902,7 @@ class Bridge {
             unicodeByteOrder: unicodeLE ? 'LE' : 'BE',
             unicodeByteOrderVerified: false, // 0d NOT_VERIFIED
             batchMaxActions: 100, // must match _routeBatch 1..100 check
-            batchWaitMsDefault: 500, // must match _routeBatch waitMs default
+            batchWaitMsDefault: 0, // must match _routeBatch waitMs default
             batchWaitMsMax: 2000, // must match _routeBatch waitMs clamp
             pacing: {
                 implemented: true,
@@ -1066,6 +1104,15 @@ class Bridge {
             inputEpoch: 1,
             inputQueueState: { sent: 0, dropped: 0, outcome: 'OK', lastOutcomeAt: null, lastInputAt: 0, lastBatchCompletedAt: 0 } };
         const sess = this.session; // P3：后续逐次重验用本会话引用。
+        // A timed-out local API caller cannot consume an eventually opened
+        // session. Free the slot instead of letting it block the next try.
+        const onOpeningLost = () => {
+            if (!res.writableFinished && this.session === sess && sess.state === 'opening') {
+                void this._closeSession('open-client-aborted', sess, {countRecovery:false});
+            }
+        };
+        res.once?.('close',onOpeningLost);
+        if (res.destroyed) { onOpeningLost(); return; }
         // --- 2026-12-25 default-open: tell the owner (notification is kept
         // for audit/observability) but do not wait for a manual ACK. An
         // operator can restore the old opt-in approval wait with
@@ -1262,8 +1309,16 @@ class Bridge {
                 // races the SAME absolute deadline and receives the
                 // signal, so a cancelled opening aborts promptly instead
                 // of waiting out its internal timeout.
-                const frameOutcome = await Promise.race([
-                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 500, settleQuietMs: 250 })
+                // A typed API caller can start input once the authenticated
+                // tunnel has paired and provided actual dimensions. No frame
+                // is fabricated. The regular grant and generation checks
+                // below still run. Existing clients can wait for the picture.
+                const deferPicture = body.deferFirstFrame === true && this.cfg.strictInputHealth !== true &&
+                    kvm.paired === true && kvm.input && kvm.ctrl && kvm.relay &&
+                    !kvm.ctrlClosed && !kvm.closed && !kvm.ctrl.closed && !kvm.relay.closed &&
+                    kvm.screenW > 0 && kvm.screenH > 0;
+                const frameOutcome = deferPicture ? 'pending' : await Promise.race([
+                    kvm.settleInitialFrame({ signal: openCtl.signal, timeoutMs: Math.min(15000, remainingAfterConnect), initialQuietMs: 0, settleQuietMs: 50, acceptInitialKeyframe: this.cfg.strictInputHealth !== true })
                         // MG-09 rework 3 (R3-08): same late-result stamping
                         // for the first-frame wait.
                         .then(() => { this._noteLateFrameResult(sess, 'settled'); return 'settled'; },
@@ -1287,7 +1342,8 @@ class Bridge {
                     e.code = 'OPEN_TIMEOUT'; e.name = 'AbortError';
                     throw e;
                 }
-                sess._timeline.T16 = monoMs();
+                if (!deferPicture) sess._timeline.T16 = monoMs();
+                else sess.deferredPicture = true;
                 sess.openingStage = 'ready';
             } catch (e) { connectError = e; }
             finally {
@@ -1384,7 +1440,7 @@ class Bridge {
                 return this._err(res, 502, 'before-flush-not-installed', { detail: 'delayed-move gate not installed' });
             }
             this.audit.append('before-flush-installed', { sessionId, generation, inputEpoch: sess.inputEpoch });
-            const snap = kvm.snapshot();
+            const snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 });
             // GAP-A (UG-T02, contract §1.4): the snapshot must carry the
             // bound generation. A missing or mismatched generation is
             // discarded — never treated as the current frame.
@@ -1401,11 +1457,14 @@ class Bridge {
             // tokens.js change). A revoked grant closes the session, issues
             // NO observe token, and is NOT counted as a health failure
             // ('authorization-revoked' is not in HEALTH_FAILURE_REASONS).
-            if (!presentedToken || !this.tokens.verify(presentedToken)) {
+            const liveGrant = presentedToken && this._verifyGrant(req,presentedToken);
+            if (!liveGrant || liveGrant.id !== a.rec.id || !decideOpenGrant(liveGrant, { nodeId }).allow) {
                 this.audit.append('session-open-failed', { sessionId, nodeId, reason: 'authorization-revoked', tokenId: a.rec.id });
                 await this._closeSession('authorization-revoked', sess);
                 return this._err(res, 403, 'authorization-revoked', { sessionId, tokenId: a.rec.id });
             }
+            this._liveGrantHashes.set(sess, liveGrant.plaintextHash);
+            res.removeListener?.('close',onOpeningLost);
             this.session.state = 'live';
             this.session.openingStage = 'live';
             this.session._timeline.T17 = monoMs();
@@ -1418,10 +1477,13 @@ class Bridge {
             // GAP-B（合同 §十二 12.1）：会话首次打开成功前跑一次唯一适配层，
             // 以便开会话响应报告本次计算的健康值（本构建仍为 UNKNOWN/UNKNOWN/false）。
             sess.inputAvailable = false;
-            this._unifiedHealthAdapter(sess);
             sess.openedAtMono = monoMs();
-            sess.lastEffectiveActivityMono = monoMs();
+            sess.lastEffectiveActivityMono = sess.openedAtMono;
+            this._unifiedHealthAdapter(sess);
             this.session.lastActivityAt = Date.now();
+            if (sess.deferredPicture && !snap.frameComplete) {
+                this._requestSharedRefresh(sess,'open-first-frame').catch(()=>{});
+            }
             // Issue a view-only observe token bound to this session.
             const obs = TokenStore.generate('view', { idPrefix: 'obs' });
             obs.record.sessionId = sessionId;
@@ -1434,6 +1496,7 @@ class Bridge {
                 screen: { width: kvm.screenW, height: kvm.screenH },
                 screenState: kvm.screenState(), frameComplete: snap.frameComplete,
                 openTimings: sess._openTimings,
+                deadlines: this._sessionDeadlines(sess),
             });
         } catch (e) {
             const failure = sess._openFailure || classifyOpenFailure(e, sess.openingStage || 'connect');
@@ -1456,6 +1519,51 @@ class Bridge {
                 ...(gate && gate.needsReview ? { needsReview: true } : {}),
             });
         }
+    }
+
+    _grantActive(sess) {
+        // Sessions created via _routeOpen always carry this private record.
+        // Legacy adapters that supply their own sessions retain strict mode.
+        if (!this._liveGrantHashes.has(sess)) return true;
+        const grant = this._findGrant(sess.tokenId);
+        return !!grant && grant.plaintextHash === this._liveGrantHashes.get(sess) &&
+            decideOpenGrant(grant, { nodeId: sess.nodeId }).allow;
+    }
+
+    _liveControlTransport(sess, kvm, health) {
+        if (this.cfg.strictInputHealth === true || this.session !== sess || sess.kvm !== kvm ||
+            !this._liveGrantHashes.has(sess) || !this._grantActive(sess) ||
+            !kvm || kvm.closed || kvm.ctrlClosed || kvm.paired !== true ||
+            kvm.sessionGeneration !== sess.generation || !kvm.relay || !kvm.ctrl) return false;
+        try {
+            const h = health || kvm.healthSnapshot();
+            if (!h || h.closeReason || h.ctrlConnected !== true || h.relayConnected !== true ||
+                (h.rttDeathEnabled && h.rttMisses >= 3)) return false;
+            return [kvm.ctrl, kvm.relay].every(ws => !ws.closed &&
+                (!ws.socket || (!ws.socket.destroyed && ws.socket.writable !== false)));
+        } catch { return false; }
+    }
+
+    _allowsDesktopInput(sess, kvm, screen, writable) {
+        // An explicit unlocked response from this host is independent of
+        // arrival of its first JPEG. Never override a locked or missing
+        // host input permission, or a known non-desktop state.
+        if (!kvm || kvm.inputLocked !== false) return false;
+        return screen === 'desktop' || (screen === 'unknown' && !kvm.fullFrame &&
+            sess.deferredPicture === true && writable && kvm.screenW > 0 && kvm.screenH > 0);
+    }
+
+    _sessionDeadlines(sess) {
+        const now = monoMs();
+        const absoluteRemainingMs = Math.max(0, this.cfg.maxSessionMs - (now - sess.openedAtMono));
+        const idleRemainingMs = Math.max(0, this.cfg.idleTimeoutMs - (now - sess.lastEffectiveActivityMono));
+        const leaseRemainingMs = sess.lease ? Math.max(0, sess.lease.expiresAtMono - now) : null;
+        return { absoluteRemainingMs, idleRemainingMs, leaseRemainingMs };
+    }
+
+    _wasStopped(id, tokenId) {
+        const stop = this._manualStops.get(id);
+        return !!stop && stop.tokenId === tokenId && monoMs() - stop.at < 5 * 60000;
     }
 
     _getSession(id) {
@@ -1497,6 +1605,7 @@ class Bridge {
             transportHealth: sess.transportHealth ?? 'UNKNOWN',
             desktopHealth: sess.desktopHealth ?? 'UNKNOWN',
             inputAvailable: sess.inputAvailable ?? false,
+            deadlines: sess.state === 'live' ? this._sessionDeadlines(sess) : null,
             openingStage: sess.openingStage ?? null,
             openTimings: sess._openTimings || (sess.state === 'opening' ? openingTimings(sess._timeline, monoMs()) : null),
             lastOpenFailure: this._lastOpenFailure,
@@ -1504,7 +1613,7 @@ class Bridge {
             screen: kvm ? { width: kvm.screenW, height: kvm.screenH } : null,
             screenState: kvm ? kvm.screenState() : 'unknown',
             inputLocked: kvm ? kvm.inputLocked : null,
-            frameComplete: kvm ? kvm.snapshot().frameComplete : false,
+            frameComplete: kvm ? kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }).frameComplete : false,
             controlEnabled: !!this.cfg.controlEnabled,
             // G2-10 返修（STATUS-PATCH-SPEC S3）：与 /status 共用同一个
             // _capabilityStatus() 对象，不得只在全局 /status 加。
@@ -1522,6 +1631,7 @@ class Bridge {
         const a = this._auth(req, ['assistant']);
         if (!a.ok) return this._err(res, a.code, a.error);
         const sess = this._getSession(id);
+        if (!sess && this._wasStopped(id, a.rec.id)) return this._err(res, 410, 'USER_DISCONNECT');
         if (!sess) return this._err(res, 404, 'session-not-found');
         if (sess.tokenId !== a.rec.id) return this._err(res, 403, 'session-owned-by-other-token');
         if (sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
@@ -1537,12 +1647,15 @@ class Bridge {
         if (!Number.isFinite(durationMs) || durationMs <= 0) return this._err(res, 400, 'bad-lease-durationMs');
         // 请求体解析后重验：会话仍为当前 live 会话且未取消。
         if (this.session !== sess || sess.cancelled || sess.state !== 'live') return this._err(res, 409, 'session-not-live', { state: sess.state });
-        // BF-T12＋GAP-B（合同 §八 8.4）：租约健康门。传输 UNKNOWN/SUSPECT/
-        // DEGRADED/DEAD/CLOSED 或桌面 UNKNOWN/DEGRADED/STALE/DEAD 时拒绝创建／续期。
+        if (!this._grantActive(sess)) return this._err(res, 403, 'authorization-revoked');
+        const left = this._sessionDeadlines(sess);
+        if (!left.idleRemainingMs || left.leaseRemainingMs === 0) return this._err(res, 409, 'session-ending');
+        // A static screen or unsupported RTT echo does not prevent an
+        // authenticated owner from renewing a still-live connection.
         const health = this._unifiedHealthAdapter(sess);
         if (health.closeRequired) this._actOnHealthClose(sess, health);
-        if (['UNKNOWN', 'SUSPECT', 'DEGRADED', 'DEAD', 'CLOSED'].includes(health.transportHealth) ||
-            ['UNKNOWN', 'DEGRADED', 'STALE', 'DEAD'].includes(health.desktopHealth)) {
+        if (health.closeRequired || (!this._liveControlTransport(sess, sess.kvm) &&
+            (health.transportHealth !== 'HEALTHY' || health.desktopHealth !== 'HEALTHY'))) {
             return this._err(res, 503, 'lease-health-unqualified', { transportHealth: health.transportHealth, desktopHealth: health.desktopHealth });
         }
         durationMs = Math.min(durationMs, this.cfg.leaseMaxMs);
@@ -1617,7 +1730,7 @@ class Bridge {
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
             const kvm = sess.kvm;
             if (!kvm) throw new Error('no-kvm');
-            let snap = kvm.snapshot();
+            let snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 });
             const early = ordinarySnapshotDecision(snap, kvm);
             if (early.action === 'refuse') return { stripRefused: early };
             const now = Date.now();
@@ -1627,7 +1740,7 @@ class Bridge {
             this.lastSnapshotAt = Date.now();
             // P3：代次守卫——等待期间会话被替代／关闭时丢弃本次截图。
             if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-            snap = kvm.snapshot();
+            snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 });
             const again = ordinarySnapshotDecision(snap, kvm);
             if (again.action === 'refuse') return { stripRefused: again };
             let refreshed = false;
@@ -1635,14 +1748,14 @@ class Bridge {
             if (forceRefresh || !snap.jpeg || !snap.frameComplete) {
                 const rr = await this._requestSharedRefresh(sess, 'snapshot-missing-or-forced');
                 if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-                if (rr.ok) { snap = kvm.snapshot(); refreshed = true; }
+                if (rr.ok) { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); refreshed = true; }
                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
                 else return { refreshFailed: true, cause: rr.cause };
             } else if (snap.stale === true) {
                 // UG-F03（合同 §七 7.2）：stale 完整帧触发真实共享刷新。
                 const rr = await this._requestSharedRefresh(sess, 'snapshot-stale');
                 if (this.session !== sess || sess.state !== 'live') return { replaced: true };
-                if (rr.ok) { snap = kvm.snapshot(); refreshed = true; }
+                if (rr.ok) { snap = kvm.snapshot(this.cfg.strictInputHealth === true ? {} : { quietMs: 0 }); refreshed = true; }
                 else if (rr.backoff) { refreshBackoffMs = rr.retryAfterMs; }
                 else return { refreshFailed: true, cause: rr.cause };
             }
@@ -1790,12 +1903,7 @@ class Bridge {
         // (user action, animation) must not be attributed to this input.
         // `changed` still means only "the screen changed", never "this
         // input caused it".
-        const changeP = kvm.waitChange(null, 3000);
-        // Bounded change wait (latency fix 2026-11-09): the old code
-        // awaited the full 3 s whenever the screen did not change, so
-        // every no-visible-effect action cost 3 s. `changed` now means
-        // "changed within 800 ms of the action" (relay RTT median 230-285 ms).
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await observeChange(kvm, body);
         const after = kvm.snapshot();
         this._touch(sess);
         sess.counters.mouse++;
@@ -1843,8 +1951,7 @@ class Bridge {
         const result = await this._enqueueInput(sess, built.plan, kvm);
         if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
         if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
-        const changeP = kvm.waitChange(null, 3000);
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await observeChange(kvm, body);
         this._touch(sess);
         sess.counters.drag = (sess.counters.drag || 0) + 1;
         this.audit.append('drag', { sessionId: id, button: built.button, steps: built.steps, changed: !!changed });
@@ -1949,7 +2056,6 @@ class Bridge {
             this.audit.append('key-refused', { sessionId: id, reason: gate0.reason });
             return this._err(res, 409, gate0.reason, { outcome: 'REFUSED', outcomeDetail: gate0.reason });
         }
-        const before = kvm.snapshot();
         const kind = String(body.kind || 'tap');
         // P3（裁决 §三 Q2、§七 Q6）：先全量校验再入队；非法参数一律
         // 400 bad-key-params，不得返回 200，不得产生任何键盘事件。
@@ -1998,9 +2104,7 @@ class Bridge {
         }
         // P4 (TASK-P4 §五): the change-observation window starts AFTER
         // the action is sent (see _routeMouse).
-        const changeP = kvm.waitChange(null, 3000);
-        // Bounded change wait (latency fix 2026-11-09): see _routeMouse.
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await observeChange(kvm, body);
         const after = kvm.snapshot();
         this._touch(sess);
         sess.counters.key++;
@@ -2025,7 +2129,7 @@ class Bridge {
     // ownership, controlEnabled 409 (P5 gate — still locked until 0d
     // passes), live session, not disabled. Actions are validated up
     // front: a bad action rejects the whole batch before anything is
-    // emitted. One bounded change-wait at the end (waitMs, default 500,
+    // emitted. One bounded change-wait at the end (waitMs, default 0,
     // clamp 0..2000); `changed` means "changed within that wait".
     async _routeBatch(req, res, id) {
         const a = this._auth(req, ['assistant']);
@@ -2049,7 +2153,6 @@ class Bridge {
             this.audit.append('batch-refused', { sessionId: id, reason: 'bad-batch-actions' });
             return this._err(res, 400, 'bad-batch-actions', { detail: 'actions must be an array of 1..100 items' });
         }
-        const waitMs = body.waitMs == null ? 500 : Math.max(0, Math.min(2000, Math.floor(Number(body.waitMs) || 0)));
         // Validate everything first: a bad item rejects the batch before
         // any input is emitted. (This "no partial execution" holds ONLY
         // for pre-validation rejection. Execution itself CAN be partial —
@@ -2130,8 +2233,7 @@ class Bridge {
         // P4 (TASK-P4 §五): the change-observation window starts AFTER
         // the batch is sent (see _routeMouse) — a change that happened
         // while the batch was queued must not be attributed to this input.
-        const changeP = kvm.waitChange(null, 2000);
-        const changed = await Promise.race([changeP, sleep(waitMs)]);
+        const changed = await observeChange(kvm, body);
         const after = kvm.snapshot();
         this._touch(sess);
         const { mouseN, keyN } = this._recordEmittedActions(sess, id, plan, result.emitted, !!changed, result.stepResults);
@@ -2277,21 +2379,25 @@ class Bridge {
         if (!this.cfg.controlEnabled) return { ok: false, reason: 'authorization-failed' };
         if (this._isDisabled()) return { ok: false, reason: 'authorization-failed' };
         if (this._isCooling()) return { ok: false, reason: 'authorization-failed' };
-        if (typeof sess.tokenId !== 'string' || !sess.tokenId) return { ok: false, reason: 'authorization-failed' };
+        if (typeof sess.tokenId !== 'string' || !sess.tokenId || !this._grantActive(sess)) return { ok: false, reason: 'authorization-failed' };
         // 4. session_deadline（与 _tick 同款，单调时钟）
         const nowMono = monoMs();
         if (!Number.isFinite(sess.openedAtMono) || !Number.isFinite(sess.lastEffectiveActivityMono)) return { ok: false, reason: 'session-deadline-exceeded' };
         if (Number.isFinite(this.cfg.maxSessionMs) && nowMono - sess.openedAtMono > this.cfg.maxSessionMs) return { ok: false, reason: 'session-deadline-exceeded' };
         if (sess.lease && Number.isFinite(sess.lease.expiresAtMono) && nowMono > sess.lease.expiresAtMono) return { ok: false, reason: 'session-deadline-exceeded' };
         if (Number.isFinite(this.cfg.idleTimeoutMs) && nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) return { ok: false, reason: 'session-deadline-exceeded' };
-        // 5. transport_health（§3.2 归约结果；GAP-B 生产者负责）
-        if (kvm && (kvm.closed || (kvm.relay && kvm.relay.closed))) return { ok: false, reason: 'transport-unhealthy' };
-        if (sess.transportHealth !== 'HEALTHY') return { ok: false, reason: 'transport-unhealthy' };
-        // 6. desktop_health（当场快照取证）
-        if (sess.desktopHealth === 'DEAD') return { ok: false, reason: 'desktop-unhealthy' };
-        let snap = null;
-        try { snap = (kvm && typeof kvm.snapshot === 'function') ? kvm.snapshot() : null; } catch (e) { snap = null; }
-        if (!snap || snap.desktopHealth !== 'HEALTHY' || snap.frameComplete !== true || snap.frameFresh !== true || snap.stale !== false) return { ok: false, reason: 'desktop-unhealthy' };
+        // 5–6. Do not conflate unverified telemetry with a failed
+        // connection. The strict path is kept for legacy or unpaired KVMs.
+        if (kvm && (kvm.closed || kvm.ctrlClosed || (kvm.relay && kvm.relay.closed) || (kvm.ctrl && kvm.ctrl.closed))) return { ok: false, reason: 'transport-unhealthy' };
+        if (sess.transportHealth === 'DEAD' || sess.transportHealth === 'CLOSED') return { ok: false, reason: 'transport-unhealthy' };
+        if (sess.desktopHealth === 'DEAD' || sess.desktopHealth === 'CLOSED') return { ok: false, reason: 'desktop-unhealthy' };
+        const writable = this._liveControlTransport(sess, kvm);
+        if (!writable) {
+            if (sess.transportHealth !== 'HEALTHY') return { ok: false, reason: 'transport-unhealthy' };
+            let snap = null;
+            try { snap = (kvm && typeof kvm.snapshot === 'function') ? kvm.snapshot() : null; } catch (e) { snap = null; }
+            if (!snap || snap.desktopHealth !== 'HEALTHY' || snap.frameComplete !== true || snap.frameFresh !== true || snap.stale !== false) return { ok: false, reason: 'desktop-unhealthy' };
+        }
         // 7. input_lock（kvm.inputLocked 三值，§4.4）
         const lock = kvm ? kvm.inputLocked : undefined;
         if (lock === true) return { ok: false, reason: 'input-locked' };
@@ -2299,7 +2405,7 @@ class Bridge {
         // 8. screen_state（启发式，§4.4）
         let screen = 'unknown';
         try { screen = (kvm && typeof kvm.screenState === 'function') ? kvm.screenState() : 'unknown'; } catch (e) { screen = 'unknown'; }
-        if (screen !== 'desktop') return { ok: false, reason: 'screen-state-untrusted' };
+        if (!this._allowsDesktopInput(sess, kvm, screen, writable)) return { ok: false, reason: 'screen-state-untrusted' };
         // 9. close_recovery_block
         if (sess.state !== 'live') return { ok: false, reason: 'session-closing' };
         if (this._closeInFlight) return { ok: false, reason: 'session-closing' };
@@ -2425,20 +2531,32 @@ class Bridge {
     // 重新校验继续执行资格（代次＋传输健康＋取消，见 _inputGateCheck），
     // 参数校验与执行资格校验是两回事，不得混为一谈。
     //
-    // Pacing 规则：
-    //   - 批间：上批完成 200ms 后才开始下一批（_enqueueInput 入口等）。
-    //   - 字间：每个键盘动作（unicode/tap/combo）发出后，下一键盘
-    //     动作至少等 20ms。纯鼠标动作不产生键盘事件，不占字间等待，
-    //     但仍按队列顺序串行发出。
-    //   - 代理对：一个逻辑动作（一次 keyUnicodeChar 调用）内的两个
-    //     UTF-16 码元由 kvm.js 在同一调用内连续输出（P4 线编码），
-    //     本层不在同一逻辑动作内插入等待、也不跨 batch 拆开——plan
-    //     的一个 unicode 步即一个逻辑动作，绝不拆分。
+    // Text, batch and normal key events from the same authenticated API
+    // client share ordering with its fast lane. Only a deliberate takeover
+    // should interrupt that lane and its pending host receipts.
     _enqueueInput(sess, plan, kvm) {
-        if (sess && sess.fastSession && typeof sess.fastSession.userTakeover === 'function') {
-            sess.fastSession.userTakeover();
+        if (sess.fastOpened && sess.fastClaim) reviewFastAuthority(this,sess);
+        const fast = sess.fastSession;
+        if (sess.fastOpened && fast && typeof fast.runCompanion === 'function') {
+            const epoch = sess.inputEpoch;
+            return fast.runCompanion(() => {
+                if (sess.fastSession !== fast || !sess.fastOpened || epoch !== sess.inputEpoch) {
+                    return { ok: false, code: 'input-epoch-mismatch' };
+                }
+                return this._enqueueInputSerial(sess, plan, kvm);
+            }).then(result => result && result.outcome ? result : {
+                outcome: 'CANCELLED', outcomeDetail: result && result.code || 'input-cancelled',
+                emitted: 0, stepResults: plan.map(() => null),
+            });
         }
+        // A dormant fast session has no queue to interrupt. Marking it
+        // taken over here also paused the next legitimate Pro subscription.
+        if (sess.fastOpened && fast && typeof fast.userTakeover === 'function') fast.userTakeover();
         this.settleHostReceipts('takeover');
+        return this._enqueueInputSerial(sess, plan, kvm);
+    }
+
+    _enqueueInputSerial(sess, plan, kvm) {
         const st = sess.inputQueueState;
         const ctl = { started: false, cancelled: false, planLength: plan.length, droppedCounted: false };
         sess.inputQueueJobs.push(ctl);
@@ -2802,14 +2920,14 @@ class Bridge {
         // produce the echo while _enqueueInput is still resolving; the old
         // ordering registered after it and then always waited the full 800 ms
         // fallback even though `changed` was already visible in the frame.
-        const changeP = kvm.waitChange(null, 3000);
+        const changeP = observeChange(kvm, body, 50);
         const queueStartedFine=Number(process.hrtime.bigint())/1e6;
         const result = await this._enqueueInput(sess, plan, kvm);
         const queuedFine=Number(process.hrtime.bigint())/1e6;
         if (result.outcome === 'CANCELLED') return this._err(res, 409, 'input-cancelled', { emitted: result.emitted, outcome: 'CANCELLED', outcomeDetail: result.outcomeDetail });
         if (result.outcome === 'UNKNOWN_OUTCOME') return this._err(res, 502, 'input-unknown-outcome', { emitted: result.emitted, outcome: 'UNKNOWN_OUTCOME', outcomeDetail: result.outcomeDetail });
         sess.textStream = state;
-        const changed = await Promise.race([changeP, sleep(800)]);
+        const changed = await changeP;
         const textDoneFine=Number(process.hrtime.bigint())/1e6;
         const tm=sess.textMetrics||(sess.textMetrics={ops:0,changed:0,totalMs:[],queueMs:[],echoMs:[],last:null});
         tm.ops++;
@@ -3206,14 +3324,6 @@ class Bridge {
     hostReceiptFor(op) {
         const opId = op && op.opId ? String(op.opId) : '';
         if (!opId) return null;
-        if (this._earlyReceipts && this._earlyReceipts.has(opId)) {
-            const early = this._earlyReceipts.get(opId);
-            this._earlyReceipts.delete(opId);
-            if (early && early.status === 'executed' && !(this._hostSent && this._hostSent.has(opId))) {
-                return { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false };
-            }
-            return early;
-        }
         if (this._hostReceipts && this._hostReceipts.has(opId)) return this._hostReceipts.get(opId).promise;
         let resolve;
         const promise = new Promise((res) => { resolve = res; });
@@ -3226,7 +3336,7 @@ class Bridge {
         if (tier === 'fast') {
             const ms = Number.isFinite(this._hostReceiptDeadlineMs) ? this._hostReceiptDeadlineMs : 200;
             waiter.timer = setTimeout(() => {
-                this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'timeout', host: true, accepted: false });
+                this._finishHostReceipt(opId, { opId, status: 'timeout', local: true, host: false, accepted: false });
             }, ms);
         }
         return promise;
@@ -3236,21 +3346,11 @@ class Bridge {
         const parsed = parseHostReceipt(raw);
         if (!parsed) return { ok: false, code: 'RECEIPT_NOT_HOST' };
         const waiter = this._hostReceipts.get(parsed.opId);
-        if (!waiter) {
-            this._rememberEarlyReceipt(parsed);
-            return { ok: true, queued: true };
-        }
-        if (parsed.status === 'executed' && waiter.sent !== true) return { ok: false, code: 'NOT_SENT' };
+        // The production path registers a waiter BEFORE sending. Late
+        // packets, echoes and stale replies cannot seed a future request.
+        if (!waiter || !waiter.sent) return { ok: false, code: 'NOT_SENT' };
         this._finishHostReceipt(parsed.opId, parsed);
         return { ok: true };
-    }
-
-    _rememberEarlyReceipt(parsed) {
-        this._earlyReceipts.set(parsed.opId, parsed);
-        while (this._earlyReceipts.size > 32) {
-            const first = this._earlyReceipts.keys().next().value;
-            this._earlyReceipts.delete(first);
-        }
     }
 
     _markHostOpSent(opId) {
@@ -3271,14 +3371,16 @@ class Bridge {
         waiter.timer = null;
         waiter.noted = true;
         this._hostReceipts.delete(opId);
+        this._hostSent.delete(opId);
         waiter.resolve(receipt);
         return true;
     }
 
     settleHostReceipts(status) {
         if (status === 'executed' || !HOST_RECEIPT_STATUSES.has(status)) return;
+        this._hostSent.clear();
         for (const opId of [...this._hostReceipts.keys()]) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status, host: true, accepted: false });
+            this._finishHostReceipt(opId, { opId, status, local: true, host: false, accepted: false });
         }
     }
 
@@ -3289,35 +3391,43 @@ class Bridge {
         const kvm = sess && sess.kvm;
         const gate = sess ? this._inputGateCheck(sess, sess.inputEpoch, kvm) : { ok: false, reason: 'session-replaced' };
         if (!gate.ok || !kvm || !kvm.input) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
+            this._finishHostReceipt(opId, { opId, status: 'rejected', local: true, host: false, accepted: false });
             return { ok: false, status: 'rejected', reason: (gate && gate.reason) || 'no-input', transport: null };
         }
         if (op.tier === 'fast') {
             // Numbered command is the execution request, not a receipt
             // query. Sending the legacy input first would inject twice.
             if (typeof kvm.requestHostOp !== 'function') {
-                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
+                this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
                 return {ok:false,status:'rejected',reason:'host-transport-unavailable',transport:null};
             }
             this._markHostOpSent(opId);
+            const delivery = { uncertain: true };
             try {
-                if (await kvm.requestHostOp(op) !== true) throw new Error('numbered-send-failed');
+                if (await kvm.requestHostOp(op, delivery) !== true) throw new Error('numbered-send-failed');
             } catch {
-                this._finishHostReceipt(opId,{qfHostReceipt:true,opId,status:'rejected',host:true,accepted:false});
-                return {ok:false,status:'rejected',reason:'send-failed',transport:null};
+                this._finishHostReceipt(opId,{ opId, status: 'rejected', local: true, host: false, accepted: false });
+                return {ok:false,status:'rejected',reason:'send-failed',transport:null,uncertain:delivery.uncertain};
             }
             return {ok:true,status:'SENT_UNCONFIRMED',transport:'SENT_UNCONFIRMED'};
         }
-        this._markHostOpSent(opId);
+        // The ordinary channel carries no opId on the wire. A local
+        // socket write cannot satisfy a host receipt, or be auto-replayed.
+        const epoch = sess.inputEpoch;
+        let sent;
         try {
-            await this._emitFastAction(kvm, op);
+            sent = await this._emitFastAction(kvm, op);
         } catch (e) {
-            this._finishHostReceipt(opId, { qfHostReceipt: true, opId, status: 'rejected', host: true, accepted: false });
-            return { ok: false, status: 'rejected', reason: 'send-failed', transport: null };
+            sent = { sendResult: e.sendResult, partial: e.partial };
         }
-        if (!op || op.tier !== 'fast') {
-            const waiter = this._hostReceipts.get(opId);
-            if (waiter && waiter.noted !== true) this._finishHostReceipt(opId, null);
+        if (!sent || sent.sendResult !== 'SENT_ACCEPTED') {
+            this._finishHostReceipt(opId, { opId, status: 'rejected', local: true, host: false, accepted: false });
+            const uncertain = !sent || sent.sendResult !== 'NOT_SENT_CLOSED' || !!(sent.partial && sent.partial.framesAccepted);
+            return { ok: false, status: 'rejected', reason: 'send-failed', transport: null, uncertain };
+        }
+        this._finishHostReceipt(opId, null);
+        if (this.session === sess && sess.state === 'live' && !sess.cancelled && !sess.inputCancelled && sess.inputEpoch === epoch) {
+            this._touch(sess, 'effective-input');
         }
         return { ok: true, status: 'SENT_UNCONFIRMED', transport: 'SENT_UNCONFIRMED' };
     }
@@ -3335,10 +3445,20 @@ class Bridge {
         }
         if (op.kind === 'down') return input.down(0x02, x, y);
         if (op.kind === 'up') return input.up(0x04, x, y);
-        if (op.kind === 'move') return input.move(x, y);
+        if (op.kind === 'move') {
+            const move = input.move(x, y);
+            if (!move || move.status !== 'PENDING') {
+                return { sendResult: move && move.status === 'DROPPED' ? 'NOT_SENT_CLOSED' : 'UNKNOWN_OUTCOME' };
+            }
+            const flushed = await input.flush();
+            if (!flushed || flushed.moveId !== move.moveId) return { sendResult: 'UNKNOWN_OUTCOME' };
+            if (!flushed.flushed) return { sendResult: 'NOT_SENT_CLOSED' };
+            return flushed;
+        }
         if (op.kind === 'key-down' || op.kind === 'key-up' || op.kind === 'key') {
             const kc = Number(op.code);
             if (!Number.isInteger(kc) || kc < 1 || kc > 255) throw new Error('bad-key');
+            if (op.kind === 'key') return input.keyTap(kc);
             return input.key(op.kind === 'key-up' ? 1 : 0, kc);
         }
         throw new Error('bad-kind');
@@ -3373,7 +3493,14 @@ class Bridge {
         sess.inputCancelled = true;
         this.settleHostReceipts('interrupted');
         if (sess.fastAuthorityTimer) {clearInterval(sess.fastAuthorityTimer);sess.fastAuthorityTimer=null;}
-        if (sess.fastStreamEnd) sess.fastStreamEnd('SESSION_ENDED');
+        const manual = ['assistant-close','owner-close','user-disconnect','local-kill','owner-remote-kill'].includes(reason);
+        if (manual) {
+            if (this._manualStops.size >= 256) this._manualStops.delete(this._manualStops.keys().next().value);
+            this._manualStops.set(sess.id, {tokenId:sess.tokenId, at:monoMs()});
+        }
+        if (sess.fastStreamEnd) {
+            sess.fastStreamEnd(manual ? 'USER_DISCONNECT' : 'SESSION_ENDED');
+        }
         if (sess.fastSession && typeof sess.fastSession.disconnect === 'function') {
             try { sess.fastSession.disconnect(); } catch (e) { /* key release must not block close */ }
         }
@@ -3435,12 +3562,14 @@ class Bridge {
                             (e) => this._noteLateCloseSettled(sess, 'rejected', e),
                         );
                     }
+                    let closeTimer;
                     try {
                         closeOutcome = await Promise.race([
                             Promise.resolve(closeP).then(() => 'resolved', (e) => { closeError = e; return 'rejected'; }),
-                            sleep(this.cfg.closeTimeoutMs).then(() => 'timeout'),
+                            new Promise(resolve => { closeTimer = setTimeout(() => resolve('timeout'), this.cfg.closeTimeoutMs); }),
                         ]);
                     } catch (e) { closeOutcome = 'rejected'; closeError = e; }
+                    finally { clearTimeout(closeTimer); }
                 }
                 // MG-09 rework 3 (R3-08): T10 = cleanup settled.
                 sess._timeline.T10 = monoMs();

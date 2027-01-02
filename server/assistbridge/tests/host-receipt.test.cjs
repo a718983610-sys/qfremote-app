@@ -97,10 +97,13 @@ test('receipt without independent ACK is executed-unacked, never confirmed', asy
     const issued = h.channel.issue({ opId: 'op-1', kind: 'click' });
     await h.transport.dispatch('qfHostOp', issued.request);
     await pump(h.channel, h.transport, { ack: false });
+    assert.equal(h.channel.get('op-1').status, 'PENDING');
+    h.advance(1000);
+    h.channel.tick();
     const result = await issued.result;
     assert.equal(result.status, 'EXECUTED_UNACKED');
     assert.equal(result.executed, false);
-    assert.equal(result.ackState, 'waiting');
+    assert.equal(result.ackState, 'failed');
 });
 
 test('ACK alone is delivery evidence only and still times out without a receipt', async () => {
@@ -214,4 +217,122 @@ test('settled operations are pruned so a long session never exhausts the pending
     h.advance(61000);
     h.channel.tick();
     assert.equal(h.channel.stats().pending, 0);
+});
+
+test('independent signed receipt before ACK completes as soon as both arrive, once', async () => {
+    const events=[];
+    const h=build({ channel:{ onEvent:e=>events.push(e) } });
+    const issued=h.channel.issue({ opId:'reverse', kind:'click' });
+    await h.sender.handleOp(issued.request);
+    const [ack, receipt]=h.sent;
+    assert.equal((await h.channel.handleReceipt(receipt.payload)).status,'PENDING');
+    assert.equal((await h.channel.handleReceipt(receipt.payload)).duplicate,true);
+    assert.equal(h.channel.stats().inFlight,1);
+    assert.equal((await h.channel.handleAck(ack.payload)).accepted,true);
+    assert.equal((await issued.result).status,'EXECUTED');
+    assert.equal((await h.channel.handleAck(ack.payload)).duplicate,true);
+    assert.equal(events.filter(e=>e.kind==='finished').length,1);
+    assert.equal(h.channel.stats().inFlight,0);
+});
+
+test('local ACK and execution deadlines are enforced even before delayed timers fire', async () => {
+    for (const ackFirst of [true,false]) {
+        const h=build({ channel:{ ackTimeoutMs:100, ttlMs:500 } });
+        const issued=h.channel.issue({ opId:'late', kind:'click' });
+        await h.sender.handleOp(issued.request);
+        const [ack, receipt]=h.sent;
+        if (ackFirst) {
+            await h.channel.handleAck(ack.payload);
+            h.advance(501);
+            assert.equal((await h.channel.handleReceipt(receipt.payload)).reason,'late-receipt');
+            assert.equal((await issued.result).status,'UNCONFIRMED');
+        } else {
+            await h.channel.handleReceipt(receipt.payload);
+            h.advance(100);
+            assert.equal((await h.channel.handleAck(ack.payload)).reason,'late-ack');
+            assert.equal((await issued.result).status,'EXECUTED_UNACKED');
+        }
+        assert.equal((await issued.result).executed,false);
+    }
+});
+
+test('a busy minute of 600 distinct operations cannot exhaust two available in-flight slots', async () => {
+    const h=build({ channel:{ maxPending:2 } });
+    let first;
+    for (let i=0;i<600;i++) {
+        const issued=h.channel.issue({ opId:'op-'+i, kind:'click' });
+        assert.equal(issued.ok,true);
+        if (!i) first=issued.request;
+        await h.sender.handleOp(issued.request);
+        await pump(h.channel,h.transport);
+        h.sent.length=0;
+        assert.equal((await issued.result).executed,true);
+        assert.equal(h.channel.stats().inFlight,0);
+    }
+    assert.equal(h.channel.stats().recent,512);
+    assert.equal(h.channel.issue({ opId:'op-0', kind:'click' }).code,'DUPLICATE_OP_ID');
+    assert.equal((await h.sender.handleOp(first)).reason,'duplicate-op');
+    assert.equal(h.ops.length,600);
+    assert.equal(h.channel.issue({ opId:'op-599', kind:'click' }).code,'DUPLICATE_OP_ID');
+    assert.equal(h.channel.issue({ opId:'next', kind:'click' }).ok,true);
+    assert.equal(h.channel.issue({ opId:'next-2', kind:'click' }).ok,true);
+    assert.equal(h.channel.issue({ opId:'next-3', kind:'click' }).code,'TOO_MANY_PENDING');
+    h.channel.disconnect();
+});
+
+test('duplicate while the native call is in progress shares the result and never reinjects', async () => {
+    let finish;
+    const h=build({ inject:()=>new Promise(resolve=>{ finish=resolve; }) });
+    const issued=h.channel.issue({ opId:'twice', kind:'click' });
+    const original=h.sender.handleOp(issued.request);
+    const duplicate=h.sender.handleOp(issued.request);
+    const wrong=await h.sender.handleOp({ ...issued.request, nonce:'b'.repeat(32) });
+    assert.equal(wrong.reason,'nonce-mismatch');
+    assert.equal(h.ops.length,1);
+    finish({ executed:true });
+    const [one,two]=await Promise.all([original,duplicate]);
+    assert.equal(one.executed,true);
+    assert.equal(two.duplicate,true);
+    assert.equal(one.receipt.hmac,two.receipt.hmac);
+    assert.equal(h.ops.length,1);
+    await pump(h.channel,h.transport);
+    assert.equal((await issued.result).executed,true);
+});
+
+test('slow ACK transport does not block the native operation or imply success', async () => {
+    const h=build();
+    let flush;
+    const delivery=new Promise(resolve=>{ flush=resolve; });
+    h.transport.send=(type,payload) => {
+        h.sent.push({ type,payload });
+        if (type==='qfHostAck') return delivery;
+    };
+    const issued=h.channel.issue({ opId:'slow-ack', kind:'click' });
+    const op=h.sender.handleOp(issued.request);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(h.ops.length,1);
+    assert.equal(h.sent.length,2);
+    await h.channel.handleReceipt(h.sent[1].payload);
+    assert.equal(h.channel.get('slow-ack').status,'PENDING');
+    flush();
+    await op;
+    await h.channel.handleAck(h.sent[0].payload);
+    assert.equal((await issued.result).executed,true);
+});
+
+test('close racing native key-down still releases that key and rejects a late ACK', async () => {
+    let finish;
+    const h=build({ inject:op=>op.synthetic ? { executed:true } : new Promise(resolve=>{ finish=resolve; }) });
+    const issued=h.channel.issue({ opId:'closing', kind:'key', payload:{ key:'Z',action:'down' } });
+    const action=h.sender.handleOp(issued.request);
+    await new Promise(resolve=>setImmediate(resolve));
+    await h.transport.close();
+    h.channel.disconnect();
+    finish({ executed:true });
+    await action;
+    assert.deepEqual(h.ops.map(op=>op.payload.action),['down','up']);
+    assert.deepEqual(h.sender.state().pressed,[]);
+    assert.equal((await h.sender.handleOp(issued.request)).reason,'transport-down');
+    assert.equal((await h.channel.handleAck(h.sent[0].payload)).accepted,false);
+    assert.equal((await issued.result).status,'UNCONFIRMED');
 });

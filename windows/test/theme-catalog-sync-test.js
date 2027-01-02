@@ -14,7 +14,7 @@ const code = [
   section('const CONSOLE_URL = ', ';') + ';',
   section('let accountThemeSeq = ', '// 系统深浅变化时，'),
   section('function clearAccountPresentation()', 'function clearAboutActivity()'),
-  section('async function runLicenseGateCheck()', '// 领取成功后的落点')
+  section('function requestVerifiedServices(username)', '// 领取成功后的落点')
 ].join('\n');
 const flush = () => new Promise(done => setImmediate(done));
 const checks = [];
@@ -33,7 +33,8 @@ function fixture() {
     devicesView:{webContents:{isDestroyed:()=>false,send:(...args)=>sent.push(args)}}, currentTheme:()=> 'dark',
     Date:{now:()=>s.now}, now:1000, setTimeout:(fn,ms)=>{const t={fn,ms};timers.add(t);return t;},
     clearTimeout:t=>timers.delete(t), clearAboutActivity(){}, stopDesktopWindow(){},
-    licenseCheckedSession:false, licenseCheckBusy:false, licenseErrorToastShown:false,
+    accountGeneration:1, licenseCheckedSession:false, licenseCheckBusy:false, licenseErrorToastShown:false,
+    maybeInstallSystemServices:async()=>({reason:"already-tried"}),
     reportDevice:async()=>null, fetchLicenseMeRaw:async()=>({username:s.gateUsername}),
     licenseMod:{resolveGateAction:()=>({kind:'none'})}, applyGateAction:async()=>false,
     hideGate(){s.gateDecision=null;}, extRequest:(...args)=>new Promise(done=>reads.push({args,done}))

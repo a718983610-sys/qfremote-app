@@ -42,16 +42,21 @@ function unionCovers(screenW, screenH, rects) {
     return area >= screenW * screenH;
 }
 
-function rectView(r) {
-    // A rect is immutable after ingest. Base64 is expensive for a full
-    // 1080p tile; compute it once and reuse for every repaint recipe instead
-    // of re-encoding all rects on every subsequent tile (the 2026-12-25
-    // stream/snapshot timeout hot path).
-    if (r.jpeg && r._jpegBase64 == null) r._jpegBase64 = r.jpeg.toString('base64');
-    return {
-        x: r.x, y: r.y, w: r.w, h: r.h, sha256: r.sha256, strip: r.strip === true,
-        jpegBase64: r.jpeg ? r._jpegBase64 : null,
-    };
+// Keep one immutable descriptor across consecutive repaint recipes. A blocked
+// socket can skip a whole burst without converting discarded tiles to Base64.
+// Own the bytes while conversion is deferred, then keep only the encoded text.
+function rectView(x, y, w, h, sha256, strip, jpeg, encodedHeight) {
+    let encoded = null;
+    return Object.freeze({
+        x, y, w, h, sha256, strip, ...(encodedHeight === h ? {} : {encodedHeight}),
+        get jpegBase64() {
+            if (encoded === null) {
+                encoded = jpeg.toString('base64');
+                jpeg = null;
+            }
+            return encoded;
+        },
+    });
 }
 
 function publicFrame(picture, extra) {
@@ -75,7 +80,7 @@ function publicFrame(picture, extra) {
 function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.now(), wallNow = Date.now, maxAgeMs = 30000 } = {}) {
     const state = {
         startedAt: now(), screenW, screenH, rects: [], complete: null, seq: 0, lastSourceSeq: null, lastArrival: null, reason: null,
-        gaps: 0, awaitingKeyframe: false, lastHash: null, staticFrames: 0, history: [],
+        gaps: 0, awaitingKeyframe: false, staticFrames: 0, history: [],
     };
     function fail(code, extra) {
         return { ok: false, code, complete: false, impersonatesFull: false, video: false, ...extra };
@@ -83,6 +88,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
     function invalidate(reason) {
         state.rects = [];
         state.awaitingKeyframe = true;
+        state.staticFrames = 0;
         state.reason = reason;
     }
     function watchdog() {
@@ -100,12 +106,31 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.startedAt = now();
         state.awaitingKeyframe = true;
         state.reason = "RESOLUTION_CHANGED";
-        state.lastHash = null;
+        state.staticFrames = 0;
         return { changed: true, code: 'RESOLUTION_CHANGED' };
     }
     function screen() { return { w: state.screenW, h: state.screenH }; }
+    // A fast subscriber may arrive after the initial KVM full frame. Reuse
+    // only a fresh, exact-geometry JPEG on a pristine plane. This is separate
+    // from ingest so incoming tiles cannot supply their own freshness clocks.
+    function seedFullFrame({ jpeg, sourceSeq, ageMs, arrivedAt } = {}) {
+        if (state.lastSourceSeq !== null || state.awaitingKeyframe) return fail('BASELINE_STARTED');
+        if (!Number.isSafeInteger(sourceSeq) || sourceSeq < 0 ||
+            !Number.isFinite(ageMs) || ageMs < 0 || ageMs >= maxAgeMs ||
+            !Number.isFinite(arrivedAt) || arrivedAt < 0 ||
+            tileRole(jpeg, state.screenW, state.screenH).role !== 'keyframe') {
+            return fail('SEED_UNAVAILABLE');
+        }
+        return ingestTile({ jpeg, sourceSeq }, { ageMs, arrivedAt });
+    }
     function ingest(tile) {
-        if (!tile || !Buffer.isBuffer(tile.jpeg)) return fail('FRAME_UNREADABLE');
+        return ingestTile(tile, null);
+    }
+    function ingestTile(tile, seed) {
+        if (!tile || !Buffer.isBuffer(tile.jpeg)) {
+            invalidate('FRAME_UNREADABLE');
+            return fail('FRAME_UNREADABLE');
+        }
         watchdog();
         const x = tile.x ?? 0, y = tile.y ?? 0;
         const sourceSeq = tile.sourceSeq ?? (state.lastSourceSeq === null ? 0 : state.lastSourceSeq + 1);
@@ -118,35 +143,60 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         state.lastSourceSeq = sourceSeq;
         const role = tileRole(tile.jpeg, state.screenW, state.screenH);
         const size = role.size;
+        const keyframe = x === 0 && y === 0 && role.role === 'keyframe';
         if (!size || !Number.isSafeInteger(x) || !Number.isSafeInteger(y) ||
-            x < 0 || y < 0 || x + size.width > state.screenW || y + size.height > state.screenH) {
+            x < 0 || y < 0 || x + size.width > state.screenW || (!keyframe && y + size.height > state.screenH)) {
             invalidate('FRAME_UNREADABLE');
             return fail('FRAME_UNREADABLE');
         }
-        const keyframe = x === 0 && y === 0 && size.width === state.screenW && size.height === state.screenH;
-        if (state.awaitingKeyframe && !keyframe) return fail(state.reason || 'KEYFRAME_REQUIRED');
         const strip = !keyframe && (size.height <= 64 || role.strip === true);
-        const digest = sha256(tile.jpeg);
-        if (keyframe) state.rects = [];
-        state.rects = state.rects.filter(r => !(x <= r.x && y <= r.y &&
-            x + size.width >= r.x + r.w && y + size.height >= r.y + r.h));
-        state.rects.push({x,y,w:size.width,h:size.height,sourceSeq,sha256:digest,jpeg:Buffer.from(tile.jpeg),strip});
-        state.lastArrival = now();
-        if (state.rects.length > 512 || state.rects.reduce((sum,r)=>sum+r.jpeg.length,0)>16*1024*1024) {
+        const w = size.width, h = keyframe ? state.screenH : size.height;
+        let bytes = tile.jpeg.length;
+        let area = w * h;
+        const kept = [];
+        if (!keyframe) {
+            for (const r of state.rects) {
+                // A removed rectangle is covered in its entirety by this tile.
+                if (x <= r.x && y <= r.y && x + w >= r.x + r.w && y + h >= r.y + r.h) continue;
+                bytes += r.bytes;
+                area += r.w * r.h;
+                kept.push(r);
+            }
+        }
+        state.lastArrival = seed ? now() - seed.ageMs : now();
+        if (kept.length >= 512 || bytes > 16 * 1024 * 1024) {
             invalidate('FRAME_BUDGET');
             return fail('FRAME_BUDGET');
         }
-        const covered = keyframe || unionCovers(state.screenW, state.screenH, state.rects);
+        const digest = sha256(tile.jpeg);
+        const previous = state.rects.at(-1);
+        const same = previous && previous.x === x && previous.y === y &&
+            previous.w === w && previous.h === h && previous.sha256 === digest;
+        const rect = same ? previous : {
+            x, y, w, h, sha256: digest, strip, bytes: tile.jpeg.length,
+            view: rectView(x, y, w, h, digest, strip, Buffer.from(tile.jpeg), size.height),
+        };
+        kept.push(rect);
+        state.rects = kept;
+
+        // A complete recipe cannot lose coverage by adding a tile and removing
+        // only rectangles it replaces. After a gap, resize or keyframe request
+        // invalidate() has cleared the old recipe. Allow a *new* contiguous
+        // set of strips to recover only once it covers every pixel, even on
+        // hosts that never send a single full-screen JPEG.
+        const alreadyCovered = !state.awaitingKeyframe && state.complete !== null;
+        const covered = keyframe || alreadyCovered ||
+            (area >= state.screenW * state.screenH && unionCovers(state.screenW, state.screenH, kept));
         if (!covered) {
-            return fail(strip || size.height <= 64 ? 'STRIP_NOT_FULL' : 'REGION_NOT_FULL', {
-                encodedWidth: size.width, encodedHeight: size.height, seq: state.complete && state.complete.seq,
+            if (state.awaitingKeyframe) return fail(state.reason || 'KEYFRAME_REQUIRED');
+            return fail(strip ? 'STRIP_NOT_FULL' : 'REGION_NOT_FULL', {
+                encodedWidth: w, encodedHeight: h, seq: state.complete && state.complete.seq,
             });
         }
         state.seq += 1;
-        const compositeHash = sha256(Buffer.from(state.rects.map(r => [r.x,r.y,r.w,r.h,r.sha256].join(':')).join('|')));
-        const changed = state.lastHash !== compositeHash;
-        state.staticFrames = changed ? 0 : state.staticFrames + 1;
-        state.lastHash = compositeHash;
+        // Appending can leave an ordered recipe unchanged only when its last
+        // rectangle is replaced by the same bytes at the same coordinates.
+        state.staticFrames = alreadyCovered && same ? state.staticFrames + 1 : 0;
         let black = false;
         if (keyframe && tile.jpeg.length < 4000) {
             const seen = new Set();
@@ -155,12 +205,12 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         }
         const picture = {
             seq: state.seq,
-            at: wallNow(),
+            at: seed ? seed.arrivedAt : wallNow(),
             width: state.screenW,
             height: state.screenH,
             kind: keyframe ? 'keyframe' : 'composite',
             jpeg: keyframe ? tile.jpeg : null,
-            rects: state.rects.map(rectView),
+            rects: Object.freeze(kept.map(r => r.view)),
             gap: state.gaps > 0,
             black,
         };
@@ -185,6 +235,15 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
             frame: publicFrame(state.complete, { awaitingKeyframe: state.awaitingKeyframe, current: !state.awaitingKeyframe }),
         };
     }
+    // An explicitly requested historical snapshot may still be useful
+    // while refreshing a static desktop. A resize clears the entire history.
+    // No stream, pointer mapping or input decision uses this as live data.
+    function available() {
+        const view = latest();
+        if (view.ok || !state.complete) return view;
+        return {ok:true, stale:true, reason:view.code, frame:publicFrame(state.complete,
+            {current:false,complete:false,historicalComplete:true,awaitingKeyframe:true})};
+    }
     function region(box) {
         const current = latest();
         if (!current.ok) return current;
@@ -207,7 +266,7 @@ function createFramePlane({ screenW = 0, screenH = 0, now = () => performance.no
         if (state.staticFrames >= 2) return { fps: 1, reason: 'static', bandwidth: 'hold' };
         return { fps: base.fps, reason: base.reason, bandwidth: 'live' };
     }
-    return { ingest, latest, region, bySeq, requestKeyframe, setScreen, adapt, screen, watchdog };
+    return { ingest, seedFullFrame, latest, available, region, bySeq, requestKeyframe, setScreen, adapt, screen, watchdog };
 }
 
 module.exports = { createFramePlane, unionCovers };

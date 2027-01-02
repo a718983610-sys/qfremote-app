@@ -6,9 +6,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ITEMS = Object.freeze(['screen', 'input', 'clipboard', 'files', 'audio', 'system']);
+const LEGACY = Object.freeze(['screen', 'input', 'clipboard', 'files', 'audio', 'system']);
+const ITEMS = Object.freeze([...LEGACY, 'mouse', 'keyboard', 'screenshot', 'snapshot', 'video', 'touch', 'command', 'dangerousConfirmation']);
+const SUBITEMS = Object.freeze({
+  'ui.click': ['mouse'], 'ui.input': ['keyboard'], 'ui.touch': ['touch'],
+  'ui.snapshot': ['screenshot'], 'screen.snapshot': ['snapshot'], 'ui.tree': ['snapshot'],
+  'script.run': ['command'], 'screen.video': ['video'],
+});
 const COMMAND_ITEM = Object.freeze({
-  'ui.snapshot': 'screen', 'ui.tree': 'screen',
+  'screen.video': 'screen', 'screen.snapshot': 'screen', 'ui.snapshot': 'screen', 'ui.tree': 'screen',
   'ui.click': 'input', 'ui.input': 'input', 'app.open': 'input', 'app.close': 'input',
   'file.read': 'files', 'file.write': 'files',
   'script.run': 'system',
@@ -21,6 +27,7 @@ const COMMAND_ITEM = Object.freeze({
 function defaults() {
   const items = {};
   for (const key of ITEMS) items[key] = true;
+  items.dangerousConfirmation = false; // Extra API confirmation is opt-in.
   return { master: true, items };
 }
 
@@ -71,7 +78,8 @@ function createStore(file = null) {
       for (const row of Object.values(parsed)) {
         if (!row || !Number.isSafeInteger(row.generation) || row.generation < 1 ||
             !row.settings || typeof row.settings.master !== 'boolean' || !row.settings.items ||
-            !ITEMS.every((key) => typeof row.settings.items[key] === 'boolean')) {
+            !LEGACY.every((key) => typeof row.settings.items[key] === 'boolean') ||
+            !ITEMS.every((key) => !Object.hasOwn(row.settings.items, key) || typeof row.settings.items[key] === 'boolean')) {
           throw Error('permission-record-invalid');
         }
       }
@@ -101,7 +109,8 @@ function createStore(file = null) {
         items: Object.assign({}, cur.settings.items, (patch && patch.items) || {}),
       }));
       const turnedOff = (cur.settings.master && !next.master) ||
-        ITEMS.some((key) => cur.settings.items[key] && !next.items[key]);
+        ITEMS.some((key) => key !== 'dangerousConfirmation' && cur.settings.items[key] && !next.items[key]) ||
+        (!cur.settings.items.dangerousConfirmation && next.items.dangerousConfirmation);
       const generation = cur.generation + 1;
       all[String(account)] = { settings: next, generation, updated_at: Date.now() };
       save(all);
@@ -112,6 +121,8 @@ function createStore(file = null) {
       try {
         const row = get(account);
         if (!item) return { ok: false, reason: 'unknown-command', item: 'unknown', generation: row.generation };
+        const blocked = Object.hasOwn(SUBITEMS, command) && SUBITEMS[command].find(k => !row.settings.items[k]);
+        if (blocked) return {ok:false, item:blocked, reason:'item-off', generation:row.generation};
         const result = allows(row.settings, item, { owner: true, credentialValid: true });
         return Object.assign({}, result, { item, generation: row.generation, settings: row.settings });
       } catch (error) {

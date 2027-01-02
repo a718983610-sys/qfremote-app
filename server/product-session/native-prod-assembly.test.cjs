@@ -39,6 +39,7 @@ test('assembly refuses unbound identity and loose key files', () => {
     fs.writeFileSync(cfgFile, JSON.stringify(config));
     fs.writeFileSync(keyFile,
       keys.privateKey.export({type: 'pkcs8', format: 'pem'}), {mode: 0o644});
+    fs.chmodSync(keyFile, 0o644); // Make this negative case independent of umask.
     assert.throws(() => loadNativeProdConfig(cfgFile, keyFile), /0600/);
     fs.chmodSync(keyFile, 0o600);
     assert.equal(loadNativeProdConfig(cfgFile, keyFile).config.gateway, 'g1');

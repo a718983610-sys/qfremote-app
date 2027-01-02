@@ -126,7 +126,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 // ---------------- protocol encoders (pure; offline-tested) ----------------
 function makeEnc(unicodeLE) {
     return {
-        compression: () => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(100)]), // JPEG q50 / scale 1024 / frame timer 100ms
+        compression: (intervalMs = 100) => Buffer.concat([B(0x00, 0x05, 0x00, 0x0A, 1, 50), shortBE(1024), shortBE(intervalMs)]), // JPEG q50 / scale 1024
         unpause: () => B(0x00, 0x08, 0x00, 0x05, 0x00),
         inputLockQuery: () => B(0x00, 87, 0x00, 0x05, 0x02),
         getDisplays: () => B(0x00, 0x0E, 0x00, 0x04),
@@ -413,8 +413,8 @@ class InputChannel {
     // multi-frame actions: if the second frame fails after the first was
     // accepted, the error carries partial { framesAccepted, failedFrame }
     // so the caller can record PARTIAL instead of pretending zero sent.
-    async down(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('down', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
-    async up(btn, x, y) { await this._flushOrThrow(); await this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
+    async down(btn, x, y) { await this._flushOrThrow(); return this._emitOrThrow('down', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
+    async up(btn, x, y) { await this._flushOrThrow(); return this._emitOrThrow('up', this.enc.mouse(btn, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1))); }
     async click(x, y, btn = 0x02, upBtn = 0x04) { // click = move + down + up serial
         // Field bug 2026-12-26: a click only moved the cursor because the
         // pointer-move packet was never emitted; MeshAgent applies a button
@@ -425,13 +425,13 @@ class InputChannel {
             await this._emitOrThrow('click-move', this.enc.mouse(0x00, clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1)));
         } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'move' }); }
         try { await this.down(btn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'down' }); }
-        try { await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 2, framesAttempted: 3, failedFrame: 'up' }); }
+        try { return await this.up(upBtn, x, y); } catch (e) { throw this._attachPartial(e, { framesAccepted: 2, framesAttempted: 3, failedFrame: 'up' }); }
     }
-    async wheel(x, y, delta) { await this._flushOrThrow(); await this._emitOrThrow('wheel', this.enc.mouseWheel(clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1), delta)); }
-    async key(up, kc) { await this._flushOrThrow(); await this._emitOrThrow('key', this.enc.key(up, kc)); }
+    async wheel(x, y, delta) { await this._flushOrThrow(); return this._emitOrThrow('wheel', this.enc.mouseWheel(clamp(x, 0, this.screenW - 1), clamp(y, 0, this.screenH - 1), delta)); }
+    async key(up, kc) { await this._flushOrThrow(); return this._emitOrThrow('key', this.enc.key(up, kc)); }
     async keyTap(kc, { extended = false } = {}) {
         try { await this.key(extended ? 4 : 0, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 0, framesAttempted: 1, failedFrame: 'key-down' }); }
-        try { await this.key(extended ? 3 : 1, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'key-up' }); }
+        try { return await this.key(extended ? 3 : 1, kc); } catch (e) { throw this._attachPartial(e, { framesAccepted: 1, framesAttempted: 2, failedFrame: 'key-up' }); }
     }
     // MISC-1-R1：会话关闭/取消时中断在途 combo。只置标志位，不直接发帧；
     // keyCombo 在每个 await 之后检查标志，看到即走受控清理路径。
@@ -668,6 +668,31 @@ function parseVisibleNodes(nodesMsg) {
     return out;
 }
 
+// Initiate both WebSocket closes immediately, then wait only for sockets
+// that have not drained yet. A half-open peer cannot outlive the grace
+// period. Capture the socket now so a late event cannot close a new one.
+async function closeTransport(transport) {
+    if (!transport) return;
+    const socket = transport.socket;
+    try { transport.close(); } catch (error) {
+        if (!socket || typeof socket.destroy !== 'function') throw error;
+        socket.destroy();
+    }
+    if (!socket || socket.destroyed || socket.closed || typeof socket.once !== 'function') return;
+    return new Promise((resolve,reject) => {
+        const done = () => {
+            clearTimeout(timer);
+            socket.removeListener('close',done);
+            resolve();
+        };
+        const timer = setTimeout(() => {
+            socket.removeListener('close',done);
+            try { socket.destroy(); resolve(); } catch (error) { reject(error); }
+        }, 200);
+        socket.once('close',done);
+    });
+}
+
 class KvmSession {
     // P1 选项（SHARED-CONTRACT §三/§六；全部有默认值，bridge.js 现有构造调用无需改动）：
     //  - rttIntervalMs（默认 10,000）：RTT 探针发送间隔（沿用 0b 定版 10 s）。
@@ -746,7 +771,7 @@ class KvmSession {
         //     refresh request was verified by a post-request (0,0) frame
         //     (null until the first verification — never 0).
         // Mono values drive all deadline math; wall values are audit output.
-        this._lastFullFrameMono = null; this._lastFullFrameWall = null;
+        this._lastFullFrameMono = null; this._lastFullFrameWall = null; this._lastFullFrameSeq = null;
         this._lastTileMono = null;
         this.contentChangedAt = null;
         this._lastRefreshRequestedMono = null; this._lastRefreshRequestedWall = null;
@@ -766,7 +791,9 @@ class KvmSession {
         this.paired = false; this.closed = false; this.closeAt = 0;
         this.inputLocked = null; // null = not yet reported by the agent; true/false once cmd 87 arrives
         this.changeWaiters = [];
+        this._openingWaiters = new Set();
         this.input = null;
+        this._partialCommand = null;
         this.carry = Buffer.alloc(0); // binary reassembly buffer (also usable pre-connect, e.g. in tests)
     }
     _log(ev, extra = {}) { if (this.onEvent) this.onEvent({ t: Date.now(), ev, ...extra }); }
@@ -788,6 +815,9 @@ class KvmSession {
     // WS 升级请求被 destroy、已建 WS 被 close+terminate、ctrlPing 与
     // 全部等待定时器被清除、迟到结果被 _connectDead 守卫丢弃。
     async connect(timeoutMsOrOpts = 30000) {
+        if (this._closing) throw new Error('CONTROL_FAIL: transport still closing');
+        this._closePromise = null;
+        this._closeFailed = false;
         const opts = (timeoutMsOrOpts && typeof timeoutMsOrOpts === 'object') ? timeoutMsOrOpts : { timeoutMs: timeoutMsOrOpts };
         const timeoutMs = Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? opts.timeoutMs : 30000;
         const externalSignal = opts.signal || null;
@@ -836,6 +866,11 @@ class KvmSession {
         const abortConnect = ctl.abort;
         this._connectSeq = (this._connectSeq || 0) + 1;
         const connectSeq = this._connectSeq;
+        let opening = true;
+        const onChannelLoss = (reason) => {
+            if (opening && !this._connectDead) abortConnect(new Error(reason));
+            this._wakeOpening();
+        };
         let deadlineTimer = null;
         if (deadlineMonoMs != null) {
             const d = remainingMs();
@@ -849,6 +884,7 @@ class KvmSession {
         // 全部 ctrl 等待器、close+terminate 已建 WS、清期限定时器、
         // 解除外部 signal 监听、置迟到守卫、清空通道引用。
         const cleanupAttempt = () => {
+            opening = false;
             if (deadlineTimer) { clearTimeout(deadlineTimer); deadlineTimer = null; }
             ctl.detach();
             this._connectDead = true;
@@ -865,31 +901,41 @@ class KvmSession {
             }
             this.relay = null; this.ctrl = null;
         };
-        // 可取消的 flag 等待（authcookie 轮询）：每 50ms 重查 signal 与
-        // 期限，超时上限为 min(capMs, 剩余预算)。
-        const waitForFlag = async (getter, capMs, timeoutMsg) => {
-            const dl = nowMonoMs() + stageBudget(capMs);
-            for (;;) {
-                if (getter()) return;
-                throwIfAborted();
-                if (nowMonoMs() >= dl) throw stageTimeoutError(timeoutMsg);
-                await sleep(Math.min(10, Math.max(1, dl - nowMonoMs())));
+        // Register the waiter before writing. Both control replies can
+        // arrive in either order or in a single TLS read. Each waiter owns
+        // its removal, including abort and peer-close paths.
+        const waitResponse = (channel, pred, capMs, timeoutMsg) => new Promise((resolve, reject) => {
+            const w = { channel, pred };
+            const finish = (fn, value) => {
+                if (w.settled) return;
+                w.settled = true;
+                clearTimeout(w.timer);
+                signal.removeEventListener('abort', onAbort);
+                const index = this.ctrlWaiters.indexOf(w);
+                if (index >= 0) this.ctrlWaiters.splice(index, 1);
+                fn(value);
+            };
+            const onAbort = () => finish(reject, abortError(signal.reason));
+            w.res = value => finish(resolve, value);
+            w.rej = error => finish(reject, error);
+            if (signal.aborted) return onAbort();
+            this.ctrlWaiters.push(w);
+            signal.addEventListener('abort', onAbort, { once: true });
+            w.timer = setTimeout(() => w.rej(stageTimeoutError(
+                typeof timeoutMsg === 'function' ? timeoutMsg() : timeoutMsg)), stageBudget(capMs));
+            if (w.timer.unref) w.timer.unref();
+        });
+        const notify = (channel, message) => {
+            for (const w of [...this.ctrlWaiters]) {
+                if (w.channel === channel && w.pred(message)) w.res(message);
             }
         };
-        // 可取消的 ctrl 等待器（nodes）：abort／超时即清除定时器并拒绝。
-        const waitCtrl = (pred, capMs, timeoutMsg) => new Promise((resolve, reject) => {
-            const w = { pred, res: null, rej: null, timer: null, settled: false };
-            w.res = (v) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); resolve(v); };
-            w.rej = (e) => { if (w.settled) return; w.settled = true; if (w.timer) clearTimeout(w.timer); const i = this.ctrlWaiters.indexOf(w); if (i >= 0) this.ctrlWaiters.splice(i, 1); reject(e); };
-            w.timer = setTimeout(() => w.rej(stageTimeoutError(timeoutMsg)), stageBudget(capMs));
-            if (w.timer.unref) w.timer.unref();
-            const onAbort = () => w.rej(abortError(signal.reason));
-            signal.addEventListener('abort', onAbort, { once: true });
-            const origRes = w.res, origRej = w.rej;
-            w.res = (v) => { signal.removeEventListener('abort', onAbort); origRes(v); };
-            w.rej = (e) => { signal.removeEventListener('abort', onAbort); origRej(e); };
-            this.ctrlWaiters.push(w);
-        });
+        const sendControl = async (msg) => {
+            const result = await this.ctrl.sendText(JSON.stringify(msg));
+            if (result && result.status && result.status !== 'SENT_ACCEPTED') {
+                throw new Error('CONTROL_FAIL: control write ' + result.status);
+            }
+        };
         const mcOpts = () => {
             const o = { signal };
             if (base) o.base = base;
@@ -914,32 +960,44 @@ class KvmSession {
             throwIfAborted();
             this.authCookie = ''; this.relayCookie = '';
             this.ctrlWaiters = [];
-            this.ctrl.onmessage = (data, isBinary) => {
-                if (isBinary) return; let m; try { m = JSON.parse(data); } catch (e) { return; }
-                if (m.action === 'ping') { this.ctrl.sendText(JSON.stringify({ action: 'pong' })); return; }
-                if (m.action === 'authcookie') { this.authCookie = m.cookie || ''; this.relayCookie = m.rcookie || ''; }
-                for (let i = this.ctrlWaiters.length - 1; i >= 0; i--) { if (this.ctrlWaiters[i].pred(m)) { this.ctrlWaiters[i].res(m); this.ctrlWaiters.splice(i, 1); } }
+            this.ctrl.onclose = () => {
+                if (this._connectSeq !== connectSeq || this._connectDead) return;
+                this.ctrlClosed = true;
+                this._notePeerError('control-closed');
+                onChannelLoss('CONTROL_FAIL: control closed during opening');
+                this._log('control-closed');
             };
-            // P1：控制通道关闭只记事件、不改会话生命周期（控制通道存活判定属 P3 范畴）。
-            // GAP-B（UG-T12／合同 V2 §二 2.1）：记 ctrlClosed 标志与首次对端错误原因，
-            // 供 healthSnapshot() 报告、P3 适配层归约为 CLOSED；不改此处的生命周期语义。
-            this.ctrl.onclose = () => { this.ctrlClosed = true; this._notePeerError('control-closed'); this._log('control-closed'); };
-            this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000); // control channel 29 s (0b)
-            this.ctrl.sendText(JSON.stringify({ action: 'authcookie' }));
-            // Pipeline the read-only nodes query on the same control socket.
-            // The control channel is already authenticated; authcookie is only
-            // the relay credential. Waiting for authcookie before even asking
-            // for nodes added one avoidable RTT to every opening.
-            this.ctrl.sendText(JSON.stringify({ action: 'nodes' }));
-            // 步骤 3：authcookie 等待（原 100ms 轮询 8s；改为可取消等待，
-            // 上限 min(8000, 剩余预算)）。
-            // Nodes list, read-only: confirm the target is in the visible set
-            // (the bridge-side double-check; the account itself only sees its
-            // own devices, so an empty/invisible target here is a hard stop).
-            const [, nodesMsg] = await Promise.all([
-                waitForFlag(() => !!this.authCookie, 8000, 'CONTROL_FAIL: no authcookie'),
-                waitCtrl((m) => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply'),
+            if (this.ctrl.closed) throw new Error('CONTROL_FAIL: control already closed');
+            this.ctrl.onmessage = (data, isBinary) => {
+                if (isBinary || this._connectSeq !== connectSeq || this._connectDead) return;
+                let m; try { m = JSON.parse(data); } catch (e) { return; }
+                if (!m || typeof m !== 'object') return;
+                if (m.action === 'ping') { this.ctrl.sendText(JSON.stringify({ action: 'pong' })); return; }
+                // The host module's SendCommand fallback returns over the
+                // account control channel. Never accept a console message
+                // for a different device or without the full node identity.
+                if (!opening && m.action === 'msg' && m.type === 'console' &&
+                    m.nodeid === this.nodeid && typeof m.value === 'string' &&
+                    m.value.length <= 4096 && typeof this.onAgentText === 'function') {
+                    try {
+                        const receipt = JSON.parse(m.value);
+                        if (receipt && receipt.qfHostReceipt === true) this.onAgentText(m.value);
+                    } catch { /* unrelated console traffic */ }
+                    return;
+                }
+                if (this.ctrlWaiters.length) notify('ctrl', m);
+            };
+            this.ctrlPing = setInterval(() => { try { this.ctrl.sendText(JSON.stringify({ action: 'ping' })); } catch (e) {} }, 29000);
+            // The read-only nodes query is independent of the relay cookie.
+            // Both results and target visibility remain mandatory.
+            const [auth, nodesMsg] = await Promise.all([
+                waitResponse('ctrl', m => m.action === 'authcookie', 8000, 'CONTROL_FAIL: no authcookie'),
+                waitResponse('ctrl', m => m.action === 'nodes', 8000, 'CONTROL_FAIL: no nodes reply'),
+                sendControl({ action: 'authcookie' }),
+                sendControl({ action: 'nodes' }),
             ]);
+            this.authCookie = auth.cookie || '';
+            this.relayCookie = auth.rcookie || '';
             if (!this.authCookie) throw new Error('CONTROL_FAIL: no authcookie');
             throwIfAborted();
             this.nodesSeen = parseVisibleNodes(nodesMsg);
@@ -950,25 +1008,32 @@ class KvmSession {
             this.relay = await mc.connectRelay(this.cookieHeader, this.nodeid, tunnelid, this.authCookie, { ...wsOpts(), connectTimeoutMs: stageBudget(15000) });
             throwIfAborted();
             const rurl = '*/meshrelay.ashx?p=2&nodeid=' + this.nodeid + '&id=' + tunnelid + (this.relayCookie ? ('&rauth=' + this.relayCookie) : '');
-            this.ctrl.sendText(JSON.stringify({ action: 'msg', type: 'tunnel', nodeid: this.nodeid, value: rurl, usage: 2 }));
+            this._partialCommand = null;
             this.carry = Buffer.alloc(0);
-            this.relay.onmessage = (data, isBinary) => this._onRelay(data, isBinary);
-            this.relay.onclose = () => { this.closed = true; this.closeAt = Date.now(); this._stopRtt(); this._notePeerError('relay-closed'); this._log('relay-closed'); };
-            this._startRtt(); // 首个探针立即发（原 L342 行为，改在 onmessage 接线后发，避免首个应答丢失），随后每 rttIntervalMs 一次
-            // 步骤 4：配对及首帧等待（原 while 轮询 timeoutMs；改为可取消
-            // 等待，上限 min(timeoutMs, 剩余预算)；Relay 与首帧不得无限延长）。
-            const pairDl = nowMonoMs() + stageBudget(timeoutMs);
-            for (;;) {
-                if (this.paired && this.screenW) break;
-                throwIfAborted();
-                if (nowMonoMs() >= pairDl) break;
-                // Poll the pair flag at 20 ms instead of 100 ms: the await is
-                // cheap and this removes up to 80 ms of dead time before the
-                // actual first-frame exchange can start.
-                await sleep(Math.min(20, Math.max(1, pairDl - nowMonoMs())));
-            }
-            if (!this.paired) throw stageTimeoutError('RELAY_TIMEOUT: agent never paired (device offline?)');
-            if (!this.screenW) throw stageTimeoutError('RELAY_TIMEOUT: no screen size');
+            this.relay.onclose = () => {
+                if (this._connectSeq !== connectSeq || this._connectDead) return;
+                this.closed = true;
+                this.closeAt = Date.now();
+                this._stopRtt();
+                this._notePeerError('relay-closed');
+                onChannelLoss('RELAY_CLOSED: relay closed during pairing');
+                this._log('relay-closed');
+            };
+            if (this.relay.closed) throw new Error('RELAY_CLOSED: relay already closed');
+            const paired = waitResponse('relay', () => this.paired && this.screenW > 0 && this.screenH > 0,
+                timeoutMs, () => this.paired ? 'RELAY_TIMEOUT: no screen size' : 'RELAY_TIMEOUT: agent never paired (device offline?)');
+            this.relay.onmessage = (data, isBinary) => {
+                if (this._connectSeq !== connectSeq || this._connectDead || this.closed) return;
+                this._onRelay(data, isBinary);
+                if (opening) notify('relay');
+            };
+            const tunnel = sendControl({ action: 'msg', type: 'tunnel', nodeid: this.nodeid, value: rurl, usage: 2 });
+            this._startRtt();
+            await Promise.all([paired, tunnel]);
+            throwIfAborted();
+            if (this.closed || this.ctrlClosed) throw new Error('CONTROL_FAIL: peer closed during pairing');
+            if (remainingMs() <= 0) throw openTimeoutError();
+            opening = false;
             // GAP-A: forward the bridge-supplied epoch provider so delayed
             // moves capture their creation-time inputEpoch (contract §1.4).
             this.input = new InputChannel((buf) => this.relay.sendBinary(buf), { throttleMs: this.throttleMs, screenW: this.screenW, screenH: this.screenH, unicodeLE: this.unicodeLE, epochProvider: this._getInputEpoch });
@@ -998,6 +1063,19 @@ class KvmSession {
     // 探针发送仍用数值型 ctrlChannel: 102938（与 MeshCentral 自身 agent-redir-ws
     // 0.1.1 L91/L95 一致）；应答匹配接受数值型与字符串两种（见 _onRelay 注释）。
     // 期限一律用单调时钟；回显 time 字段用 Date.now() Epoch ms（agent 原样回显）。
+    _pollInputPermission(relay, attempt=0) {
+        clearTimeout(this._inputPermissionTimer);
+        this._inputPermissionTimer=null;
+        if (!relay || relay !== this.relay || relay.closed || this.closed ||
+            this.ctrlClosed || this.inputLocked !== null) return;
+        // Query only (cmd 87, mode 2). Missing replies are common during
+        // pairing. A late answer, transport change or close stops retries.
+        try { Promise.resolve(relay.sendBinary(this.enc.inputLockQuery())).catch(()=>{}); } catch {}
+        if (this.inputLocked !== null || this.closed) return;
+        this._inputPermissionTimer=setTimeout(()=>this._pollInputPermission(relay,attempt+1),
+            [200,500,1200,3000][attempt] || 10000);
+        this._inputPermissionTimer.unref?.();
+    }
     _startRtt() {
         this._stopRtt();
         this.rttWaiters = new Map();
@@ -1037,8 +1115,10 @@ class KvmSession {
         this._updateRttHealth();
     }
     _noteRttReply(time) {
-        if (this._rttInFlight && this._rttInFlight.time === time) this._rttInFlight = null;
-        const rttMs = Date.now() - time;
+        const probe = this._rttInFlight;
+        if (!probe || probe.time !== time) return;
+        this._rttInFlight = null;
+        const rttMs = Math.max(0, Math.round(nowMs() - probe.sentAtMono));
         this.lastRttMs = rttMs; this.lastRttAt = Date.now();
         // GAP-B：匹配应答记最近一次 RTT 应答匹配本会话（供 rttReplySessionMatch）。
         this._lastRttReplySessionMatch = true;
@@ -1123,10 +1203,69 @@ class KvmSession {
         };
     }
 
+    // The caller owns the entitlement check. Command 5 requests a timer
+    // from the agent. Acceptance by our socket does not measure host FPS.
+    // Only one write and one replaceable target can be outstanding, so a
+    // downgrade cannot be overwritten later by a slow earlier upgrade.
+    setVideoRate(targetFps) {
+        const intervalMs = Math.round(1000 / targetFps);
+        const result = (ok, status) => ({ ok, targetFps, intervalMs, status });
+        if (!Number.isInteger(targetFps) || targetFps < 1 || targetFps > 60) {
+            return Promise.resolve({ ok: false, status: 'BAD_FPS' });
+        }
+        const relay = this.relay, generation = this.sessionGeneration;
+        const active = () => relay && this.relay === relay && !relay.closed && this.paired &&
+            !this.closed && !this.ctrlClosed && this.sessionGeneration === generation;
+        if (!active()) return Promise.resolve(result(false, 'NOT_SENT_CLOSED'));
+        const matches = job => job && job.relay === relay && job.generation === generation && job.targetFps === targetFps;
+        if (matches(this._nextRate)) return this._nextRate.promise;
+        if (this._nextRate) {
+            this._nextRate.supersede();
+            this._nextRate = null;
+        }
+        if (matches(this._changingRate)) return this._changingRate.promise;
+        let finish;
+        const promise = new Promise(resolve => { finish = resolve; });
+        const job = {
+            promise, targetFps, relay, generation,
+            supersede: () => finish(result(false, 'SUPERSEDED')),
+            start: async () => {
+                this._changingRate = job;
+                try {
+                    if (!active()) return finish(result(false, 'NOT_SENT_CLOSED'));
+                    if (this._rateRelay === relay && this._rateInterval === intervalMs) {
+                        return finish(result(true, 'UNCHANGED'));
+                    }
+                    // An uncertain write invalidates the cached timer.
+                    this._rateInterval = null;
+                    const sent = await relay.sendBinary(this.enc.compression(intervalMs));
+                    if (!active()) return finish(result(false, 'SESSION_CLOSED'));
+                    if (!sent || sent.status !== 'SENT_ACCEPTED') {
+                        return finish(result(false, sent && sent.status || 'UNKNOWN_OUTCOME'));
+                    }
+                    this._rateRelay = relay;
+                    this._rateInterval = intervalMs;
+                    finish(result(true, sent.status));
+                } catch {
+                    finish(result(false, 'SEND_FAILED'));
+                } finally {
+                    this._changingRate = null;
+                    const next = this._nextRate;
+                    this._nextRate = null;
+                    if (next) next.start();
+                }
+            },
+        };
+        if (this._changingRate) this._nextRate = job;
+        else job.start();
+        return promise;
+    }
+
     // Ask the host module to execute and answer. The send itself is not a
     // receipt. Stock MeshAgent does not answer until qf-host-receipt.js is
     // loaded on that computer and its injector returns executed:true.
-    async requestHostOp(op) {
+    async requestHostOp(op, delivery = {}) {
+        delivery.uncertain = false;
         if (!op || !op.opId || !this.relay) return false;
         const payload = {
             type: 'qfHostOp',
@@ -1143,26 +1282,28 @@ class KvmSession {
             if (w.ok) { payload.deltaY = op.deltaY; payload.steps = w.steps; payload.delta = w.delta; }
         }
         const text = JSON.stringify(payload);
-        const body = Buffer.from(text, 'utf8');
-        const frame = Buffer.alloc(4 + body.length);
-        frame.writeUInt16BE(17, 0);
-        frame.writeUInt16BE(frame.length, 2);
-        body.copy(frame, 4);
         try {
             let sent;
-            if (typeof this.relay.sendText === 'function') sent = this.relay.sendText(text);
-            else if (typeof this.relay.sendBinary === 'function') sent = this.relay.sendBinary(frame);
+            if (typeof this.relay.sendText === 'function') {
+                delivery.uncertain = true;
+                sent = this.relay.sendText(text);
+            }
+            else if (typeof this.relay.sendBinary === 'function') {
+                const body = Buffer.from(text, 'utf8');
+                const frame = Buffer.alloc(4 + body.length);
+                frame.writeUInt16BE(17, 0);
+                frame.writeUInt16BE(frame.length, 2);
+                body.copy(frame, 4);
+                delivery.uncertain = true;
+                sent = this.relay.sendBinary(frame);
+            }
             else return false;
             // ws-client resolves SendResult. Only SENT_ACCEPTED means the
             // numbered host op left this process; NOT_SENT/UNKNOWN/backpressure
             // must not be reported as "sent, awaiting timeout".
-            if (sent && typeof sent.then === 'function') {
-                const result = await sent;
-                if (result && typeof result === 'object' && 'status' in result) return result.status === 'SENT_ACCEPTED';
-                return result !== false;
-            }
-            if (sent && typeof sent === 'object' && 'status' in sent) return sent.status === 'SENT_ACCEPTED';
-            return sent !== false;
+            const result = await sent;
+            delivery.uncertain = !result || !['NOT_SENT_CLOSED', 'SENT_ACCEPTED'].includes(result.status);
+            return !!result && result.status === 'SENT_ACCEPTED';
         } catch (e) { return false; }
     }
 
@@ -1187,6 +1328,7 @@ class KvmSession {
                     }
                     return;
                 }
+                if (m.type === 'console' && typeof m.value === 'string' && m.msg == null) m.msg = m.value;
                 if (m.type === 'console' && typeof m.msg === 'string') {
                     this._log('console', { msg: String(m.msg).slice(0, 160) });
                     if (m.msg.trim().startsWith('{') && typeof this.onAgentText === 'function') {
@@ -1226,14 +1368,32 @@ class KvmSession {
     }
 
     _feedBinary(data) {
-        this.carry = Buffer.concat([this.carry, data]);
+        // WS hands off immutable payloads. Keep the usual single-message
+        // command zero-copy. For a split jumbo, grow only the unfinished
+        // command geometrically instead of copying its prefix every read.
+        if (!this.carry.length) this.carry = data;
+        else {
+            const bytes = this.carry.length + data.length;
+            if (!this._partialCommand || this._partialCommand.length < bytes) {
+                const capacity = Math.max(bytes, Math.min(0xffffff + 8, this.carry.length * 2));
+                this._partialCommand = Buffer.allocUnsafe(capacity);
+                this.carry.copy(this._partialCommand);
+            }
+            data.copy(this._partialCommand, this.carry.length);
+            this.carry = this._partialCommand.subarray(0, bytes);
+        }
         for (;;) {
+            if (!this.carry.length) {
+                this.carry = Buffer.alloc(0); // release even an empty slice of a large payload
+                return;
+            }
             if (this.carry.length < 4) return;
             const cmd = (this.carry[0] << 8) + this.carry[1], size = (this.carry[2] << 8) + this.carry[3];
             if (cmd === 27 && size === 8) { // jumbo wrapper
                 if (this.carry.length < 12) return;
                 const realSize = (this.carry[5] << 16) + (this.carry[6] << 8) + this.carry[7];
                 if (this.carry.length < realSize + 8) return;
+                this._partialCommand = null;
                 const inner = this.carry.slice(8, 8 + realSize);
                 const icmd = (this.carry[8] << 8) + this.carry[9];
                 this._handleCommand(inner, icmd, realSize);
@@ -1241,8 +1401,10 @@ class KvmSession {
             }
             if (size < 4 || size > this.carry.length) {
                 if (size > this.carry.length && size < 8 * 1024 * 1024) return; // wait for more (fragmented command)
+                this._partialCommand = null;
                 this.carry = Buffer.alloc(0); return; // padding/garbage: drop
             }
+            this._partialCommand = null;
             const view = this.carry.slice(0, size);
             this._handleCommand(view, cmd, size);
             this.carry = this.carry.slice(size);
@@ -1252,6 +1414,7 @@ class KvmSession {
 
     _handleCommand(view, cmd, cmdsize) {
         if (cmd === 3) { // tile
+            if (cmdsize <= 8) return;
             const x = (view[4] << 8) + view[5], y = (view[6] << 8) + view[7];
             const jpeg = view.slice(8, cmdsize);
             const h = hashBuf(jpeg); const key = x + ',' + y;
@@ -1263,6 +1426,7 @@ class KvmSession {
                 this.tiles.set(key, { x, y, hash: h, seq, jpegLen: jpeg.length });
             }
             if (x === 0 && y === 0) {
+                this._wakeOpening();
                 const role = tileRole(jpeg, this.screenW, this.screenH);
                 if (role.role === 'region') {
                     if (changed) this._snapshotDeltaDirty = true;
@@ -1277,7 +1441,11 @@ class KvmSession {
                     if (changed) this._notifyChange(x, y, this.lastTileAt);
                     return;
                 }
-                if (role.role === 'keyframe') {this.lastRegion = null;this._snapshotDeltaDirty=false;}
+                if (role.role === 'keyframe') {
+                    this.lastRegion = null;
+                    this._snapshotDeltaDirty = false;
+                    this._keyframeSource = { seq, generation: this.sessionGeneration, relay: this.relay };
+                }
                 // P2 (BF-F02, ruling §4.2): the (0,0) tile is the agent's
                 // full-screen frame. Its ARRIVAL is recorded on EVERY
                 // receipt, whether or not the pixels changed — the old code
@@ -1295,7 +1463,7 @@ class KvmSession {
                     this.fullFrame = { jpeg: Buffer.from(jpeg), hash: h, w: this.screenW, h: this.screenH, t: tWall };
                     this.contentChangedAt = tWall;
                 }
-                this._lastFullFrameMono = tMono; this._lastFullFrameWall = tWall;
+                this._lastFullFrameMono = tMono; this._lastFullFrameWall = tWall; this._lastFullFrameSeq = seq;
                 this._resolveRefreshWaiters(seq, tMono, tWall, h, changed);
                 if (this.onFullFrame) { try { this.onFullFrame({ seq, t: tWall, tMono, hash: h, changed }); } catch (e) {} }
             }
@@ -1310,7 +1478,9 @@ class KvmSession {
             // MG-09 接线：迟到屏幕尺寸不得建立旧会话（见 _onRelay 守卫）。
             if (this._connectDead) return;
             const nextW = (view[4] << 8) + view[5], nextH = (view[6] << 8) + view[7];
+            if (cmdsize < 8 || !nextW || !nextH) return;
             if (nextW !== this.screenW || nextH !== this.screenH) {
+                this.tiles.clear();
                 // A resolution change must not relabel the previous JPEG as the
                 // new geometry. On Windows the work area can grow by 96 px
                 // when the taskbar hides (1920x984 -> 1920x1080): keeping the
@@ -1320,6 +1490,7 @@ class KvmSession {
                 // wait for a real keyframe of the new size.
                 const hadFrame = !!(this.fullFrame || this._lastFullFrameMono != null || this._snapshotDeltaDirty || this.lastRegion);
                 this.screenW = nextW; this.screenH = nextH;
+                if (this.onScreenSize) this.onScreenSize(nextW, nextH);
                 if (this.input) { this.input.screenW = nextW; this.input.screenH = nextH; }
                 if (hadFrame) {
                     this.fullFrame = null;
@@ -1327,6 +1498,7 @@ class KvmSession {
                     this._snapshotDeltaDirty = true;
                     this._lastFullFrameMono = null;
                     this._lastFullFrameWall = null;
+                    this._lastFullFrameSeq = null;
                     this._lastTileMono = null;
                     this.contentChangedAt = null;
                     this._screenGeometryEpoch = (this._screenGeometryEpoch || 0) + 1;
@@ -1336,7 +1508,7 @@ class KvmSession {
             if (!this.initSent) {
                 this.initSent = true;
                 const rk = this.relay;
-                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); rk.sendBinary(this.enc.inputLockQuery());
+                rk.sendBinary(this.enc.compression()); rk.sendBinary(this.enc.unpause()); this._pollInputPermission(rk);
                 for (const kc of [16, 17, 18, 91, 92, 16]) rk.sendBinary(this.enc.key(kc === 91 || kc === 92 ? 3 : 1, kc)); // MISC-2（R1 核对保留）：初始化扫尾，Win 用扩展抬起 3
                 rk.sendBinary(this.enc.getDisplays());
             }
@@ -1354,6 +1526,8 @@ class KvmSession {
         if (cmd === 87) { // MNG_KVM_INPUT_LOCK — viewer-proven (agent-desktop-0.0.2.js:304-310):
             // reply is exactly 5 bytes; lock state is byte 4 (non-zero = locked).
             if (cmdsize === 5) {
+                clearTimeout(this._inputPermissionTimer);
+                this._inputPermissionTimer=null;
                 const locked = view[4] !== 0;
                 if (this.inputLocked !== locked) { this.inputLocked = locked; this._log('input-lock-changed', { locked }); }
             } else { this._log('input-lock-reply', { len: cmdsize }); }
@@ -1367,13 +1541,29 @@ class KvmSession {
         for (let i = this.changeWaiters.length - 1; i >= 0; i--) {
             const w = this.changeWaiters[i];
             if (w.region && !w.region(x, y)) continue;
-            this.changeWaiters.splice(i, 1); w.res({ t, x, y });
+            this.changeWaiters.splice(i, 1); clearTimeout(w.timer); w.res({ t, x, y });
         }
     }
     waitChange(region, timeoutMs) {
         return new Promise((res) => {
             const w = { region, res }; this.changeWaiters.push(w);
-            setTimeout(() => { const i = this.changeWaiters.indexOf(w); if (i >= 0) { this.changeWaiters.splice(i, 1); res(null); } }, timeoutMs);
+            w.timer = setTimeout(() => { const i = this.changeWaiters.indexOf(w); if (i >= 0) { this.changeWaiters.splice(i, 1); res(null); } }, timeoutMs);
+        });
+    }
+    _wakeOpening() {
+        for (const wake of this._openingWaiters || []) wake();
+    }
+    _waitOpening(ms, signal) {
+        return new Promise(resolve => {
+            const wake = () => {
+                clearTimeout(timer);
+                this._openingWaiters.delete(wake);
+                if (signal) signal.removeEventListener('abort', wake);
+                resolve();
+            };
+            const timer = setTimeout(wake, ms);
+            this._openingWaiters.add(wake);
+            if (signal) signal.addEventListener('abort', wake, { once: true });
         });
     }
     async settle(quietMs, maxMs, signal = null) {
@@ -1384,7 +1574,12 @@ class KvmSession {
         // lastTileAt=0 made the quiet check pass immediately).
         if (this._lastTileMono == null) return;
         const start = nowMonoMs();
-        while (nowMonoMs() - start < maxMs) { await waitOpeningSignal(sleep(100), signal); if (nowMonoMs() - this._lastTileMono >= quietMs) break; }
+        for (;;) {
+            const now = nowMonoMs();
+            const wait = Math.min(start + maxMs - now, this._lastTileMono + quietMs - now);
+            if (wait <= 0 || this.closed || this.ctrlClosed) return;
+            await waitOpeningSignal(sleep(Math.min(100, wait)), signal);
+        }
     }
     // P2: resolve pending refresh verifications whose request predates this
     // (0,0) frame. Attribution is ordering-based: the MeshCentral KVM tile
@@ -1420,7 +1615,7 @@ class KvmSession {
     // verifyTimeoutMs defaults to the ruling value (12 s); callers MUST NOT
     // pass a shorter value in production paths — the override exists only
     // for isolation tests.
-    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null, settleQuietMs = 1500 } = {}) {
+    refresh({ verifyTimeoutMs = P2_REFRESH_VERIFY_MS, signal = null, settleQuietMs = 1500, settleLimitMs = 2000 } = {}) {
         if (!this.relay) return Promise.reject(new Error('not connected'));
         if (this._refreshInFlight) return this._refreshInFlight;
         const inner = (async () => {
@@ -1431,8 +1626,15 @@ class KvmSession {
             // GAP-B（UG-F03／合同 V2 §七 7.3）：必须等 sendBinary 的 Promise
             // 结算后再进刷新等待；同步 throw／拒绝／非接受状态均按归因表映射，
             // 不得把“已调用 socket.write”当作“已发送”。
+            const relay = this.relay;
+            const generation = this.sessionGeneration;
+            let seqAfter;
             try {
-                const sendResult = this.relay.sendBinary(this.enc.refresh());
+                const sendResult = relay.sendBinary(this.enc.refresh());
+                // socket.write has been called, but waiting for the write
+                // callback / low water mark can outlast the round trip.
+                // Capture the boundary now. No verification before acceptance.
+                seqAfter = this.tileSeq;
                 if (sendResult && typeof sendResult.then === 'function') {
                     const settled = await waitOpeningSignal(sendResult, signal);
                     const sendStatus = settled && settled.status;
@@ -1465,12 +1667,8 @@ class KvmSession {
                 err.refreshAttempt = { attemptSeq, requestMono: requestedMono, generation: this.sessionGeneration ?? null };
                 throw err;
             }
-            // Record AFTER the send: single-threaded, so no tile handler
-            // can run between send and record; any later (0,0) frame is
-            // therefore post-request by sequence.
             this.lastFullRefreshAt = requestedWall; // legacy alias (compat)
             this._lastRefreshRequestedMono = requestedMono; this._lastRefreshRequestedWall = requestedWall;
-            const seqAfter = this.tileSeq;
             const verified = await new Promise((resolve, reject) => {
                 let done = false;
                 const finish = (fn, arg) => { if (done) return; done = true; clearTimeout(timer); clearInterval(closedPoll); if (signal) signal.removeEventListener('abort', onSignalAbort); fn(arg); };
@@ -1488,7 +1686,7 @@ class KvmSession {
                 // for the full verification window: close() is P1's zone and
                 // does not notify waiters, so poll the closed flag here.
                 const closedPoll = setInterval(() => {
-                    if (!this.closed) return;
+                    if (!this.closed && !this.ctrlClosed) return;
                     const i = this._refreshWaiters.indexOf(w);
                     if (i >= 0) this._refreshWaiters.splice(i, 1);
                     const e = new Error('frame refresh aborted: session closed while waiting for the verifying frame');
@@ -1524,7 +1722,18 @@ class KvmSession {
                 // _refreshWaiters forever. The same guard covers the
                 // abort-vs-registration race (RF04): an abort landing
                 // between the listener and this line sets done first.
-                if (!done) this._refreshWaiters.push(w);
+                if (done) return;
+                this._refreshWaiters.push(w);
+                // Only reuse a full-size keyframe still valid at acceptance.
+                // A strip, resize, changed delta, aborted attempt or old
+                // transport must never turn a pending write into a success.
+                if (this._lastFullFrameSeq != null && this._lastFullFrameSeq >= seqAfter &&
+                    this.relay === relay && this.sessionGeneration === generation &&
+                    !this.closed && !this.ctrlClosed && !this._snapshotDeltaDirty &&
+                    this.fullFrame && tileRole(this.fullFrame.jpeg, this.screenW, this.screenH).role === 'keyframe') {
+                    this._resolveRefreshWaiters(this._lastFullFrameSeq, this._lastFullFrameMono,
+                        this._lastFullFrameWall, this.fullFrame.hash, this.contentChangedAt === this._lastFullFrameWall);
+                }
             });
             this.consecutiveRefreshFailures = 0; this.lastRefreshError = null;
             // Post-verification settle (stability nicety, NOT the criterion):
@@ -1532,7 +1741,7 @@ class KvmSession {
             // Bounded by the remaining verification budget so a refresh()
             // call never exceeds the 12 s verification window by much.
             const elapsed = nowMonoMs() - requestedMono;
-            const settleBudget = Math.max(0, Math.min(2000, verifyTimeoutMs - elapsed));
+            const settleBudget = Math.max(0, Math.min(2000, settleLimitMs, verifyTimeoutMs - elapsed));
             if (settleBudget > 0) {
                 // Opening may pass a shorter quiet window (the frame was
                 // already verified by a post-request full frame); the public
@@ -1577,7 +1786,7 @@ class KvmSession {
     // if no (0,0) frame arrives in that window the promise REJECTS with
     // code 'NO_FRESH_FRAME' instead of silently returning a stale/absent
     // frame. timeoutMs override exists only for isolation tests.
-    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null, initialQuietMs = 2500, settleQuietMs = 1500 } = {}) {
+    async settleInitialFrame({ timeoutMs = P2_INITIAL_FRAME_MS, signal = null, initialQuietMs = 2500, settleQuietMs = 1500, acceptInitialKeyframe = false } = {}) {
         // E01 (MG-09 rework 2, REV.2 supplement, P0): accept the
         // opening's AbortSignal so a cancelled opening aborts this wait
         // promptly instead of waiting out the verification window; the
@@ -1588,14 +1797,42 @@ class KvmSession {
                 e.code = 'ABORT_ERR'; e.name = 'AbortError';
                 throw e;
             }
+            if (this.closed || this.ctrlClosed) {
+                const e = new Error('session closed before first frame');
+                e.code = 'SESSION_CLOSED';
+                throw e;
+            }
         };
         throwIfAborted();
         const dl = nowMonoMs() + timeoutMs;
+        // Some agents send only deltas or no initial tile on a static
+        // desktop. Request one verified refresh instead of waiting 15s
+        // for unsolicited pixels. Never skip the verification itself.
+        const requestBy = initialQuietMs === 0 ? Math.min(dl, nowMonoMs() + 250) : dl;
         const quiet = Number.isFinite(initialQuietMs) && initialQuietMs >= 0 ? initialQuietMs : 2500;
-        while (nowMonoMs() < dl) { if (this.tiles.has('0,0') && this._lastTileMono != null && nowMonoMs() - this._lastTileMono >= quiet) break; throwIfAborted(); await waitOpeningSignal(sleep(150), signal); }
+        while (nowMonoMs() < requestBy) {
+            throwIfAborted();
+            const now = nowMonoMs();
+            const hasOrigin = this.tiles.has('0,0') && this._lastTileMono != null;
+            if (hasOrigin && now - this._lastTileMono >= quiet) break;
+            const wait = hasOrigin ? Math.min(requestBy - now, this._lastTileMono + quiet - now) : requestBy - now;
+            await this._waitOpening(wait, signal);
+        }
         throwIfAborted();
-        if (!this.tiles.has('0,0')) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
-        await waitOpeningSignal(this.refresh({ signal, settleQuietMs }), signal);
+        if (!this.tiles.has('0,0') && (quiet !== 0 || nowMonoMs() >= dl)) { const e = new Error('no fresh frame: initial full frame did not arrive within the verification deadline'); e.code = 'NO_FRESH_FRAME'; throw e; }
+        // A complete keyframe delivered during this handshake already
+        // establishes the initial picture. Do not wait up to 12s for the
+        // host to resend an identical JPEG. Regions, legacy payloads and
+        // stale/replaced sources still require explicit verification.
+        const source = this._keyframeSource;
+        if (acceptInitialKeyframe && source && source.seq === this._lastFullFrameSeq &&
+            source.relay && source.relay === this.relay && !source.relay.closed && this.paired &&
+            Number.isInteger(source.generation) && source.generation === this.sessionGeneration &&
+            this._lastFullFrameMono != null && nowMonoMs() - this._lastFullFrameMono <= 1000 &&
+            this.snapshot({ quietMs: 0 }).frameComplete) return;
+        // An active desktop may never go quiet. Bound only the extra delay.
+        const settleLimitMs = quiet === 0 && Number.isFinite(settleQuietMs) ? settleQuietMs : 2000;
+        await waitOpeningSignal(this.refresh({ signal, settleQuietMs, settleLimitMs, verifyTimeoutMs: Math.max(1, Math.min(P2_REFRESH_VERIFY_MS, dl - nowMonoMs())) }), signal);
         throwIfAborted();
     }
 
@@ -1695,7 +1932,19 @@ class KvmSession {
         return 'desktop';
     }
 
-    async close() {
+    close() {
+        if (this._closePromise) return this._closePromise;
+        this._closing = true;
+        let complete, fail;
+        this._closePromise = new Promise((resolve,reject) => { complete = resolve; fail = reject; });
+        // Install the promise before calling close on the sockets: onclose
+        // can synchronously re-enter through the session owner's callback.
+        this._closeOnce().finally(() => { this._closing = false; }).then(complete,fail);
+        return this._closePromise;
+    }
+    async _closeOnce() {
+        clearTimeout(this._inputPermissionTimer);
+        this._inputPermissionTimer=null;
         // MISC-1-R1（关闭扫尾，第三处）：先中断在途 combo（置位后 keyCombo
         // 在下一个 await 边界走受控清理），再清输入节流定时器并丢弃待发
         // 延迟鼠标（P4：关闭时未发出的 move 不得事后发出、不得计入
@@ -1703,6 +1952,8 @@ class KvmSession {
         // 标记输入通道已关闭（此后任何 _emit 均为 NOT_SENT_CLOSED）。
         // 顺序不可颠倒：先 markInputClosed 会导致扫尾帧被拒发。
         // abortCombo / 丢弃 / 扫尾均 best-effort，不阻塞关闭。
+        for (const w of this.changeWaiters || []) { clearTimeout(w.timer); w.res(null); }
+        this.changeWaiters = [];
         try { this.input && this.input.abortCombo(); } catch (e) {}
         let pendingMoveDropped = null;
         try { if (this.input) pendingMoveDropped = this.input.discardPendingMove('session-closed'); } catch (e) {}
@@ -1713,11 +1964,18 @@ class KvmSession {
         // 2 秒未完成即放行关闭（后台扫尾继续跑，其后帧按通道状态诚实结算），
         // 不阻塞关闭。
         try {
-            if (this.input) {
-                releaseResults = await Promise.race([
-                    this.input.releaseAllModifiers(),
-                    sleep(2000).then(() => null),
-                ]);
+            // A cancelled opening has never held keys. Sending synthetic
+            // key-ups to it can race manual takeover on the same device.
+            // Any attempted input (even an ambiguous write) still requires
+            // the complete release sweep. Unknown adapters stay conservative.
+            if (this.input && (!(this.input instanceof InputChannel) || this.input.frameStats.attempted !== 0)) {
+                let timeout;
+                try {
+                    releaseResults = await Promise.race([
+                        this.input.releaseAllModifiers(),
+                        new Promise(resolve => { timeout = setTimeout(() => resolve(null), 2000); }),
+                    ]);
+                } finally { clearTimeout(timeout); }
             }
         } catch (e) {}
         try { if (this.input) this.input.markInputClosed(); } catch (e) {}
@@ -1730,12 +1988,17 @@ class KvmSession {
         this._stopRtt(); // P1：停探针间隔＋清全部在途探针定时器（原先只停间隔，waiter 定时器无、
         // 应答停后条目无限累积；见调查 E1）。ctrl/relay WS 各自的 Ping 定时器由其 close() 停。
         clearInterval(this.ctrlPing);
-        try { this.relay && this.relay.close(); } catch (e) {}
-        try { this.ctrl && this.ctrl.close(); } catch (e) {}
+        const drained = [closeTransport(this.relay), closeTransport(this.ctrl)];
         this.closed = true; this.closeAt = Date.now();
+        this._wakeOpening();
         // GAP-B（合同 V2 §二 2.1）：对端错误后资源状态由 'pending-cleanup' 改为 'cleaned'。
+        const results = await Promise.allSettled(drained);
+        const failure = results.find(r => r.status === 'rejected');
+        if (failure) {
+            this._closeFailed = true;
+            throw failure.reason;
+        }
         if (this._peerError) this._resourceStateAfterPeerError = 'cleaned';
-        await sleep(200);
     }
     // MG-09 rework 3 (R3-02): fencing probe — true only when this session's
     // underlying transport is provably destroyed, so the bridge can fence
@@ -1748,6 +2011,7 @@ class KvmSession {
     // Anything else — including "close() was never called" — is false:
     // the absence of proof is UNKNOWN, never FENCED.
     isTransportDestroyed() {
+        if (this._closeFailed) return false;
         if (this.closed === true) return true;
         if (this._connectDead === true && this.relay == null && this.ctrl == null) return true;
         return false;

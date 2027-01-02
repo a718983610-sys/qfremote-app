@@ -125,6 +125,17 @@ test('网页端关闭确认弹窗：60 秒＋刷新存活、重复提交一次�
   view.innerHTML = '<div class="card" id="lockCard"><h3>屏幕锁</h3><div id="lockBody"></div></div>';
   doc.body.appendChild(view);
 
+  // Product 3.0 deliberately does not expose the old lock directory.
+  // Check the real default first, then use the isolated scheduler fixture
+  // to continue exercising the entire legacy confirmation component.
+  await window.initLockPanel(view, '本机');
+  assert.equal(doc.querySelector('#lk-off'), null);
+  assert.match(doc.querySelector('#lockBody').textContent, /屏幕锁暂时不可用/);
+  assert.equal(pg.calls.devices,0);
+  window.fetchNodeMap = async () => {
+    const r = await window.fetch('/lock/devices');
+    return window.applyLockDevices(JSON.parse(await r.text()).devices);
+  };
   await window.initLockPanel(view, '本机');
   await tick(12);
   const offBtn = doc.querySelector('#lk-off');

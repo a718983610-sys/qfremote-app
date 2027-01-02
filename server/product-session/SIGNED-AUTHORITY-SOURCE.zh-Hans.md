@@ -17,6 +17,10 @@ QFR 冻结提交 `52633454c9e09fa5141311cab86468a7274a172e`：
 
 真正可用于此处的现成代码是 `license-core.js` 的 `activeBansFor/activeKeys/effectiveExpiry/proState`（源码 SHA-256 `fa94352c04207e7b806812460bb62bec1b8a2378708f57ed9119db00debf0322`），只能当资格计算器。通道和真实版本必须另经批准的许可账本发布者证明，且稳定账号到权益台账主体的映射只能从验签原件取得。
 
+### 3.0 候选的源码复核
+
+原始版本 `aeb4303c3ed9c89cb5830b6fcfddf4834cc9bb75` 的整文件摘要见上。当前候选整文件 SHA-256 为 `d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc`。逐段复核的变化包括注册来源归一化和注销清理、停止新售永久套餐、设备槽位归属查询，以及本次只接受电脑槽位的只读查询。测试从原始版本独立提取上面四个资格函数和 `accountSlotHashes`、`activeDeviceBan` 的函数体指纹。六段字节均未改变。整文件与这六段均须通过，更新候选指纹不代表部署端或签名权威已经验收。
+
 ## 上游适配要求和读取顺序
 
 - 配置为受信宿主手工装配：`createSignedAuthorityPorts(config)` 输出当前网关需要的 `clock/resolveVerifiedLogin/readBindingPage/readCheckpoint/readVerifiedGrant`，未获得批准的真实 Rust `fetchSelected` 时不要装配产品目录或 HTTP 正向结果。这个构造器不能通过客户请求访问且无自动实例化。

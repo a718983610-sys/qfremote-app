@@ -112,8 +112,8 @@ const ok = (name, cond, extra) => { result.cases[name] = Object.assign({ pass: !
       } else {
         const cookie = req.headers.cookie || '';
         const alive = cookie.includes('xid=SESSION123');
-        res.writeHead(200, { 'Content-Type': 'text/html' });
-        res.end(alive ? '<html><head><title>QFRemote 控制台</title></head><body><div id="masthead"></div><!-- 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding 控制台页面填充 console page padding -->控制台</body></html>' : '<html><body><form id="loginpanelform"></form></body></html>');
+        res.writeHead(alive ? 200 : 401, {'Content-Type':'application/json'});
+        res.end(JSON.stringify(alive ? {ok:true,username:GOOD_U} : {ok:false}));
       }
     });
     await new Promise(r => server.listen(0, '127.0.0.1', r));

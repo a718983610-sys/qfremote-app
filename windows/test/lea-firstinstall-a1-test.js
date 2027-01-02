@@ -16,7 +16,7 @@
  *     健康态（零 reason）。
  *  R. repairLeaService：helper 不可用→一次 UAC --repair 拉起（参数逐字）；
  *     白名单哈希不符→零拉起；载荷缺失→零拉起；exit 非零→失败＋可见提示
- *     ＋60 秒重试已调度；超时→失败＋提示＋重试；spawn 抛错→失败＋提示＋
+ *     ＋不重复请求提权；超时后仍监听原进程；spawn 抛错→失败＋提示＋
  *     重试；并发二次调用→already-running；非 Windows→non-windows。
  *  M. maybeCheckLeaHealth：健康即不打扰（零拉起）；不健康即走修复。
  *  S. 静态深查（不跑代码，只验文本与真实文件）：
@@ -157,7 +157,7 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
         },
       };
       const spawns = [];
-      const spawnSyncCalls = [];
+      const queryCalls = [];
       const bootLogs = [];
       const dialogCalls = [];
       const timeoutCalls = [];
@@ -173,7 +173,7 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
         IS_TEST: false, // A16-S2：main.js 模块级 TEST 身份镜像（生产模式；抽取函数引用它）。
         process: { platform: o.platform, env: { ProgramFiles: (o.envPf !== undefined ? o.envPf : PF), ProgramData: PD }, resourcesPath: '', execPath: 'C:\\QFRemote\\QFRemote.exe' },
         app: { isPackaged: false, getVersion: () => '3.0.0' },
-        settings: {},
+        settings: {},gateUsername:'test-owner',accountGeneration:1,
         saveSettings: () => {},
         bootLog: (tag, detail) => { bootLogs.push(tag + (detail ? ':' + detail : '')); },
         setTimeout: fakeSetTimeout, clearTimeout,
@@ -184,6 +184,7 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
         win: null,
         dialog: { showMessageBox: async (owner, opts) => { dialogCalls.push(opts); return { response: 0 }; } },
         require: (name) => {
+          if (name === './service-install') return require('../service-install');
           if (name === 'crypto') return crypto;
           if (name === 'child_process') {
             return {
@@ -195,7 +196,8 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
                     if (ev === 'close' && typeof cb === 'function') {
                       if (o.spawnMode === 'ok') cb(0);
                       else if (o.spawnMode === 'fail') cb(1);
-                      // timeout：永不 close，等 waitInstallResult 超时。
+                      else if (o.spawnMode === 'cancel') cb(1223);
+                      else spawns.at(-1).finish=cb;
                     }
                   },
                   stdout: { on: () => {} },
@@ -203,21 +205,20 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
                   kill: () => { spawns[spawns.length - 1].killed = true; },
                 };
               },
-              spawnSync: (file, args, opts2) => {
-                spawnSyncCalls.push({ file, args: args.slice() });
-                // D-09
+              execFile: (file, args, opts2, cb) => {
+                queryCalls.push({ file, args: args.slice() });
+                if (o.queryFailure) return cb({code:1,killed:true});
                 if (String(file).replace(/\\/g, '/').endsWith('/sc.exe')) {
-                  if (!o.svcRegistered) return { status: 1060, stdout: '' };
-                  return { status: 0, stdout: 'SERVICE_NAME: QFRLEA\n        STATE              : 4  ' + o.svcState + '\n' };
+                  if (!o.svcRegistered) return cb({code:1060},'');
+                  const number = o.svcState === 'RUNNING' ? 4 : 1;
+                  return cb(null,'SERVICE_NAME: QFRLEA\n        STATE              : '+number+'  '+o.svcState+'\n');
                 }
                 if (String(file).replace(/\\/g, '/').endsWith('/reg.exe')) {
-                  const v = args[args.length - 1];
-                  if (!o.regPresent) return { status: 1, stdout: '' };
-                  const val = v === 'version' ? o.regVersion : o.regState;
-                  if (val === '' || val == null) return { status: 1, stdout: '' };
-                  return { status: 0, stdout: 'HKEY_LOCAL_MACHINE\\SOFTWARE\\QFR\\LEA\n    ' + v + '    REG_SZ    ' + val + '\n' };
+                  const val = args.at(-1) === 'version' ? o.regVersion : o.regState;
+                  if (!o.regPresent || !val) return cb({code:1},'');
+                  return cb(null,'HKEY_LOCAL_MACHINE\\SOFTWARE\\QFR\\LEA\n    '+args.at(-1)+'    REG_SZ    '+val+'\n');
                 }
-                return { status: 0, stdout: '' };
+                cb({code:'unknown-command'});
               },
             };
           }
@@ -228,10 +229,10 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
       vm.createContext(sandbox);
       vm.runInContext(
         'let systemServicesInstallTried = false;\nlet leaBackfillRecheckRunning = false;\n' +
-        'let leaRepairRunning = false;\nlet leaRepairRetried = false;\n' +
+        'let leaRepairRunning = false;\nlet leaRepairGeneration = -1;\n' +
         'let healDialogOpen = false;\nlet lastHealShownKey = null;\n' +
         'let INSTALL_WAIT_MS = 50;\n' + FNS, sandbox);
-      return { sandbox, spawns, spawnSyncCalls, bootLogs, dialogCalls, timeoutCalls, o,
+      return { sandbox, spawns, queryCalls, bootLogs, dialogCalls, timeoutCalls, o,
         health: () => vm.runInContext('leaHealthCheck()', sandbox),
         repair: () => vm.runInContext('repairLeaService()', sandbox),
         check: () => vm.runInContext('maybeCheckLeaHealth()', sandbox),
@@ -242,42 +243,42 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
     // ---- H. 健康检查全部不健康态 ----
     {
       const c = makeCtx({});
-      const h = c.health();
+      const h = await c.health();
       ok('H1_healthy', h.healthy === true && h.reasons.length === 0, { reasons: h.reasons });
       ok('H1b_versions', h.registryVersion === '0.1.0' && h.packagedVersion === '0.1.0');
       // D-09：主进程传绝对路径，按 basename 匹配。
-      ok('H1c_sc_reg_queried', c.spawnSyncCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/sc.exe')) && c.spawnSyncCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/reg.exe')));
+      ok('H1c_sc_reg_queried', c.queryCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/sc.exe')) && c.queryCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/reg.exe')));
 
       const c2 = makeCtx({ svcRegistered: false });
-      const h2 = c2.health();
+      const h2 = await c2.health();
       ok('H2_no_service', h2.healthy === false && h2.reasons.includes('service-not-registered'), { reasons: h2.reasons });
 
       const c3 = makeCtx({ svcState: 'STOPPED' });
-      const h3 = c3.health();
+      const h3 = await c3.health();
       ok('H3_stopped', h3.healthy === false && h3.reasons.some((r) => r.startsWith('service-not-running:STOPPED')), { reasons: h3.reasons });
 
       const c4 = makeCtx({ regVersion: '0.2.0' });
-      const h4 = c4.health();
+      const h4 = await c4.health();
       ok('H4_version_mismatch', h4.healthy === false && h4.reasons.some((r) => r.startsWith('version-mismatch')), { reasons: h4.reasons });
 
       const c5 = makeCtx({ regPresent: false });
-      const h5 = c5.health();
+      const h5 = await c5.health();
       ok('H5_reg_missing', h5.healthy === false && h5.reasons.includes('registry-version-missing'), { reasons: h5.reasons });
 
       const c6 = makeCtx({ regState: 'PendingRepair' });
-      const h6 = c6.health();
+      const h6 = await c6.health();
       ok('H6_pending_repair', h6.healthy === false && h6.pendingRepair === true && h6.reasons.includes('pending-repair'), { reasons: h6.reasons });
 
       const c7 = makeCtx({ leaDegraded: true });
-      const h7 = c7.health();
+      const h7 = await c7.health();
       ok('H7_degraded_marker', h7.healthy === false && h7.pendingRepair === true && h7.reasons.includes('degraded-marker'), { reasons: h7.reasons });
 
       const c8 = makeCtx({ liveUsh: 'live-USH-r10' });
-      const h8 = c8.health();
+      const h8 = await c8.health();
       ok('H8_hash_mismatch', h8.healthy === false && h8.reasons.includes('files-or-registration'), { reasons: h8.reasons });
 
       const c9 = makeCtx({ svcRegistered: false, regState: 'PendingRepair', leaDegraded: true, regVersion: '9.9.9' });
-      const h9 = c9.health();
+      const h9 = await c9.health();
       ok('H9_multi_reasons', h9.healthy === false && h9.reasons.length >= 4, { reasons: h9.reasons });
     }
 
@@ -286,12 +287,12 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
       // R1：helper 不可用→一次 UAC --install-service --repair（参数逐字）。
       const c = makeCtx({ svcRegistered: false });
       const r = await c.repair();
-      ok('R1_launched', r && r.ok === true && r.reason === 'launched', { reason: r && r.reason });
+      ok('R1_unhealthy_after_zero_exit', r && r.ok === false && r.reason === 'lea-degraded', { reason: r && r.reason });
       ok('R1_helper_unavailable_log', c.bootLogs.some((l) => l.startsWith('lea-repair.helper-unavailable')));
       ok('R1_one_spawn', c.spawns.length === 1);
       const argStr = c.spawns.length ? c.spawns[0].args.join(' ') : '';
       ok('R1_powershell_hidden', c.spawns[0].file === require('../sys-programs').powershellPath() && argStr.includes('-WindowStyle Hidden'));
-      ok('R1_runas_repair', argStr.includes('-Verb RunAs') && argStr.includes("'--install-service'") && argStr.includes("'--repair'"));
+      ok('R1_runas_repair', argStr.includes('-Verb RunAs') && argStr.includes('"--install-service" "--repair"') && argStr.includes('-Wait -PassThru'));
       ok('R1_pending_log', c.bootLogs.some((l) => l === 'lea-repair.pending'));
       ok('R1_no_dialog_on_launch', c.dialogCalls.length === 0);
 
@@ -308,29 +309,33 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
       ok('R3_no_payload', r3 && r3.ok === false && r3.reason === 'no-payload', { reason: r3 && r3.reason });
       ok('R3_no_spawn', c3.spawns.length === 0);
 
-      // R4：exit 非零→失败＋可见提示＋60 秒重试已调度。
+      // R4：exit 非零→失败＋可见提示＋不重复请求提权。
       const c4 = makeCtx({ spawnMode: 'fail' });
       const r4 = await c4.repair();
-      ok('R4_failed', r4 && r4.ok === false && r4.reason === 'repair-failed', { reason: r4 && r4.reason });
+      ok('R4_failed', r4 && r4.ok === false && r4.reason === 'install-failed', { reason: r4 && r4.reason });
       ok('R4_log', c4.bootLogs.some((l) => l.startsWith('lea-repair.install-failed')));
       ok('R4_dialog_shown', c4.dialogCalls.length === 1 && String(c4.dialogCalls[0].message || '').includes('本地代理服务修复失败'));
-      ok('R4_retry_scheduled_60s', c4.timeoutCalls.some((t) => t.ms === 60000));
+      ok('R4_no_auto_retry_60s', !c4.timeoutCalls.some((t) => t.ms === 60000));
 
-      // R5：超时→失败＋提示＋重试（INSTALL_WAIT_MS=50，桩永不 close）。
+      // R5：超时后仍监听原进程（INSTALL_WAIT_MS=50，桩永不 close）。
       const c5 = makeCtx({ spawnMode: 'timeout' });
       const r5 = await c5.repair();
-      ok('R5_timeout', r5 && r5.ok === false && r5.reason === 'repair-failed', { reason: r5 && r5.reason });
+      ok('R5_timeout', r5 && r5.ok === false && r5.reason === 'install-timeout', { reason: r5 && r5.reason });
       ok('R5_log', c5.bootLogs.some((l) => l === 'lea-repair.timeout'));
-      ok('R5_dialog_shown', c5.dialogCalls.length === 1);
-      ok('R5_retry_scheduled_60s', c5.timeoutCalls.some((t) => t.ms === 60000));
+      ok('R5_no_early_failure_dialog', c5.dialogCalls.length === 0);
+      ok('R5_late_exit_guard', (await c5.repair()).reason === 'already-running' && !c5.spawns[0].killed);
+      c5.spawns[0].finish(1223);
+      await sleep(1);
+      ok('R5_late_cancel', (await c5.repair()).reason === 'user-cancelled' && c5.spawns.length===1);
+      ok('R5_no_auto_retry_60s', !c5.timeoutCalls.some((t) => t.ms === 60000));
 
-      // R6：spawn 抛错→失败＋提示＋重试（不挂起 promise）。
+      // R6：spawn 抛错→失败＋提示（不挂起 promise）。
       const c6 = makeCtx({ spawnMode: 'throw' });
       const r6 = await c6.repair();
-      ok('R6_spawn_throw', r6 && r6.ok === false && r6.reason === 'repair-failed', { reason: r6 && r6.reason });
+      ok('R6_spawn_throw', r6 && r6.ok === false && r6.reason === 'launch-failed', { reason: r6 && r6.reason });
       ok('R6_log', c6.bootLogs.some((l) => l.startsWith('lea-repair.spawn-throw')));
       ok('R6_dialog_shown', c6.dialogCalls.length === 1);
-      ok('R6_retry_scheduled_60s', c6.timeoutCalls.some((t) => t.ms === 60000));
+      ok('R6_no_auto_retry_60s', !c6.timeoutCalls.some((t) => t.ms === 60000));
 
       // R7：并发二次调用→already-running（只拉起一次）。
       const c7 = makeCtx({ spawnMode: 'timeout' });
@@ -345,6 +350,22 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
       const r8 = await c8.repair();
       ok('R8_non_windows', r8 && r8.ok === false && r8.reason === 'non-windows', { reason: r8 && r8.reason });
       ok('R8_no_spawn', c8.spawns.length === 0);
+      const c9 = makeCtx({spawnMode:'cancel'});
+      const r9 = await c9.repair();
+      c9.sandbox.accountGeneration++;
+      ok('R9_cancel_respected',r9.reason==='user-cancelled' && (await c9.repair()).reason==='user-cancelled' &&
+        c9.spawns.length===1 && !c9.dialogCalls.length && c9.sandbox.settings.leaRepairCancelledVersion==='3.0.0');
+      const c10 = makeCtx({});
+      ok('R10_verified_running',(await c10.repair()).reason==='repaired' && c10.spawns.length===1);
+      const c11 = makeCtx({svcRegistered:false});
+      const check = c11.check();
+      c11.sandbox.accountGeneration++;
+      ok('R11_drop_stale_probe',(await check).reason==='account-changed' && !c11.spawns.length);
+      const c12 = makeCtx({queryFailure:true});
+      ok('R12_probe_error_no_uac',(await c12.check()).reason==='service-check-failed' && !c12.spawns.length);
+      const c13 = makeCtx({svcRegistered:false});
+      c13.sandbox.settings.auth={manualLogout:true};
+      ok('R13_logout_no_repair',(await c13.repair()).reason==='no-owner' && !c13.spawns.length);
     }
 
     // ---- M. 健康检查入口 ----
@@ -357,7 +378,7 @@ const FNS = ['lockComponentSourceDir', 'lockServiceInstalled', 'leaServiceInstal
 
       const c2 = makeCtx({ svcRegistered: false });
       const r2 = await c2.check();
-      ok('M2_unhealthy_repairs', r2 && r2.ok === true && r2.reason === 'launched', { reason: r2 && r2.reason });
+      ok('M2_no_false_success', r2 && r2.ok === false && r2.reason === 'lea-degraded', { reason: r2 && r2.reason });
       ok('M2_unhealthy_log', c2.bootLogs.some((l) => l.startsWith('lea-health.unhealthy')));
       ok('M2_one_spawn', c2.spawns.length === 1);
 

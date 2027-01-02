@@ -1,4 +1,4 @@
-"""Check archived candidate provenance and public text-only slots, not real-device signoff."""
+"""Check archived candidate provenance and absence of retired public slots, not real-device signoff."""
 import hashlib
 import re
 import struct
@@ -66,10 +66,16 @@ def check(site=SITE, archive=ARCHIVE):
             current = register.partition("## F-03｜")[2].split("\n## ", 1)[0]
             if name != "F-03-multi-platform.png" or f"`{expected[name]}`" not in current:
                 raise ValueError("F-03 panel record differs from registered artwork")
-    if set(SHOTS) != EXPECTED:
-        raise ValueError("archive and public slot catalog disagree")
+    # Retired public slots and the frozen historical archive have different
+    # inventories. Keep an independent, exact check on both sets.
+    archived = {f"{prefix}-{n:02d}" for prefix, count in (("D", 1), ("F", 3), ("H", 5), ("T", 8))
+                for n in range(1, count + 1)}
+    if set(SHOTS) != archived or len(disk) != len(archived):
+        raise ValueError("the archived 17-slot inventory has changed")
+    if EXPECTED or PAGES:
+        raise ValueError("retired screenshot slots returned to the public catalog")
     check_public_slots(site)
-    print(f"Checked {len(disk)} archived hashes and {len(EXPECTED)} public text-only slots; 0 real-device signoffs.")
+    print(f"Checked {len(disk)} archived hashes and {len(EXPECTED)} public slots; 0 real-device signoffs.")
 
 
 if __name__ == "__main__":

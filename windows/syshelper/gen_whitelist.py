@@ -75,6 +75,23 @@ def check_whitelist() -> int:
             bad += 1
         else:
             print(f"OK: {name}: {actual}")
+    # Checking just the JSON can miss a stale native helper after a script
+    # update. Both the generated header and the compiled image must agree.
+    for target in ("whitelist.h", "QFSysHelper.exe"):
+        try:
+            with open(os.path.join(HERE, target), "rb") as source:
+                payload = source.read()
+        except OSError:
+            print(f"MISSING: {target}")
+            bad += 1
+            continue
+        for name in ("qf-agent-heal.ps1", "install.ps1"):
+            digest = registered.get(name)
+            if not isinstance(digest, str) or len(digest) != 64 or digest.encode("utf-8") not in payload:
+                print(f"MISMATCH: {target} does not contain the registered digest of {name}")
+                bad += 1
+            else:
+                print(f"OK: {target} matches {name}")
     for name in sorted(registered):
         if name not in FILES:
             print(f"EXTRA: whitelist.json 有多余条目 {name}（磁盘无此文件）")

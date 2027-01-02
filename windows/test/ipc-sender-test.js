@@ -175,7 +175,7 @@ const pkg = JSON.parse(fs.readFileSync(path.join(SRC, 'package.json'), 'utf8'));
   const regHandle = (mainSrc.match(/trustedHandle\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const regOn = (mainSrc.match(/trustedOn\('(qf-[^']+)'/g) || []).map((m) => m.match(/'(qf-[^']+)'/)[1]);
   const registered = regHandle.concat(regOn);
-  ok('E1_registered_37_30', regHandle.length === 37 && regOn.length === 30, { handle: regHandle.length, on: regOn.length });
+  ok('E1_verified_autolaunch_reply', regHandle.length === 38 && regOn.length === 29 && regHandle.includes('qf-autolaunch-set') && !regOn.includes('qf-autolaunch-set'), { handle: regHandle.length, on: regOn.length });
   ok('E2_registered_total_67', registered.length === 67 && new Set(registered).size === 67, { total: registered.length, unique: new Set(registered).size });
   const bareHandle = (mainSrc.match(/ipcMain\.handle\(/g) || []).length;
   const bareOn = (mainSrc.match(/ipcMain\.on\(/g) || []).length;

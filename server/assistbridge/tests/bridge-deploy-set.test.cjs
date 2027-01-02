@@ -62,9 +62,9 @@ test('bridge.js closure is complete and the deploy doc names each one', () => {
         assert.match(doc.slice(idx, idx + 220), /覆盖|新增/, name);
     }
     // ai-fast-routes requires the product-session channel policy at runtime.
-    // These two files live one directory above the bridge source and must be
+    // These files live one directory above the bridge source and must be
     // part of the same deploy set.
-    for (const name of ['channel-choice.cjs', 'channel-open.cjs']) {
+    for (const name of ['channel-choice.cjs', 'channel-open.cjs','lea-bridge-grant.cjs']) {
         const marker = 'server/product-session/' + name;
         const idx = doc.indexOf(marker);
         assert.ok(idx >= 0, marker);

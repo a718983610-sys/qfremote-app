@@ -27,9 +27,8 @@ function t(name, cond, extra) {
 function sorted(a) { return [...a].sort(); }
 
 const tmpData = fs.mkdtempSync(path.join(os.tmpdir(), 'd2-srv-data-'));
-const tmpLic = fs.mkdtempSync(path.join(os.tmpdir(), 'd2-srv-lic-'));
-// license-core 现为 fail-closed：缺 state.json 拒绝启动，隔离夹具须显式种空台账
-fs.writeFileSync(path.join(tmpLic, 'state.json'), JSON.stringify({ version: 1, accounts: {}, keys: {}, keyStrHashes: {} }));
+require('../../tests/isolated-ext.cjs').isolate(tmpData);
+process.once('exit', () => fs.rmSync(tmpData, {recursive:true, force:true}));
 
 // ---------- 假 MeshCentral ----------
 const NODES_ALICE = { 'mesh-alice': [
@@ -59,7 +58,8 @@ wss.on('connection', (ws, req) => {
     return;
   }
   // 验真成功：服务器主动下发 userinfo
-  try { ws.send(JSON.stringify({ action: 'userinfo', userinfo: { name: xid.replace('-xid', ''), userid: 'user/' + xid } })); } catch (e) {}
+  const user = {'alice-xid':'alice', 'alice-xid-2':'alice', 'bob-xid':'bob', 'empty-xid':'carol', 'silent-xid':'dave'}[xid];
+  try { ws.send(JSON.stringify({ action: 'userinfo', userinfo: { name: user, _id: 'user//' + user } })); } catch (e) {}
   ws.on('message', (data) => {
     let m; try { m = JSON.parse(data.toString()); } catch (e) { return; }
     if (!m || m.action !== 'nodes' || !m.responseid) return;
@@ -77,11 +77,6 @@ wss.on('connection', (ws, req) => {
   await new Promise((resolve) => wss.on('listening', resolve));
   const port = wss.address().port;
   process.env.QFEXT_MC_URL = 'ws://127.0.0.1:' + port + '/control.ashx';
-  process.env.QFEXT_NO_LISTEN = '1';
-  process.env.QFEXT_DATA_DIR = tmpData;
-  process.env.QFLIC_DIR = tmpLic;
-  process.env.QFEXT_MC_DATA_DIR = path.join(tmpData, 'mc-data');
-
   // server.js 在加载时读 MC_URL，故环境变量须在 require 之前设好。
   let srv;
   try {
@@ -108,6 +103,10 @@ wss.on('connection', (ws, req) => {
   const bobOut = sorted(out);
   t('bob cookie → [srv-dev-2, srv-shared]（去前缀、跨分组去重）', JSON.stringify(bobOut) === JSON.stringify(['srv-dev-2', 'srv-shared']), JSON.stringify(out));
   t('双账户隔离：alice 清单不含 srv-dev-2，bob 清单不含 srv-dev-1', !aliceOut.includes('srv-dev-2') && !bobOut.includes('srv-dev-1'));
+  // Cookies cannot borrow a cached list when the observer changes.
+  const switched = await listVisibleDeviceIds({ user: 'bob', siteadmin: 0 }, reqFor('xid=alice-xid; xid.sig=sig-a'))
+    .then(() => false, e => e.message === 'visibility-source-unavailable');
+  t('相同 cookie 切换到其他观察者，缓存与实时清单均不可跨账号使用', switched);
   // 3) 会话 cookie 原样透传给 MeshCentral（假服务器收到的 Cookie 头含 xid）
   t('会话 cookie 透传给 MeshCentral 控制通道', seenCookies.some((c) => c.includes('xid=alice-xid')) && seenCookies.some((c) => c.includes('xid=bob-xid')));
   // 4) 5 秒共享缓存：同一 cookie 第二次调用不再开新连接

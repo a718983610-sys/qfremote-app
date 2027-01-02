@@ -153,7 +153,11 @@ test('822 app stale guards ported (devices/lock/file-send/points/profile/chat/lo
   assert.match(app, /badgeEpoch\+\+; badgeFlight = null; badgeLastFetch = 0; setFriendBadge\(-1\); \} catch \(e\) \{\} \/\/ WEB244 8222058/);
   assert.match(app, /api\('\/logout', \{ timeoutMs: 8000, retry: false \}\)/);
   assert.doesNotMatch(app, /Promise\.race\(\[\s*api\('\/logout'\)/);
-  assert.match(app, /Views\.devices[\s\S]{0,200}const stale = \(\) => gen !== S\.sessGen/);
+  const directory=app.slice(app.indexOf('function renderProductDirectory'),app.indexOf('function applyLockDevices'));
+  assert.match(app, /Views\.devices[\s\S]{0,160}renderProductDirectory\(view, seq\)/);
+  assert.match(directory, /panel\.isConnected && view\.contains\(panel\)/);
+  assert.match(directory, /S\.user === owner && S\.sessGen === generation && renderSeq === paint/);
+  assert.match(directory, /active===op&&alive\(\)&&!op\.ctrl\.signal\.aborted/);
   assert.match(app, /initLockPanel[\s\S]{0,300}const stale = \(\) => gen !== S\.sessGen \|\| !body\.isConnected/);
   assert.match(app, /mountFileSend[\s\S]{0,200}const stale = \(\) => gen !== S\.sessGen \|\| !container\.isConnected/);
   assert.match(app, /const fromNode = fromSel\.value \|\| undefined/);

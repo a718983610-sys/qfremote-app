@@ -25,9 +25,13 @@ test('7246e0d P3-2 unknown hash normalized', () => {
   assert.match(app, /if \(!Views\[S\.route\.name\]\)/);
 });
 test('7246e0d P0-1 login/register entrances restored', () => {
-  assert.match(app, /_restoreEntrances/);
+  assert.match(app, /el\.style\.pointerEvents = pending \? 'none' : ''/);
+  assert.match(app, /else el\.removeAttribute\('aria-disabled'\)/);
+  assert.match(app, /await doLogin\([\s\S]{0,210}finally \{ setPending\(false\)/);
   assert.match(app, /登录未完成，请稍后再试/);
-  assert.match(app, /backLink\.style\.pointerEvents = ''/);
+  assert.match(app, /agreeField\.disabled = pending/);
+  assert.match(app, /await api\('\/api\/register'[\s\S]{0,290}finally \{ if \(live\(\)\) setPending\(false\)/);
+  assert.doesNotMatch(app, /backLink\.style\.pointerEvents = 'none'/);
 });
 test('7246e0d P2-3 support failure refills input', () => {
   assert.match(app, /return false;.*P2-3/);

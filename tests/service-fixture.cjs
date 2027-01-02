@@ -19,8 +19,10 @@ async function serviceFixture(t, relative, configEnv, options = {}) {
       super();
       const auth = (init.headers['x-meshauth'] || '').split(',');
       this.user = Buffer.from(auth[0] || '', 'base64').toString();
+      if (init.headers.Cookie && options.consoleUser) this.user = options.consoleUser;
       const password = Buffer.from(auth[1] || '', 'base64').toString();
       queueMicrotask(() => {
+        if (init.headers.Cookie && options.consoleUnavailable) return this.emit('error', new Error('fixture-offline'));
         if (password === 'wrong-password') return this.emit('error', new Error('fixture-rejected'));
         this.emit('open');
         this.emit('message', JSON.stringify({ action: 'userinfo', userinfo: { _id: 'user//' + this.user, name: this.user, siteadmin: 0, creation: Math.floor(Date.now() / 1000) - 7200 } }));

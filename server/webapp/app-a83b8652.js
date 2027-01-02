@@ -186,16 +186,29 @@ async function qfReadNativeView(id, signal, paint, pageKey, requestedProof) {
   const validProof=typeof proof==='string'&&/^[a-f0-9]{64}$/.test(proof)?proof:null;
   if(requestedProof&&!validProof){await res.body.cancel().catch(()=>{});return 'unavailable';}
   const reader=res.body.getReader();
-  let rest=new Uint8Array(0),last=0n;
+  // A fetch chunk can end anywhere or hold several records. The synchronous
+  // canvas paint consumes a borrowed view. Only fragmented frames need a copy.
+  const headerBytes=new Uint8Array(20);
+  let rest=new Uint8Array(0),scratch=new Uint8Array(0),last=0n;
   async function take(size,allowEof=false){
-    const target=new Uint8Array(size);
+    if(size>QF_VIEW_MAX)throw Error('bad view record');
+    let target=allowEof?headerBytes:null;
     for(let off=0;off<size;){
       if(signal.aborted)throw Error('view closed');
       if(!rest.length){
         const {value,done}=await reader.read();
         if(done){if(allowEof&&off===0)return null;throw Error('partial view record');}
-        if(!(value instanceof Uint8Array)||value.length>QF_VIEW_MAX+20)throw Error('bad view record');
-        rest=value;continue;
+        if(!(value instanceof Uint8Array)||!value.length)throw Error('bad view record');
+        rest=value;
+      }
+      if(!target){
+        if(rest.length>=size){
+          const pixels=rest.subarray(0,size);
+          rest=rest.subarray(size);
+          return pixels;
+        }
+        if(scratch.length<size)scratch=new Uint8Array(size);
+        target=scratch.subarray(0,size);
       }
       const n=Math.min(size-off,rest.length);
       target.set(rest.subarray(0,n),off);off+=n;rest=rest.subarray(n);
@@ -225,26 +238,37 @@ function qfTouchClient(binding, port, alive) {
   const scopes=new Map([['tap','input'],['key','input'],['double','input'],['right','input'],['scroll','input'],['move','input'],['click','input'],['doubleClick','input'],['rightClick','input'],['leftDown','input'],['leftUp','input'],['copy','clipboard:read-host'],['paste','clipboard:write-host']]);
   const bound=binding&&Object.freeze(Object.fromEntries(keys.map(k=>[k,binding[k]])));
   const spent=new Set();
-  let busy=false;
+  let idle=null;
   const available=action=>!!(alive()&&bound&&keys.every(k=>typeof bound[k]==='string'&&bound[k])&&
     scopes.has(action)&&typeof port?.begin==='function'&&typeof port?.finish==='function'&&port?.permits?.(scopes.get(action),bound)===true);
-  return {available,canStart:action=>!busy&&spent.size<4096&&available(action),async perform(action,payload){
-    if(busy||spent.size>=4096)return null;
-    busy=true;
-    try{
+  return {available,whenIdle:()=>idle,canStart:action=>!idle&&spent.size<4096&&available(action),async perform(action,payload){
+    if(idle||spent.size>=4096)return null;
+    let releaseIdle,timer,expired=false,confirmed=false;
+    idle=new Promise(resolve=>{releaseIdle=resolve;});
+    const end=performance.now()+4000;
+    const execute=async()=>{
       if(!available(action))return null;
-      const end=performance.now()+4000;
       const id=await port.begin(action,bound);
-      if(!available(action)||performance.now()>=end||typeof id!=='string'||
+      if(expired||!available(action)||performance.now()>=end||typeof id!=='string'||
          !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)||spent.has(id))return null;
       spent.add(id);
       const reply=await port.finish(action,id,bound,payload);
-      if(!available(action)||performance.now()>=end||!reply||reply.id!==id||reply.action!==action||
+      if(expired||!available(action)||performance.now()>=end||!reply||reply.id!==id||reply.action!==action||
          reply.state!=='applied'||!keys.every(k=>reply[k]===bound[k]))return null;
       return {state:'applied',openKeyboard:action==='tap'&&reply.openKeyboard===true,
         ...(action==='copy'&&typeof reply.text==='string'&&reply.text.length<=65536?{text:reply.text}:{}),
         ...(['scroll','move'].includes(action)&&reply.timing&&typeof reply.timing==='object'?{timing:reply.timing}:{})};
-    } catch {return null;} finally {busy=false;}
+    };
+    // One deadline covers both stages. Never finish a late begin or replay an
+    // unconfirmed command. The session broker also serializes host execution.
+    try{
+      const timeout=new Promise(resolve=>{
+        timer=setTimeout(()=>{expired=true;resolve(null);},4000);
+      });
+      const result=await Promise.race([execute(),timeout]);
+      confirmed=!!result;
+      return result;
+    } catch {return null;} finally {clearTimeout(timer);idle=null;releaseIdle(confirmed);}
   }};
 }
 
@@ -417,7 +441,6 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   const stopScroll=(g,reason)=>{
     if(!g)return;
     g.cancelled=true;cancelInertia(g);
-    if(g.retryTimer){clearTimeout(g.retryTimer);g.retryTimer=null;}
     if(scrollG===g)scrollG=null;
     finishRec(g,reason);
   };
@@ -443,7 +466,18 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const delta=Math.round(g.desired)-g.emitted;
     if(delta===0){idleFinish(g);return;}
     if(typeof touch.canStart==='function'&&!touch.canStart('scroll')){
-      if(!g.retryTimer)g.retryTimer=setTimeout(()=>{g.retryTimer=null;if(!g.cancelled)pump(g);},16);
+      // A single wake-up per gesture, immediately after the current receipt.
+      // Never poll an expired permission or exhausted operation budget.
+      const idle=touch.whenIdle?.();
+      if(!idle||!touch.available('scroll')){stopScroll(g,'unavailable');return;}
+      if(!g.waiting){
+        g.waiting=true;
+        idle.then(confirmed=>{
+          g.waiting=false;
+          if(!confirmed)stopScroll(g,'unconfirmed');
+          else if(!g.cancelled)pump(g);
+        });
+      }
       return;
     }
     const step=Math.max(-1200,Math.min(1200,delta));
@@ -516,7 +550,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const rec=makeRec(e.clientX,e.clientY,t);
     pointerG={rec,pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,startT:t,lastX:e.clientX,lastY:e.clientY,
       mode:'undecided',axis:null,desired:0,emitted:0,samples:[{x:e.clientX,y:e.clientY,t}],
-      inflight:false,cancelled:false,failed:false,released:false,inertiaActive:false,inertiaRaf:0,retryTimer:null};
+      inflight:false,cancelled:false,failed:false,released:false,inertiaActive:false,inertiaRaf:0,waiting:false};
     start={x:e.clientX,y:e.clientY,t,id:e.pointerId};
     if(e.cancelable)e.preventDefault();
     try{canvas.setPointerCapture(e.pointerId);}catch{}
@@ -592,12 +626,24 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
     const g=pad;if(g)g.rec.actions.push(name);
     void Promise.resolve().then(()=>touch.perform(name,{})).then(r=>{if(g&&r){g.rec.actionsConfirmed=(g.rec.actionsConfirmed||0)+1;report(true);}else if(g&&!r)report(false);},()=>report(false));
   };
+  const waitForPad=(g,action,resume)=>{
+    const idle=touch.whenIdle?.();
+    if(!idle||!touch.available(action)){padCancel();report(false);return;}
+    if(g.waiting)return;
+    g.waiting=true;
+    idle.then(confirmed=>{
+      g.waiting=false;
+      if(g!==pad||!touchpadMode||abort.signal.aborted||!alive())return;
+      if(!confirmed){padCancel();return;}
+      resume();
+    });
+  };
   const padPump=()=>{
     if(!touchpadMode)return;
-    const g=pad;if(!g||padSending||padDragStarting)return;
+    const g=pad;if(!g||padSending||padDragStarting||padDragRequested)return;
     const rec=g.rec;
     if(Math.trunc(padPendingX)!==0||Math.trunc(padPendingY)!==0){
-      if(!touch.canStart('move'))return;
+      if(!touch.canStart('move'))return waitForPad(g,'move',padPump);
       let dx=Math.max(-1200,Math.min(1200,Math.trunc(padPendingX))),dy=Math.max(-1200,Math.min(1200,Math.trunc(padPendingY)));
       if(dx===0&&dy===0)return;
       padPendingX-=dx;padPendingY-=dy;padSending=true;
@@ -607,24 +653,25 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       Promise.resolve().then(()=>touch.perform('move',{dx,dy})).then(r=>{
         padSending=false;
         if(r){rec.moveAcks++;rec.ackedDx+=dx;rec.ackedDy+=dy;if(rec.firstMoveReplyAt===null){rec.firstMoveReplyAt=performance.now();padStage(rec,'firstMoveRoundTripMs',rec.firstMoveReplyAt-rec.firstMoveEmitAt);}if(r.timing&&typeof r.timing==='object'&&rec.lastTiming===null){rec.lastTiming=r.timing;if(Number.isFinite(r.timing.serverReceivedAtMs))padStage(rec,'serverReceiveAtFirstMoveMs',r.timing.serverReceivedAtMs-(performance.timeOrigin+rec.firstMoveEmitAt));if(Number.isFinite(r.timing.hostPerformMs))padStage(rec,'hostPerformMs',r.timing.hostPerformMs);}}
-        else{rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);}
+        else{rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padCancel();return;}
         padPump();
-      },()=>{padSending=false;rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padPump();});
+      },()=>{padSending=false;rec.moveFails++;rec.lostDx+=dx;rec.lostDy+=dy;report(false);padCancel();});
       return;
     }
     if(Math.trunc(padScroll)!==0){
-      if(!touch.canStart('scroll'))return;
+      if(!touch.canStart('scroll'))return waitForPad(g,'scroll',padPump);
       const d=Math.max(-1200,Math.min(1200,Math.trunc(padScroll)));if(d===0)return;
       padScroll-=d;padSending=true;
       if(rec.firstScrollEmitAt===null){rec.firstScrollEmitAt=performance.now();rec.firstScrollDelta=d;padStage(rec,'downToFirstScrollEmitMs',rec.firstScrollEmitAt-rec.downAt);}
       rec.scrollRequests++;rec.sentScroll+=Math.abs(d);
       const payload=padScrollAxis==='x'?{x:.5,y:.5,delta:d,axis:'x'}:{x:.5,y:.5,delta:d};
-      Promise.resolve().then(()=>touch.perform('scroll',payload)).then(r=>{padSending=false;if(r){rec.scrollAcks++;rec.ackedScroll+=Math.abs(d);}else{rec.scrollFails++;report(false);}padPump();},()=>{padSending=false;rec.scrollFails++;report(false);padPump();});
+      Promise.resolve().then(()=>touch.perform('scroll',payload)).then(r=>{padSending=false;if(r){rec.scrollAcks++;rec.ackedScroll+=Math.abs(d);}else{rec.scrollFails++;report(false);padCancel();return;}padPump();},()=>{padSending=false;rec.scrollFails++;report(false);padCancel();});
       return;
     }
     if(padDragRelease&&(padDragReady||padDragStarting)){
       if(padDragStarting)return;
-      padDragRelease=false;padSending=true;
+      if(!touch.canStart('leftUp'))return waitForPad(g,'leftUp',padPump);
+      padDragRelease=false;padDragReady=false;padSending=true;
       Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();},()=>{padSending=false;padDragReady=false;padUpdateUI();padPump();});
       return;
     }
@@ -632,17 +679,27 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   };
   const beginPadDrag=()=>{
     if(!padDragRequested||!pad||!touchpadMode)return;
-    if(!touch.canStart('leftDown')){setTimeout(beginPadDrag,16);return;}
+    if(pad.released){padCancel();return;}
+    if(!touch.canStart('leftDown'))return waitForPad(pad,'leftDown',beginPadDrag);
+    const drag=pad;
     padDragStarting=true;padUpdateUI();
     Promise.resolve().then(()=>touch.perform('leftDown',{})).then(r=>{
+      if(drag!==pad||!touchpadMode){
+        if(r&&touch.canStart('leftUp'))void touch.perform('leftUp',{});
+        return;
+      }
       padDragStarting=false;padDragRequested=false;padDragReady=!!r;
-      if(!r){padDragArmed=false;padDragRelease=false;report(false);}
+      if(!r){padCancel();report(false);}
       padUpdateUI();padPump();
-    },()=>{padDragStarting=false;padDragRequested=false;padDragReady=false;padDragArmed=false;padDragRelease=false;report(false);padUpdateUI();padPump();});
+    },()=>{if(drag===pad){padCancel();report(false);padUpdateUI();}});
   };
   const padCancel=()=>{
     if(pad){if(pad.holdTimer){clearTimeout(pad.holdTimer);pad.holdTimer=null;}if(pad.rec.finishedAt===undefined)padFinish(pad,'cancelled');}
-    if(padDragReady||padDragRequested||padDragStarting){if(touch.canStart('leftUp'))void Promise.resolve().then(()=>touch.perform('leftUp',{})).then(()=>{padDragReady=false;padDragStarting=false;padDragRequested=false;padDragRelease=false;padUpdateUI();});}
+    if(padDragReady){
+      const release=()=>{if(touch.canStart('leftUp'))void touch.perform('leftUp',{});};
+      const idle=touch.whenIdle?.();
+      if(idle)idle.then(release);else release();
+    }
     for(const p of padPointers.values()){try{canvas.releasePointerCapture(p.id);}catch{}}
     padPointers.clear();pad=null;padPendingX=0;padPendingY=0;padScroll=0;padSending=false;padDragRelease=false;padDragReady=false;padDragStarting=false;padDragRequested=false;
     if(padTapTimer){clearTimeout(padTapTimer);padTapTimer=null;}padLastTap=null;
@@ -657,7 +714,8 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
   };
   const padAvailable=()=>['move','click','doubleClick','rightClick','leftDown','leftUp','scroll'].every(a=>{try{return touch.available(a);}catch{return false;}});
   canvas.addEventListener('pointerdown',e=>{
-    if(!touchpadMode||!padAvailable()||e.button!==0||padPointers.size>=2)return;
+    if(!touchpadMode||!padAvailable()||e.button!==0||padPointers.size>=2||
+       (!padPointers.size&&(padDragRequested||padDragReady||padDragStarting||padDragRelease)))return;
     padPointers.set(e.pointerId,{id:e.pointerId,x:e.clientX,y:e.clientY});
     if(e.cancelable)e.preventDefault();try{canvas.setPointerCapture(e.pointerId);}catch{}
     if(padPointers.size===1){
@@ -666,6 +724,7 @@ function qfAttachTouchControls(canvas, panel, touch, alive, words) {
       pad={pointerId:e.pointerId,startX:e.clientX,startY:e.clientY,lastX:e.clientX,lastY:e.clientY,startT:t,mode:'pending',rec,moved:false,long:false,released:false,sens:padSensitivity,dragGesture:padDragArmed,holdTimer:null};
       if(pad.dragGesture){padDragArmed=false;padDragRequested=true;padDragRelease=false;beginPadDrag();}
       const g=pad;
+      if(!g||g.dragGesture)return;
       g.holdTimer=setTimeout(()=>{if(pad!==g||g.released||g.mode!=='pending'||padPointers.size!==1)return;g.long=true;g.mode='right';g.rec.mode='right';padFire('rightClick');},500);
     }else if(padPointers.size===2){
       const g=pad;if(!g||g.long)return;
@@ -918,21 +977,35 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   panel.append(status, stopDirectoryWait, offlineAddress);
   if(QF_VIEW_ON)panel.append(pageJump,stopView,waitNote,viewTarget,canvas,list,pageCount,actions,pageTop,outageAddress);
   else panel.append(pageJump,list,pageCount,actions,pageTop,outageAddress);
-  view.replaceChildren(title, lead, panel);
+  const deviceHelp = node('details', 'qf-directory-manual-help');
+  deviceHelp.id='qfDeviceAvailability';
+  deviceHelp.append(node('summary','',words('电脑暂时无法操作？','Can’t control your computer?')),
+    node('p','psub',words('Windows 恢复环境（WinRE）期间，远程桌面、文件管理与远程终端均不可用。保留当前查看页面且授权仍有效时，退出恢复环境并正常启动后将自动恢复连接。主动断开后需重新选择设备。',
+      'Remote desktop, files and terminal are unavailable in Windows Recovery Environment. Keep an authorized view open to reconnect after a normal boot. Select the device again after stopping.')),
+    node('p','psub',words('遇到 Windows 用户账户控制（UAC）安全桌面提示时，须由设备前人员确认。本软件不会代替用户确认，也不会绕过系统安全桌面。',
+      'Someone at the computer must approve Windows UAC prompts on the secure desktop. Remote control cannot bypass that prompt.')));
+  view.replaceChildren(title, lead, panel, deviceHelp);
 
   const pageKey=globalThis.crypto?.getRandomValues?Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join(''):null;
   let pending=null,resumeTimer=null,heldResume=null,resumeAfterDirectory=false,heldResumeAttempts=0;
-  const HELD_RESUME_MAX_ATTEMPTS=5;
-  const HELD_RESUME_BACKOFF_MS=[2000,4000,8000,16000,32000];
+  const HELD_RESUME_BACKOFF_MS=[350,750,1500,3000,6000,10000];
   function clearRecovery(){pending=null;if(resumeTimer!==null)clearTimeout(resumeTimer);resumeTimer=null;}
-  function dropResume(){heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();}
+  function dropResume(){
+    heldResume=null;heldResumeAttempts=0;resumeAfterDirectory=false;clearRecovery();
+    if(!active){stopView.hidden=true;stopView.style.display='none';}
+  }
+  function showResumeStop(){
+    stopView.textContent=stopLabel;stopView.hidden=false;stopView.style.display='';
+  }
   function captureLiveView(){
-    if(active?.kind==='view'&&active.id&&active.proof) return {id:active.id,proof:active.proof,trigger:active.trigger||null};
-    if(pending?.id&&pending.proof) return {id:pending.id,proof:pending.proof,trigger:pending.trigger||null};
-    return null;
+    // Only a previously painted read-only stream may resume automatically.
+    if(active?.kind==='view'&&active.frame&&active.proof){
+      return {id:active.id,proof:active.proof,trigger:active.trigger,after:displayAfter,at:performance.now()};
+    }
+    return pending||heldResume;
   }
   let expired = false, waitingForNetwork = false, offlineRestoreFocus = false;
-  let disposed = false, active = null, cursor = null, devices = new Map(), buttons = [];
+  let disposed = false, active = null, cursor = null, displayAfter = null, devices = new Map(), buttons = [];
   let backgroundDirectoryRetryFocus = false;
   const alive = () => !disposed && panel.isConnected && view.contains(panel) && owner && S.auth === 'in' &&
     S.user === owner && S.sessGen === generation && renderSeq === paint && S.route.name === 'devices' &&
@@ -954,7 +1027,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     showOutageHelp(false);
   };
   function clearRows() {
-    cursor = null;
+    cursor = displayAfter = null;
     devices = new Map();
     buttons = [];
     list.replaceChildren();
@@ -974,7 +1047,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     refresh.disabled = expired || waitingForNetwork || (on && active?.kind === 'directory');
     next.disabled = on;
     const canStopDirectory = on && active?.kind === 'directory';
-    if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null ? stopFirstLabel : stopNextLabel;
+    if (canStopDirectory) stopDirectoryWait.textContent = active.selector === null || active.networkRecovery ? stopFirstLabel : stopNextLabel;
     stopDirectoryWait.hidden = !canStopDirectory;
     pageJump.hidden = on || expired || waitingForNetwork || next.hidden || devices.size === 0;
     pageTop.hidden = on || expired || waitingForNetwork ||
@@ -1063,10 +1136,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         if(resumeTimer!==null){clearTimeout(resumeTimer);resumeTimer=null;}
         return;
       }
-      const old=active;
-      const recover=!stopTouchWatch&&old.frame&&old.proof&&alive()?{id:old.id,proof:old.proof,at:performance.now(),trigger:old.trigger}:null;
+      const recover=alive()?captureLiveView():null;
       closeView('画面已暂停。','The view is paused.',{describeReturn:false});
-      if(recover){pending=recover;heldResume=recover;setBusy(true);stopView.hidden=false;stopView.style.display='';}
+      if(recover){pending=recover;heldResume=recover;setBusy(true);showResumeStop();}
       return;
     }
     if(backgroundDirectoryRetryFocus){
@@ -1075,28 +1147,21 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
          !active && !refresh.disabled && (document.activeElement === document.body ||
            document.activeElement === status)) refresh.focus();
     }
-    if(!pending||resumeTimer!==null)return;
+    if(!pending||resumeTimer!==null||active||waitingForNetwork||navigator.onLine===false)return;
     message('正在恢复到刚才的设备…','Restoring the view on the same device…');
     const current=pending;
     resumeTimer=setTimeout(()=>{
       if(pending!==current)return;
       clearRecovery();
       if(!alive()){dropResume();return;}
-      if(document.visibilityState!=='visible'||!devices.has(current.id)){
-        if(heldResume&&document.visibilityState==='visible'&&navigator.onLine!==false){
-          resumeAfterDirectory=true;
-          message('正在核对目录，准备接回原来的设备。不会改连其他设备。','Checking the directory to reconnect the same device. Another device will not be opened.');
-          void start('directory', null, null, true, false);
-          return;
-        }
-        if(!devices.has(current.id)){
-          dropResume();
-          stopRequest();setBusy(false);message('原设备已不在目录，已停止并回到设备列表。不会改连其他设备。','The previous device is not in the directory. Stopped and returned to the device list. Another device will not be opened.');
-        }
+      if(document.visibilityState!=='visible'||waitingForNetwork||navigator.onLine===false){pending=current;return;}
+      if(resumeAfterDirectory || devices.get(current.id)?.online!==true){
+        resumeAfterDirectory=true;
+        void start('directory', current.after, null, true, false);
         return;
       }
       startView(current.id,current.proof,current.trigger);
-    },Math.max(0,1300-(performance.now()-current.at)));
+    },Math.max(0,(current.retryAt??(current.at+1300))-performance.now()));
   }
   let cachedDirectoryRetryFocus = false;
   function openFresh(event) {
@@ -1127,7 +1192,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const remembered = (event?.type === 'offline' || event?.type === 'pagehide') ? captureLiveView() : null;
     stopRequest();
     clearRows();
-    if (remembered) { heldResume = remembered; pending = remembered; }
+    if (remembered) { heldResume = remembered; pending = remembered; showResumeStop(); }
     if (!alive()) return;
     setBusy(false);
     waitingForNetwork = navigator.onLine === false || event?.type === 'offline';
@@ -1158,6 +1223,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       'Network or page state changed. Refresh the directory. No remote session was established.');
   }
   function restoreCachedDirectoryFocus(event) {
+    if(event.persisted&&pending)stopHiddenView();
     const retry = cachedDirectoryRetryFocus;
     cachedDirectoryRetryFocus = false;
     if (!event.persisted || !retry || expired || !alive() || active ||
@@ -1182,7 +1248,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if (heldResume) {
       resumeAfterDirectory = true;
       if (document.visibilityState !== 'visible') message('网络已恢复。回到此页后会自动接回原来这台设备。不会改连其他设备，也不会重新登录。', 'Network restored. Returning to this page reconnects the same device. Another device will not be opened and you do not sign in again.');
-      if (!active) void start('directory', null, restoreFocus ? refresh : null, true, restoreFocus);
+      if (!active) void start('directory', heldResume.after, restoreFocus ? refresh : null, true, restoreFocus);
       return;
     }
     if (document.visibilityState === 'visible' && !active) {
@@ -1217,6 +1283,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function paintPage(page, after) {
     clearRows();
+    displayAfter = after;
     pageCount.textContent = words(
       `本页已核对 ${page.devices.length} 台，不是账号设备总数，也不代表套餐名额。`,
       `Devices verified on this page: ${page.devices.length}. This is neither your account total nor your plan allowance.`);
@@ -1363,10 +1430,35 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     }
   }
 
+  function waitForOriginalDevice(target, reason) {
+    if (!target?.proof || !alive() || expired) { dropResume(); return; }
+    heldResume = pending = target;
+    resumeAfterDirectory = true;
+    const delay = HELD_RESUME_BACKOFF_MS[Math.min(heldResumeAttempts++, HELD_RESUME_BACKOFF_MS.length - 1)];
+    target.retryAt = performance.now() + delay;
+    message(reason + '。将在 ' + (delay / 1000) + ' 秒后自动接回原设备。不会改连其他设备，可随时断开。',
+      'Reconnecting to the same device in ' + (delay / 1000) + ' seconds. Disconnect to stop.');
+    if (resumeTimer !== null) clearTimeout(resumeTimer);
+    showResumeStop();
+    resumeTimer = setTimeout(() => {
+      resumeTimer = null;
+      if (heldResume !== target || !alive() || document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      if (!active) void start('directory', target.after, null, true, false);
+    }, delay);
+  }
+  function recoverPaintedView(op) {
+    if (active !== op || !op.frame || !op.proof || !alive()) return false;
+    const target = captureLiveView();
+    if (!target) return false;
+    closeView('正在恢复连接。','Recovering connection.',{describeReturn:false});
+    waitForOriginalDevice(target, '画面传输已中断');
+    return true;
+  }
+
   function maybeResumeSameDevice(op, result) {
-    if (!resumeAfterDirectory || result.kind !== 'page' || op.kind !== 'directory' || op.selector !== null) return;
+    if (!resumeAfterDirectory || result.kind !== 'page' || op.kind !== 'directory') return;
     const target = heldResume;
-    if (!target) { resumeAfterDirectory = false; return; }
+    if (!target || target.after !== op.selector) { dropResume(); return; }
     if (!alive()) { dropResume(); return; }
     const dev = devices.get(target.id);
     if (!dev) {
@@ -1375,33 +1467,18 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       return;
     }
     if (dev.online !== true) {
-      heldResumeAttempts += 1;
-      pending = target;
-      if (heldResumeAttempts > HELD_RESUME_MAX_ATTEMPTS) {
-        dropResume();
-        message('原设备连续离线，已停止自动接回（最多 5 次）。不会改连其他设备，也不会变成可控制。请稍后手动再选这台。', 'The previous device stayed offline. Automatic reconnect stopped after 5 tries. Another device will not be opened, and this did not become controllable. Select that device manually later.');
-        return;
-      }
-      const delay = HELD_RESUME_BACKOFF_MS[Math.min(heldResumeAttempts - 1, HELD_RESUME_BACKOFF_MS.length - 1)];
-      message('原设备暂时不在线，将在 ' + (delay / 1000) + ' 秒后重试（第 ' + heldResumeAttempts + ' 次，最多 5 次）。不会改连其他设备。这一页仍是只读。', 'The previous device is offline. Retry ' + heldResumeAttempts + ' of 5 starts in ' + (delay / 1000) + ' seconds. Another device will not be opened. This page stays read-only.');
-      if (resumeTimer !== null) clearTimeout(resumeTimer);
-      resumeTimer = setTimeout(() => {
-        resumeTimer = null;
-        if (!heldResume || !alive() || document.visibilityState !== 'visible' || navigator.onLine === false) return;
-        resumeAfterDirectory = true;
-        if (!active) void start('directory', null, null, true, false);
-      }, delay);
+      waitForOriginalDevice(target, '原设备暂时不在线');
       return;
     }
+    delete target.retryAt;
     if (document.visibilityState !== 'visible') {
-      pending = target;
+      pending = target;showResumeStop();
       message('目录已核对。回到此页后会自动接回原来这台设备，不会改连其他设备。', 'The directory is checked. Returning to this page reconnects the same device. Another device will not be opened.');
       return;
     }
     resumeAfterDirectory = false;
     heldResume = null;
     heldResumeAttempts = 0;
-    qfSpeedMark('reconnectRecovery','same-device');
     startView(target.id, target.proof, target.trigger);
   }
 
@@ -1419,6 +1496,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       expireDirectory('登录状态已失效，请先重新检查登录。', 'Sign-in expired. Check sign-in before opening the directory.', op.restoreFocus);
       return;
     }
+    if (result.kind === 'denied' || result.kind === 'stopped-first' || result.kind === 'stopped-next')dropResume();
     if (result.kind === 'page') paintPage(result.page, op.selector);
     else if (result.kind === 'stopped-next') {
       if (devices.size > 0) {
@@ -1483,15 +1561,17 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
         `Could not verify the device directory. No device list is shown. Select ${retryDirectoryLabel.en}.`);
       else message('无法核对会话服务。没有建立远程连接，请先刷新目录。', 'The session service could not be verified. No remote connection was made. Refresh the directory first.');
     }
-    const firstPageUnconfirmed = op.kind === 'directory' && op.selector === null &&
+    const firstPageUnconfirmed = op.kind === 'directory' && (op.selector === null || op.networkRecovery) &&
       (result.kind === 'unavailable' || result.kind === 'timeout');
     if (firstPageUnconfirmed) {
       refresh.textContent = words(retryDirectoryLabel.zh, retryDirectoryLabel.en);
       refresh.setAttribute('aria-describedby', status.id);
     }
     showOutageHelp(firstPageUnconfirmed);
-    maybeResumeSameDevice(op, result);
+    if(firstPageUnconfirmed&&heldResume)waitForOriginalDevice(heldResume,'暂时无法核对设备目录');
     setBusy(false);
+    maybeResumeSameDevice(op, result);
+    if(active?.kind==='view')return;
     const focused = document.activeElement;
     const ownsRequestFocus = focused === document.body || focused === op.trigger || focused === stopDirectoryWait ||
       (op.restoreFromStatus && focused === status);
@@ -1510,8 +1590,9 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
 
   function start(kind, selector, trigger, networkRecovery = false, restoreNetworkFocus = false) {
     if (expired || !alive() || (kind === 'session' && (active || !devices.has(selector)))) return;
+    if (!networkRecovery) dropResume();
     stopRequest();
-    if (kind === 'directory' && selector === null) clearRows();
+    if (kind === 'directory' && (selector === null || (networkRecovery&&heldResume))) clearRows();
     else if (kind === 'directory') {
       next.removeAttribute('aria-describedby');
       refresh.removeAttribute('aria-describedby');
@@ -1522,7 +1603,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       restoreFocus: !!trigger && (restoreNetworkFocus || document.activeElement === trigger) };
     active = op;
     setBusy(true);
-    if (kind === 'directory' && selector !== null) message(
+    if (kind === 'directory' && networkRecovery && heldResume) message('正在核对目录，准备接回原来的设备。不会改连其他设备。','Checking the directory to reconnect the same device. Another device will not be opened.');
+    else if (kind === 'directory' && selector !== null) message(
       '正在核对下一页，核对完成前暂不可查看设备。',
       'Checking the next page. Device actions are temporarily unavailable until the check finishes.');
     if (kind === 'directory' && selector !== null && trigger === next && op.restoreFocus &&
@@ -1532,7 +1614,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       status.focus();
       op.restoreFromStatus = document.activeElement === status;
     }
-    if (kind === 'directory' && selector === null) message('正在核对设备目录…', 'Checking the device directory…');
+    if (kind === 'directory' && selector === null && !(networkRecovery&&heldResume)) message('正在核对设备目录…', 'Checking the device directory…');
     else if (kind !== 'directory') message('正在核对会话服务；尚未连接。', 'Checking the session service. Not connected.');
     op.timer = setTimeout(() => {
       op.ctrl.abort();
@@ -1542,8 +1624,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
   }
   function startView(id,requestedProof=null,trigger=null){
     if(!QF_VIEW_ON||expired||!alive()||active||document.visibilityState!=='visible'||devices.get(id)?.online!==true)return;
-    heldResume=null;
-    resumeAfterDirectory=false;
+    dropResume();
     const moveFocus=trigger&&document.activeElement===trigger;
     const op={kind:'view',id,trigger,ctrl:new AbortController(),timer:null,frame:false,proof:null};
     active=op;setBusy(true);stopView.textContent=cancelLabel;stopView.hidden=false;stopView.style.display='';
@@ -1552,6 +1633,8 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     if(moveFocus)stopView.focus();
     message('正在核对授权并等待首帧…','Checking authorization and waiting for the first frame…');
     op.timer=setTimeout(()=>{
+      if(active!==op)return;
+      if(recoverPaintedView(op))return;
       if(op.frame)closeView('本次只读查看已结束。如需继续，请重新选择设备。',
         'This read-only view ended. Select the device again to continue.');
       else closeView('等待首帧超时，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。',
@@ -1562,13 +1645,16 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
       const ctx=canvas.getContext('2d');
       if(!ctx)return false;
-      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer),w,h),0,0);
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba.buffer,rgba.byteOffset,rgba.byteLength),w,h),0,0);
       if(typeof canvas._qfTouchFrameHook==='function'){try{canvas._qfTouchFrameHook();}catch{}}
       if(!op.frame){
         op.frame=true;op.proof=proof;canvas.hidden=false;stopView.textContent=stopLabel;
         qfSpeedMark('firstFrame','rgba');
+        if(requestedProof)qfSpeedMark('reconnectRecovery','same-device');
         waitNote.hidden=true;describeStop();
         // Only a verified, separately injected control session may mount these handlers.
+        // Every new view asks the host for its current port and consent.
+        // No input, stale gesture, control object or receipt crosses views.
         if (typeof resolveTouchPort === 'function') {
           const current=()=>active===op&&alive()&&!op.ctrl.signal.aborted&&document.visibilityState==='visible';
           const injected=resolveTouchPort(id,op.ctrl.signal);
@@ -1584,22 +1670,28 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
           }
         }
         if(disposeTouch)message('正在查看实时画面。操作以宿主回执为准。','Viewing live screen. Actions require a host receipt.');
+        else if(proof)message('正在查看实时画面（只读，断线后自动接回原设备）。','Viewing live screen (read only, reconnects to this device).');
         else message('正在查看实时画面（只读，最多 20 秒）。','Viewing live screen (read only, up to 20 seconds).');
       }
       return true;
-    },pageKey,requestedProof).catch(()=> 'unavailable').then(result=>{
+    },pageKey,requestedProof).catch(err=> err?.name==='TypeError'||err?.name==='NetworkError'?'interrupted':'unavailable').then(result=>{
       if(active!==op)return;
       if(result==='unauthenticated')expireDirectory(
         op.frame?'登录状态已失效。画面已关闭。请点「重新检查登录」。':'登录状态已失效。没有显示画面。请点「重新检查登录」。',
         op.frame?'Sign-in expired. The view is closed. Select Check sign-in again.':'Sign-in expired. No screen was shown. Select Check sign-in again.');
       else if(result==='access-denied'){dropResume();closeView('当前账号不能查看这台设备。请刷新目录重新核对。','This account cannot view this device. Refresh the directory to check again.',{clearDirectory:true});}
       else if(result==='service-unready')closeView('查看服务暂未就绪。没有打开画面，不会自动重试。请稍后手动重新选择该设备。','The viewing service is not ready. No view was opened and there is no automatic retry. Select the device again manually later.');
+      else if((result==='ended'||result==='interrupted') && recoverPaintedView(op))return;
       else if(op.frame)closeView('画面已关闭。需要时可重新查看；不会切到旧引擎。','The view is closed. You can reopen it; no legacy fallback.');
       else closeView('未收到实时首帧，未显示画面。不会自动重试；请检查网络后手动重新选择该设备。','No live first frame was received and no screen was shown. There is no automatic retry. Check your network and select the device again manually.');
     });
   }
   refresh.addEventListener('click', () => {
-    if (active?.kind !== 'directory') start('directory', null, refresh);
+    if (active?.kind === 'directory')return;
+    if(heldResume){
+      resumeAfterDirectory=true;
+      start('directory', heldResume.after, refresh, true);
+    }else start('directory', null, refresh);
   });
   pageJump.addEventListener('click', () => {
     if (alive() && !pageJump.hidden && !next.hidden && !next.disabled) next.focus();
@@ -1609,7 +1701,7 @@ function renderProductDirectory(view, seq, resolveTouchPort = null) {
     const op = active;
     if (stopDirectoryWait.hidden || op?.kind !== 'directory' || !alive()) return;
     op.ctrl.abort();
-    finish(op, { kind: op.selector === null ? 'stopped-first' : 'stopped-next' });
+    finish(op, { kind: op.selector === null || op.networkRecovery ? 'stopped-first' : 'stopped-next' });
   });
   const stopDirectoryByEscape = event => {
     if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
@@ -1680,6 +1772,7 @@ function notifyThemeContext(clear = false) {
   } catch (e) {}
 }
 function clearAccountData() {
+  clearApiKeyDelivery();
   closeProductDirectory();
   notifyThemeContext(true);
   // A body-level overlay or prior chat task outlives a hidden shell.
@@ -1700,6 +1793,7 @@ function clearAccountData() {
 
 /* 会话猝死统一落点（R5）：返回是否已接管呈现 */
 function sessionDied(source) {
+  clearApiKeyDelivery();
   // X-01：登录态死亡时先拆会话帧（帧是 body 级 fixed 节点，藏壳不藏帧；
   // 不拆则被封/被强制下线的账号的远程中继可能继续跑，下次还可能复用旧框）。
   try { teardownSession(true); } catch (e) {}
@@ -2053,6 +2147,7 @@ async function render() {
   if (S.auth === 'in' && presentRestricted(S.license)) return;
   stopFileReplay();
   const seq = ++renderSeq;
+  clearApiKeyDelivery();
   closeProductDirectory();
   S.route = parseRoute();
   if (!Views[S.route.name]) {   // WEB244 7246e0d P3-2 未知 hash 归一为 #home，URL 回正
@@ -2376,8 +2471,8 @@ Views.login = function (root, extra) {
       <button class="btn block task-action--primary" id="li-btn" type="submit">登录</button>
     </form>
     <div id="li-freeze" hidden></div>
-    <div class="authlinks">${API_MANUAL_LINK}<a href="#go-register" data-act="go-register">注册新账号</a><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
-    ${API_MANUAL_RESULT}
+    <div class="authlinks">${API_MANUAL_LINK()}<a href="#go-register" data-act="go-register">注册新账号</a><a href="${AUTH_RECOVERY_GUIDE_URL}" target="_blank" rel="noopener noreferrer">查看账号恢复说明</a></div>
+    ${API_MANUAL_RESULT()}
     <div class="note blue" data-login-guide>如账号受限，可查看状态、申诉或联系客服。试用或密钥到期后，请按页面提示办理。</div>
     <div id="authTools"></div>
     <button class="kf-btn auth-support-action" data-act="go-support" aria-controls="authTools" aria-expanded="false"><span class="tile" aria-hidden="true">${ic('headset')}</span><span class="auth-support-text"><span>智能客服</span><small>未登录也可咨询</small></span><span class="chev" aria-hidden="true">${ic('chevR')}</span></button>
@@ -7970,7 +8065,6 @@ const PLANS = [
   { id: 'd1', name: '1 日套餐', price: 2, amt: '2', desc: '自激活起 24 小时有效' },
   { id: 'd7', name: '7 日套餐', price: 6, amt: '6', desc: '自激活起 168 小时有效' },
   { id: 'd30', name: '30 日套餐', price: 9.9, amt: '9.9', desc: '自激活起 720 小时有效' },
-  { id: 'permanent', name: '永久套餐', price: 18, amt: '18', desc: '一次购买，终生免费更新' },
   { id: 'pro1', name: 'Pro 1 日', price: 2, amt: '2', desc: 'Pro 设备名额不限，自生效起 24 小时' },
   { id: 'pro7', name: 'Pro 7 日', price: 6, amt: '6', desc: 'Pro 设备名额不限，自生效起 168 小时' },
   { id: 'pro30', name: 'Pro 30 日', price: 18, amt: '18', desc: 'Pro 设备名额不限，自生效起 720 小时；不售永久 Pro' }
@@ -8068,11 +8162,11 @@ Views.purchase = async function (view, param, _s, opts) {
   view.innerHTML = `${opts.guest ? '' : '<h1 class="pt">购买密钥</h1><p class="psub">普通会员合同名额为 2 台电脑和合计 2 台移动设备（Android、iPhone、iPad）；Pro 会员设备绑定名额不限。Pro 到期后，普通会员仍在有效期内才可继续使用普通权益。超额设备暂停访问，不删除设备记录。权益恢复后也要重新核对设备。2000 积分可兑换 7 天 Pro。激活符合条件的付费密钥后方可使用网页版；Pro 身份本身不代表网页版资格。展开套餐后点击购买，付款后提交账单截图等待审核。</p>'}
     ${guest || opts.restricted ? '' : '<p class="mb-14"><button class="btn sm ghost" id="pur-orders">我的订单</button></p>'}
     ${stackNote}
+    <p class="text-sub fs-13 mb-14">永久套餐已下架，不能新购。已有的永久套餐仍按原记录生效。</p>
     <div class="planlist" id="purList">${PLANS.map(p => {
-      const dis = hasPerm && p.id === 'permanent';
       return `<div class="planitem" data-planitem="${p.id}">
-        <button class="planhead" data-plan="${p.id}" aria-expanded="false" ${dis ? 'disabled' : ''}>
-          <span><b>${esc(p.name)}</b><small>${dis ? '您已持有永久套餐，不可重复购买' : esc(p.desc)}</small></span>
+        <button class="planhead" data-plan="${p.id}" aria-expanded="false">
+          <span><b>${esc(p.name)}</b><small>${esc(p.desc)}</small></span>
           <span class="planprice">¥${esc(p.amt)}</span><span class="chev">${ic('chevR')}</span>
         </button>
         <div class="drawerpay" data-drawer="${p.id}" hidden></div>
@@ -8735,9 +8829,11 @@ Views.points = async function (view) {
 
 /* API 说明书下载（站长令 2026-11-18）：API 页+登录页入口，已提交的密钥订单确认完成后弹问。
    说明书供用户自己看或丢给可操作 AI 照着操作。 */
-const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（默认开放）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。权限开关在 API 密钥设置页，所有用户默认全开（含系统层级）；无需人工白名单、站长审批或重复输入密码。账号/设备归属、撤权/到期以及系统本人确认仍然保留。3.0 AI 桥接是否已部署以父线验真为准。\n";
+const apiWords = (zh, en) => /^en(?:-|$)/i.test(document.documentElement.lang || '') ? en : zh;
+const API_MANUAL_TEXT = "# QFRemote 3.0 · API 说明书（默认开放）\n\n## 这份说明书给谁看\n可把这份 Markdown 交给可信的外部 AI 智能助手阅读。它说明如何识别已授权设备、核对权限范围和处理连接或撤销失败。它不是可执行脚本，不含密钥，单独打开不会连接设备。\n\n## 使用顺序\n1. 在要被控的电脑下载并安装 QFRemote，在本机登录并确认设备登记。等「我的设备」核对通过，再回来选择这台设备。\n2. 核对你允许的具体操作和期限，自行生成 API 密钥。密钥只放在可信工具的凭据设置；说明书单独交给 AI 阅读。不要把密钥粘贴到聊天、说明书、工单、截图或共享文档。\n3. 不再使用时在「API 密钥」撤销；看见服务端确认再记录失效。活动会话是否已终止，以服务端和设备回执为准。\n\n设备本人授权、会话权限、期限和撤回始终有效。权限开关在 API 密钥设置页，所有用户默认全开（含系统层级）；无需人工白名单、站长审批或重复输入密码。账号/设备归属、撤权/到期以及系统本人确认仍然保留。可用操作请查看生成密钥时的专属说明书。\n";
 function genericApiManual() {
-  return API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。API 密钥及权限开关请在 API 密钥页由账号本人管理。\n';
+  if (apiWords(false,true)) return '# QFRemote 3.0 · Sample guide\n\nSign in on your computer and select it in API keys. Check your permissions and create a device key. Save the key in the credentials section of your trusted AI tool and give that AI the matching personal guide. Never include the key in chats or documents. Revoke it in API keys when finished.\n\nThis sample contains no account or device ID. Reading it does not connect to a device or activate the API.\n';
+  return API_MANUAL_TEXT + '\n## 通用预览\n本文件不含账号标识和设备 ID，不是设备专属说明书。API 密钥及权限开关请在 API 密钥页由账号本人管理。若正式 API 桥接尚未开放，通用预览不能用于远控。\n';
 }
 function downloadApiManual(deviceId = null) {
   if (deviceId !== null && !qfProductId(deviceId)) return false;
@@ -8763,14 +8859,18 @@ function downloadApiManual(deviceId = null) {
     a.remove();
   }
 }
-const API_MANUAL_LINK = '<a href="#" data-api-manual style="color:var(--navy);font-size:12px">下载 API 说明书（预览）</a>';
-const API_MANUAL_RESULT = `<p class="psub" data-api-manual-result role="status" aria-atomic="true"></p>
+function API_MANUAL_LINK(button = false) {
+  const label = apiWords('下载 API 说明书（预览）','Download sample guide');
+  return button ? `<button type="button" data-api-manual class="btn sm ghost">${label}</button>`
+    : `<a href="#" data-api-manual style="color:var(--navy);font-size:12px">${label}</a>`;
+}
+const API_MANUAL_RESULT = () => `<p class="psub" data-api-manual-result role="status" aria-atomic="true"></p>
   <details class="qf-directory-manual-help" data-api-preview-local>
-    <summary>在本页阅读 API 通用预览</summary>
-    <p class="hint" id="qfr-api-local-note">下面是可以手动选取的通用预览，不是设备专属说明书。阅读不连接设备，也不生成或撤销密钥。</p>
-    <label for="qfr-api-local-manual">API 通用预览正文</label>
+    <summary>${apiWords('在本页阅读 API 通用预览','Read the sample guide here')}</summary>
+    <p class="hint" id="qfr-api-local-note">${apiWords('下面是可以手动选取的通用预览，不是设备专属说明书。阅读不连接设备，也不生成或撤销密钥。','This sample contains no device details. Reading it does not connect to a device, create a key or revoke a key.')}</p>
+    <label for="qfr-api-local-manual">${apiWords('API 通用预览正文','Sample API guide')}</label>
     <textarea id="qfr-api-local-manual" aria-describedby="qfr-api-local-note" rows="7" readonly autocomplete="off" spellcheck="false"></textarea>
-    <button type="button" class="btn sm ghost task-action--quiet" data-api-preview-close>收起 API 预览正文</button>
+    <button type="button" class="btn sm ghost task-action--quiet" data-api-preview-close>${apiWords('收起 API 预览正文','Close the sample guide')}</button>
   </details>`;
 function bindApiManualLinks(root) {
   const surface = root || document;
@@ -8793,8 +8893,8 @@ function bindApiManualLinks(root) {
       const requested = downloadApiManual();
       if (result?.isConnected && !result.hidden) {
         result.textContent = requested
-          ? '已发起下载。请到浏览器下载记录查看 API 预览说明书。'
-          : '暂未能发起下载。可在本页阅读 API 通用预览，或检查浏览器下载设置后重试。';
+          ? apiWords('已发起下载。请到浏览器下载记录查看 API 预览说明书。','Download requested. Check your browser’s downloads.')
+          : apiWords('暂未能发起下载。可在本页阅读 API 通用预览，或检查浏览器下载设置后重试。','Download unavailable. Read the sample guide on this page or check your download settings.');
       }
     };
   });
@@ -8818,93 +8918,271 @@ function ownedApiKeyList(response, owner) {
 }
 function apiKeyTimestamp(value) {
   return Number.isSafeInteger(value) && value > 0 && value <= 8640000000000000
-    ? fmtDate(value) : '时间未确认';
+    ? fmtDate(value) : apiWords('时间未确认','Unknown date');
 }
+// API key management is account-scoped. A permission receipt describes what
+// the account allows, not whether a remote host implements that function.
+const apiKeyReceipt = r => r?.status === 200 && r.ok === true && r.json?.ok === true;
+const apiKeyDevice = value => typeof value === 'string' && value.length > 0 && value.length <= 256 &&
+    !/[\s\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/.test(value);
+const bareApiDevice = id => id.replace(/^node\/\//, '');
+
+function bindApiPermissions(box, current, invalidateManual) {
+  const w = apiWords;
+  const list = $('#ak-perm-list', box), out = $('#ak-perm-out', box);
+  const labels = [
+    ['master', '全部权限总开关', 'Master switch'],
+    ['screen', '画面访问', 'Screen access'], ['input', '键鼠与应用操作', 'Input and apps'],
+    ['mouse', '鼠标', 'Mouse'], ['keyboard', '键盘', 'Keyboard'],
+    ['touch', '触控', 'Touch'], ['clipboard', '剪贴板', 'Clipboard'],
+    ['files', '文件读写', 'Files'], ['audio', '音频', 'Audio'],
+    ['screenshot', '截图', 'Screenshots'], ['snapshot', '快照流', 'Snapshot stream'],
+    ['video', '视频流', 'Video stream'], ['system', '系统操作', 'System operations'],
+    ['command', '命令执行', 'Commands'],
+    ['dangerousConfirmation', '危险操作额外确认', 'Extra confirmation for risky actions'],
+  ];
+  const enable = $('#ak-enable-all', box);
+  let currentSettings = null, saving = false;
+  function render(data) {
+    const settings = data?.settings;
+    if (!settings || typeof settings.master !== 'boolean' || !settings.items || typeof settings.items !== 'object' ||
+        !['screen','input','clipboard','files','audio','system'].every(k => typeof settings.items[k] === 'boolean')) {
+      return false;
+    }
+    currentSettings = settings;
+    // An older server only exposes the original six toggles. Never suggest
+    // that an unsupported setting is enabled, disabled, or saved.
+    const supported = labels.filter(([key]) => key === 'master' || typeof settings.items[key] === 'boolean');
+    list.innerHTML = supported.map(([key,zh,en]) => {
+      const on = key === 'master' ? settings.master : settings.items[key];
+      return `<label><span>${w(zh,en)}</span><input type="checkbox" data-perm="${key}"${on ? ' checked' : ''}></label>`;
+    }).join('');
+    $('#ak-policy', box).textContent = settings.master
+      ? w('按分项设置生效。子项仍受画面、键鼠或系统总项限制。','Individual settings apply within their parent permissions.')
+      : w('总开关已关闭，分项偏好保留。','All access is off. Individual preferences are saved.');
+    enable.disabled = false;
+    return true;
+  }
+  async function save(patch) {
+    if (!current() || !currentSettings || saving) return;
+    saving = true;
+    const focus = list.contains(document.activeElement) ? document.activeElement.dataset.perm : '';
+    list.disabled = enable.disabled = true;
+    invalidateManual();
+    out.textContent = w('正在保存…', 'Saving…');
+    const response = await api('/api/lea/v1/permissions', {method:'POST', json:patch, retry:false});
+    if (!current()) return;
+    const ok = apiKeyReceipt(response) && render(response.json);
+    if (!ok) {
+      // A lost response can hide a successful write. Re-check, never re-post.
+      currentSettings = null;
+      const read = await api('/api/lea/v1/permissions', {retry:false});
+      if (!current()) return;
+      if (!apiKeyReceipt(read) || !render(read.json)) list.replaceChildren();
+    }
+    saving = false;
+    list.disabled = enable.disabled = !currentSettings;
+    if (focus && document.activeElement === document.body) list.querySelector(`[data-perm="${focus}"]`)?.focus({preventScroll:true});
+    out.textContent = ok ? w('权限已保存。请下载更新后的说明书。','Saved. Download the updated guide.')
+      : currentSettings ? w('未收到保存确认，已重新读取当前设置。','Save unconfirmed. Current settings reloaded.')
+      : w('暂时无法核对权限，请重新加载。','Settings unavailable. Reload this page.');
+  }
+  list.onchange = event => {
+    const key = event.target.dataset.perm;
+    if (!key) return;
+    save(key === 'master' ? {master:event.target.checked} : {items:{[key]:event.target.checked}});
+  };
+  enable.onclick = () => {
+    if (!currentSettings) return;
+    const items = {};
+    for (const [key] of labels) {
+      if (key !== 'master' && key !== 'dangerousConfirmation' && typeof currentSettings.items[key] === 'boolean') items[key] = true;
+    }
+    save({master:true, items});
+  };
+  api('/api/lea/v1/permissions').then(response => {
+    if (!current()) return;
+    if (!apiKeyReceipt(response) || !render(response.json)) {
+      list.textContent = w('暂时无法读取权限，请重新加载。', 'Settings unavailable. Reload this page.');
+    }
+  });
+}
+
+function clearApiKeyDelivery() {
+  const delivery = document.getElementById('ak-new');
+  const key = document.getElementById('ak-plain');
+  if (key) key.value = '';
+  delivery?.replaceChildren();
+  document.getElementById('ak-manual')?.replaceChildren();
+}
+window.addEventListener('pagehide', clearApiKeyDelivery);
+
 Views.apikeys = async function (view) {
-  const owner = S.user, generation = S.sessGen;
+  const owner = S.user, generation = S.sessGen, w = apiWords;
   const prior = $('#akBody', view);
   const returnFocus = prior?.contains(document.activeElement);
-  view.innerHTML = `<h1 class="pt">API 密钥</h1><p class="psub">给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。请只在可信的凭据设置中使用，不要把密钥发到聊天、工单或截图里。吊销后，该密钥立即失效。</p>
-    <p class="m-6-0-10">${API_MANUAL_LINK}</p>${API_MANUAL_RESULT}<div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="正在读取 API 密钥" tabindex="-1"></div></div></div>`;
+  clearApiKeyDelivery();
+  view.innerHTML = `<h1 class="pt">${w('API 密钥', 'API keys')}</h1>
+    <p class="psub">${w('给可操作AI：API 密钥代表你授予外部 AI 智能助手的权限。','An API key gives your AI assistant access to the operations you allow.')}</p>
+    <div class="ak-intro"><b>${w('密钥必须与对应的专属说明书一起交付','Give your AI both the key and its matching guide')}</b>
+      <p>${w('把密钥填入可信 AI 的凭据设置，将说明书交给同一个 AI。不要把密钥写进聊天、文档或截图。','Store the key in your trusted AI’s credential settings. Give the guide to that same AI. Keep the key out of chats, documents and screenshots.')}</p>
+    </div>
+    <div id="akBody"><div class="card"><div class="skel sk-h60" role="status" aria-label="${w('正在读取 API 密钥','Loading API keys')}" tabindex="-1"></div></div></div>
+    ${API_MANUAL_LINK(true)}${API_MANUAL_RESULT()}`;
   const box = $('#akBody', view);
   const loading = $('[role="status"]', box);
   if (returnFocus) loading.focus({preventScroll:true});
   const current = () => box.isConnected && S.auth === 'in' && S.sessGen === generation && S.user === owner;
   bindApiManualLinks(view);
-  const mutationConfirmed = r => r?.status === 200 && r.ok === true && r.json?.ok === true;
+  const mutationConfirmed = apiKeyReceipt;
   const r = await api('/api/lea/v1/keys');
   if (!current()) return;
   const restore = document.activeElement === loading;
   if (r.status === 401 || r.status === 403) {
-    box.innerHTML = stateBox('登录状态已失效', '请重新登录后查看 API 密钥。', false); return;
+    box.innerHTML = stateBox(w('登录状态已失效','Signed out'), w('请重新登录后查看 API 密钥。','Sign in again to manage keys.'), false); return;
   }
   const keys = ownedApiKeyList(r, owner);
   if (keys === null) {
-    box.innerHTML = stateBox('API 密钥列表尚未确认', r.json?.code === 'LEA_UNAVAILABLE' ? '服务暂时不可用，请稍后重新加载。' : '未能确认完整的本账号密钥列表。', true);
+    box.innerHTML = stateBox(w('API 密钥列表尚未确认','Key list unavailable'), w('未能确认完整的本账号密钥列表。','Could not verify all keys for this account.'), true);
     bindRetry(box, () => { if (current()) Views.apikeys(view); });
     if (restore) $('[data-retry]', box).focus({preventScroll:true});
     return;
   }
-  const states = new Map([['active','使用中'],['revoked','已吊销'],['revoked_by_rebind','换绑后吊销'],['expired','已过期']]);
-  const statusText = status => states.get(status) || '状态未确认';
-  const renderList = (keys) => {
-    if (!keys.length) return QFComponents.render('empty-state',{title:'暂无 API 密钥', sub:'还没有生成过密钥。仅在你决定授权时手动生成，并妥善保管。'});
-    return keys.map(k => `<div class="row"><span class="tile">${ic('key')}</span><span><b>${esc(k.prefix || k.key_id)}</b><small>${esc(k.key_id)} · ${esc(statusText(k.status))} · 生成于 ${apiKeyTimestamp(k.created_at)} · ${k.last_used_at === null ? '未使用过' : '最后使用：' + apiKeyTimestamp(k.last_used_at)}${k.device_scope ? ' · 仅限设备 ' + esc(String(k.device_scope).slice(0, 20)) + (String(k.device_scope).length > 20 ? '…' : '') : ''}${k.self_bind ? ' · 自助链接' : ''}${k.device_name ? ' · ' + esc(k.device_name) : ''}${k.platform ? '（' + esc(k.platform) + '）' : ''}${k.expires_at != null ? ' · 到期 ' + apiKeyTimestamp(k.expires_at) : ''}</small></span>${k.status === 'active' ? `<span class="ops"><button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>撤销</button></span>` : ''}</div>`).join('');
+  const states = new Map([['active',w('使用中','Active')],['revoked',w('已吊销','Revoked')],
+    ['revoked_by_rebind',w('换绑后吊销','Rebound')],['expired',w('已过期','Expired')],
+    ['quota_exhausted',w('额度已用完','Quota exhausted')]]);
+  const unknown = w('未确认','Unknown');
+  const renderList = rows => {
+    if (!rows.length) return QFComponents.render('empty-state',{title:w('暂无 API 密钥','No keys yet'), sub:w('请先选择已绑定的设备。','Choose a linked device to get started.')});
+    return rows.map(k => {
+      const canRotate = validDevices && devices.some(d=>bareApiDevice(d.device_id) === bareApiDevice(k.device_scope || '')) && !k.self_bind && apiKeyDevice(k.device_scope) && ['active','expired','quota_exhausted'].includes(k.status);
+      const quota = k.quota_limit === null ? w('不限','Unlimited')
+        : Number.isSafeInteger(k.quota_limit) && Number.isSafeInteger(k.quota_remaining)
+          ? `${k.quota_remaining} / ${k.quota_limit}` : unknown;
+      const plan = k.pro === true ? 'Pro' : k.pro === false ? w('普通','Standard') : unknown;
+      const expires = k.expires_at === null ? w('长期','No expiry') : apiKeyTimestamp(k.expires_at);
+      const name = k.device_name || k.prefix || k.key_id;
+      return `<div class="row"><span class="tile">${ic('key')}</span><span>
+        <b>${esc(name)} · ${esc(states.get(k.status) || w('状态未确认','Status unknown'))}</b>
+        <small>${esc(k.key_id)} ${k.self_bind ? w(' · 自助链接',' · Linked assistant') : ''}</small>
+        ${k.device_scope ? `<small>${w('设备','Device')} <bdi>${esc(k.device_scope)}</bdi></small>` : ''}
+        <small>${plan} · ${w('剩余额度','Remaining')} ${quota} · ${w('到期','Expiry')} ${esc(expires)}</small>
+        <small>${w('生成于','Created')} ${esc(apiKeyTimestamp(k.created_at))} · ${k.last_used_at === null ? w('未使用过','Never used') : w('最后使用：','Last used ') + esc(apiKeyTimestamp(k.last_used_at))}</small>
+      </span><span class="ops">
+        ${canRotate && k.status === 'active' ? `<button type="button" class="btn sm ghost" data-guide="${esc(k.key_id)}">${w('专属说明书','Guide')}</button>` : ''}
+        ${canRotate ? `<button type="button" class="btn sm ghost" data-replace="${esc(k.key_id)}">${w('换钥','Replace')}</button>` : ''}
+        ${['active','quota_exhausted'].includes(k.status) ? `<button class="btn sm" data-revoke="${esc(k.key_id)}"${k.self_bind ? ' data-selfbind="1"' : ''}${k.device_scope ? ` data-scope="${esc(k.device_scope)}"` : ''}>${w('撤销','Revoke')}</button>` : ''}
+      </span></div>`;
+    }).join('');
   };
+  const devices = r.json.devices;
+  const validDevices = Array.isArray(devices) && devices.every(d => apiKeyDevice(d?.device_id)) &&
+    new Set(devices.map(d => bareApiDevice(d.device_id))).size === devices.length;
+  const choose = validDevices && devices.length > 1;
   box.innerHTML = `
-    <div class="card" id="ak-perms"><h3>权限设置</h3>
-      <p class="text-sub fs-13 m-6-0-10">所有用户默认全开（画面、键鼠、剪贴板、文件、音频、系统层级）。自己选择，不再请站长或助手人工放行，也不用重复输入密码。关掉后新操作立即停止；账号/设备归属、撤权/到期及系统本人的 UAC、扫码、验证码、付款、证件确认仍然保留。</p>
-      <div id="ak-perm-list" role="group" aria-label="权限开关">正在读取权限设置…</div>
-      <div class="mt-8" id="ak-perm-out"></div>
+    <div class="card">
+      <h2 class="section-title">${w('为设备生成密钥','Create a device key')}</h2>
+      <p class="text-sub fs-13">${w('当前账号','Account')} <bdi>${esc(owner)}</bdi> · ${w('无需人工白名单、站长审批或重复输入密码。','No admin approval or password re-entry required.')}</p>
+      ${validDevices && devices.length ? `<div class="field mt-12"><label for="ak-device">${w('已绑定设备','Linked device')}</label>
+        <select id="ak-device">${choose ? `<option value="">${w('请选择设备','Select a device')}</option>` : ''}
+          ${devices.map(d => `<option value="${esc(d.device_id)}">${esc(d.device_name ? d.device_name+' · ' : '')}${esc(d.device_id)}</option>`).join('')}
+        </select></div>` : ''}
+      <div id="ak-plans"></div>
+      <p id="ak-target" class="text-sub fs-13"></p>
+      <button type="button" class="btn mt-10" id="ak-gen">${w('生成 API 密钥','Generate API key')}</button>
+      <div id="ak-out" role="status"></div>
+      <div id="ak-new" aria-live="off"></div>
+      <div id="ak-manual"></div>
     </div>
-    <div class="card"><h3>生成 API 密钥</h3>
-      <p class="text-sub fs-13 m-6-0-10">点“生成”即用当前登录账号为自己已绑定的设备生成 API 密钥。无需人工白名单、站长审批或重复输入密码；密钥明文只显示一次，请立即复制保存，关闭后不再明文展示。</p>
-      <div class="flex-row">
-        <button class="btn" id="ak-gen">生成 API 密钥</button>
-      </div>
-      <div class="mt-12" id="ak-new"></div>
-      <div class="mt-10" id="ak-out"></div>
+    <div class="card"><h2 class="section-title" id="ak-list-heading" tabindex="-1">${w('我的密钥','My keys')}</h2>
+      <div id="ak-list" aria-labelledby="ak-list-heading">${renderList(keys)}</div>
+      <p class="text-sub fs-13">${w('到期或额度用完后，请购买新密钥并换钥。先停用 AI 的旧密钥，再填新密钥、更新说明书、重连原设备并验证。','After expiry or quota exhaustion, purchase a replacement. Disable the old key in your AI, enter the new key and guide, reconnect to the same device and verify.')}</p></div>
+    <div class="card" id="ak-perms"><div class="ak-heading"><h2 class="section-title">${w('权限设置','Permissions')}</h2>
+      <button type="button" class="btn sm ghost" id="ak-enable-all" disabled>${w('一键全开','Enable all')}</button></div>
+      <p class="text-sub fs-13">${w('本账号设置适用于已有密钥和新密钥，所有用户默认全开。一键全开不改动危险操作额外确认。开启额外确认后，危险请求需传 confirmed=true。设备自身确认仍有效。可用功能以设备和专属说明书为准。','These settings apply to current and replacement keys. Enable all leaves the extra confirmation setting unchanged. When enabled, risky requests require confirmed=true. Device confirmation still applies. Available features depend on your device and guide.')}</p>
+      <p id="ak-policy" class="fs-13 mt-8"></p>
+      <fieldset id="ak-perm-list" aria-label="${w('权限开关','Permission switches')}">${w('正在读取权限设置…','Loading permissions…')}</fieldset>
+      <div id="ak-perm-out" role="status" class="fs-13"></div>
     </div>
-    <div class="card"><h3 id="ak-list-heading" tabindex="-1">我的密钥</h3><div id="ak-list" aria-labelledby="ak-list-heading">${renderList(keys)}</div></div>
-    <div class="card"><h3>吊销全部密钥</h3>
-      <button class="btn danger" id="ak-revoke-all">吊销全部密钥</button>
-      <button class="btn sm ghost" id="ak-revoke-all-selfbind">只吊销自助链接的密钥</button>
+    <div class="card"><h2 class="section-title">${w('批量吊销','Revoke keys')}</h2>
+      <button class="btn danger" id="ak-revoke-all">${w('吊销全部密钥','Revoke all')}</button>
+      <button class="btn sm ghost" id="ak-revoke-all-selfbind">${w('只吊销自助链接的密钥','Revoke linked assistant keys only')}</button>
       <div class="mt-10" id="ak-all-out"></div>
     </div>`;
   if (restore) $('#ak-list-heading', box).focus({preventScroll:true});
   const outEl = $('#ak-out', box);
   const newEl = $('#ak-new', box);
   const genBtn = $('#ak-gen', box);
-  const permBox = $('#ak-perm-list', box);
-  const permOut = $('#ak-perm-out', box);
-  const permLabels = [['master','全部权限总开关'],['screen','画面/截图'],['input','键鼠/应用操作'],['clipboard','剪贴板'],['files','文件读写'],['audio','音频'],['system','系统层级（脚本/恢复等）']];
-  const renderPermissions = (settings) => {
-    if (!permBox) return;
-    permBox.innerHTML = permLabels.map(([key,label]) => {
-      const on = key === 'master' ? !!settings.master : !!(settings.items && settings.items[key]);
-      return `<label class="flex-row" style="gap:8px;align-items:center;padding:6px 0"><input type="checkbox" data-perm="${key}"${on ? ' checked' : ''}> ${label}</label>`;
-    }).join('');
-    permBox.querySelectorAll('input[data-perm]').forEach((el) => {
-      el.onchange = async () => {
-        const key = el.getAttribute('data-perm');
-        const payload = key === 'master' ? { master: el.checked } : { items: { [key]: el.checked } };
-        const rr = await api('/api/lea/v1/permissions', { method: 'POST', json: payload });
-        if (!current()) return;
-        if (rr?.json?.ok) {
-          renderPermissions(rr.json.settings);
-          if (permOut) permOut.innerHTML = `<div class="note ok m-0">${esc(rr.json.msg || '已保存。')}</div>`;
-        } else {
-          el.checked = !el.checked;
-          if (permOut) permOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '权限设置保存失败。'))}</div>`;
-        }
-      };
-    });
+  const guide = $('#ak-manual', box);
+  const selector = $('#ak-device', box);
+  let records = keys, busy = false, manualTurn = 0;
+  const selected = () => selector?.value || '';
+  const planBox = $('#ak-plans', box);
+  let orderRequired = false, orderRows = [];
+  const selectedOrder = () => $('#ak-order', box)?.value || '';
+  const planForSelection = () => orderRows.find(row => row.order_id === selectedOrder());
+  const usableFor = (device, previous) => {
+    if (!orderRequired) return true;
+    const plan = planForSelection();
+    return !!plan && (!plan.device_id || (apiKeyDevice(device) && plan.device_id === bareApiDevice(device) &&
+      (plan.replace_key_id ?? null) === (previous ?? null)));
   };
-  if (permBox) api('/api/lea/v1/permissions').then((rr) => {
-    if (!current()) return;
-    if (rr?.json?.ok) renderPermissions(rr.json.settings);
-    else permBox.textContent = apiErrText(rr, '权限设置暂时无法读取。');
+  function renderPlans(plans) {
+    orderRows = [];
+    orderRequired = plans !== undefined && plans !== null;
+    if (!orderRequired) { planBox.replaceChildren(); return; }
+    const valid = plans.ready === true && Array.isArray(plans.available) && plans.available.every(plan =>
+      typeof plan?.order_id === 'string' && plan.order_id.trim() && typeof plan.plan_name === 'string' &&
+      (plan.quota_limit === null || Number.isSafeInteger(plan.quota_limit) && plan.quota_limit > 0) &&
+      (plan.expires_at === null || Number.isSafeInteger(plan.expires_at)) &&
+      (plan.device_id === undefined || apiKeyDevice(plan.device_id)) &&
+      (plan.replace_key_id == null || (apiKeyDevice(plan.device_id) && apiKeyDevice(plan.replace_key_id))));
+    const rows = orderRows = valid ? plans.available.filter(plan => !plan.device_id ||
+      (validDevices && devices.some(d => bareApiDevice(d.device_id) === plan.device_id) &&
+       (!plan.replace_key_id || records?.some(k => k.key_id === plan.replace_key_id &&
+         !k.self_bind && ['active','expired','quota_exhausted'].includes(k.status) &&
+         bareApiDevice(k.device_scope || '') === plan.device_id)))) : [];
+    const hint = !valid ? w('暂时无法读取订单，原密钥仍保留。','Orders unavailable. Existing keys are unchanged.')
+      : !rows.length ? w('暂无可用订单。请核对已完成并激活的套餐。','No unused orders. Check that your purchase is completed and active.')
+      : w('每笔额度订单可用一次，换钥后旧密钥立即失效。','Each order may be used once. Replacing a key disables the old one immediately.');
+    planBox.innerHTML = `
+      ${rows.length ? `<div class="field mt-10"><label for="ak-order">${w('选择额度订单','Select quota order')}</label>
+      <select id="ak-order">${rows.length > 1 ? `<option value="">${w('请选择订单','Select an order')}</option>` : ''}
+      ${rows.map(plan => `<option value="${esc(plan.order_id)}">${esc(plan.plan_name)} · ${plan.quota_limit ?? w('不限','Unlimited')} · ${esc(plan.order_id)}${plan.device_id ? ' · '+esc(plan.device_id) : ''}${plan.replace_key_id ? ' · '+w('换钥','Replace')+' '+esc(plan.replace_key_id) : ''}</option>`).join('')}</select></div>` : ''}
+      <p class="fs-13 text-sub" role="status">${hint}</p>
+      <div class="flex-row"><a href="#purchase" class="btn sm ghost">${w('购买新套餐','Buy a plan')}</a>
+      <a href="#orders" class="btn sm ghost">${w('查看订单','View orders')}</a>
+      <button id="ak-refresh-plans" type="button" class="btn sm ghost">${w('刷新订单','Refresh orders')}</button></div>`;
+    $('#ak-order',box)?.addEventListener('change', updateTarget);
+    $('#ak-refresh-plans',box).onclick = () => { if (!busy && records) return refreshList(); };
+  }
+  renderPlans(r.json.plans);
+  function updateTarget() {
+    const blocked = devices !== undefined && (!validDevices || !devices.length);
+    const plan = planForSelection();
+    const wrongDevice = plan?.device_id && !usableFor(selected(),plan.replace_key_id);
+    genBtn.disabled = busy || blocked || (orderRequired && !plan) || !!wrongDevice ||
+      (choose && !selected()) || records === null;
+    const order = $('#ak-order',box);
+    if (order) order.disabled = busy || records === null;
+    for (const button of box.querySelectorAll('[data-replace]')) {
+      const record = records?.find(k => k.key_id === button.dataset.replace);
+      button.disabled = busy || !record || !usableFor(record.device_scope,record.key_id);
+    }
+    $('#ak-target', box).textContent = blocked ? w('请先在电脑端登录同一账号，并刷新设备列表。','Sign in on the computer with the same account, then refresh.')
+      : wrongDevice ? w('此订单对应设备 ','This order is for device ') + plan.device_id
+      : selected() ? 'device_id · ' + selected() : '';
+    if (selector) selector.disabled = busy;
+  }
+  updateTarget();
+  selector?.addEventListener('change', () => {
+    invalidateManual();
+    clearApiKeyDelivery();
+    outEl.textContent = '';
+    updateTarget();
   });
+  function invalidateManual() { manualTurn++; guide.replaceChildren(); }
+  bindApiPermissions(box, current, invalidateManual);
   const bindRevoke = (scope) => {
     scope.querySelectorAll('[data-revoke]').forEach(b => {
       b.onclick = () => {
@@ -8912,8 +9190,8 @@ Views.apikeys = async function (view) {
         const isSelfBind = b.getAttribute('data-selfbind') === '1';
         const keyScope = b.getAttribute('data-scope') || '';
         const gen0 = S.sessGen; // 扫表 S13：确认框等待期间换账号，旧账号的密钥吊销不得发到新账号头上
-        confirmModal('撤销密钥', '确定吊销该密钥吗？吊销后它立即失效，可操作 AI 再用它调用会被拒绝。', '撤销', () => onceFlight('api-revoke:' + keyId, async () => {
-          if (gen0 !== S.sessGen || !current()) return;
+        confirmModal(w('撤销密钥','Revoke key'), w('确定吊销该密钥吗？吊销后它立即失效，可操作 AI 再用它调用会被拒绝。','This key will immediately stop working.'), w('撤销','Revoke'), () => onceFlight('api-revoke:' + keyId, async () => {
+          if (gen0 !== S.sessGen || !current() || busy) return;
           let rr;
           if (isSelfBind) {
             rr = await api('/api/lea/v1/self-bind/revoke/' + encodeURIComponent(keyId), { method: 'POST' });
@@ -8933,73 +9211,202 @@ Views.apikeys = async function (view) {
                 }
               } catch (e) { /* best-effort：清凭据失败不影响吊销结果 */ }
             }
-            toast('密钥已吊销，立即失效。', 'ok'); Views.apikeys(view);
+            if (!current()) return;
+            toast(w('密钥已吊销，立即失效。','Key revoked.'), 'ok'); Views.apikeys(view);
           }
-          else toast(apiErrText(rr, '吊销失败，请稍后再试。'), 'err');
+          else toast(apiErrText(rr, w('吊销失败，请稍后再试。','Revocation failed. Try again later.')), 'err');
         }));
       };
     });
   };
-  let refreshTurn = 0;
-  const refreshList = async () => {
+  const byKey = id => records?.find(row => row.key_id === id);
+  function showGuide(record, body) {
+    // Never use raw HTML from a download, the one-time key, or the browser
+    // login cookie as content. The guide is bound to the exact key and device.
+    if (typeof body !== 'string' || !body.includes(record.key_id) || !body.includes(bareApiDevice(record.device_scope)) ||
+        /qfr_lea_[A-Za-z0-9_-]{32,}|qfr_ext=[A-Za-z0-9_-]{8,}/.test(body)) return false;
+    guide.innerHTML = `<div class="ak-heading"><h3 tabindex="-1">${w('专属说明书','Personal guide')} · ${esc(record.key_id)}</h3>
+      <button type="button" class="btn sm ghost" id="ak-download">${w('下载说明书','Download guide')}</button></div>
+      <div class="field"><textarea readonly rows="7" spellcheck="false" autocomplete="off" aria-label="${w('专属说明书正文','Guide text')}"></textarea></div>
+      <p role="status" class="fs-13"></p>`;
+    $('textarea',guide).value = body;
+    $('#ak-download', guide).onclick = () => {
+      if (!current() || !guide.isConnected) return;
+      const a = document.createElement('a');
+      let url;
+      try {
+        url = URL.createObjectURL(new Blob([body], {type:'text/markdown;charset=utf-8'}));
+        a.href = url;
+        a.download = 'QFRemote-API说明书.md';
+        document.body.appendChild(a);
+        a.click();
+        $('[role="status"]', guide).textContent = w('已发起下载，请查看浏览器下载记录。','Download requested. Check your browser’s downloads.');
+      } catch {
+        $('[role="status"]', guide).textContent = w('下载不可用，请手动复制正文。','Download unavailable. Copy the guide above.');
+        $('textarea',guide).select();
+      } finally {
+        a.remove();
+        if (url) setTimeout(() => URL.revokeObjectURL(url),4000);
+      }
+    };
+    return true;
+  }
+  async function readGuide(button, record) {
+    if (!current() || busy || !record || button.disabled) return;
+    button.disabled = true;
+    invalidateManual();
+    const turn = manualTurn;
+    const response = await api('/api/lea/v1/keys/' + encodeURIComponent(record.key_id) + '/manual');
+    if (!current() || !button.isConnected) return;
+    button.disabled = false;
+    if (turn !== manualTurn) return;
+    const receipt = response?.json;
+    if (apiKeyReceipt(response) && receipt.key_id === record.key_id && receipt.record?.key_id === record.key_id &&
+        receipt.record.account_id === owner && receipt.record.device_scope === record.device_scope &&
+        receipt.record.status === 'active' && showGuide(record, receipt.manual)) {
+      $('h3', guide).focus();
+    } else {
+      toast(w('未能核对当前密钥的说明书，请刷新列表。','Guide unavailable. Refresh the key list.'), 'err');
+    }
+  }
+  function bindKeyActions() {
+    const list = $('#ak-list',box);
+    bindRevoke(list);
+    list.querySelectorAll('[data-guide]').forEach(button => {
+      button.onclick = () => readGuide(button, byKey(button.dataset.guide));
+    });
+    list.querySelectorAll('[data-replace]').forEach(button => {
+      button.onclick = () => confirmReplace(byKey(button.dataset.replace));
+    });
+  }
+  async function refreshList() {
+    const list = $('#ak-list', box);
+    records = null;
+    updateTarget();
+    list.innerHTML = `<p role="status">${w('正在重新读取 API 密钥…','Reloading keys…')}</p>`;
+    const response = await api('/api/lea/v1/keys');
     if (!current()) return;
-    const seq = ++refreshTurn;
-    const listEl = $('#ak-list', box);
-    listEl.innerHTML = '<p role="status">正在重新读取 API 密钥…</p>';
-    const lr = await api('/api/lea/v1/keys');
-    if (!current() || seq !== refreshTurn) return;
-    const latest = ownedApiKeyList(lr, owner);
-    if (latest === null) {
-      listEl.innerHTML = stateBox('API 密钥列表尚未确认', '未能核对最新列表；本次读取不改变已有授权。', true);
-      bindRetry(listEl, refreshList);
+    records = ownedApiKeyList(response, owner);
+    if (!records) {
+      list.innerHTML = stateBox(w('API 密钥列表尚未确认','Key list unavailable'), w('请先核对最新列表，不要重复提交。','Check your keys before submitting again.'), true);
+      bindRetry(list, refreshList);
       return;
     }
-    listEl.innerHTML = renderList(latest);
-    bindRevoke(listEl);
-  };
-  bindRevoke(box);
-  if (genBtn) genBtn.onclick = async () => {
-    genBtn.disabled = true; genBtn.textContent = '生成中…';
-    newEl.replaceChildren();
-    if (outEl) outEl.innerHTML = '';
-    const rr = await api('/api/lea/v1/keys', { method: 'POST', json: {} });
+    list.innerHTML = renderList(records);
+    renderPlans(response.json.plans);
+    updateTarget();
+    bindKeyActions();
+  }
+
+  function confirmReplace(record) {
+    if (!current() || !record || record.self_bind || !apiKeyDevice(record.device_scope) || busy) return;
+    confirmModal(w('替换密钥','Replace key'),
+      `${record.key_id} · ${record.device_scope}  ${w('确认后旧密钥失效，新密钥沿用当前账号权限。','The old key stops working. The new key inherits your account settings.')}`,
+      w('确认换钥','Replace'), () => {
+        if (current() && record === byKey(record.key_id)) return generate(record.device_scope, record.key_id);
+      });
+  }
+  async function generate(device, replaceId) {
+    if (!current() || busy || !records || !usableFor(device,replaceId)) return;
+    busy = true;
+    updateTarget();
+    invalidateManual();
+    clearApiKeyDelivery();
+    outEl.textContent = w('正在生成…','Generating…');
+    const payload = device ? { device_id: device } : {};
+    if (replaceId) payload.replace_key_id = replaceId;
+    if (selectedOrder()) payload.order_id = selectedOrder();
+    const response = await api('/api/lea/v1/keys', {method:'POST', json:payload, retry:false});
     if (!current()) return;
-    genBtn.disabled = false; genBtn.textContent = '生成 API 密钥';
-    const record = rr?.json?.record;
-    if (mutationConfirmed(rr) && typeof rr.json.key === 'string' && rr.json.key.length > 0 &&
-        record?.account_id === owner && typeof record.device_scope === 'string' && record.device_scope) {
-      newEl.innerHTML = `<div class="note warn m-0">密钥仅在本次展示。只保存到可信凭据设置中。</div>
-        <div class="flex-row mt-8"><input aria-label="本次生成的密钥" class="mini-input2-sm" id="ak-plain" type="text" readonly value="${esc(rr.json.key)}"><button class="btn sm" id="ak-copy">复制</button><button class="btn sm ghost" id="ak-hide">隐藏密钥</button></div>`;
-      $('#ak-hide', box).onclick = () => { newEl.replaceChildren(); if (current()) genBtn.focus(); };
-      const copyBtn = $('#ak-copy', box);
-      if (copyBtn) copyBtn.onclick = async () => {
+    busy = false;
+    const record = response?.json?.record;
+    const secret = response?.json?.key;
+    if (mutationConfirmed(response) && typeof secret === 'string' && secret &&
+        record?.account_id === owner && record.status === 'active' && record.self_bind === false &&
+        typeof record.key_id === 'string' && record.key_id && record.key_id !== replaceId &&
+        apiKeyDevice(record.device_scope) && (!device || bareApiDevice(record.device_scope) === bareApiDevice(device))) {
+      outEl.textContent = w('已生成密钥，请先保存到可信凭据设置。','Key created. Save it in your credential settings.');
+      if (selector && device) selector.value = devices.find(d => bareApiDevice(d.device_id) === bareApiDevice(device))?.device_id || '';
+      newEl.innerHTML = `<div class="note warn mt-12">${w('只显示一次，请与下方专属说明书一起交付。','Shown once. Use with the guide below.')}</div>
+        <p>${esc(record.key_id)} · <bdi>${esc(record.device_scope)}</bdi></p>
+        <div class="field mt-8"><input type="password" autocomplete="off" spellcheck="false" aria-label="${w('本次生成的密钥','One-time key')}" readonly id="ak-plain"></div>
+        <div class="flex-row"><button type="button" class="btn sm" id="ak-copy">${w('复制密钥','Copy key')}</button>
+          <button type="button" class="btn sm ghost" id="ak-reveal">${w('显示','Show')}</button>
+          <button type="button" class="btn sm ghost" id="ak-hide">${w('已保存，清除密钥','Saved, clear key')}</button></div>`;
+      const plain = $('#ak-plain', newEl);
+      plain.value = secret;
+      const reveal = $('#ak-reveal',newEl);
+      reveal.onclick = () => {
         if (!current()) return;
-        const value = $('#ak-plain', box)?.value;
-        if (!value) return;
-        try { await navigator.clipboard.writeText(value); if (current()) toast('已复制。', 'ok'); }
-        catch (e) {
-          const input = $('#ak-plain', box);
-          if (input) { input.select(); try { if (document.execCommand('copy')) toast('已复制。', 'ok'); else toast('复制失败，请手动选中复制。', 'err'); } catch (e2) { toast('复制失败，请手动选中复制。', 'err'); } }
+        const visible = plain.type === 'text';
+        plain.type = visible ? 'password' : 'text';
+        reveal.textContent = visible ? w('显示','Show') : w('隐藏','Hide');
+      };
+      $('#ak-hide',newEl).onclick = () => {
+        plain.value = '';
+        newEl.replaceChildren();
+        outEl.textContent = w('已清除本页密钥。','Key cleared from this page.');
+        if (current()) genBtn.focus();
+      };
+      const copy = $('#ak-copy',newEl);
+      copy.onclick = async () => {
+        if (!current() || !plain.isConnected || !plain.value) return;
+        try {
+          await navigator.clipboard.writeText(plain.value);
+          if (current() && plain.isConnected) toast(w('已复制。','Copied.'),'ok');
+        } catch {
+          if (!current() || !plain.isConnected) return;
+          plain.type = 'text';
+          reveal.textContent = w('隐藏','Hide');
+          plain.select();
+          toast(w('请手动复制选中的密钥。','Copy the selected key manually.'),'err');
         }
       };
-      if (outEl) outEl.innerHTML = '';
-      toast('API 密钥已生成。', 'ok');
-      // 只刷新列表，不重建整页——明文只显示一次，不能被刷新冲掉。
-      refreshList();
-    } else if (outEl) {
-      outEl.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '未能确认生成结果，请先核对密钥列表，不要重复提交。'))}</div>`;
+      invalidateManual();
+      if (!showGuide(record, response.json.manual)) {
+        guide.textContent = w('说明书未确认，请在密钥列表重试下载。','Guide unavailable. Try again from My keys.');
+      }
+      copy.focus();
+    } else {
+      outEl.textContent = response.json?.code === 'QFR_DEVICE_SCOPE_REQUIRED'
+        ? w('请刷新页面并选择已绑定设备。','Refresh and choose a linked device.')
+        : response.json?.code === 'QFR_KEY_PLAN_UNAVAILABLE' ? w('没有匹配的额度订单，请核对购买记录。原密钥未更换。','Check your purchase. Your key was not replaced.')
+        : w('未确认生成结果，请先核对密钥列表，不要重复提交。','Creation unconfirmed. Check the list before trying again.');
+      outEl.scrollIntoView({block:'nearest'});
     }
+    await refreshList();
+  }
+  genBtn.onclick = () => {
+    const device = selected();
+    const plan = planForSelection();
+    if (plan?.replace_key_id) return confirmReplace(byKey(plan.replace_key_id));
+    const matches = records?.filter(row => !row.self_bind && ['active','quota_exhausted','expired'].includes(row.status) &&
+      row.device_scope && bareApiDevice(row.device_scope) === bareApiDevice(device)) || [];
+    if (plan?.device_id && !plan.replace_key_id && matches.length) {
+      outEl.textContent = w('此订单用于首次生成，请选择对应原密钥的换钥订单。','Select a replacement order for your existing key.');
+      return;
+    }
+    const active = matches.filter(row=>row.status==='active');
+    const candidates = active.length ? active : matches;
+    if (candidates.length > 1) {
+      outEl.textContent = w('请到我的密钥中选择要更换的那一把。','Choose the key to replace under My keys.');
+      $('#ak-list-heading',box).focus();
+      return;
+    }
+    if (candidates.length) return confirmReplace(candidates[0]);
+    return generate(device);
   };
+  bindKeyActions();
   const allBtn = $('#ak-revoke-all', box);
   if (allBtn) allBtn.onclick = () => {
     const gen0 = S.sessGen; // 扫表 S13：同上，吊销全部是不可恢复操作，更不得错账号执行
-    confirmModal('吊销全部密钥', '确定吊销该账号全部 API 密钥吗？全部密钥立即失效，可操作 AI 立即失权，不可恢复。', '吊销全部', () => onceFlight('api-revoke-all', async () => {
+    confirmModal(w('吊销全部密钥','Revoke all keys'), w('确定吊销该账号全部 API 密钥吗？全部密钥立即失效，可操作 AI 立即失权，不可恢复。','All keys on this account will immediately stop working. This cannot be undone.'), w('吊销全部','Revoke all'), () => onceFlight('api-revoke-all', async () => {
       if (gen0 !== S.sessGen || !current()) return;
       const rr = await api('/api/lea/v1/keys/revoke-all', { method: 'POST', json: {} });
       if (gen0 !== S.sessGen || !current()) return;
       const allOut = $('#ak-all-out', box);
-      if (mutationConfirmed(rr)) { toast('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个），可操作 AI 立即失权。', 'ok'); Views.apikeys(view); }
-      else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
+      if (mutationConfirmed(rr)) { toast(w('全部密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个）。','All keys revoked.'), 'ok'); Views.apikeys(view); }
+      else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, w('吊销失败，请稍后再试。','Revocation failed. Try again later.')))}</div>`;
     }));
   };
   // C1：只吊销自助链接的密钥（控制台会话即够，无需密码）。桌面端吊销
@@ -9007,16 +9414,17 @@ Views.apikeys = async function (view) {
   const allSbBtn = $('#ak-revoke-all-selfbind', box);
   if (allSbBtn) allSbBtn.onclick = () => {
     const gen0 = S.sessGen;
-    confirmModal('吊销自助链接密钥', '确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。吊销后可操作 AI 立即失权，不可恢复。', '吊销', async () => {
+    confirmModal(w('吊销自助链接密钥','Revoke linked assistant keys'), w('确定吊销该账号全部自助链接的 API 密钥吗？控制台手动生成的密钥不受影响。此操作不可恢复。','All linked assistant keys will stop working. Manually generated keys are unaffected. This cannot be undone.'), w('吊销','Revoke'), async () => {
       if (gen0 !== S.sessGen || !current()) return;
       const rr = await api('/api/lea/v1/self-bind/revoke-all', { method: 'POST' });
       if (gen0 !== S.sessGen || !current()) return;
       const allOut = $('#ak-all-out', box);
       if (mutationConfirmed(rr)) {
         if (window.qfLea) { try { await window.qfLea.clearCredential(); } catch (e) { /* best-effort */ } }
-        toast('自助链接密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个）。', 'ok'); Views.apikeys(view);
+        if (!current()) return;
+        toast(w('自助链接密钥已吊销（' + (rr.json.revoked_count || 0) + ' 个）。','Linked assistant keys revoked.'), 'ok'); Views.apikeys(view);
       }
-      else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, '吊销失败，请稍后再试。'))}</div>`;
+      else if (allOut) allOut.innerHTML = `<div class="note err m-0">${esc(apiErrText(rr, w('吊销失败，请稍后再试。','Revocation failed. Try again later.')))}</div>`;
     });
   };
 };

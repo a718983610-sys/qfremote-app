@@ -8,6 +8,43 @@ import 'package:qfremote/ui/theme.dart';
 void main() {
   final palette = QfPalette(QfThemeMode.light);
 
+  testWidgets('记住密码写入失败时开关保持关闭，后续操作可重试', (tester) async {
+    tester.view.physicalSize = const Size(640, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var count = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: SettingsPage(
+        palette: palette,
+        themeChoice: ThemeChoice.followSystem,
+        rememberDevice: false,
+        rememberPassword: false,
+        currentVersion: '2.2.0',
+        onThemeChoice: (_) {},
+        onToggleRememberDevice: (_) {},
+        onToggleRememberPassword: (value) async {
+          expect(value, isTrue);
+          if (++count == 1) throw StateError('write failed');
+        },
+        onCheckUpdate: () {},
+        onOpenTerms: () {},
+        onLogout: () {},
+      ),
+    ));
+    await tester.pump();
+    final toggle = find.byType(Switch).at(1);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(count, 1);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    expect(find.textContaining('登录存储异常'), findsOneWidget);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(count, 2);
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+  });
+
   test('确认文案与站长拟稿逐字一致', () {
     expect(kLogoutConfirmText, '退出后将清除本机保存的登录信息，下次使用需重新登录。是否继续？');
   });

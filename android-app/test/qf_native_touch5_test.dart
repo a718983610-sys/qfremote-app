@@ -48,6 +48,22 @@ final class Port implements QfrTouchPort {
 }
 
 void main() {
+  test('a retired gesture cannot reach finish after begin resolves', () async {
+    final p = Port();
+    final gate = QfrTouchGate(scope, p, () => true);
+    var active = true;
+    final pending = gate.send(
+      QfrTouchAction.leftDown,
+      {},
+      stillCurrent: () => active,
+    );
+    active = false;
+    expect(await pending, isNull);
+    expect(p.finishes, 0);
+    expect(gate.pendingOperation, isNull);
+    gate.releasePointer();
+    expect(gate.pendingOperation, isNull);
+  });
   test('receipt accepted once for active matching scope', () async {
     final p = Port();
     final c = QfrTouchGate(scope, p, () => true);

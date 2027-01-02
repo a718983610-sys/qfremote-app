@@ -69,12 +69,12 @@ function createMockBridge() {
   return {
     mock: true,
     async listDevices() { await delay(); return devices.map(d => Object.assign({}, d)); },
-    async challenge(id) {
+    async challenge(id, op, operationId) {
       await delay();
       const d = byId(id);
       if (!d) throw lockError('未找到这台电脑。');
       const ch = 'mock-ch-' + (++mockChSeq);
-      mockChallenges.set(ch, { id, used: false });
+      mockChallenges.set(ch, { id, operationId, used: false });
       return { ok: true, challenge: ch, expiresAt: Date.now() + 5 * 60 * 1000, op: 'disarm', deviceId: id };
     },
     async enable(id, password) {
@@ -98,7 +98,7 @@ function createMockBridge() {
       const seen = mockSeenOps.get(o.operationId);
       if (seen) return Object.assign({ ok: true, replayed: true }, seen);
       const rec = mockChallenges.get(o.challenge);
-      if (!rec || rec.used || rec.id !== id) throw lockError('操作确认信息无效或已被使用，请重新打开确认窗口。');
+      if (!rec || rec.used || rec.id !== id || (rec.operationId && rec.operationId !== o.operationId)) throw lockError('操作确认信息无效或已被使用，请重新打开确认窗口。');
       rec.used = true;
       let out;
       if (!d.locked) out = { locked: false, alreadyUnlocked: true, lockState: 'UNLOCKED' };
@@ -214,28 +214,38 @@ function createLockBridge(getSession, opts) {
     });
   }
 
+  async function readDevices() {
+    const data = await request('GET', '/devices');
+    if (!Array.isArray(data?.devices) ||
+        data.devices.some(d=>!d || typeof d.id !== 'string' || !d.id.trim()) ||
+        (data.pending !== undefined && (!Number.isSafeInteger(data.pending) || data.pending < 0)) ||
+        (data.partial !== undefined && typeof data.partial !== 'boolean')) {
+      throw lockError('设备清单格式异常，请刷新重试。','INVALID_RESPONSE');
+    }
+    const list = data.devices;
+    const devices = list.map(d => ({
+      id: String(d.id || ''),
+      name: String(d.name || d.id || '未命名电脑'),
+      owner: d.owner === true,
+      locked: !!d.locked,
+      // C 线：服务端新字段直传（缺失即未知，不猜）：lockState 为权威锁状态，
+      // lockId/revision 供关闭确认弹窗冻结快照用。
+      lockState: typeof d.lockState === 'string' ? d.lockState : (d.locked ? 'LOCKED' : 'UNLOCKED'),
+      lockId: typeof d.lockId === 'string' ? d.lockId : null,
+      revision: typeof d.revision === 'number' ? d.revision : 0,
+      lastHeartbeat: d.lastHeartbeat != null ? d.lastHeartbeat : null,
+      degraded: typeof d.degraded === 'string' ? d.degraded : null,
+      // W-11③：component 字段缺失即未知（null），面板显示「状态未知」，
+      // 不再缺省当已装。
+      component: d.component === false ? false : (d.component === true ? true : null)
+    }));
+    const pending = data.pending || 0;
+    return {devices,pending,partial:data.partial === true || pending > 0};
+  }
   return {
     mock: false,
-    async listDevices() {
-      const data = await request('GET', '/devices');
-      const list = Array.isArray(data.devices) ? data.devices : [];
-      return list.map(d => ({
-        id: String(d.id || ''),
-        name: String(d.name || d.id || '未命名电脑'),
-        owner: !!d.owner,
-        locked: !!d.locked,
-        // C 线：服务端新字段直传（缺失即未知，不猜）：lockState 为权威锁状态，
-        // lockId/revision 供关闭确认弹窗冻结快照用。
-        lockState: typeof d.lockState === 'string' ? d.lockState : (d.locked ? 'LOCKED' : 'UNLOCKED'),
-        lockId: typeof d.lockId === 'string' ? d.lockId : null,
-        revision: typeof d.revision === 'number' ? d.revision : 0,
-        lastHeartbeat: d.lastHeartbeat != null ? d.lastHeartbeat : null,
-        degraded: typeof d.degraded === 'string' ? d.degraded : null,
-        // W-11③：component 字段缺失即未知（null），面板显示「状态未知」，
-        // 不再缺省当已装。
-        component: d.component === false ? false : (d.component === true ? true : null)
-      })).filter(d => d.id);
-    },
+    readDevices,
+    async listDevices() { return (await readDevices()).devices; },
     // C 线：关闭确认弹窗打开时取短期操作挑战（5 分钟、单次、绑定设备）。
     // P3-03：把弹窗打开时生成的操作编号随取挑战请求带上（opId），服务端
     // 把挑战与该编号绑定，提交时编号不符即拒绝（防挑战被挪用到另一操作）。
@@ -243,7 +253,7 @@ function createLockBridge(getSession, opts) {
       let q = '/challenge?id=' + encodeURIComponent(id) + '&op=' + encodeURIComponent(op || 'disarm');
       if (typeof operationId === 'string' && operationId) q += '&opId=' + encodeURIComponent(operationId);
       const r = await request('GET', q);
-      return { ok: true, challenge: r.challenge, expiresAt: r.expiresAt, op: r.op, deviceId: r.deviceId };
+      return { ok: true, challenge: r.challenge, expiresAt: r.expiresAt, op: r.op, deviceId: r.deviceId, lockId:r.lockId, revision:r.revision };
     },
     async enable(id, password) {
       const bad = validateLockPassword(password);

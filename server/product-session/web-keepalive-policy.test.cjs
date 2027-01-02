@@ -1,7 +1,7 @@
 'use strict';
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { decideKeepalive, decideHeldResume, evaluateKeepaliveHeaders, evaluateKeepaliveResume, HELD_RESUME_MAX_ATTEMPTS, HELD_RESUME_BACKOFF_MS } = require('./web-keepalive-policy.cjs');
+const { decideKeepalive, decideHeldResume, evaluateKeepaliveHeaders, evaluateKeepaliveResume, HELD_RESUME_BACKOFF_MS } = require('./web-keepalive-policy.cjs');
 
 const live = { connected: true, deviceId: 'device-a', authAlive: true, deviceInDirectory: true, userStopped: false };
 
@@ -68,9 +68,8 @@ test('keepalive stays read-only even if a caller claims control was granted', ()
   assert.equal(decision.controllable, false);
 });
 
-test('an offline held resume backs off and stops after the cap', () => {
-  assert.equal(HELD_RESUME_MAX_ATTEMPTS, 5);
-  assert.deepEqual([...HELD_RESUME_BACKOFF_MS], [2000, 4000, 8000, 16000, 32000]);
+test('an offline held resume limits delay and keeps the same device until user stops', () => {
+  assert.deepEqual([...HELD_RESUME_BACKOFF_MS], [350, 750, 1500, 3000, 6000, 10000]);
   const delays = [];
   let attempts = 0;
   for (let i = 0; i < 5; i += 1) {
@@ -81,11 +80,15 @@ test('an offline held resume backs off and stops after the cap', () => {
     delays.push(wait.delayMs);
     attempts = wait.attempts;
   }
-  assert.deepEqual(delays, [2000, 4000, 8000, 16000, 32000]);
-  const stopped = decideHeldResume({ ...live, deviceOnline: false, attempts });
-  assert.equal(stopped.action, 'stop-to-list');
-  assert.equal(stopped.reason, 'retry-exhausted');
-  assert.equal(stopped.retry, false);
+  assert.deepEqual(delays, [350, 750, 1500, 3000, 6000]);
+  for (const n of [5,20,1000]) {
+    const retry = decideHeldResume({...live, deviceOnline:false, attempts:n});
+    assert.equal(retry.delayMs,10000);
+    assert.equal(retry.retry,true);
+    assert.equal(retry.deviceId,live.deviceId);
+    assert.equal(decideHeldResume({...live,deviceOnline:true,attempts:n}).action,'resume-same');
+    assert.equal(decideHeldResume({...live,userStopped:true,attempts:n}).retry,false);
+  }
 });
 
 test('held resume does not retry after disconnect, revocation, or expiry', () => {

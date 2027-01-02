@@ -41,6 +41,8 @@ const DEFAULT_PONG_TIMEOUT_MS = 10000;    // 单次 Pong 应答期限（裁决 Q
 const DEFAULT_PONG_MISS_LIMIT = 2;        // 连续超时关闭阈值（裁决 Q1(b)）
 const DEFAULT_KEEPALIVE_INITIAL_DELAY_MS = 30000;
 const DRAIN_POLL_MS = 25;
+const MAX_MESSAGE_BYTES = 64 * 1024 * 1024;
+const MAX_FRAGMENTS = 65536;
 
 function nowMs() { return performance.now(); } // 单调时钟（裁决 Q1(c)）
 let _nextSocketId = 1;
@@ -90,11 +92,16 @@ function connect(urlStr, headers = {}, opts = {}) {
         if (timeout.unref) timeout.unref();
         if (signal) signal.addEventListener('abort', onAbort, { once: true });
         req.on('upgrade', (res, socket, head) => {
+            if (settled || (signal && signal.aborted)) {
+                socket.destroy();
+                if (!settled) done(reject, abortErrorFrom(signal));
+                return;
+            }
             if (res.statusCode !== 101) { done(reject, new Error('WS upgrade failed: ' + res.statusCode)); socket.destroy(); return; }
             const ws = new WS(socket, head, opts);
             done(resolve, ws);
         });
-        req.on('response', (res) => { done(reject, new Error('WS upgrade refused, HTTP ' + res.statusCode)); });
+        req.on('response', (res) => { res.resume(); done(reject, new Error('WS upgrade refused, HTTP ' + res.statusCode)); });
         req.on('error', (err) => { done(reject, err); });
         req.end();
     });
@@ -104,7 +111,11 @@ class WS {
     constructor(socket, head, opts = {}) {
         this.socket = socket;
         this.id = _nextSocketId++;
-        this.buf = (head && head.length) ? head : Buffer.alloc(0);
+        this.buf = Buffer.alloc(0);
+        this._partial = null;
+        this._early = [];
+        this._earlyBytes = 0;
+        this.fragBytes = 0;
         this.fragOpcode = -1;
         this.fragChunks = [];
         this.onmessage = null; // (data, isBinary)
@@ -129,6 +140,8 @@ class WS {
         this.keepAlive = opts.keepAlive !== false;
         this.keepAliveInitialDelayMs = Number.isFinite(opts.keepAliveInitialDelayMs) && opts.keepAliveInitialDelayMs >= 0 ? opts.keepAliveInitialDelayMs : DEFAULT_KEEPALIVE_INITIAL_DELAY_MS;
         this.socketTimeoutMs = Number.isFinite(opts.socketTimeoutMs) && opts.socketTimeoutMs > 0 ? opts.socketTimeoutMs : 0;
+        // Short control messages must not wait for a previous small write.
+        if (typeof socket.setNoDelay === 'function') socket.setNoDelay(true);
         socket.on('data', (d) => this._feed(d));
         socket.on('close', () => this._emitClose());
         socket.on('error', () => this._emitClose());
@@ -141,8 +154,23 @@ class WS {
                 socket.on('timeout', () => this._onSocketTimeout());
             } catch (e) {}
         }
-        if (this.buf.length) { const b = this.buf; this.buf = Buffer.alloc(0); this._feed(b); }
-        if (this.pingEnabled) this._startPing();
+        if (head && head.length) this._feed(head);
+        if (!this.closed && this.pingEnabled) this._startPing();
+    }
+
+    // The HTTP upgrade may already contain the relay pairing message. The
+    // caller cannot attach a handler until connect() returns its WS.
+    get onmessage() { return this._onmessage; }
+    set onmessage(handler) {
+        this._onmessage = handler;
+        if (!handler || !this._early.length) return;
+        const early = this._early;
+        this._early = [];
+        this._earlyBytes = 0;
+        for (const [payload, opcode] of early) {
+            if (this.closed) break;
+            this._deliver(payload, opcode);
+        }
     }
 
     get readyState() { return this.closed ? 3 : 1; } // 3=CLOSED, 1=OPEN（与 ws 包数值一致）
@@ -159,6 +187,12 @@ class WS {
     _emitClose() {
         if (this.closed) return;
         this.closed = true;
+        this.buf = Buffer.alloc(0);
+        this._partial = null;
+        this.fragChunks = [];
+        this.fragBytes = 0;
+        this._early = [];
+        this._earlyBytes = 0;
         this._stopPing();
         // GAP-C (UG-F04 / 合同 §5.3 / 裁决 §17.4)：关闭时按写入确认状态结算在途写入，
         // 不得一律 NOT_SENT_CLOSED——write() 已调用且回调已确认后帧已离开本进程，
@@ -181,36 +215,63 @@ class WS {
         return { status: 'NOT_SENT_CLOSED', error: 'socket closed before write started' };
     }
     _feed(d) {
-        this.buf = Buffer.concat([this.buf, d]);
-        for (;;) {
+        if (this.closed || !d.length) return;
+        // TLS typically slices a large JPEG into many 16 KiB reads. Reuse
+        // scratch space only while assembling a partial WS frame. Once
+        // delivered its slices are immutable and cannot be overwritten.
+        if (!this.buf.length) this.buf = d;
+        else {
+            const bytes = this.buf.length + d.length;
+            if (!this._partial || this._partial.length < bytes) {
+                const capacity = Math.max(bytes, Math.min(MAX_MESSAGE_BYTES, this.buf.length * 2));
+                this._partial = Buffer.allocUnsafe(capacity);
+                this.buf.copy(this._partial);
+            }
+            d.copy(this._partial, this.buf.length);
+            this.buf = this._partial.subarray(0, bytes);
+        }
+        while (!this.closed) {
             if (this.buf.length < 2) return;
             const b0 = this.buf[0], b1 = this.buf[1];
             const fin = (b0 & 0x80) !== 0, opcode = b0 & 0x0f;
             const masked = (b1 & 0x80) !== 0;
             let len = b1 & 0x7f, off = 2;
             if (len === 126) { if (this.buf.length < 4) return; len = this.buf.readUInt16BE(2); off = 4; }
-            else if (len === 127) { if (this.buf.length < 10) return; const v = this.buf.readBigUInt64BE(2); if (v > BigInt(64 * 1024 * 1024)) { this.socket.destroy(); return; } len = Number(v); off = 10; }
+            else if (len === 127) { if (this.buf.length < 10) return; const v = this.buf.readBigUInt64BE(2); if (v > BigInt(MAX_MESSAGE_BYTES)) return this.terminate(); len = Number(v); off = 10; }
+            if (opcode >= 8) {
+                if (!fin || len > 125 || opcode > 10) return this.terminate();
+            } else {
+                if (opcode > 2 || (opcode === 0) !== (this.fragOpcode !== -1)) return this.terminate();
+                if (this.fragBytes + len > MAX_MESSAGE_BYTES || this.fragChunks.length >= MAX_FRAGMENTS) return this.terminate();
+            }
             let maskKey = null;
             if (masked) { if (this.buf.length < off + 4) return; maskKey = this.buf.slice(off, off + 4); off += 4; }
             if (this.buf.length < off + len) return;
             let payload = this.buf.slice(off, off + len);
-            this.buf = this.buf.slice(off + len);
+            this.buf = this.buf.length === off + len ? Buffer.alloc(0) : this.buf.subarray(off + len);
+            this._partial = null;
             if (maskKey) { const p = Buffer.alloc(len); for (let i = 0; i < len; i++) p[i] = payload[i] ^ maskKey[i & 3]; payload = p; }
             if (opcode === 9) { this._sendFrame(10, payload); continue; } // ping -> pong
             if (opcode === 10) { this._onPong(payload); continue; } // pong（P1：按序号匹配，见 _onPong）
             if (opcode === 8) { this._emitClose(); try { this.socket.end(); } catch (e) {} return; }
             if (opcode === 0) { // continuation
+                this.fragBytes += payload.length;
                 this.fragChunks.push(payload);
-                if (fin) { const full = Buffer.concat(this.fragChunks); const op = this.fragOpcode; this.fragChunks = []; this.fragOpcode = -1; this._deliver(full, op); }
+                if (fin) { const full = Buffer.concat(this.fragChunks, this.fragBytes); this.fragBytes = 0; const op = this.fragOpcode; this.fragChunks = []; this.fragOpcode = -1; this._deliver(full, op); }
                 continue;
             }
             // opcode 1 (text) or 2 (binary)
-            if (!fin) { this.fragOpcode = opcode; this.fragChunks = [payload]; continue; }
+            if (!fin) { this.fragOpcode = opcode; this.fragBytes = payload.length; this.fragChunks = [payload]; continue; }
             this._deliver(payload, opcode);
         }
     }
     _deliver(payload, opcode) {
-        if (!this.onmessage) return;
+        if (!this.onmessage) {
+            this._earlyBytes += payload.length;
+            if (this._early.length >= 128 || this._earlyBytes > MAX_MESSAGE_BYTES) return this.terminate();
+            this._early.push([payload, opcode]);
+            return;
+        }
         if (opcode === 1) this.onmessage(payload.toString('utf8'), false);
         else this.onmessage(payload, true);
     }
@@ -327,12 +388,13 @@ class WS {
     }
     _sendPing() {
         if (this.closed || this.socket.destroyed) return;
-        this._pingSeq += 1;
+        if (this._pingPending) return; // do not postpone an outstanding deadline
+        this._pingSeq = (this._pingSeq + 1) >>> 0;
         this._pingToken = this._pingSeq;
         this._pingPending = true;
         const payload = Buffer.alloc(8);
         payload.writeUInt32BE(this._pingToken, 0);
-        payload.writeUInt32BE(Date.now() & 0xffffffff, 4);
+        payload.writeUInt32BE(Date.now() >>> 0, 4);
         const sentAt = nowMs();
         this._sendFrame(9, payload);
         if (this._pongTimer) clearTimeout(this._pongTimer);

@@ -451,3 +451,43 @@ test('touchpad state and sensitivity survive dispose/reattach reconnect and drag
     assert.equal((await calls(s.page)).slice(before).some(x => ['leftDown', 'leftUp'].includes(x.action)), false);
   } finally { await cleanup(s); }
 });
+
+test('a waiting touchpad move flushes once on a confirmed operation and cancels after an unknown one',async()=>{
+  const s=await pageWithTouch();
+  try{
+    await enableTouchpad(s.page);
+    for(const confirmed of [true,false]){
+      await s.page.evaluate(ok=>{
+        const port=window.__port,finish=port.finish;
+        port.finish=async(...args)=>{
+          if(args[0]!=='key')return finish(...args);
+          await new Promise(resolve=>{window.releaseKey=resolve;});
+          port.finish=finish;
+          return ok?finish(...args):null;
+        };
+        window.keyResult=window.__touch.perform('key',{text:'fixture'});
+      },confirmed);
+      await touch(s.cdp,'touchStart',{x:100,y:100});
+      await touch(s.cdp,'touchMove',{x:108,y:100});
+      await touch(s.cdp,'touchMove',{x:115,y:100});
+      await touch(s.cdp,'touchEnd',null);
+      await s.page.evaluate(async()=>{window.releaseKey();await window.keyResult;});
+      const sent=await calls(s.page);
+      assert.deepEqual(sent.map(x=>x.action),['key','move']);
+      assert.deepEqual(sent[1].payload,{dx:15,dy:0});
+    }
+  }finally{await cleanup(s);}
+});
+
+test('switching touchpad off while leftDown is pending releases the confirmed drag once',async()=>{
+  const s=await pageWithTouch({ackDelayMs:100});
+  try{
+    await enableTouchpad(s.page);
+    await s.page.getByRole('button',{name:/拖拽/}).click();
+    await touch(s.cdp,'touchStart',{x:110,y:120});
+    await s.page.evaluate(()=>[...document.querySelectorAll('button')].find(b=>b.textContent.includes('触控板')).click());
+    await s.page.waitForFunction(()=>window.__calls.length>=2,null,{timeout:2000});
+    await touch(s.cdp,'touchEnd',null);
+    assert.deepEqual((await calls(s.page)).map(x=>x.action),['leftDown','leftUp']);
+  }finally{await cleanup(s);}
+});

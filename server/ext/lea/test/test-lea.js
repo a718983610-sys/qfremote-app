@@ -995,14 +995,32 @@ const mockChannel = {
   t('H13 步级幂等键已写入 idemSeen', core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 0, { command: 'sys.info', params: {} }), core.IDEM_NS.STEP) !== null
     && core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 0, { command: 'sys.info', params: {} }), core.IDEM_NS.STEP).status === 'SUCCEEDED'
     && core.idemLookup(USER, g6.record.key_id, stepKeyFor('route-batch-1', 1, { command: 'ui.snapshot', params: {} }), core.IDEM_NS.STEP).status === 'SUCCEEDED');
-  // H13：含失败步的批次终态 FAILED（不谎称 SUCCEEDED）
+  // No command in the batch may be dispatched when a step has no permission mapping.
+  const beforeUnknown = calls.length;
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-badstep' }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'no.such', params: {} }] });
-  t('H13 含失败步的批次终态 FAILED', rh.code === 200 && rh.obj.status === 'FAILED');
+  t('H13 未知步骤在下发前拒绝', rh.code === 400 && rh.obj.code === 'VALIDATION' && calls.length === beforeUnknown);
+  // Independently exercise the terminal failure path for a valid step.
+  const originalRun = mockChannel.runCommand;
+  mockChannel.runCommand = async function(nodeId, cmd, timeout) {
+    const e = dispatchEnvelopeOf(cmd);
+    if (e && e.command === 'ui.snapshot') return JSON.stringify({ ok:false, code:'QFR_SNAPSHOT_FAILED', request_id:e.request_id });
+    return originalRun.call(this, nodeId, cmd, timeout);
+  };
+  try {
+    rh = await callRoute('POST', '/api/lea/v1/batches',
+      Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fail' }),
+      { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }] });
+    t('H13 含失败步的批次终态 FAILED', rh.code === 200 && rh.obj.status === 'FAILED' &&
+      rh.obj.results[0].ok && rh.obj.results[1].code === 'QFR_SNAPSHOT_FAILED');
+  } finally { mockChannel.runCommand = originalRun; }
   // H13（DS 复查）：UNKNOWN 重试时 steps 指纹不一致 → 步级缓存不复用
   const fpSteps = [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }];
   const fpMatch = crypto.createHash('sha256').update(JSON.stringify(fpSteps)).digest('hex');
+  for (const id of ['job_fp','job_fp2']) {
+    core.createJob({ job_id:id, batch_id:'batch_'+id, account_id:USER, api_key_id:g6.record.key_id, device_id:DEV, status:'UNKNOWN' });
+  }
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp', { status: 'UNKNOWN', job_id: 'job_fp', steps_fp: 'different-fingerprint' }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 0, fpSteps[0]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp', 1, fpSteps[1]), { status: 'SUCCEEDED', job_id: 'job_fp', step_fp: stepFpOf(fpSteps[1]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
@@ -1010,8 +1028,8 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹不一致时不复用步级缓存（全部重跑）', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && calls.length === callsBeforeFp + 2 && !(rh.obj.results || []).some((x) => x.duplicate));
+  t('H13 指纹不一致时拒绝复用，无步骤重跑', rh.code === 409 && rh.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH'
+    && calls.length === callsBeforeFp && !rh.obj.results);
   // 指纹一致 → 复用已成功步
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp2', { status: 'UNKNOWN', job_id: 'job_fp2', steps_fp: fpMatch }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, g6.record.key_id, stepKeyFor('route-batch-fp2', 0, fpSteps[0]), { status: 'SUCCEEDED', job_id: 'job_fp2', step_fp: stepFpOf(fpSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
@@ -1020,8 +1038,8 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp2' }),
     { device_id: DEV, steps: fpSteps });
-  t('H13 指纹一致时复用步级缓存（不重跑）', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && calls.length === callsBeforeFp2 && (rh.obj.results || []).every((x) => x.duplicate === true));
+  t('H13 同指纹的未决批次返回原任务，不重新下发', rh.code === 409 && rh.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN'
+    && rh.obj.job_id === 'job_fp2' && calls.length === callsBeforeFp2 && !rh.obj.results);
   // FIX1（batch1-fix1）：幂等键绑定不可变请求指纹——负向测试。
   function businessDispatches() {
     return calls.filter((c) => { const e = dispatchEnvelopeOf(c.cmd); return e && e.command !== 'sys.handshake'; });
@@ -1040,7 +1058,7 @@ const mockChannel = {
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-idem-1' }),
     { device_id: DEV, command: 'ui.snapshot', params: {} });
   t('FIX1 单条同键换命令 → 409 指纹错配', r.code === 409 && r.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH');
-  // (c) UNKNOWN 批次换 steps 重试：不得沿用旧步级键，须以新步级键重跑。
+  // (c) UNKNOWN 批次换 steps 重试：原任务不明，不能再发任何一步。
   const fp3Steps = [{ command: 'sys.info', params: {} }, { command: 'ui.snapshot', params: {} }];
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp3', { status: 'UNKNOWN', job_id: 'job_fp3', steps_fp: 'different-fingerprint' }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, g6.record.key_id, 'route-batch-fp3-1', { status: 'SUCCEEDED', job_id: 'job_fp3', result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
@@ -1050,12 +1068,8 @@ const mockChannel = {
     Object.assign(bearerHeaders(g6.key), { 'idempotency-key': 'route-batch-fp3' }),
     { device_id: DEV, steps: fp3Steps });
   const newKeysFp3 = businessDispatches().slice(dispBeforeFp3).map((c) => dispatchEnvelopeOf(c.cmd).idempotency_key);
-  t('FIX1 UNKNOWN 换 steps 重试全部重跑', rh.code === 200 && rh.obj.status === 'SUCCEEDED'
-    && newKeysFp3.length === 2 && !(rh.obj.results || []).some((x) => x.duplicate));
-  t('FIX1 换 steps 后步级键不再沿用旧键', newKeysFp3.length === 2
-    && newKeysFp3[0] !== 'route-batch-fp3-1' && newKeysFp3[1] !== 'route-batch-fp3-2'
-    && newKeysFp3[0] === stepKeyFor('route-batch-fp3', 0, fp3Steps[0])
-    && newKeysFp3[1] === stepKeyFor('route-batch-fp3', 1, fp3Steps[1]));
+  t('FIX1 UNKNOWN 换 steps 不接受重复执行', rh.code === 409 && rh.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH');
+  t('FIX1 不创建额外的步骤或回传旧结果', !newKeysFp3.length && !rh.obj.results);
   // (d) 危险 UNKNOWN 不自动重试：上批 file.write 结果 UNKNOWN，同键同 steps 重提 →
   // 批次仍 UNKNOWN，危险步不下发（第 1 步安全步可复用缓存）。
   // gDg 是文件开头生成的旧 Key（授权代次已变）；且 dangerous 授权在 §1 末已被收回。
@@ -1064,6 +1078,7 @@ const mockChannel = {
   const gDg2 = core.generateKey(USER, { device_scope: DEV, scopes: ['muse.execute', 'muse.execute.dangerous'] });
   const dgSteps = [{ command: 'sys.info', params: {} }, { command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v1' } }];
   const dgStepsFp = crypto.createHash('sha256').update(JSON.stringify(dgSteps)).digest('hex');
+  core.createJob({job_id:'job_dg',batch_id:'batch_job_dg',account_id:USER,api_key_id:gDg2.record.key_id,device_id:DEV,status:'UNKNOWN'});
   core.idemRecord(USER, gDg2.record.key_id, 'route-batch-dg', { status: 'UNKNOWN', job_id: 'job_dg', steps_fp: dgStepsFp, dangerous: true }, core.IDEM_NS.BATCH);
   core.idemRecord(USER, gDg2.record.key_id, stepKeyFor('route-batch-dg', 0, dgSteps[0]), { status: 'SUCCEEDED', job_id: 'job_dg', step_fp: stepFpOf(dgSteps[0]), result: { ok: true, code: 'done', nodeId: DEV } }, core.IDEM_NS.STEP);
   core.idemRecord(USER, gDg2.record.key_id, stepKeyFor('route-batch-dg', 1, dgSteps[1]), { status: 'UNKNOWN', job_id: 'job_dg', step_fp: stepFpOf(dgSteps[1]) }, core.IDEM_NS.STEP);
@@ -1071,7 +1086,7 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(gDg2.key), { 'idempotency-key': 'route-batch-dg' }),
     { device_id: DEV, steps: dgSteps });
-  t('FIX1 危险 UNKNOWN 不自动重试（批次仍 UNKNOWN）', rh.code === 200 && rh.obj.status === 'UNKNOWN');
+  t('FIX1 危险 UNKNOWN 不自动重试（批次仍 UNKNOWN）', rh.code === 409 && rh.obj.job_id === 'job_dg' && rh.obj.status === 'UNKNOWN');
   t('FIX1 危险 UNKNOWN 重试不下发任何步骤', businessDispatches().length === dispBeforeDg);
   // (e) UNKNOWN 批次换 steps（含危险步）重试 → 整批 409 拒绝，不下发。
   const dg2OldSteps = [{ command: 'sys.info', params: {} }, { command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v1' } }];
@@ -1080,14 +1095,14 @@ const mockChannel = {
   rh = await callRoute('POST', '/api/lea/v1/batches',
     Object.assign(bearerHeaders(gDg2.key), { 'idempotency-key': 'route-batch-dg2' }),
     { device_id: DEV, steps: [{ command: 'sys.info', params: {} }, { command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v2' } }] });
-  t('FIX1 UNKNOWN 换 steps 含危险步 → 409 拒绝自动重试', rh.code === 409 && rh.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN');
+  t('FIX1 UNKNOWN 换 steps 含危险步 → 409 拒绝自动重试', rh.code === 409 && rh.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH');
   t('FIX1 该拒绝不下发任何步骤', businessDispatches().length === dispBeforeDg2);
   // (f) 单条危险命令上次 UNKNOWN → 409 拒绝自动重试。
   core.idemRecord(USER, gDg2.record.key_id, 'route-idem-dg', { status: 'UNKNOWN', job_id: 'job_dg1', dangerous: true }, core.IDEM_NS.EXEC);
   r = await callRoute('POST', '/api/lea/v1/execute',
     Object.assign(bearerHeaders(gDg2.key), { 'idempotency-key': 'route-idem-dg' }),
     { device_id: DEV, command: 'file.write', params: { path: 'C:\\QFR\\t.txt', content: 'v1' } });
-  t('FIX1 单条危险 UNKNOWN 不自动重试 → 409', r.code === 409 && r.obj.code === 'QFR_LEA_EXECUTION_UNKNOWN');
+  t('FIX1 旧危险任务缺少指纹时不自动重试 → 409', r.code === 409 && r.obj.code === 'QFR_LEA_IDEMPOTENT_MISMATCH');
   // 收尾：收回本块临时重授的 dangerous（恢复 H06 测试的前提：无审批时生成危险 Key 应 403；
   // 在效授权上重复 grant 不动 epoch，g6 不受影响）。
   core.grantMuse(USER, 'owner', { dangerous: false });
@@ -1523,12 +1538,33 @@ const mockChannel = {
   {
     const repoRoot = path.join(__dirname, '..', '..', '..', '..');
     const sysSvcPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-system-services.ps1'), 'utf8');
-    t('T21 wrapper 读 LEA_DEGRADED 标记并记明确失败行', sysSvcPs1.includes('LEA_DEGRADED') && sysSvcPs1.includes('LEA install FAILED (install-lea exit='));
-    t('T21 wrapper 读 install-report.json', sysSvcPs1.includes('install-report.json'));
+    t('T21 wrapper 仅接受本次报告，降级标记和退出码均参与判定',
+      sysSvcPs1.includes("Join-Path $leaDataDir 'LEA_DEGRADED'") &&
+      sysSvcPs1.includes('Get-LeaInstallResult $leaReportFile $leaMarkerFile $leaInvokeAt $leaExit $MainVersion $leaAttempt') &&
+      sysSvcPs1.includes("$state -eq 'ok' -and $ExitCode -eq 0 -and -not $marker") &&
+      sysSvcPs1.includes('if (-not $result.Ok)'));
+    t('T21 wrapper 核对 install-report.json 和安装编号', sysSvcPs1.includes('install-report.json') &&
+      sysSvcPs1.includes('$row.attempt_id -cne $Attempt'));
     const leaPs1 = fs.readFileSync(path.join(repoRoot, 'windows', 'install-lea.ps1'), 'utf8');
-    t('T21 install-lea.ps1 失败返回 exit 1（5ad5bc6 口径：LEA 段失败非零，wrapper 自身仍 exit 0 不阻塞主程序）', leaPs1.includes('exit 1 # P2-02 问题 6'));
+    t('T21 install-lea.ps1 失败返回 exit 1，由外层区分整体失败和部分降级', leaPs1.includes('exit 1 # P2-02 问题 6'));
     const mainJs = fs.readFileSync(path.join(repoRoot, 'windows', 'main.js'), 'utf8');
-    t('T21 main.js 补装后复核 LEA_DEGRADED（lea-degraded／lea-installed 日志）', mainJs.includes('system-services.lea-degraded') && mainJs.includes('system-services.lea-installed'));
+    t('T21 late LEA recheck logs both outcomes', mainJs.includes('system-services.lea-degraded') && mainJs.includes('system-services.lea-installed'));
+    const install = require(path.join(repoRoot, 'windows', 'service-install.js'));
+    t('T21 wrapper waits for the real result and checks final service state',
+      install.elevationCommand('installer.exe',[]).includes('-Wait -PassThru') &&
+      sysSvcPs1.includes('Get-InstallOutcomeCode ($helperFinal.Status') &&
+      sysSvcPs1.includes("$leaOk -and $leaFinal.Status -eq 'Running'") &&
+      sysSvcPs1.trim().endsWith('exit $code'));
+    t('T21 main consumes the result for this installation attempt',
+      mainJs.includes('installer.observe(child,INSTALL_WAIT_MS)') &&
+      mainJs.includes('installer.outcome(result)') &&
+      mainJs.includes('settings.systemServicesInstallAttempt === attempt'));
+    for (const [code, reason] of [[0,'installed'],[1,'install-failed'],[2,'lea-degraded'],[1223,'user-cancelled']]) {
+      const state = install.outcome({code});
+      t('T21 real exit '+code+' maps to '+reason, state.reason === reason && state.ok === (code === 0));
+    }
+    t('T21 timeout cannot report a completed installation',
+      install.outcome({code:0,timedOut:true}).reason === 'install-timeout');
   }
 
   // ---------- 12) DC-A 发版前兜底深查新发现 ----------
@@ -1769,10 +1805,12 @@ const mockChannel = {
       command: cmd, params: {}, timeoutMs: 5000,
     });
     // 挂起通道：runCommand 抛超时错（模拟 runcommands 8s 未回包）
+    const attempted = [];
     const hangChannel = {
       async runCommand(nodeId, cmd) {
         if (cmd.includes('revoked_keys.txt')) return 'ok';
         if (isHandshakeDispatch(cmd)) return HANDSHAKE_OK_LINE;
+        attempted.push(JSON.parse(Buffer.from(cmd.split(' dispatch ')[1], 'base64')).command);
         throw new Error('runcommands timeout');
       },
       async nodeOnline() { return true; },
@@ -1784,10 +1822,11 @@ const mockChannel = {
     const dHang2 = await coreB1.dispatchEnvelope(hangChannel, mkEnvB1('req-b1-hang2', 'sys.info'), { timeoutMs: 8000 });
     t('B1 第二次超时仍回 timeout', dHang2.ok === false && dHang2.timeout === true);
     t('B1 连续 2 次超时即标 DEGRADED', coreB1.healthGet(DEV).state === 'DEGRADED' && coreB1.healthGet(DEV).fails === 2);
-    // DEGRADED 后下发先探测：挂起通道探测失败即拒下发（notInstalled）
+    // DEGRADED 仅记录，下一次请求直接执行，不插入额外 ping 或破坏性 reset。
     const dDeg = await coreB1.dispatchEnvelope(hangChannel, mkEnvB1('req-b1-hang3', 'sys.info'), { timeoutMs: 8000 });
-    t('B1 DEGRADED 且探测失败即拒下发（notInstalled）', dDeg.ok === false && dDeg.notInstalled === true);
-    // 恢复通道：sys.ping 成功即探测通过、恢复 OK，下发继续
+    t('B1 DEGRADED 只尝试业务命令一次且如实报告超时', !dDeg.ok && dDeg.timeout === true
+      && eq(attempted, ['sys.info', 'sys.info', 'sys.info']));
+    // 恢复通道：真实业务命令成功即恢复 OK
     const okChannel = {
       async runCommand(nodeId, cmd) {
         if (cmd.includes('revoked_keys.txt')) return 'ok';
@@ -1797,7 +1836,7 @@ const mockChannel = {
       async listNodes() { return [{ _id: DEV, conn: 1 }]; },
     };
     const dRec = await coreB1.dispatchEnvelope(okChannel, mkEnvB1('req-b1-rec1', 'sys.info'), { timeoutMs: 8000 });
-    t('B1 探测恢复后下发成功', dRec.ok === true);
+    t('B1 业务恢复后下发成功', dRec.ok === true);
     t('B1 成功后健康回 OK、计数清零', coreB1.healthGet(DEV).state === 'OK' && coreB1.healthGet(DEV).fails === 0);
     // in-flight 名额：8 条放行，第 9 条拒绝；释放后可再入
     const devB1 = 'node-b1-inflight';

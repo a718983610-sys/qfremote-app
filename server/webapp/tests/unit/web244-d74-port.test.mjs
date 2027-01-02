@@ -24,7 +24,9 @@ test('d7432ba UX-KA modal focus fallback + classified netFail/apiErrText', () =>
   assert.match(runtime, /function errKind\(r\)/);
   assert.match(runtime, /ERR_RECOVERY/);
   assert.match(app, /ERR_RECOVERY\[errKind\(r\)\]/);
-  assert.match(app, /data-retry-owned/);
+  assert.match(ui, /bindRetry\(container, retryFn\)/);
+  assert.match(ui, /function bindRetry\(container, fn\).*\$\('\[data-retry\]', container\)/);
+  assert.match(app, /netFail\(box, \(\) => Views\.orders\(view\), r\)/);
 });
 test('d7432ba UX-KA route registry, parent highlight, title, back-state', () => {
   assert.match(schema, /const QF_ROUTES = \{/);
@@ -49,12 +51,14 @@ test('d7432ba UX-28~31 stage steps, confirm semantics, exit to list, fs pressed'
   assert.match(app, /画面确认中/);
   assert.match(app, /连接质量未知/);
 });
-test('d7432ba device list local refresh', () => {
-  assert.match(app, /data-devname=/);
-  assert.match(app, /id="devListRefresh"/);
-  assert.match(app, /const patchDevRow = \(name, online, owned\) =>/);
-  assert.match(app, /row\.hasAttribute\('data-owned-device'\) !== owned/);
-  assert.match(app, /}, 30000\);/);
+test('refresh the current signed directory once, preserving the original device when resuming', () => {
+  const view=app.slice(app.indexOf('function renderProductDirectory'),app.indexOf('function applyLockDevices'));
+  assert.match(view, /refresh\.id = 'qfProductRefresh'/);
+  assert.match(view, /refresh\.addEventListener\('click',[\s\S]{0,90}active\?\.kind === 'directory'\)return/);
+  assert.match(view, /start\('directory', heldResume\.after, refresh, true\)/);
+  assert.match(view, /start\('directory', null, refresh\)/);
+  assert.match(view, /devices\.get\(id\)\?\.online!==true/);
+  assert.match(view, /startView\(d\.id,null,check\)/);
 });
 test('d7432ba file task beforeunload + progress pct + terminal note + unknown sent status', () => {
   assert.match(app, /function fileTaskBegin\(\)/);

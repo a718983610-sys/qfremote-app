@@ -6,8 +6,10 @@ const path = require('node:path');
 const { ITEMS, defaults, normalize, allows, itemOf, createStore } = require('./permission-settings');
 
 assert.equal(defaults().master, true);
-assert.deepEqual(ITEMS, ['screen', 'input', 'clipboard', 'files', 'audio', 'system']);
-for (const item of ITEMS) {
+assert.deepEqual(ITEMS, ['screen', 'input', 'clipboard', 'files', 'audio', 'system',
+  'mouse','keyboard','screenshot','snapshot','video','touch','command','dangerousConfirmation']);
+assert.equal(defaults().items.dangerousConfirmation,false);
+for (const item of ITEMS.filter(k => k !== 'dangerousConfirmation')) {
   assert.equal(defaults().items[item], true, item + ' must default on');
   assert.deepEqual(allows(null, item, { owner: true, credentialValid: true }), { ok: true, approval: 'none', item });
 }
@@ -44,6 +46,13 @@ assert.equal(store.check('alice', 'ui.snapshot').approval, 'none');
 assert.equal(store.check('alice', 'unknown-command').reason, 'unknown-command');
 assert.equal(store.check('alice', 'ui.click').generation, 3);
 assert.equal(store.get('bob').settings.master, true, 'other account unaffected');
+store.set('alice',{items:{screenshot:false}});
+assert.equal(store.check('alice','ui.snapshot').ok,false);
+assert.equal(store.check('alice','screen.snapshot').ok,true);
+assert.equal(store.check('alice','screen.video').ok,true);
+store.set('alice',{items:{screen:false}});
+for(const command of ['ui.snapshot','screen.snapshot','screen.video'])assert.equal(store.check('alice',command).ok,false);
 fs.writeFileSync(file, '{invalid', 'utf8');
 assert.equal(store.check('alice', 'ui.click').reason, 'permission-store-unavailable');
+fs.rmSync(dir,{recursive:true,force:true});
 console.log('permission-settings: all pass');

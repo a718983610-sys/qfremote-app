@@ -57,6 +57,23 @@ function safeEqualHex(a, b) {
     return left.length === right.length && crypto.timingSafeEqual(left, right);
 }
 
+// Keep lightweight duplicate protection for the whole original 60 s window
+// even if a burst evicts the much larger signed results. When saturated,
+// refuse fresh IDs rather than evicting a still-protected operation.
+function createOperationWindow() {
+    const seen = new Map();
+    return function reserve(opId, at) {
+        for (const [id, stamp] of seen) {
+            if (at - stamp <= 60000) break;
+            seen.delete(id);
+        }
+        if (seen.has(opId)) return 'DUPLICATE_OP_ID';
+        if (seen.size >= 65536) return 'TOO_MANY_PENDING';
+        seen.set(opId, at);
+        return null;
+    };
+}
+
 function createReceiptChannel(options = {}) {
     const clock = typeof options.clock === 'function' ? options.clock : Date.now;
     const key = options.key;
@@ -73,6 +90,10 @@ function createReceiptChannel(options = {}) {
     if (!Number.isSafeInteger(generation) || generation < 1) throw new TypeError('generation required');
 
     const pending = new Map();
+    // Tombstones absorb duplicates, but must not occupy in-flight slots.
+    const recent = new Map();
+    const reserve = createOperationWindow();
+    const recentLimit = 512;
     let closed = false;
     let issued = 0;
     let rejected = 0;
@@ -96,6 +117,10 @@ function createReceiptChannel(options = {}) {
         entry.settledAt = now();
         entry.status = status;
         if (entry.timer) clearTimeout(entry.timer);
+        entry.timer = null;
+        pending.delete(entry.opId);
+        recent.set(entry.opId, entry);
+        while (recent.size > recentLimit) recent.delete(recent.keys().next().value);
         Object.assign(entry, extra);
         emit('finished', { opId: entry.opId, status, ackState: entry.ackState });
         if (entry.resolve) entry.resolve(Object.freeze({
@@ -109,18 +134,30 @@ function createReceiptChannel(options = {}) {
         entry.resolve = null;
     }
 
+    function deadline(entry) {
+        if (closed || entry.settled) return;
+        if (entry.ackState === 'waiting') entry.ackState = 'failed';
+        if (entry.receipt?.executed === true) {
+            finish(entry, 'EXECUTED_UNACKED', { reason: 'independent-ack-missing' });
+        } else {
+            finish(entry, 'UNCONFIRMED', { reason: 'receipt-timeout' });
+        }
+    }
+
     function issue(request = {}) {
         if (closed) return { ok: false, code: 'CHANNEL_CLOSED' };
         prune();
         if (pending.size >= maxPending) return { ok: false, code: 'TOO_MANY_PENDING' };
         const { opId, kind, payload, priority } = request;
         if (typeof opId !== 'string' || opId.length < 1 || opId.length > 128) return { ok: false, code: 'INVALID_OP_ID' };
-        if (pending.has(opId)) return { ok: false, code: 'DUPLICATE_OP_ID' };
+        if (pending.has(opId) || recent.has(opId)) return { ok: false, code: 'DUPLICATE_OP_ID' };
         if (typeof kind !== 'string' || kind.length < 1 || kind.length > 64) return { ok: false, code: 'INVALID_KIND' };
         const issuedAtMs = now();
         const requestedExpiry = Number.isSafeInteger(request.expiresAtMs) ? request.expiresAtMs : issuedAtMs + ttlMs;
         const expiresAtMs = Math.min(requestedExpiry, issuedAtMs + ttlMs);
         if (expiresAtMs <= issuedAtMs) return { ok: false, code: 'ALREADY_EXPIRED' };
+        const refused = reserve(opId, issuedAtMs);
+        if (refused) return { ok:false, code:refused };
         const nonce = crypto.randomBytes(16).toString('hex');
         const entry = {
             opId,
@@ -128,7 +165,7 @@ function createReceiptChannel(options = {}) {
             nonce,
             issuedAtMs,
             expiresAtMs,
-            ackDeadlineMs: issuedAtMs + ackTimeoutMs,
+            ackDeadlineMs: Math.min(expiresAtMs, issuedAtMs + ackTimeoutMs),
             priority: priority === 'safety' ? 'safety' : 'normal',
             status: 'PENDING',
             ackState: 'waiting',
@@ -138,10 +175,7 @@ function createReceiptChannel(options = {}) {
             resolve: null,
             timer: null,
         };
-        entry.timer = setTimeout(() => {
-            if (closed) return;
-            finish(entry, 'UNCONFIRMED', { reason: 'receipt-timeout' });
-        }, Math.max(1, expiresAtMs - issuedAtMs));
+        entry.timer = setTimeout(() => deadline(entry), Math.max(1, expiresAtMs - issuedAtMs));
         if (typeof entry.timer.unref === 'function') entry.timer.unref();
         pending.set(opId, entry);
         issued += 1;
@@ -183,7 +217,7 @@ function createReceiptChannel(options = {}) {
     async function handleAck(ack) {
         if (!ack || typeof ack !== 'object') return { accepted: false, reason: 'invalid-ack' };
         if (ack.sessionId !== sessionId || ack.generation !== generation) return { accepted: false, reason: 'wrong-binding' };
-        const entry = pending.get(ack.opId);
+        const entry = pending.get(ack.opId) || recent.get(ack.opId);
         if (!entry) return { accepted: false, reason: 'unknown-op' };
         if (ack.nonce !== entry.nonce) return { accepted: false, reason: 'nonce-mismatch' };
         if (!safeEqualHex(ack.hmac, signAck(key, ack))) return { accepted: false, reason: 'bad-signature' };
@@ -191,9 +225,20 @@ function createReceiptChannel(options = {}) {
         if (!Number.isSafeInteger(ack.ackedAtMs) || ack.ackedAtMs < entry.issuedAtMs - CLOCK_SKEW_MS || ack.ackedAtMs > at + CLOCK_SKEW_MS) {
             return { accepted: false, reason: 'invalid-ack-time' };
         }
+        if (closed) return { accepted:false, reason:'channel-closed' };
+        if (entry.ackState === 'acked') return { accepted:true, duplicate:true, opId:entry.opId };
+        if (entry.settled || entry.ackState === 'failed' || at >= entry.ackDeadlineMs) {
+            if (!entry.settled) {
+                entry.ackState = 'failed';
+                if (entry.receipt || at >= entry.expiresAtMs) deadline(entry);
+            }
+            return { accepted:false, reason:'late-ack' };
+        }
         entry.ackState = 'acked';
         entry.ackedAtMs = ack.ackedAtMs;
         emit('acked', { opId: entry.opId });
+        // Independent channels may deliver a valid receipt before this ACK.
+        if (entry.receipt?.executed === true) finish(entry, 'EXECUTED');
         return { accepted: true, opId: entry.opId };
     }
 
@@ -203,7 +248,7 @@ function createReceiptChannel(options = {}) {
             rejected += 1;
             return { accepted: false, reason: verification.reason };
         }
-        const entry = pending.get(receipt.opId);
+        const entry = pending.get(receipt.opId) || recent.get(receipt.opId);
         if (!entry) {
             rejected += 1;
             return { accepted: false, reason: 'unknown-op' };
@@ -221,7 +266,10 @@ function createReceiptChannel(options = {}) {
             rejected += 1;
             return { accepted: false, reason: 'invalid-execution-time' };
         }
-        if (at > entry.expiresAtMs + CLOCK_SKEW_MS) {
+        // Clock skew only applies to a signed remote timestamp. The local
+        // arrival deadline cannot move if the event loop delayed our timer.
+        if (entry.settled || (receipt.executed && at >= entry.expiresAtMs) || at > entry.expiresAtMs + CLOCK_SKEW_MS) {
+            if (!entry.settled) deadline(entry);
             late += 1;
             entry.lateReceipt = Object.freeze({ ...receipt });
             return { accepted: false, reason: 'late-receipt', status: entry.settled ? entry.status : 'PENDING' };
@@ -236,9 +284,13 @@ function createReceiptChannel(options = {}) {
         }
         // Independent ACK (host -> bridge) is delivery evidence; execution is
         // only confirmed when both arrived before the deadline.
-        if (status === 'EXECUTED' && entry.ackState === 'acked') finish(entry, 'EXECUTED');
-        else if (status === 'EXECUTED') finish(entry, 'EXECUTED_UNACKED', { reason: 'independent-ack-missing' });
-        else finish(entry, status);
+        if (status !== 'EXECUTED' || entry.ackState === 'acked') finish(entry, status);
+        else if (at >= entry.ackDeadlineMs || entry.ackState === 'failed') deadline(entry);
+        else {
+            clearTimeout(entry.timer);
+            entry.timer = setTimeout(() => deadline(entry), entry.ackDeadlineMs - at);
+            if (entry.timer.unref) entry.timer.unref();
+        }
         return { accepted: true, status: entry.status };
     }
 
@@ -246,9 +298,8 @@ function createReceiptChannel(options = {}) {
         const at = now();
         prune();
         for (const entry of pending.values()) {
-            if (entry.settled) continue;
-            if (entry.ackState === 'waiting' && at > entry.ackDeadlineMs) entry.ackState = 'failed';
-            if (at > entry.expiresAtMs) finish(entry, 'UNCONFIRMED', { reason: 'receipt-timeout' });
+            if (entry.ackState === 'waiting' && at >= entry.ackDeadlineMs) entry.ackState = 'failed';
+            if (at >= entry.expiresAtMs || (entry.ackState === 'failed' && entry.receipt)) deadline(entry);
         }
         return pending.size;
     }
@@ -257,13 +308,14 @@ function createReceiptChannel(options = {}) {
     // then are pruned; otherwise a long session would exhaust maxPending.
     function prune() {
         const at = now();
-        for (const [opId, entry] of pending) {
-            if (entry.settled && at - (entry.settledAt ?? at) > 60000) pending.delete(opId);
+        for (const [opId, entry] of recent) {
+            if (at - entry.settledAt <= 60000) break;
+            recent.delete(opId);
         }
     }
 
     function get(opId) {
-        const entry = pending.get(opId);
+        const entry = pending.get(opId) || recent.get(opId);
         if (!entry) return null;
         return {
             opId: entry.opId,
@@ -279,8 +331,8 @@ function createReceiptChannel(options = {}) {
     function disconnect(reason = 'transport-down') {
         closed = true;
         for (const entry of pending.values()) {
-            if (!entry.settled) finish(entry, 'UNCONFIRMED', { reason });
             if (entry.ackState === 'waiting') entry.ackState = 'failed';
+            finish(entry, 'UNCONFIRMED', { reason });
         }
         emit('disconnected', { reason });
     }
@@ -302,7 +354,9 @@ function createReceiptChannel(options = {}) {
     }
 
     function stats() {
-        return { issued, rejected, late, duplicates, pending: pending.size, closed };
+        // Preserve the original pending (tracked IDs) for existing metrics.
+        return { issued, rejected, late, duplicates, pending: pending.size + recent.size,
+            inFlight: pending.size, recent: recent.size, closed };
     }
 
     return Object.freeze({
@@ -323,6 +377,7 @@ function createReceiptChannel(options = {}) {
 
 module.exports = {
     createReceiptChannel,
+    createOperationWindow,
     signReceipt,
     signAck,
     receiptParts,

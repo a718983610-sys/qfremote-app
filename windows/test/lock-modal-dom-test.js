@@ -108,7 +108,10 @@ function tick(n) {
     && doc.querySelector('.dstat').textContent === '已锁定');
   t('M0 弹窗初始隐藏且不在 #list 内（重渲染碰不到它）', q('#lockConfirmModal').hidden === true
     && !q('#list').contains(q('#lockConfirmModal')));
-  t('M0 源码无自动取消定时器（无 setTimeout/setInterval 调用）', !/setTimeout\s*\(|setInterval\s*\(/.test(html));
+  const scheduledCalls=html.split('\n').filter(line=>/setTimeout\s*\(|setInterval\s*\(/.test(line));
+  t('M0 仅允许分批设备刷新计时，确认窗口不得自动取消',
+    scheduledCalls.length===1 && scheduledCalls[0].includes('setTimeout(()=>load(true,true),waits[attempt++])') &&
+    html.includes('auto && editing()') && html.includes('dialog && !dialog.hidden'));
   // P3-05 R-10（2026-12-13 解除暂停后）：横幅出示退役提示原文（一字不改）。
   t('M0p 退役提示横幅出示 PAUSE_NOTICE 原文', q('#lockPauseNotice')
     && q('#lockPauseNotice').textContent === '屏幕锁功能已恢复可用。旧版 QFLockUI.exe 已退役，请勿手动运行旧版锁程序。正常远程控制功能不受影响。');
@@ -175,7 +178,8 @@ function tick(n) {
   t('M14 重新确认成功、弹窗关闭', modal.hidden === true);
   t('M15 重新确认用了新操作编号＋新 revision 5（旧快照未复用）', calls.disable.length === disBefore + 2
     && calls.disable[disBefore + 1].opts.revision === 5
-    && calls.disable[disBefore + 1].opts.operationId !== firstOp);
+    && calls.disable[disBefore + 1].opts.operationId !== firstOp
+    && calls.disable[disBefore + 1].opts.operationId === calls.challenge[chBefore].opId);
 
   // ---- 5. 超时：弹窗不消失、不改写成未锁定 ----
   disableBehavior = 'timeout';

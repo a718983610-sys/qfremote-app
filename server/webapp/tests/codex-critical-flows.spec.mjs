@@ -71,12 +71,14 @@ test('device route shows real fixture rows and switches shared-device tab', asyn
   await page.locator('[data-tab="mine"]').click();
   await expect(page.locator('#devList')).toContainText('本地电脑'); await clean(f);
 });
-test('empty orders route links to purchase and exposes all four standard plans and three Pro durations', async ({ page }) => {
+test('empty orders route links to purchase and exposes the three on-sale standard plans and three Pro durations', async ({ page }) => {
   const f = await fixtures(page); await open(page, 'orders');
   await expect(page.locator('#ordList')).toContainText('暂无订单');
   await page.locator('#ordList [data-go="purchase"]').click();
   await expect(page).toHaveURL(/#purchase$/);
-  expect(await page.locator('[data-plan]').evaluateAll(els => els.map(el => el.dataset.plan))).toEqual(['d1','d7','d30','permanent','pro1','pro7','pro30']); await clean(f);
+  await expect(page.locator('#view')).toContainText('永久套餐已下架，不能新购');
+  await expect(page.locator('[data-plan="permanent"]')).toHaveCount(0);
+  expect(await page.locator('[data-plan]').evaluateAll(els => els.map(el => el.dataset.plan))).toEqual(['d1','d7','d30','pro1','pro7','pro30']); await clean(f);
 });
 test('cancel order requires confirmation and refreshes the authoritative list', async ({ page }) => {
   const f = await fixtures(page, { orders: [{ id: 'fixture-order', plan: 'd7', planName: '本地7日套餐', amount: 6, method: 'wechat', status: 'pending_pay', canCancel: true, canContinue: true, remainingSec: 600 }] });
@@ -211,6 +213,8 @@ test('support inbox: unknown is not closed; only the exact ticket and action con
   receipt={ok:true,ticketId:ticket.id,action:'reply'};
   await reply();
   await expect(page.locator('#toast')).toHaveText('回复已发送。');
+});
+
 const localForumRow = { id: 'p24', title: '键盘测试帖', author: 'fixture-user', board: 'general', body: '仅本地测试', createdAt: 1760000000000, replyCount: 0 };
 async function forumFixture(page, list = () => [localForumRow]) {
   return fixtures(page, { reply: async ({ p, request }) => {

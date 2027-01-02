@@ -9,7 +9,7 @@
  *  F2 QFR 登录页带 #li-err 可见文案 -> 'login' + failedBanner；
  *  F3 QFR 控制台（shellRoot 可见、S.user 已写）-> 'console' + username=S.user；
  *  F4 QFR 控制台无 S 时 -> 'console' + username 取 .sideidtx small；
- *  F5 QFR 控制台无 S、无侧栏时 -> 'console' + username 取 #li-user；
+ *  F5 QFR 控制台无 S、无侧栏时 -> 'other'，不以旧输入框判定身份；
  *  R1 原生 MC 登录页（loginpanelform）-> 'login' + failedBanner（回归）；
  *  R2 原生 MC 控制台（logoutControl）-> 'console'（回归）；
  *  R3 空白页 -> 'other'；
@@ -68,8 +68,9 @@ function detect(ctx) {
   try {
     // ---- F1：QFR 登录页 ----
     let ctx = makeCtx({
-      loginForm: makeEl({}),
-      authRoot: makeEl({ hidden: false }),
+      loginForm: {...makeEl({}),contains:()=>true},
+      'li-user': makeEl({}), 'li-pass':makeEl({}),
+      authRoot: {...makeEl({ hidden: false }),contains:()=>true},
       shellRoot: makeEl({ hidden: true }),
       'li-err': makeEl({ hidden: true }),
     });
@@ -78,8 +79,9 @@ function detect(ctx) {
 
     // ---- F2：QFR 登录页带错误 ----
     ctx = makeCtx({
-      loginForm: makeEl({}),
-      authRoot: makeEl({ hidden: false }),
+      loginForm: {...makeEl({}),contains:()=>true},
+      'li-user': makeEl({}), 'li-pass':makeEl({}),
+      authRoot: {...makeEl({ hidden: false }),contains:()=>true},
       shellRoot: makeEl({ hidden: true }),
       'li-err': makeEl({ hidden: false, textContent: '账号或密码不正确，请核对后重试。' }),
     });
@@ -109,7 +111,7 @@ function detect(ctx) {
       'li-user': makeEl({ value: 'testuser02' }),
     });
     d = detect(ctx);
-    ok('F5_qf_console_li_user', d.state === 'console' && d.username === 'testuser02', d);
+    ok('F5_qf_ignore_old_input', d.state === 'other' && !d.username, d);
 
     // ---- R1：原生 MC 登录页（回归） ----
     ctx = makeCtx({

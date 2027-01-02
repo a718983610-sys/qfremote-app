@@ -20,12 +20,15 @@ function feed(k,w,h,x=0,y=0) {
     m.writeUInt16BE(3,0);m.writeUInt16BE(m.length,2);m.writeUInt16BE(x,4);m.writeUInt16BE(y,6);b.copy(m,8);k._feedBinary(m);
 }
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeout:80000}, async()=>{
+const fps=Number(process.env.QFR_SOAK_FPS)||10;
+const duration=Number(process.env.QFR_SOAK_MS)||2000;
+test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeout:Math.max(80000,duration+20000)}, async()=>{
     const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qfr-video-soak-'));
-    const bridge=new Bridge({tokensPath:path.join(dir,'tokens.json'),auditDir:path.join(dir,'audit'),outboxPath:path.join(dir,'out'),acksPath:path.join(dir,'acks'),coolingPath:path.join(dir,'cooling'),entitlementSecret:SECRET});
+    const bridge=new Bridge({idleTimeoutMs:120000,maxSessionMs:1800000,tokensPath:path.join(dir,'tokens.json'),auditDir:path.join(dir,'audit'),outboxPath:path.join(dir,'out'),acksPath:path.join(dir,'acks'),coolingPath:path.join(dir,'cooling'),entitlementSecret:SECRET});
     const issued=TokenStore.generate('assistant',{boundNodeId:NODE,expiresAt:Date.now()+3600000});bridge.tokens.add(issued.record);
     const kvm=new KvmSession({nodeid:NODE}); kvm.screenW=100;kvm.screenH=100;
-    bridge.session={id:'s',tokenId:issued.record.id,nodeId:NODE,state:'live',kvm};
+    const openedAtMono=Number(process.hrtime.bigint())/1e6;
+    bridge.session={openedAtMono,lastEffectiveActivityMono:openedAtMono,id:'s',tokenId:issued.record.id,nodeId:NODE,state:'live',kvm};
     let valid=true;
     bridge.fastAuthority=({account,deviceId,nodeId})=>valid && account==='acct' && deviceId==='dev' && nodeId===NODE;
     bridge._requestSharedRefresh=async()=>({ok:false}); // no external network.
@@ -37,7 +40,7 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
     const ordinary={authorization:'Bearer '+issued.plaintext};
     const pro={...ordinary,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},Date.now(),{account:'acct',deviceId:'dev',keyId:'key1',ttlMs:120000}),SECRET)};
     const request=(suffix,headers,body)=>fetch(base+suffix,{headers:{...headers,...(body?{'content-type':'application/json'}:{})},method:body?'POST':'GET',body:body?JSON.stringify(body):undefined});
-    let producer;
+    let producer,watchdog;
     try {
         const start=performance.now();
         const denied=await request('/fast/stream',ordinary);assert.equal(denied.status,403);
@@ -70,11 +73,16 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         const op=await request('/fast/input',pro,{opId:'pro1',kind:'click',x:2,y:2});assert.equal(op.status,200);
         assert.equal((await op.json()).hostReceipt,true);
         const proAck=performance.now()-ackStart;
-        const duration=Number(process.env.QFR_SOAK_MS)||2000;
         const runStart=performance.now();
-        producer=setInterval(()=>feed(kvm,100,100),100);
+        let seq=0;
+        const produce=()=>{
+            feed(kvm,100,100);
+            producer=setTimeout(produce,Math.max(0,runStart+(++seq+1)*1000/fps-performance.now()));
+        };
+        producer=setTimeout(produce,1000/fps);
+        watchdog=setInterval(()=>bridge._tick(),10000);
         await sleep(duration);
-        clearInterval(producer);producer=null;
+        clearTimeout(producer);producer=null;clearInterval(watchdog);
         const actual=performance.now()-runStart;
         const metricsRes=await request('/fast/metrics',pro);assert.equal(metricsRes.status,200);
         const metrics=await metricsRes.json();
@@ -88,17 +96,21 @@ test('loopback HTTP continuous frame fixture, normal and Pro revocation', {timeo
         valid=false;
         feed(kvm,100,100);
         await read;
-        assert.ok(terminal);assert.ok(count>=Math.floor(duration/100)*0.8);
+        assert.ok(terminal);assert.ok(count>=Math.floor(duration*fps/1000)*0.8);
         assert.equal((await request('/fast/open',pro,{channel:'video'})).status,403);
         const recoveryStart=performance.now();
         valid=true;
-        assert.equal((await request('/fast/open',pro,{channel:'video'})).status,200);
-        assert.equal((await request('/fast/close',pro,{})).status,200);
+        // Reopening after actual revocation requires a current ticket,
+        // even if the pinned stream crossed its original ticket deadline.
+        const renewed={...ordinary,'x-qfr-entitlement':mintTicket(claimFromProState({permanent:true},Date.now(),{account:'acct',deviceId:'dev',keyId:'key1',ttlMs:120000}),SECRET)};
+        if (duration>=120000) assert.equal((await request('/fast/open',pro,{channel:'video'})).status,403);
+        assert.equal((await request('/fast/open',renewed,{channel:'video'})).status,200);
+        assert.equal((await request('/fast/close',renewed,{})).status,200);
         const recovery=performance.now()-recoveryStart;
-        console.log(JSON.stringify({fixture:true,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count,metrics},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));
+        console.log(JSON.stringify({fixture:true,requestedFps:fps,loopbackFps:1000*count/actual,ordinary:{feedbackMs:normalFeedback,firstFrameMs:normalFirst,inputReceiptMs:normalAck},pro:{feedbackMs:proFeedback,firstFrameMs:first,inputReceiptMs:proAck,authorityRecoveryMs:recovery,continuousMs:actual,frames:count,metrics},expiredOrRevoked:'403, stream ended',actualHost:false,nativeVideo:false}));
     } finally {
-        if(producer)clearInterval(producer);
-        if(bridge.session.fastAuthorityTimer)clearInterval(bridge.session.fastAuthorityTimer);
+        clearInterval(watchdog);if(producer)clearTimeout(producer);
+        if(bridge.session?.fastAuthorityTimer)clearInterval(bridge.session.fastAuthorityTimer);
         srv.closeAllConnections(); await new Promise(r=>srv.close(r));
         fs.rmSync(dir,{recursive:true,force:true});
     }

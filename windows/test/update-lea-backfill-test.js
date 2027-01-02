@@ -123,7 +123,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       .map((n) => extractFunction(MAIN_SRC, n)).join('\n');
     const waitMsDecl = MAIN_SRC.match(/const INSTALL_WAIT_MS = \d+;/);
     if (!waitMsDecl) throw new Error('INSTALL_WAIT_MS not found');
-    ok('X0_extract', fns.includes('leaServiceInstalled()') && fns.includes('LEA_DEGRADED')
+    ok('X0_extract', fns.includes('function leaServiceInstalled(') && fns.includes('LEA_DEGRADED')
       && fns.includes('system-services.lea-missing') && fns.includes('lea-backfill-deferred')
       && fns.includes('sysPrograms.scPath()') && !fns.includes("'sc.exe'") && fns.includes('qf-lea-client.exe')
       && fns.includes('lea-hash-mismatch') && fns.includes('QFUserHelper.exe')
@@ -154,6 +154,9 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       'install.ps1': sha256(fs.readFileSync(P.installPs1)),
     }, version: '3.0.0' };
     fs.writeFileSync(P.wlJson, JSON.stringify(wlObj, null, 2));
+    const pkgLock = path.join(tmp,'Lock','install.ps1');
+    fs.mkdirSync(path.dirname(pkgLock),{recursive:true});
+    fs.copyFileSync(P.installPs1,pkgLock);
     const leaOrig = fs.readFileSync(P.leaPs1);
 
     // fake windows 落盘态（只由 existsSync 桩给，磁盘上不存在）
@@ -226,9 +229,13 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
         // 其余一律 false（尤其 resourcesPath 为空时拼出的相对路径
         // 'QFSysHelper.exe'，不得随 cwd 抖动）。
         existsSync: (p) => {
+          if (o.packaged && path.dirname(p)===path.join(tmp,'LEA') &&
+              ['QFRLEA.exe','qf-lea-client.exe','QFUserHelper.exe','version.txt'].includes(path.basename(p))) return true;
+          if (path.basename(path.dirname(p))==='app' &&
+              ['QFLockService.exe','QFLockUI.exe','qf-lockctl.exe','qf-lockupdater.exe'].includes(path.basename(p))) return true;
           if (present.has(p)) return true;
           if (contentMap.has(p)) return true;
-          if (p === P.sysPs1 || p === P.helperExe || p === P.installPs1 || p === P.leaPs1 || p === P.pkgLeaPs1 || p === P.wlJson) return true;
+          if (p === pkgLock || p === P.sysPs1 || p === P.helperExe || p === P.installPs1 || p === P.leaPs1 || p === P.pkgLeaPs1 || p === P.wlJson) return true;
           if (o.extraPresent && o.extraPresent.has(p)) return true;
           if (p === 'QFSysHelper.exe') return false;
           return false;
@@ -247,7 +254,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
         },
       };
       const spawns = [];
-      const spawnSyncCalls = [];
+      const queryCalls = [];
       const bootLogs = [];
       let syncCalls = 0;
       const sandbox = {
@@ -257,6 +264,9 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
         app: { isPackaged: !!o.packaged, getVersion: () => o.appVersion },
         settings: { systemServicesTriedVersion: o.prevVersion, systemServicesTriedPayload: o.prevPayload },
         saveSettings: () => {},
+        gateUsername:'718983610',accountGeneration:1,
+        sysPrograms:require('../sys-programs'),
+        INSTALL_WAIT_MS:180000,
         currentGateUsername: () => '718983610',
         bootLog: (tag, detail) => { bootLogs.push(tag + (detail ? ':' + detail : '')); },
         // r13：waitInstallResult 与 scheduleLeaBackfillRecheck 用真定时器。
@@ -269,10 +279,14 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
           return { ok: true, changed: false, uacDispatched: false };
         },
         sysHelper: sh,
-        sysPrograms: require('../sys-programs'), // D-09：抽取函数内调绝对路径
+
         fs: fakeFs,
         path,
         require: (name) => {
+          if (name === './service-install') return {
+            ...require('../service-install'),
+            inspect: async () => ({running:o.lockInstalled,leaRunning:o.svcRegistered,registration:'configured'}),
+          };
           if (name === 'crypto') return crypto; // r12：sha256File 内联 require
           if (name === 'child_process') {
             return {
@@ -288,13 +302,9 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
                   kill: () => {},
                 };
               },
-              spawnSync: (file, args, opts2) => {
-                spawnSyncCalls.push({ file, args: args.slice() });
-                // D-09：主进程传绝对路径，按 basename 匹配。
-                if (String(file).replace(/\\/g, '/').endsWith('/sc.exe')) {
-                  return { status: o.svcRegistered ? 0 : 1060, stdout: o.svcRegistered ? 'SERVICE_NAME: QFRLEA' : '' };
-                }
-                return { status: 0, stdout: '' };
+              execFile: (file, args, opts2, callback) => {
+                queryCalls.push({ file, args: args.slice() });
+                callback(o.svcRegistered ? null : {code:1060},o.svcRegistered ? 'SERVICE_NAME: QFRLEA' : '');
               },
             };
           }
@@ -306,7 +316,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       vm.runInContext('let systemServicesInstallTried = false;\nlet leaBackfillRecheckRunning = false;\n' + waitMsDecl[0] + '\n' + fns, sandbox);
       // r13 M 组：轮询中翻转 live 内容，模拟 backfill 换件完成。
       const livePathByName = { 'QFRLEA.exe': liveQfrPath, 'qf-lea-client.exe': liveClientPath, 'QFUserHelper.exe': liveUshPath };
-      return { sandbox, spawns, spawnSyncCalls, bootLogs, o,
+      return { sandbox, spawns, queryCalls, bootLogs, o,
         setLive: (name, content) => { contentMap.set(livePathByName[name], Buffer.from(content)); } };
     }
     const run = async (ctx, force) => vm.runInContext(
@@ -315,18 +325,18 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     // ---- A. leaServiceInstalled 判据（直接调） ----
     {
       const c = makeCtx({ lockInstalled: false, leaExe: true, leaClient: true, leaVer: true });
-      ok('A1_full', vm.runInContext('leaServiceInstalled()', c.sandbox) === true);
+      ok('A1_full', await vm.runInContext('leaServiceInstalled()', c.sandbox) === true);
       const c2 = makeCtx({ lockInstalled: false, leaExe: true, leaClient: true, leaVer: false });
-      ok('A2_no_version', vm.runInContext('leaServiceInstalled()', c2.sandbox) === false);
+      ok('A2_no_version', await vm.runInContext('leaServiceInstalled()', c2.sandbox) === false);
       const c3 = makeCtx({ lockInstalled: false, leaExe: true, leaClient: true, leaVer: true, leaDegraded: true });
-      ok('A3_degraded', vm.runInContext('leaServiceInstalled()', c3.sandbox) === false);
+      ok('A3_degraded', await vm.runInContext('leaServiceInstalled()', c3.sandbox) === false);
       const c4 = makeCtx({ lockInstalled: false });
-      ok('A4_absent', vm.runInContext('leaServiceInstalled()', c4.sandbox) === false);
+      ok('A4_absent', await vm.runInContext('leaServiceInstalled()', c4.sandbox) === false);
       const c5 = makeCtx({ lockInstalled: false, leaExe: true, leaClient: true, leaVer: true, svcRegistered: false });
-      ok('A5_no_service', vm.runInContext('leaServiceInstalled()', c5.sandbox) === false);
-      ok('A5b_sc_queried', c5.spawnSyncCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/sc.exe') && s.args.join(' ') === 'query QFRLEA'));
+      ok('A5_no_service', await vm.runInContext('leaServiceInstalled()', c5.sandbox) === false);
+      ok('A5b_sc_queried', c5.queryCalls.some((s) => String(s.file).replace(/\\/g, '/').endsWith('/sc.exe') && s.args.join(' ') === 'query QFRLEA'));
       const c6 = makeCtx({ lockInstalled: false, leaExe: true, leaClient: false, leaVer: true });
-      ok('A6_no_client', vm.runInContext('leaServiceInstalled()', c6.sandbox) === false);
+      ok('A6_no_client', await vm.runInContext('leaServiceInstalled()', c6.sandbox) === false);
     }
 
     // ---- B. 升级场景：锁已装＋LEA 缺失 → A1：不再 UAC 补装 ----
@@ -336,19 +346,19 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     {
       const c = makeCtx({ lockInstalled: true, leaExe: false, leaVer: false });
       const r = await run(c);
-      ok('B1_already', r && r.ok === true && r.reason === 'already-installed', { reason: r && r.reason });
+      ok('B1_needs_agent_repair', r && r.ok === false && r.reason === 'lea-repair-needed', { reason: r && r.reason });
       ok('B2_no_spawn', c.spawns.length === 0);
       ok('B3_no_ps1_launch', !c.spawns.some((s) => s.args.join(' ').includes('install-system-services.ps1')));
       ok('B4_no_hash_arg', !c.spawns.some((s) => s.args.join(' ').includes('-LeaScriptHash')));
       ok('B5_log_missing', c.bootLogs.some((l) => l.startsWith('system-services.lea-missing')));
-      ok('B6_already_logged', c.bootLogs.some((l) => l.startsWith('system-services.already-installed')));
+      ok('B6_missing_agent_not_reported_installed', !c.bootLogs.some((l) => l.startsWith('system-services.already-installed')));
     }
 
     // ---- C. 锁已装＋LEA 降级 → A1：同样不再补装拉起 ----
     {
       const c = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, leaDegraded: true });
       const r = await run(c);
-      ok('C1_already', r && r.ok === true && r.reason === 'already-installed', { reason: r && r.reason });
+      ok('C1_needs_agent_repair', r && r.ok === false && r.reason === 'lea-repair-needed', { reason: r && r.reason });
       ok('C2_no_spawn', c.spawns.length === 0);
     }
 
@@ -360,7 +370,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       ok('D2_no_spawn', c.spawns.length === 0);
       const c2 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, ownerChanged: true });
       const r2 = await run(c2);
-      ok('D3_owner_updated', r2 && r2.ok === true && r2.reason === 'owner-updated');
+      ok('D3_no_owner_rewrite', r2 && r2.ok === true && r2.reason === 'already-installed');
       ok('D4_no_spawn2', c2.spawns.length === 0);
     }
 
@@ -368,7 +378,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     {
       // K1：载荷在、两件哈希一致 → 已装／already-installed，不拉起。
       const c = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true });
-      ok('K1_match_installed', vm.runInContext('leaServiceInstalled()', c.sandbox) === true);
+      ok('K1_match_installed', await vm.runInContext('leaServiceInstalled()', c.sandbox) === true);
       const r = await run(c);
       ok('K1_match_already', r && r.ok === true && r.reason === 'already-installed', { reason: r && r.reason });
       ok('K1_match_no_spawn', c.spawns.length === 0);
@@ -376,62 +386,62 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       // K2：live USH 哈希不同（r10 件）→ 未装 → A1：不再 launched 补装，
       // 返回 already-installed 且零拉起（修复走健康检查路径）。
       const c2 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveUsh: 'live-USH-r10' });
-      ok('K2_ush_mismatch_uninstalled', vm.runInContext('leaServiceInstalled()', c2.sandbox) === false);
+      ok('K2_ush_mismatch_uninstalled', await vm.runInContext('leaServiceInstalled()', c2.sandbox) === false);
       ok('K2_ush_mismatch_log', c2.bootLogs.some((l) => l === 'system-services.lea-hash-mismatch:QFUserHelper.exe'));
       const r2 = await run(c2);
-      ok('K2_ush_already', r2 && r2.ok === true && r2.reason === 'already-installed', { reason: r2 && r2.reason });
+      ok('K2_ush_needs_agent_repair', r2 && r2.ok === false && r2.reason === 'lea-repair-needed', { reason: r2 && r2.reason });
       ok('K2_ush_no_spawn', c2.spawns.length === 0);
       ok('K2_ush_missing_log', c2.bootLogs.some((l) => l.startsWith('system-services.lea-missing')));
       // K3：live QFRLEA 哈希不同 → 未装 → A1：already-installed，零拉起。
       const c3 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveQfr: 'live-QFRLEA-r10' });
-      ok('K3_qfr_mismatch_uninstalled', vm.runInContext('leaServiceInstalled()', c3.sandbox) === false);
+      ok('K3_qfr_mismatch_uninstalled', await vm.runInContext('leaServiceInstalled()', c3.sandbox) === false);
       ok('K3_qfr_mismatch_log', c3.bootLogs.some((l) => l === 'system-services.lea-hash-mismatch:QFRLEA.exe'));
       const r3 = await run(c3);
-      ok('K3_qfr_already', r3 && r3.ok === true && r3.reason === 'already-installed', { reason: r3 && r3.reason });
+      ok('K3_qfr_needs_agent_repair', r3 && r3.ok === false && r3.reason === 'lea-repair-needed', { reason: r3 && r3.reason });
       ok('K3_qfr_no_spawn', c3.spawns.length === 0);
       // K4：载荷缺失 → 无法比对，按旧判据放行（already-installed）。
       const c4 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: false });
-      ok('K4_no_payload_installed', vm.runInContext('leaServiceInstalled()', c4.sandbox) === true);
+      ok('K4_no_payload_installed', await vm.runInContext('leaServiceInstalled()', c4.sandbox) === true);
       const r4 = await run(c4);
       ok('K4_no_payload_already', r4 && r4.ok === true && r4.reason === 'already-installed', { reason: r4 && r4.reason });
       ok('K4_no_payload_no_spawn', c4.spawns.length === 0);
       // K5：live 比随包新（用户降级应用）→ 同样判未装、与运行中应用对齐；
       // A1：already-installed，零拉起。
       const c5 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveQfr: 'live-QFRLEA-vNEXT', liveUsh: 'live-USH-vNEXT' });
-      ok('K5_newer_live_uninstalled', vm.runInContext('leaServiceInstalled()', c5.sandbox) === false);
+      ok('K5_newer_live_uninstalled', await vm.runInContext('leaServiceInstalled()', c5.sandbox) === false);
       const r5 = await run(c5);
-      ok('K5_newer_live_already', r5 && r5.ok === true && r5.reason === 'already-installed', { reason: r5 && r5.reason });
+      ok('K5_newer_live_needs_agent_repair', r5 && r5.ok === false && r5.reason === 'lea-repair-needed', { reason: r5 && r5.reason });
       ok('K5_newer_live_no_spawn', c5.spawns.length === 0);
       // K6：打包态（execPath 旁 LEA/）：一致 → 已装；USH 不同 → launched。
       const pkgExec = path.join(tmp, 'QFRemote.exe');
       const c6 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, packaged: true, execPath: pkgExec, payloadPresent: true });
-      ok('K6a_pkg_match_installed', vm.runInContext('leaServiceInstalled()', c6.sandbox) === true);
+      ok('K6a_pkg_match_installed', await vm.runInContext('leaServiceInstalled()', c6.sandbox) === true);
       const r6 = await run(c6);
       ok('K6a_pkg_match_already', r6 && r6.ok === true && r6.reason === 'already-installed', { reason: r6 && r6.reason });
       ok('K6a_pkg_match_no_spawn', c6.spawns.length === 0);
       const c7 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, packaged: true, execPath: pkgExec, payloadPresent: true, liveUsh: 'live-USH-r10' });
-      ok('K6b_pkg_mismatch_uninstalled', vm.runInContext('leaServiceInstalled()', c7.sandbox) === false);
+      ok('K6b_pkg_mismatch_uninstalled', await vm.runInContext('leaServiceInstalled()', c7.sandbox) === false);
       const r7 = await run(c7);
-      ok('K6b_pkg_mismatch_already', r7 && r7.ok === true && r7.reason === 'already-installed', { reason: r7 && r7.reason });
+      ok('K6b_pkg_mismatch_needs_agent_repair', r7 && r7.ok === false && r7.reason === 'lea-repair-needed', { reason: r7 && r7.reason });
       ok('K6b_pkg_mismatch_no_spawn', c7.spawns.length === 0);
       // K7：live qf-lea-client.exe 哈希不同 → 未装 → A1：already-installed，零拉起。
       const c8 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveClient: 'live-qf-client-r10' });
-      ok('K7_client_mismatch_uninstalled', vm.runInContext('leaServiceInstalled()', c8.sandbox) === false);
+      ok('K7_client_mismatch_uninstalled', await vm.runInContext('leaServiceInstalled()', c8.sandbox) === false);
       ok('K7_client_mismatch_log', c8.bootLogs.some((l) => l === 'system-services.lea-hash-mismatch:qf-lea-client.exe'));
       const r8 = await run(c8);
-      ok('K7_client_already', r8 && r8.ok === true && r8.reason === 'already-installed', { reason: r8 && r8.reason });
+      ok('K7_client_needs_agent_repair', r8 && r8.ok === false && r8.reason === 'lea-repair-needed', { reason: r8 && r8.reason });
       ok('K7_client_no_spawn', c8.spawns.length === 0);
       // K8：live QFUserHelper.exe 文件缺失 → 未装 → A1：already-installed，零拉起。
       const c9 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveUshPresent: false });
-      ok('K8_live_ush_missing_uninstalled', vm.runInContext('leaServiceInstalled()', c9.sandbox) === false);
+      ok('K8_live_ush_missing_uninstalled', await vm.runInContext('leaServiceInstalled()', c9.sandbox) === false);
       ok('K8_live_ush_missing_log', c9.bootLogs.some((l) => l === 'system-services.lea-hash-mismatch:QFUserHelper.exe'));
       const r9 = await run(c9);
-      ok('K8_live_ush_missing_already', r9 && r9.ok === true && r9.reason === 'already-installed', { reason: r9 && r9.reason });
+      ok('K8_live_ush_missing_needs_agent_repair', r9 && r9.ok === false && r9.reason === 'lea-repair-needed', { reason: r9 && r9.reason });
       ok('K8_live_ush_missing_no_spawn', c9.spawns.length === 0);
       // K9：随包 USH 存在但读失败 → 单记 pkg-hash-read-error 并跳过该件，
       // 其余件一致 → 已装，不误触发补装。
       const c10 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, pkgReadFail: ['QFUserHelper.exe'] });
-      ok('K9_pkg_read_fail_installed', vm.runInContext('leaServiceInstalled()', c10.sandbox) === true);
+      ok('K9_pkg_read_fail_installed', await vm.runInContext('leaServiceInstalled()', c10.sandbox) === true);
       ok('K9_pkg_read_fail_log', c10.bootLogs.some((l) => l === 'system-services.lea-pkg-hash-read-error:QFUserHelper.exe'));
       const r10 = await run(c10);
       ok('K9_pkg_read_fail_already', r10 && r10.ok === true && r10.reason === 'already-installed', { reason: r10 && r10.reason });
@@ -454,12 +464,12 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const r2 = await run(c2);
       ok('L2_changed_sig_already', r2 && r2.ok === true && r2.reason === 'already-installed', { reason: r2 && r2.reason });
       ok('L2_changed_sig_no_spawn', c2.spawns.length === 0);
-      ok('L2_sig_recorded', c2.sandbox.settings.systemServicesTriedPayload === curSig);
+      ok('L2_no_install_attempt_for_healthy_components', !c2.sandbox.settings.systemServicesInstallAttempt && c2.spawns.length === 0);
       // L3：同版本＋旧设置无 triedPayload（r11 机器首启 r12）＋live USH
       // 不同 → A1：放行检查后返回 already-installed，零拉起（修复走健康检查）。
       const c3 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, prevVersion: '3.0.0', prevPayload: undefined, liveUsh: 'live-USH-r10' });
       const r3 = await run(c3);
-      ok('L3_legacy_no_sig_already', r3 && r3.ok === true && r3.reason === 'already-installed', { reason: r3 && r3.reason });
+      ok('L3_legacy_no_sig_needs_agent_repair', r3 && r3.ok === false && r3.reason === 'lea-repair-needed', { reason: r3 && r3.reason });
       ok('L3_legacy_no_sig_no_spawn', c3.spawns.length === 0);
       // L4：载荷缺失无法签名＋同版本 → 退回只比版本 → tried-this-version。
       const c4 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: false, prevVersion: '3.0.0' });
@@ -491,7 +501,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     {
       const c = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, svcRegistered: false });
       const r = await run(c);
-      ok('B7_already', r && r.ok === true && r.reason === 'already-installed', { reason: r && r.reason });
+      ok('B7_needs_agent_repair', r && r.ok === false && r.reason === 'lea-repair-needed', { reason: r && r.reason });
       ok('B8_no_spawn', c.spawns.length === 0);
     }
 
@@ -503,14 +513,14 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       const pkgLeaDir = path.join(tmp, 'LEA');
       const c = makeCtx({ lockInstalled: false, packaged: true, execPath: pkgExec });
       const r = await run(c);
-      ok('J1_pkg_launched', r && r.ok === true && r.reason === 'launched', { reason: r && r.reason });
+      ok('J1_pkg_launched', r && r.ok === true && r.reason === 'installed', { reason: r && r.reason });
       const argStr = c.spawns.length ? c.spawns[0].args.join(' ') : '';
-      ok('J2_pkg_lea_dir', argStr.includes("'-LeaDir'") && argStr.includes(pkgLeaDir));
+      ok('J2_pkg_lea_dir', argStr.includes('"-LeaDir"') && argStr.includes(pkgLeaDir));
       ok('J3_pkg_hash', argStr.includes('-LeaScriptHash') && argStr.includes(leaHash));
       const cDev = makeCtx({ lockInstalled: false });
       await run(cDev);
       const devArgs = cDev.spawns.length ? cDev.spawns[0].args.join(' ') : '';
-      ok('J4_dev_no_lea_dir', !devArgs.includes("'-LeaDir'"));
+      ok('J4_dev_no_lea_dir', !devArgs.includes('"-LeaDir"'));
       // J5/J6：打包态 LEA 脚本被篡改 → 全新路径下仍 fail-closed（hash-mismatch，零拉起）。
       const cTam = makeCtx({ lockInstalled: false, packaged: true, execPath: pkgExec, tamperPkgLea: true });
       const rTam = await run(cTam);
@@ -542,7 +552,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       ok('H3_log_deferred', c.bootLogs.some((l) => l.startsWith('system-services.lea-backfill-deferred')));
       ok('H4_guard_restored', c.sandbox.settings.systemServicesTriedVersion === '2.4.4');
       const r2 = await run(c);
-      ok('H5_retry_already', r2 && r2.ok === true && r2.reason === 'already-installed', { reason: r2 && r2.reason });
+      ok('H5_retry_needs_agent_repair', r2 && r2.ok === false && r2.reason === 'lea-repair-needed', { reason: r2 && r2.reason });
       ok('H6_retry_no_spawn', c.spawns.length === 0);
     }
 
@@ -572,13 +582,13 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     {
       const c = makeCtx({ lockInstalled: false });
       const r = await run(c);
-      ok('F1_fresh_launched', r && r.ok === true && r.reason === 'launched');
+      ok('F1_fresh_launched', r && r.ok === true && r.reason === 'installed');
       ok('F2_fresh_spawn', c.spawns.length === 1);
       const r2 = await run(c);
       ok('F3_already_tried', r2 && r2.ok === false && r2.reason === 'already-tried', { reason: r2 && r2.reason });
       ok('F4_still_one_spawn', c.spawns.length === 1);
       const r3 = await run(c, true);
-      ok('F5_force_launched', r3 && r3.ok === true && r3.reason === 'launched');
+      ok('F5_force_launched', r3 && r3.ok === true && r3.reason === 'installed');
       ok('F6_force_second_spawn', c.spawns.length === 2);
     }
 
@@ -599,8 +609,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
     {
       const c = makeCtx({ lockInstalled: true, leaExe: false, leaVer: false });
       await run(c);
-      ok('P1_launch_tag', c.bootLogs.some((l) => l.startsWith('system-services.lea-backfill-launched')),
-        { gating: false, note: 'expected-absent: launch outcome tagged only by sequence correlation (see file header)' });
+      ok('P1_no_second_installer_for_agent_only', c.spawns.length === 0 && c.bootLogs.some(l => l === 'system-services.lea-missing:health-check'));
     }
 
     // ---- M. r13 minor ①：backfill 复核延迟重评 ----
@@ -626,7 +635,7 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       // 无 pending、无 degraded；mismatch 仅首检一条（quiet 轮询不记行）。
       const c3 = makeCtx({ lockInstalled: true, leaExe: true, leaClient: true, leaVer: true, payloadPresent: true, liveUsh: 'live-USH-r10' });
       const r3 = await run(c3);
-      ok('M3_already', r3 && r3.ok === true && r3.reason === 'already-installed', { reason: r3 && r3.reason });
+      ok('M3_needs_agent_repair', r3 && r3.ok === false && r3.reason === 'lea-repair-needed', { reason: r3 && r3.reason });
       ok('M3_no_pending', !c3.bootLogs.some((l) => l === 'system-services.lea-backfill-pending'));
       ok('M3_no_degraded_yet', !c3.bootLogs.some((l) => l.startsWith('system-services.lea-degraded')));
       ok('M3_no_installed_yet', !c3.bootLogs.some((l) => l === 'system-services.lea-installed'));
@@ -641,16 +650,16 @@ function sha256(buf) { return crypto.createHash('sha256').update(buf).digest('he
       // N1：开发态全新拉起参数含 -MainVersion 3.0.0。
       const c = makeCtx({ lockInstalled: false });
       const r = await run(c);
-      ok('N1_launched', r && r.ok === true && r.reason === 'launched', { reason: r && r.reason });
+      ok('N1_launched', r && r.ok === true && r.reason === 'installed', { reason: r && r.reason });
       const argStr = c.spawns.length ? c.spawns[0].args.join(' ') : '';
-      ok('N1_main_version', argStr.includes("'-MainVersion'") && argStr.includes("'3.0.0'"));
+      ok('N1_main_version', argStr.includes('"-MainVersion"') && argStr.includes('"3.0.0"'));
       // N2：打包态同样随行。
       const pkgExec = path.join(tmp, 'QFRemote.exe');
       const c2 = makeCtx({ lockInstalled: false, packaged: true, execPath: pkgExec });
       const r2 = await run(c2);
-      ok('N2_launched', r2 && r2.ok === true && r2.reason === 'launched', { reason: r2 && r2.reason });
+      ok('N2_launched', r2 && r2.ok === true && r2.reason === 'installed', { reason: r2 && r2.reason });
       const argStr2 = c2.spawns.length ? c2.spawns[0].args.join(' ') : '';
-      ok('N2_main_version_pkg', argStr2.includes("'-MainVersion'") && argStr2.includes("'3.0.0'"));
+      ok('N2_main_version_pkg', argStr2.includes('"-MainVersion"') && argStr2.includes('"3.0.0"'));
       // N3 静态：wrapper 声明 MainVersion 参数并转传给 install-lea.ps1。
       const wrapperSrc = fs.readFileSync(path.join(__dirname, '..', 'install-system-services.ps1'), 'utf8');
       ok('N3_wrapper_param', wrapperSrc.includes('[string]$MainVersion'));

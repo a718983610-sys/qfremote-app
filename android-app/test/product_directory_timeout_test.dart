@@ -44,6 +44,9 @@ final class DirectoryPort implements QfrNativeProductPort {
   int stops = 0;
   Object? openError;
   bool emptyView = false;
+  Object? continuity;
+  final requests = <QfrNativeOpen>[];
+  final preserves = <bool>[];
   StreamController<List<int>>? emptyFrames;
   Completer<QfrNativeLease>? holdOpen;
   Completer<QfrNativeDirectory>? holdFirstPage;
@@ -110,6 +113,7 @@ final class DirectoryPort implements QfrNativeProductPort {
   @override
   Future<QfrNativeLease> open(QfrNativeOpen request) async {
     opens++;
+    requests.add(request);
     final held = holdOpen;
     holdOpen = null;
     if (held != null) return held.future;
@@ -122,6 +126,7 @@ final class DirectoryPort implements QfrNativeProductPort {
         origin: request.challenge.origin,
         mime: qfrNativeFrameMime,
         bytes: stream.stream,
+        continuity: continuity,
       );
     }
     throw openError ?? StateError('Unexpected open in directory fixture');
@@ -129,7 +134,8 @@ final class DirectoryPort implements QfrNativeProductPort {
 
   @override
   void stop(QfrNativeOpen active, {required bool preserveContinuity}) {
-    expect(preserveContinuity, isFalse);
+    if (continuity == null) expect(preserveContinuity, isFalse);
+    preserves.add(preserveContinuity);
     stops++;
   }
 
@@ -410,34 +416,73 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  for (final network in [true, false]) {
-    testWidgets('open failure gives accurate next action (network=$network)', (
-      tester,
-    ) async {
-      final port = DirectoryPort()
-        ..openError = network
-            ? const SocketException('fixture network unavailable')
-            : const FormatException('fixture verification failure');
-      await signIn(tester, fixture: port);
-      await tester.tap(find.text('测试设备一'));
-      await tester.pumpAndSettle();
-      final failure = network
-          ? '未能连接查看服务。请检查网络，再重新登录核对设备。'
-          : '未显示画面。请重新登录核对授权，再选择设备。';
-      expect(find.text(failure), findsOneWidget);
-      expect(find.text('重新登录以查看设备'), findsOneWidget);
-      expect(find.text('测试设备一'), findsNothing);
-      expect(
-        find.byKey(const ValueKey('qfr-native-first-frame')),
-        findsNothing,
-      );
-      expect(port.opens, 1);
-      expect(port.stops, 1);
-      expect(port.logouts, 1);
-      expect(port.logins, 1);
-      await tester.pumpWidget(const SizedBox());
+  testWidgets('verification failure ends view without retry', (tester) async {
+    final port = DirectoryPort()
+      ..openError = const FormatException('fixture verification failure');
+    await signIn(tester, fixture: port);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pumpAndSettle();
+    expect(find.text('未显示画面。请重新登录核对授权，再选择设备。'), findsOneWidget);
+    expect(find.text('重新登录以查看设备'), findsOneWidget);
+    expect(find.text('测试设备一'), findsNothing);
+    expect(find.byKey(const ValueKey('qfr-native-first-frame')), findsNothing);
+    expect(port.opens, 1);
+    expect(port.stops, 1);
+    expect(port.logouts, 1);
+    expect(port.logins, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('network failure keeps one login, reconnects the same device, and stops on cancel', (tester) async {
+    final port = DirectoryPort()
+      ..openError = const SocketException('fixture network unavailable');
+    await signIn(tester, fixture: port);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pump();
+    expect(find.textContaining('正在自动接回原设备'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(port.opens, 2);
+    port.emptyView = true;
+    await tester.pump(const Duration(milliseconds: 750));
+    expect(port.opens, 3);
+    expect(port.requests.every((v) => v.device.sameScope(firstDevice)), isTrue);
+    expect(port.requests.map((v) => v.challenge.nonce).toSet().length, 3);
+    expect(port.logins, 1);
+    expect(port.logouts, 0);
+    await tester.tap(find.text('取消查看'));
+    await tester.pump(const Duration(seconds: 25));
+    expect(port.opens, 3);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('stream segment reconnects exactly once, stops in backoff and cannot switch device', (tester) async {
+    final firstProof = Object();
+    final port = DirectoryPort()..emptyView = true..continuity = firstProof;
+    await signIn(tester, fixture: port);
+    await tester.tap(find.text('测试设备一'));
+    await tester.pump();
+    unawaited(port.emptyFrames!.close());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
     });
-  }
+    await tester.pump();
+    expect(port.preserves, [true]);
+    port.continuity = Object();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(port.requests.last.continuity, same(firstProof));
+    expect(port.requests.last.device.sameScope(firstDevice), isTrue);
+    unawaited(port.emptyFrames!.close());
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    });
+    await tester.pump();
+    await tester.tap(find.text('停止查看'));
+    await tester.pump(const Duration(seconds: 30));
+    expect(port.opens, 2);
+    expect(port.preserves, [true,true,false]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('only a verified empty directory displays next steps', (
     tester,
   ) async {

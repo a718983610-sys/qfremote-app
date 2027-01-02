@@ -1032,8 +1032,8 @@ int lea_local_status_to_json(const lea_local_status_t *s, char *out, size_t out_
     if (!json_escape_into(out, out_size, &o, s->last_result)) return 0;
     char tail[256];
     n = snprintf(tail, sizeof(tail),
-                 "\",\"last_command_at\":%lld,\"emergency_stopped\":%s,\"emergency_stop_event_id\":\"",
-                 s->last_command_at, s->emergency_stopped ? "true" : "false");
+                 "\",\"last_command_at\":%lld,\"binding_epoch\":%lld,\"emergency_stopped\":%s,\"emergency_stop_event_id\":\"",
+                 s->last_command_at, s->binding_epoch, s->emergency_stopped ? "true" : "false");
     if (n < 0 || o + (size_t)n + 1 > out_size) return 0;
     memcpy(out + o, tail, (size_t)n);
     o += (size_t)n;
@@ -1069,6 +1069,7 @@ int lea_local_status_from_json(const char *text, lea_local_status_t *out) {
     if (json_get_bool(text, "revoked_all", &b)) tmp.revoked_all = b;
     if (json_get_llong(text, "revoked_at", &v)) tmp.revoked_at = v;
     if (json_get_llong(text, "last_command_at", &v)) tmp.last_command_at = v;
+    if (json_get_llong(text, "binding_epoch", &v) && v > 0) tmp.binding_epoch = v;
     if (json_get_bool(text, "emergency_stopped", &b)) tmp.emergency_stopped = b;
     /* 字符串字段：键存在但解不出（未闭合／溢出）即整单失败。 */
     if (strstr(text, "\"account_id\"") &&

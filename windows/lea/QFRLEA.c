@@ -4393,6 +4393,7 @@ static int local_status_snapshot(lea_local_status_t *out) {
     snprintf(device, sizeof(device), "%s", g_binding.device_id);
     char lc[32] = { 0 }, lr[64] = { 0 };
     long long lat = g_local_last_command_at;
+    long long current_epoch = g_binding.epoch;
     snprintf(lc, sizeof(lc), "%s", g_local_last_command);
     snprintf(lr, sizeof(lr), "%s", g_local_last_result);
     LeaveCriticalSection(&g_lock);
@@ -4400,6 +4401,9 @@ static int local_status_snapshot(lea_local_status_t *out) {
         snprintf(out->account_id, sizeof(out->account_id), "%s", account);
     if (!out->device_id[0] && device[0])
         snprintf(out->device_id, sizeof(out->device_id), "%s", device);
+    out->binding_epoch = (account[0] && device[0] &&
+        strcmp(account, out->account_id) == 0 && strcmp(device, out->device_id) == 0)
+        ? current_epoch : 0;
     if (lc[0]) {
         snprintf(out->last_command, sizeof(out->last_command), "%s", lc);
         snprintf(out->last_result, sizeof(out->last_result), "%s", lr);

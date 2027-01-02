@@ -284,6 +284,57 @@ final class QfrNativeFrame {
 abstract final class QfrNativeFrames {
   static const _maxPixelBytes = 960 * 540 * 4;
 
+  /// Downstream asyncMap pauses while Flutter decodes a picture. Continue
+  /// validating the stream, retaining only the newest *complete* replacement
+  /// RGBA image. Delta codecs must not use this queue.
+  static Stream<QfrNativeFrame> forDisplay(Stream<List<int>> bytes) {
+    late final StreamController<QfrNativeFrame> output;
+    StreamSubscription<QfrNativeFrame>? source;
+    QfrNativeFrame? latest;
+    var ended = false;
+    var cancelled = false;
+
+    void drain() {
+      if (cancelled || output.isClosed || output.isPaused) return;
+      final next = latest;
+      if (next != null) {
+        latest = null;
+        output.add(next);
+      }
+      if (ended && !output.isClosed) unawaited(output.close());
+    }
+
+    output = StreamController<QfrNativeFrame>(
+      sync: true,
+      onListen: () {
+        source = parse(bytes).listen(
+          (frame) {
+            latest = frame;
+            drain();
+          },
+          onError: (Object error, StackTrace stack) {
+            latest = null;
+            if (cancelled) return;
+            output.addError(error, stack);
+            unawaited(output.close());
+          },
+          onDone: () {
+            ended = true;
+            drain();
+          },
+          cancelOnError: true,
+        );
+      },
+      onResume: drain,
+      onCancel: () {
+        cancelled = true;
+        latest = null;
+        return source?.cancel();
+      },
+    );
+    return output.stream;
+  }
+
   /// Existing QFV1 payload framing, not a new network endpoint. The reader
   /// handles fragmented/coalesced packets but bounds each chunk and receipt.
   static Stream<QfrNativeFrame> parse(Stream<List<int>> bytes) async* {

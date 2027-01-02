@@ -165,3 +165,10 @@ test('F01-original-resource-identity-survives-reused-sessionId-generation',()=>w
  const newer=session(b,'reused-id',H.NODE,{close:()=>new Promise(()=>{})},1);await close(b,newer);const fb=lookup(b,newer);assert.notEqual(fa,fb);assert.notEqual(fa.resourceKey,fb.resourceKey);
  d.resolve();await sleep(0);assert.equal(fa.state,'RELEASED');assert.equal(fb.state,'UNKNOWN');assert.equal(lookup(b,newer),fb);
 }));
+
+test('local owner still acknowledges an open that reaches the outbox after the first poll',()=>withBridge(async b=>{
+ const read=b.bridge._readBody.bind(b.bridge);
+ b.bridge._readBody=async req=>{const body=await read(req);await sleep(275);return body;};
+ const response=await H.openAcked(b);
+ assert.equal(response.status,200,response.json?.error);
+}));

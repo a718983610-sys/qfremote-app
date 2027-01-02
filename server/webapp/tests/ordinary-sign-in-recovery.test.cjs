@@ -129,7 +129,11 @@ test('ordinary sign-in retry restores only safe destinations for the confirmed s
         if(expected==='devices')await p.getByRole('heading',{name:'我的设备'}).waitFor();
         if(expected==='apikeys'){
           await p.getByRole('heading',{name:'API 密钥',exact:true}).waitFor();
-          assert.equal(await p.getByRole('button',{name:'生成 API 密钥',exact:true}).isDisabled(),true);
+          // No verified key list is served by this fixture. Sign-in restores the
+          // destination, but key mutations must stay unavailable until a retry.
+          await p.locator('#akBody').getByText('API 密钥列表尚未确认',{exact:true}).waitFor();
+          assert.equal(await p.locator('#akBody [data-retry]').isEnabled(),true);
+          assert.equal(await p.locator('#ak-gen,[data-replace],[data-revoke]').count(),0);
         }
       }
       assert.equal(new URL(p.url()).search,'?keep=1');

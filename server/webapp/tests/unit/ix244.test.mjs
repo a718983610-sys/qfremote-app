@@ -21,6 +21,9 @@ test('IX-03/09/10/11 ported per-view', () => {
   assert.match(ui, /IX-11/); assert.match(ui, /cleanUrl/); assert.match(ui, /copyRouteLink/);
   assert.doesNotMatch(ui, /location\.search/);
   assert.match(app, /pfEditorPanel/); assert.match(app, /aria-expanded/);
-  assert.match(app, /IX-09/); assert.match(app, /IX-10/);
+  assert.match(app, /setProfileEditorOpen\(pfEditorPanel\.hidden\)/);
+  assert.match(app, /if \(saved && ni2\).*ni2\.value\.trim\(\) === val/);
+  assert.match(app, /if \(nickIn\.value === prev\) nickIn\.value = ''/);
+  assert.match(app, /ni\.dataset\.dirty !== '1'/);
   assert.match(app, /defaultValue = val/); assert.match(app, /return !!r\.json\.applied/);
 });

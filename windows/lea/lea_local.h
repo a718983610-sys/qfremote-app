@@ -62,6 +62,7 @@ typedef struct {
     char device_id[128];            /* 已绑定设备（未知即空串） */
     char last_command[32];          /* 最近执行命令类型（例 ui.click） */
     char last_result[64];           /* 最近结果："ok" 或错误码 */
+    long long binding_epoch;        /* 本机登录确认代次，0 表示未知 */
     long long last_command_at;      /* 最近执行时刻 unix 秒 */
     int emergency_stopped;          /* emergency_stop 标记在位 */
     char emergency_stop_event_id[128]; /* 活动停控事件 ID（未停控即空串） */

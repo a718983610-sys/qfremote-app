@@ -30,6 +30,7 @@ import 'core/jsbridge_guard.dart';
 import 'core/license.dart';
 import 'core/login_bridge.dart';
 import 'core/renderer_recovery.dart';
+import 'core/auth_lifetime.dart';
 import 'core/session_recovery.dart';
 import 'core/session_stage.dart';
 import 'core/session_perf.dart';
@@ -45,7 +46,6 @@ import 'core/version.dart';
 import 'core/watchdog_core.dart';
 import 'data/session/reconnect_policy.dart';
 import 'data/session/reconnect_wiring.dart';
-import 'data/services/api_client.dart';
 import 'data/services/device_list_fetcher.dart';
 import 'data/repositories/device_repository.dart';
 import 'services/credential_store.dart';
@@ -371,6 +371,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 会话性能 HUD（A8 返修）：WebView 渲染估算/页面探针耗时/输入→回显延迟/
   /// 探针采样，见 lib/core/session_perf.dart 的口径说明（度量不到写「未测量」）。
   final _perfTracker = SessionPerfTracker();
+  final _stageProbe = SessionStageProbe();
 
   /// 会话进行态（video-ready 后）才为真：HUD 只在此时可见。
   bool _sessionActive = false;
@@ -449,7 +450,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _licenseRetryCount = 0; // B21：许可门失败重试次数（上限 3）
   Timer? _licenseRetryTimer;
 
-  /// B7 返修：最近一次许可/积分拉取是否明确遇到 401/403（登录已过期）。
+  /// B7 返修：最近一次许可/积分拉取是否明确遇到 401（登录已过期）。
   /// 为真时「我的」页与许可区显示「登录已过期，请重新登录」＋重新登录
   /// 入口，不再显示空白占位；成功拉取后清掉。
   bool _meAuthDead = false;
@@ -569,6 +570,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   DeviceListSource _scopedDeviceSource(Services services, String owner) {
     final epoch = _deviceAccount.epoch;
     return DeviceListFetcher(apiClient: services.apiClient,
+      isCurrent: () => mounted && !_logout.busy && epoch == _deviceAccount.epoch,
       cookieProvider: _consoleCookieHeader, expectedOwner: owner,
       onOwnerLost: () {
         if (!mounted || epoch != _deviceAccount.epoch) return;
@@ -602,18 +604,97 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 凭据/快照落盘串行链（深查修复）：退出清库与紧接着的重登存凭据都是
   /// 异步写，若并发交叉，慢到的清库会把刚存好的新凭据抹掉。所有写操作
   /// 一律排进这条链按发生顺序执行，读操作不进链（内存镜像先行更新）。
-  Future<void> _authChain = Future<void>.value();
+  final _authOperations = AuthOperations();
+  final _cookieOperations = AuthOperations();
+  final _logout = LogoutTask();
+  bool _authStorageWarned = false;
+  bool _logoutNavigation = false;
+  bool _awaitingLoginPage = false;
 
-  Future<void> _enqueueAuth(Future<void> Function() op) {
-    final run = _authChain.then((_) async {
+  void _invalidateAuthCallbacks() {
+    _authGen++;
+    _openingForum = null;
+    _heartbeatTicks = 0;
+    _authDeadStreak = 0;
+    _chatTickCount = 0;
+    _licenseRetryTimer?.cancel();
+    _licenseRetryTimer = null;
+    _licenseRetryCount = 0;
+    _licenseCheckedThisSession = false;
+    _licenseCheckBusy = false;
+    _licenseErrorSnacked = false;
+    _meAuthDead = false;
+    _licenseAuthDead = false;
+    _isAdmin = false;
+    _gateUsername = '';
+    _gateCreds = null;
+    _gateDecision = null;
+    _lastSnapshotAt = null;
+    _serverClockOffset = null;
+    _authStorageWarned = false;
+  }
+
+  Future<T> _enqueueAuth<T>(Future<T> Function() op) => _authOperations.run(op);
+
+  bool _authCurrent(int owner) => mounted && owner == _authGen && !_logout.busy;
+  bool get _allowSession => (_settings?.rememberDevice ?? false) &&
+      !(_settings?.credentialBlocked ?? true) && !_autoLogin.suppressedByManualLogout;
+  bool get _allowPassword => (_settings?.rememberPassword ?? false) &&
+      !(_settings?.credentialBlocked ?? true) && !_autoLogin.suppressedByManualLogout;
+
+  void _storageWarning() {
+    if (_authStorageWarned) return;
+    _authStorageWarned = true;
+    unawaited(_sessionLog.log('auth-storage-incomplete'));
+    if (mounted && _booted) _snack('登录存储异常，未确认保存或清理。请重试。');
+  }
+
+  Future<void> _changeRemember(bool enabled, {required bool password}) async {
+    final gen = _authGen;
+    final settings = _settings;
+    if (settings == null || !_authCurrent(gen)) {
+      throw StateError('Login changed');
+    }
+    if (!enabled) {
+      if (password) {
+        _savedCreds = null;
+      } else {
+        _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+    }
+    await _enqueueAuth(() async {
+      if (!_authCurrent(gen)) throw StateError('Login changed');
+      var ok = true;
       try {
-        await op();
+        if (password) {
+          await settings.setRememberPassword(enabled);
+        } else {
+          await settings.setRememberDevice(enabled);
+        }
       } catch (_) {
-        // 单步失败不许毒死整条链
+        ok = false;
+      }
+      if (!enabled || !ok) {
+        final clean = password ? await _credStore.clearCredentials() : await _credStore.clearSession();
+        ok = ok && clean;
+      }
+      if (!ok) {
+        unawaited(_sessionLog.log('auth-preference-incomplete'));
+        throw StateError('Login preference not confirmed');
       }
     });
-    _authChain = run;
-    return run;
+    if (!_authCurrent(gen)) return;
+    if (!enabled) {
+      if (password) {
+        _savedCreds = null;
+      } else {
+        _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+    } else if (!password && _chromeVisible) {
+      await _maybeSnapshotSession();
+    }
   }
 
   final _deviceKeyVault = DeviceKeyVault();
@@ -695,12 +776,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _episodeRunning = false;
   bool _episodeFinished = false;
   String _prevProbeState = 'unknown';
+  bool _spaLogin = false;
   bool _recoveryCover = false;
   DateTime? _stepWaitUntil;
   bool _injectedThisLoad = false;
   bool _filledThisLoad = false;
   bool _failureSnackShown = false;
   DateTime? _lastSnapshotAt;
+  int? _samplingSession;
   _PendingSubmit? _pendingSubmit;
   DateTime? _pendingSubmitAt;
   bool _pendingSubmitAuto = false;
@@ -720,34 +803,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 常驻构建，其许可区与积分会在未登录时也急切拉取、成对空打 401。
   /// 未检出登录（chrome 未出现）前一律不发请求、按无数据处理；登录检出
   /// 后 MePage 随 chrome 翻转重建（build 里 key 绑定），届时再真拉。
-  /// B7 返修：用带 authDead 标记的 fetchMeResult——401/403 时记
+  /// B7 返修：用带 authDead 标记的 fetchMeResult——401 时记
   /// _meAuthDead（「我的」页据此显示「登录已过期，请重新登录」），
   /// 网络不通时不置标记（仍按旧口径显示「—」）。
   Future<PointsInfo?> _fetchPointsWhenLoggedIn() async {
     if (!_chromeVisible) return null;
+    final owner = _authGen;
     final r = await _extService.fetchMeResult();
-    // 只有本次取不到数据时才按 401/403 置过期标记；取到了就清标记。
-    final dead =
-        r.info == null &&
-        (r.authDead || _isRecentAuthFailure(_extService.lastAuthFailureAt));
+    if (!_authCurrent(owner) || !_chromeVisible) return null;
+    // 只有本次取不到数据时才按 401 置过期标记；取到了就清标记。
+    final dead = r.info == null && r.authDead;
     if (mounted && dead != _meAuthDead) {
       setState(() => _meAuthDead = dead);
     }
     return r.info;
   }
 
-  /// 最近 5 分钟内有过 401/403 记录（lastAuthFailureAt 的调用方读取，
-  /// B7：新标记之外的第二路判定，供未走 Result 的旧调用方兜底）。
-  bool _isRecentAuthFailure(DateTime? at) =>
-      at != null && DateTime.now().difference(at) < const Duration(minutes: 5);
-
   /// 登录已过期后的重新登录入口（B7）：只清会话快照（不碰已存凭据），
   /// 重开恢复轮走凭据静默登录；恢复链试完仍不行就露登录页（桥会回填
   /// 已存账号，用户点登录即可）。不走手动退出（那会清掉已存凭据）。
   Future<void> _reloginAfterAuthDead() async {
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     try {
       await _enqueueAuth(() => _credStore.clearSession());
     } catch (_) {}
+    if (!_authCurrent(owner)) return;
     _savedSession = null;
     _meAuthDead = false;
     _licenseAuthDead = false;
@@ -761,9 +842,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _web?.reload();
   }
 
-  Future<List<MyLicenseKey>?> _fetchMyKeysWhenLoggedIn() => _chromeVisible
-      ? _licenseService.fetchMyKeys()
-      : Future<List<MyLicenseKey>?>.value();
+  Future<List<MyLicenseKey>?> _fetchMyKeysWhenLoggedIn() async {
+    final owner = _authGen;
+    if (!_authCurrent(owner) || !_chromeVisible) return null;
+    final keys = await _licenseService.fetchMyKeys();
+    return _authCurrent(owner) && _chromeVisible ? keys : null;
+  }
 
   String get _currentVersion => _pkg?.version ?? kAppVersion;
   QfPalette get _palette => QfPalette(_themeMode, catalogId: _appearance.themeId);
@@ -774,9 +858,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // A-01：后台分级控制器只认接口，生产用真实调度器（JobScheduler）；
-    // 登录信号用 _savedCreds（_boot 里加载，闭包调用时才读，不抢跑）。
+    // 登录以当前已确认的控制台为准，和是否记住密码独立。
     _bgTier = BackgroundTierController(
-      isLoggedIn: () => _savedCreds != null,
+      isLoggedIn: () => _chromeVisible && !_logout.busy,
       onPullRequested: () async {
         _runProbe();
       },
@@ -825,6 +909,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _sessionLayer.noteResumed();
     } else if (!resumed && wasForeground) {
       _sessionTools.currentState?.dismiss();
+      _stageProbe.reset();
       _perfTracker.reset();
       // B8：切后台暂停看护与登录探针（后台 evaluateJavascript 空转耗电
       // 且排队），退出会话常亮；回前台时重建。
@@ -874,6 +959,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _servicesHolder.removeListener(_onServicesChanged);
+    _servicesHolder.dispose();
     _deviceBindingClosing = true;
     _appearance.dispose();
     _invalidateDeviceAccount();
@@ -928,10 +1014,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 第 2 轮 #2：401 单飞登出回调接上（DeviceList 消费 apiClient，
       // 401 即登录过期，走登出流程回登录页）。
       build: () => Services.build(
-        apiClient: QfApiClient(
-          baseUrl: SvcUrls.instance.extOrigin,
-          onUnauthorized: _handleApiUnauthorized,
-        ),
+        baseUrl: SvcUrls.instance.extOrigin,
+        onUnauthorized: _handleApiUnauthorized,
+        authGeneration: () => _authGen,
       ),
       onError: (e) => debugPrint('QFSERVICES build failed: $e'),
     );
@@ -965,38 +1050,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     // 2.3.0：先把已存凭据/会话快照/拦截标记读进内存；有恢复的可能时，
     // 启动画面先盖住，等恢复链裁决完再露页面（不闪登录页）。
-    try {
-      _savedCreds = await _credStore.loadCredentials().timeout(
-        const Duration(seconds: 10),
-      );
-      _savedSession = await _credStore.loadSession().timeout(
-        const Duration(seconds: 10),
-      );
-    } catch (_) {
-      _savedCreds = null;
-      _savedSession = null;
-    }
     _autoLogin.credentialBlocked = settings.credentialBlocked;
-    if (settings.credentialBlocked &&
-        (_savedCreds != null || _savedSession != null)) {
-      // 凭据自愈（SUP-P0-06）：拦截标记在册＝本机存档凭据已被服务端明确
-      // 拒过（旧版本只置闸、没清存档）；开机先清掉，免得带着旧名旧密码
-      // 再进恢复链。本版本起置闸时已同步清存档，此处只兜旧版存量。
+    final restore = _credStore.restore(
+      rememberDevice: settings.rememberDevice,
+      rememberPassword: settings.rememberPassword,
+      blocked: settings.credentialBlocked,
+      account: settings.lastUsername,
+    );
+    if (settings.credentialBlocked || (!settings.rememberDevice && !settings.rememberPassword)) {
+      // No restoration permitted. Cleanup is ordered before future saves by
+      // CredentialStore, but the first paint does not wait for the keystore.
+      unawaited(restore.then<void>((r) {
+        if (!r.clean) _storageWarning();
+      }, onError: (Object _) => _storageWarning()));
+    } else {
       try {
-        await _credStore.clearAll();
-      } catch (_) {}
-      _savedCreds = null;
-      _savedSession = null;
+        final data = await restore.timeout(const Duration(seconds: 2));
+        _savedCreds = data.credentials;
+        _savedSession = data.session;
+        if (!data.clean) _storageWarning();
+      } catch (_) {
+        _storageWarning();
+      }
     }
-    final canRecover =
-        (_savedCreds != null ||
-            (_savedSession?.isFresh(
-                  DateTime.now(),
-                  serverNow: _serverNow(),
-                  expectedAccount: _snapshotExpectedAccount(),
-                ) ??
-                false)) &&
-        (settings.rememberDevice || settings.rememberPassword);
+    final canRecover = _savedCreds != null ||
+        (_savedSession?.isFresh(DateTime.now(), serverNow: _serverNow(),
+            expectedAccount: settings.lastUsername ?? _savedCreds?.username) ?? false);
     if (canRecover) {
       // 只先盖住；episode 由登录探针在确认掉登录后正式开启
       _recoveryCover = true;
@@ -1018,10 +1097,12 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // A-05：等 Services 构建落定（通常已随设置加载并行完成；库打不开时
     // 10 秒超时后降级，holder 为 null，不挡启动）。
     await servicesFuture;
+    if (!mounted) return;
     // B1：启动画面 30 秒总上限——超时仍未进控制台/登录页，自动退场并
     // 弹「加载超时」+ 重试（见 _startSplashDeadline）。
     _startSplashDeadline();
     await _launchGate(settings);
+    if (!mounted) return;
     _startProbeLoop();
     unawaited(SvcUrls.instance.ensureResolved());
     // A-06：解析完成后同步一次网络层——解析出的 ext origin 若与构建时
@@ -1115,18 +1196,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// unawaited，抛错会变未处理异步错误）；已在登出流程中时
   /// _clearAuthState 幂等，多次调用无害。
   Future<void> _handleApiUnauthorized() async {
-    try {
-      if (!mounted) return;
-      await _clearAuthState();
-      if (!mounted) return;
-      setState(() {
-        _slot = AppSlot.devices;
-      });
-      await _web?.loadUrl(
-        urlRequest: URLRequest(url: WebUri('$kServerOrigin/logout')),
-      );
-      if (mounted) _snack('登录已过期，请重新登录。');
-    } catch (_) {}
+    if (!mounted || !_chromeVisible || _logout.started || _pendingSubmit != null) return;
+    await _logoutAndNavigate('登录已过期，请重新登录。');
   }
 
   /// 启动画面总上限 30 秒（B1）：到时仍盖着启动画面，强制退场并弹
@@ -1172,12 +1243,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 2.3.1：心跳响应带 forceLogout 信号（契约 §7.5.7，转赠领取后原主人
   /// 即时下线）时立即执行登出＋落 G1 拦截，不许延迟到下次冷启动。
   Future<void> _heartbeatTick() async {
-    if (!mounted || !_foreground) return;
+    final owner = _authGen;
+    bool current() => _authCurrent(owner) && _foreground && _chromeVisible && _pendingSubmit == null;
+    if (!current()) return;
     final cookie = await _consoleCookieHeader();
-    if (cookie == null) return;
+    if (!current() || cookie == null) return;
     _heartbeatTicks++;
     final signal = await _extService.heartbeatSignal();
-    // B7：连续 2 次 authDead（401/403）＝登录已死，立即触发探针复核
+    if (!current()) return;
+    // B7：连续 2 次 authDead（401）＝登录已死，立即触发探针复核
     // （不等 60 秒定时器），并清掉本地会话快照（防过期快照下一轮又被
     // 拿去撞，见 A7）；网络不通（null）只安静跳过，绝不误清快照。
     if (signal != null && signal.status == AuthStatus.authDead) {
@@ -1188,9 +1262,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         try {
           await _enqueueAuth(() => _credStore.clearSession());
         } catch (_) {}
+        if (!current()) return;
         _savedSession = null;
         final probe = await _probeLogin();
-        if (probe != null && probe.isLogin && mounted) {
+        if (probe != null && probe.isLogin && current()) {
           await _onLoginPageDetected(fromConsole: true);
         }
       }
@@ -1201,14 +1276,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await _handleForceLogoutSignal(signal.gateCode ?? 'G1');
       return;
     }
-    // A7-3：心跳成功顺带刷新快照摘取时间（只更新 savedAt，不改 cookie
-    // 值），避免「快照摘取时间陈旧 → 服务端轮换后快照整体作废」。
-    if (signal != null && _savedSession != null) {
-      unawaited(_touchSnapshot());
+    // 心跳只触发重新采样。由浏览器实际轮换的会话决定是否写入。
+    if (signal?.status == AuthStatus.ok && _allowSession) {
+      unawaited(_maybeSnapshotSession(heartbeat: true));
     }
     if (_heartbeatTicks % 5 == 1) {
       final admin = await _extService.checkIsAdmin();
-      if (mounted && admin != _isAdmin) setState(() => _isAdmin = admin);
+      if (current() && admin != _isAdmin) setState(() => _isAdmin = admin);
     }
   }
 
@@ -1223,24 +1297,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return (last != null && last.isNotEmpty) ? last : null;
   }
 
-  /// 快照摘取时间刷新：同组 cookie、savedAt 记为现在（服务端时间优先）。
-  Future<void> _touchSnapshot() async {
-    final snap = _savedSession;
-    if (snap == null) return;
-    final now = _serverNow();
-    final fresh = SessionSnapshot(
-      cookies: snap.cookies,
-      savedAt: now,
-      accountId: snap.accountId,
-    );
-    try {
-      await _enqueueAuth(() => _credStore.saveSession(fresh));
-      _savedSession = fresh;
-      _lastSnapshotAt = now;
-    } catch (_) {}
-  }
-
-  /// 现在（服务端时间优先：预检回包 serverTime 算出的偏移；无偏移时本地钟）。
   DateTime _serverNow() {
     final off = _serverClockOffset;
     return off == null ? DateTime.now() : DateTime.now().add(off);
@@ -1252,6 +1308,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 立即清掉快照并记日志，不静默沿用本地钟的旧结论。快照仍新鲜时
   /// 什么都不做（不改 savedAt，只重算判定）。
   Future<void> _recheckSnapshotFreshness() async {
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     final snap = _savedSession;
     if (snap == null || _serverClockOffset == null) return;
     final fresh = snap.isFresh(
@@ -1269,15 +1327,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       await _enqueueAuth(() => _credStore.clearSession());
     } catch (_) {}
-    _savedSession = null;
+    if (_authCurrent(owner) && snap == _savedSession) _savedSession = null;
   }
 
   /// 打开站长管理页：先用控制台会话换一次性令牌，再以壳内页打开管理页
   /// （收编 P1：不再劫持设备槽 WebView，令牌 URL 口径不变）；
   /// 换不到令牌时直接打开管理页（服务端会自行走登录）。
   Future<void> _openAdmin() async {
+    final owner = _authGen;
+    if (!_isAdmin || !_authCurrent(owner)) return;
     final token = await _extService.fetchSsoToken();
-    if (!mounted) return;
+    if (!_authCurrent(owner) || !_isAdmin) return;
     final url = token != null
         ? SvcUrls.instance.adminLoginUrl(token)
         : SvcUrls.instance.adminUrl;
@@ -1294,8 +1354,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _appearance.receive(
         ticket,
         result.me,
-        authDead: result.authDead ||
-            _isRecentAuthFailure(_licenseService.lastAuthFailureAt),
+        authDead: result.authDead,
       );
     }
     return result;
@@ -1307,14 +1366,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 动作）：上报设备码 → 读许可判定 → 按裁决落原生拦截面。
   /// 每会话只跑一次；接口失败不拦人，只给一次诚实提示（不许拿假状态冒充）。
   Future<void> _runLicenseGateCheck() async {
-    if (_licenseCheckedThisSession || _licenseCheckBusy) return;
+    final owner = _authGen;
+    bool current() => _authCurrent(owner) && _chromeVisible && _pendingSubmit == null;
+    if (!current() || _licenseCheckedThisSession || _licenseCheckBusy) return;
     _licenseCheckedThisSession = true;
     _licenseCheckBusy = true;
     final deviceGen = _deviceAccount.epoch;
     try {
       _deviceCode ??= await _deviceCodeStore.getOrCreate();
+      if (!current()) return;
       final report = await _licenseService.deviceReport(_deviceCode!);
-      if (!mounted || deviceGen != _deviceAccount.epoch) return;
+      if (!current() || deviceGen != _deviceAccount.epoch) return;
       if (report != null) {
         final action = resolveGateAction(
           decision:
@@ -1331,15 +1393,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
       }
-      // B7 返修：用带 authDead 标记的 fetchLicenseMeResult——401/403
+      // B7 返修：用带 authDead 标记的 fetchLicenseMeResult——401
       // 时记 _licenseAuthDead（许可区据此显示「登录已过期，请重新登录」
       // ＋重新登录入口），不再只回 null 让调用方显示空白占位。
-      if (!mounted || deviceGen != _deviceAccount.epoch) return;
+      if (!current() || deviceGen != _deviceAccount.epoch) return;
+      if (!current()) return;
       final meResult = await _fetchAppearanceLicense();
       final me = meResult.me;
-      if (!mounted || deviceGen != _deviceAccount.epoch) return;
-      if (meResult.authDead ||
-          _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+      if (!current() || deviceGen != _deviceAccount.epoch) return;
+      if (meResult.authDead) {
         _invalidateDeviceAccount();
         _licenseAuthDead = true;
         if (!_licenseErrorSnacked) {
@@ -1355,7 +1417,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _gateUsername = me.username!;
           // QF-02：许可门认到用户名时同步上次登录名（快照恢复后才跑
           // 许可门的路径也以此保持同步）。
-          unawaited(_settings?.setLastUsername(me.username!));
+          unawaited(_enqueueAuth(() async {
+            if (current()) await _settings?.setLastUsername(me.username!);
+          }).catchError((Object _) { if (current()) _storageWarning(); }));
         }
         final action = resolveGateAction(
           decision: me.decision,
@@ -1365,13 +1429,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (await _applyGateAction(action)) {
           return;
         }
-        if (mounted && deviceGen == _deviceAccount.epoch &&
+        if (current() && deviceGen == _deviceAccount.epoch &&
             !meResult.authDead && !_licenseAuthDead &&
             me.username != null && me.username!.trim().isNotEmpty) {
           await _deviceAccount.bind(me.username!);
         }
       }
-      if (report == null && me == null && !_licenseErrorSnacked) {
+      if (current() && report == null && me == null && !_licenseErrorSnacked) {
         _licenseErrorSnacked = true;
         _snack('许可信息读取失败，请检查网络后重试。');
         // B21：许可门失败不再只提示一次就放行——进控制台后每 5 分钟
@@ -1380,14 +1444,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
     } catch (_) {
       // 许可检查本身失败不锁死使用：口径同上，只提示不拦截
-      if (mounted && !_licenseErrorSnacked) {
+      if (current() && !_licenseErrorSnacked) {
         _licenseErrorSnacked = true;
         _snack('许可信息读取失败，请检查网络后重试。');
         _scheduleLicenseRetry();
       }
     } finally {
-      _licenseCheckBusy = false;
-      if (mounted && _chromeVisible && !_licenseCheckedThisSession &&
+      if (owner == _authGen) _licenseCheckBusy = false;
+      if (current() && !_licenseCheckedThisSession &&
           deviceGen != _deviceAccount.epoch && _pendingSubmit == null) {
         unawaited(_runLicenseGateCheck());
       }
@@ -1400,8 +1464,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (_licenseRetryCount >= 3) return;
     _licenseRetryCount++;
     _licenseRetryTimer?.cancel();
+    final owner = _authGen;
     _licenseRetryTimer = Timer(const Duration(minutes: 5), () {
-      if (!mounted || !_chromeVisible) return;
+      if (!_authCurrent(owner) || !_chromeVisible) return;
       _licenseCheckedThisSession = false;
       _licenseErrorSnacked = false;
       unawaited(_runLicenseGateCheck());
@@ -1420,7 +1485,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         // §7.6：待审期间强制登出该设备会话＋落「设备异常登录」面。
         // 复用手动退出的清会话收口（停自动恢复），但这不是用户手动退出。
         final keepCreds = _gateCreds;
-        _noteManualLogout();
+        unawaited(_noteManualLogout());
         _gateCreds = keepCreds;
         if (mounted) {
           setState(
@@ -1453,7 +1518,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         (_savedCreds != null
             ? (username: _savedCreds!.username, password: _savedCreds!.password)
             : null);
-    _noteManualLogout();
+    unawaited(_noteManualLogout());
     _gateCreds = keepCreds;
     if (mounted) {
       setState(() {
@@ -1471,12 +1536,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 拦截面「重新检查」/购买返回后复查：判定放行（或影子只记录）即消解
   /// 拦截；仍是 enforce 的未允许判定则换上最新拦截面。
   Future<void> _recheckLicense() async {
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     final result = await _fetchAppearanceLicense();
     final me = result.me;
-    if (!mounted) return;
-    // B7 返修：401/403 时明确报「登录已过期」，不再与网络失败混为一谈。
-    if (result.authDead ||
-        _isRecentAuthFailure(_licenseService.lastAuthFailureAt)) {
+    if (!_authCurrent(owner)) return;
+    // B7 返修：401 时明确报「登录已过期」，不再与网络失败混为一谈。
+    if (result.authDead) {
       setState(() => _licenseAuthDead = true);
       _snack('登录已过期，请重新登录。');
       return;
@@ -1527,13 +1593,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 在壳内打开自有网页（购买/查询/申诉/客服）：先移植会话，再推壳内页。
   Future<void> _openShellWeb(String title, String url) async {
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     // 打开前顺手刷新服务地址解析：此前解析失败过的，本次重试（H-6 的
     // 失败不缓存与此配合）；当次 url 由调用方以 getter 取值，getter 的
     // 退役源过滤＋正式兜底保证不落死链（H-1）。
     await SvcUrls.instance.ensureResolved();
+    if (!_authCurrent(owner)) return;
     // A-06：重解析后同步一次网络层（域名变了才重建，否则为空操作）。
     unawaited(_rebuildServicesNetwork());
-    await _transplantSessionToExt();
+
     if (!mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -1652,48 +1721,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// 把控制台会话 cookie 移植到扩展服务源：安卓登录发生在直连控制台，
-  /// cookie 只在直连源上；扩展服务（新首页/购买/许可页）与积分同口径认
-  /// xid——先把同一组 cookie 种到扩展源，WebView 打开这些页时即同源带上，
-  /// 不再被要求二次登录（与论坛免登桥同一种移植手法）。
-  /// F-06：只允许精确的生产 ext origin（[kServerOrigin]）——extOrigin
-  /// 既经精确白名单校验，此处再要求与写死生产源逐字相等；解析值、
-  /// 子域、非默认端口一律不移植（页面打开后由服务端自行走登录）。
-  Future<void> _transplantSessionToExt() async {
-    try {
-      final cookies = await CookieManager.instance().getCookies(
-        url: WebUri(kServerOrigin),
-      );
-      final origin = SvcUrls.instance.extOrigin;
-      if (!SvcUrls.isTrustedSvcOrigin(origin) || origin != kServerOrigin) {
-        return;
-      }
-      for (final c in cookies) {
-        final v = c.value.toString();
-        if ((c.name == 'xid' || c.name == 'xid.sig' || c.name == 'qfrem') &&
-            v.isNotEmpty) {
-          await CookieManager.instance().setCookie(
-            url: WebUri(origin),
-            name: c.name,
-            value: v,
-            path: '/',
-          );
-        }
-      }
-    } catch (_) {
-      // 移植失败不挡路：页面打开后由服务端自行走登录/核验
-    }
-  }
-
-  /// 首页槽首次加载：先等服务地址解析＋移植会话，再打开网页新首页正本
-  /// （壳内同框呈现，不整页外跳）。
+  // 同源 WebView 共享 CookieManager。重复覆写会丢失原 Cookie
+  // 属性，也可能把已轮换的会话写回去。跨源页面由服务自行登录。
   Future<void> _ensureHomeLoaded() async {
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     if (_homeWeb == null) return;
     await SvcUrls.instance.ensureResolved();
+    if (!_authCurrent(owner)) return;
     // A-06：重解析后同步一次网络层（域名变了才重建，否则为空操作）。
     unawaited(_rebuildServicesNetwork());
-    await _transplantSessionToExt();
-    if (!mounted) return;
+
     _homeWeb?.loadUrl(
       urlRequest: URLRequest(url: WebUri(SvcUrls.instance.homeUrl)),
     );
@@ -1834,7 +1872,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (url == null) return NavigationActionPolicy.CANCEL;
     // /logout 只认自有服务源：外站同名路径不许误触发手动退出清凭据
     if (url.path == '/logout' && SvcUrls.instance.isOwnOrigin(url.toString())) {
-      _noteManualLogout();
+      unawaited(_noteManualLogout());
     }
     if (url.scheme == 'http' || url.scheme == 'https') {
       if (!SvcUrls.instance.isAllowedWebViewNavigation(url.toString())) {
@@ -2001,54 +2039,60 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  /// 打开论坛槽：先走免登桥（无会话且有已存凭据时换回 qfr_frm），
-  /// 再把论坛页加载进论坛槽（保活，后续点开不再重载）。
+  Object? _openingForum;
   Future<void> _ensureForumLoaded() async {
-    if (_forumWeb == null || !_slotLoads.needsLoad(AppSlot.forum)) return;
-    _slotLoads.markLoaded(AppSlot.forum);
-    final forumUrl = SvcUrls.instance.forumUrl;
-    var loadUrl = forumUrl;
-    try {
-      final pageUri = Uri.parse(forumUrl);
-      final origin = Uri(
-        scheme: pageUri.scheme,
-        host: pageUri.host,
-        port: pageUri.hasPort ? pageUri.port : null,
-      );
-      final cookieHeader = await _consoleCookieHeader() ?? '';
-      final user = await _forumSso.me(origin, cookieHeader);
-      if (user == null &&
-          !(_settings?.credentialBlocked ?? false) &&
-          !(_autoLogin.suppressedByManualLogout)) {
-        // 先走服务端令牌交接（只认控制台会话，不依赖本机存密码）；
-        // 拿到令牌就改加载交接地址，服务端种 qfr_frm 后自回 /forum。
-        final token = await _forumSso.ssoToken(origin, cookieHeader);
-        if (token != null) {
-          loadUrl = _forumSso.ssoLoginUrl(origin, token);
-        } else {
-          final creds = _savedCreds ?? await _credStore.loadCredentials();
-          if (creds != null) {
-            final frm = await _forumSso.login(
-              origin,
-              creds.username,
-              creds.password,
-            );
-            if (frm != null) {
-              await CookieManager.instance().setCookie(
-                url: WebUri(origin.toString()),
-                name: 'qfr_frm',
-                value: frm,
-                path: '/',
-              );
-            }
-          }
-        }
-      }
-    } catch (_) {
-      // 免登桥失败不挡路：照常加载论坛页
+    final owner = _authGen;
+    final web = _forumWeb;
+    if (web == null || !_authCurrent(owner) || !_chromeVisible ||
+        _openingForum != null || !_slotLoads.needsLoad(AppSlot.forum)) {
+      return;
     }
-    if (!mounted) return;
-    _forumWeb?.loadUrl(urlRequest: URLRequest(url: WebUri(loadUrl)));
+    final attempt = Object();
+    _openingForum = attempt;
+    bool current() => _openingForum == attempt && _authCurrent(owner) &&
+        _chromeVisible && identical(web, _forumWeb);
+    try {
+      final page = Uri.parse(SvcUrls.instance.forumUrl);
+      if (!SvcUrls.instance.isOwnOrigin(page.toString())) return;
+      final result = await _forumSso.open(page,
+        rememberDevice: _settings?.rememberDevice ?? false,
+        current: current,
+        cookies: () async {
+          final manager = CookieManager.instance();
+          final own = await manager.getCookies(url: WebUri(kServerOrigin));
+          if (!current()) return {};
+          final local = page.origin == kServerOrigin
+              ? own
+              : await manager.getCookies(url: WebUri(page.origin));
+          return <String,String>{
+            for (final c in own)
+              if (c.name == 'xid' || c.name == 'xid.sig') c.name: c.value?.toString() ?? '',
+            for (final c in local)
+              if (c.name == 'qfr_frm' || c.name == 'qfr_frm_out') c.name: c.value?.toString() ?? '',
+          };
+        },
+      );
+      if (!current() || result.status == ForumAccess.cancelled) return;
+      if (result.status == ForumAccess.unavailable) {
+        if (_slot == AppSlot.forum) _snack('论坛登录服务暂时不可用，可重新打开论坛重试。');
+      } else {
+        _slotLoads.markLoaded(AppSlot.forum);
+      }
+      await web.loadUrl(urlRequest: URLRequest(url: WebUri(result.url.toString())))
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      if (current()) {
+        _slotLoads.invalidate(AppSlot.forum);
+        if (_slot == AppSlot.forum) _snack('论坛页面加载失败，请重新打开论坛重试。');
+      }
+    } finally {
+      if (_openingForum == attempt) _openingForum = null;
+    }
+  }
+
+  void _forumLoadFailed(InAppWebViewController controller, bool? mainFrame) {
+    if (mainFrame != true || !identical(controller, _forumWeb)) return;
+    _slotLoads.invalidate(AppSlot.forum);
   }
 
   /// 启动门（更新政策）：落盘有待更新时先取清单裁决——
@@ -2140,8 +2184,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // B13 返修：看护与登录探针相位错峰——看护首拍在启动后 800ms
     // （WatchdogCore.start），登录首拍错开到 1800ms，之后登录 2 秒一拍、
     // 看护 4 秒一拍，两拍起始错开 1 秒，避免同拍并发求值堆积。
-    _loginLoopStarter = Timer(const Duration(milliseconds: 1800), () {
+    _loginLoopStarter = Timer(const Duration(milliseconds: 350), () {
       if (!mounted) return;
+      unawaited(_loginTick());
       _loginTimer = Timer.periodic(
         const Duration(seconds: 2),
         (_) => _loginTick(),
@@ -2169,6 +2214,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     controller.addJavaScriptHandler(
       handlerName: kHandlerLoginSubmit,
       callback: (args) {
+        if (_logout.busy || !identical(controller, _web) || !_isConsolePage) return;
         // F-07：登录密码 handler 只允许登录页主 frame；会话页／外站
         // frame 冒名提交一律丢弃。
         if (!_jsbridgeAllowed(kHandlerLoginSubmit, isLoginSubmitAllowed)) {
@@ -2179,6 +2225,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         final u = m['username']?.toString() ?? '';
         final p = m['password']?.toString() ?? '';
         if (u.isEmpty || p.isEmpty) return;
+        _awaitingLoginPage = false;
         _invalidateDeviceAccount();
         _licenseCheckedThisSession = false;
         _pendingSubmit = _PendingSubmit(
@@ -2195,12 +2242,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     controller.addJavaScriptHandler(
       handlerName: kHandlerManualLogout,
       callback: (args) {
+        if (!identical(controller, _web)) return;
         // F-07：手动退出只允许控制台根 SPA 主 frame；外站 frame 冒名
         // 调「退出」清凭据一律丢弃（原生菜单／/logout 导航另走它路）。
         if (!_jsbridgeAllowed(kHandlerManualLogout, isManualLogoutAllowed)) {
           return;
         }
-        _noteManualLogout();
+        unawaited(_noteManualLogout());
       },
     );
     // 2.3.1 登录页版式（16:37 定版）：桥注入的「购买密钥/查询密钥」两行
@@ -2267,7 +2315,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   Future<LoginProbe?> _probeLogin() async {
     final web = _web;
-    if (web == null) return null;
+    if (_logout.busy || web == null || !_isConsolePage) return null;
+    final gen = _authGen;
+    final owner = _autoLogin.generation;
     try {
       // B13：探针求值 5 秒超时，挂起不拖下一拍。
       final r = await web
@@ -2282,7 +2332,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return null;
         }
       }
-      return LoginProbe.parse(s);
+      if (!mounted || !identical(web,_web) || gen != _authGen ||
+          owner != _autoLogin.generation || !_isConsolePage) {
+        return null;
+      }
+      final probe = LoginProbe.parse(s);
+      if (probe == null) return null;
+      _spaLogin = probe.spa;
+      if (probe.manualLogout && !_autoLogin.suppressedByManualLogout) {
+        unawaited(_noteManualLogout());
+        if (probe.isLogin) _awaitingLoginPage = false;
+        return null;
+      }
+      if (probe.passive) {
+        _unknownProbeStreak = 0;
+        _prevProbeState = probe.state;
+        if (_episodeRunning || _recoveryCover || _splashVisible) _cancelRecovery();
+        if (_chromeVisible) setState(() => _chromeVisible = false);
+        return null;
+      }
+      return probe;
     } catch (_) {
       return null;
     }
@@ -2303,15 +2372,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 往登录页注入登录桥（勾选框＋钩子＋可选回填），重复注入安全。
-  Future<void> _injectBridge({required bool fillSaved}) async {
+  Future<bool> _injectBridge({required bool fillSaved}) async {
     final web = _web;
-    if (web == null) return;
+    if (_logout.busy || web == null || !_isConsolePage || _spaLogin) return false;
+    final gen = _authGen;
+    final owner = _autoLogin.generation;
+    final canFill = fillSaved && !_autoLogin.cancelled &&
+        (_settings?.rememberPassword ?? false) &&
+        !_autoLogin.suppressedByManualLogout && !_autoLogin.credentialBlocked;
     final js = buildLoginBridgeJs(
-      savedUsername: _savedCreds?.username,
-      savedPassword: _savedCreds?.password,
+      savedUsername: canFill ? _savedCreds?.username : null,
+      savedPassword: canFill ? _savedCreds?.password : null,
       rememberPasswordChecked: _settings?.rememberPassword ?? false,
       rememberDeviceChecked: _settings?.rememberDevice ?? false,
-      fillSaved: fillSaved,
+      fillSaved: canFill,
       // A4：注入按钮底色跟随当前偏好主题。
       isDark: _themeMode == QfThemeMode.dark,
     );
@@ -2322,14 +2396,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .evaluateJavascript(source: js)
           .timeout(const Duration(seconds: 5));
       debugPrint('QFLOGIN bridge -> $r');
-      if (fillSaved && r?.toString().contains('filled') == true) {
+      if (!mounted || !identical(web,_web) || gen != _authGen ||
+          owner != _autoLogin.generation || !_isConsolePage) {
+        return false;
+      }
+      if (canFill && r?.toString().contains('filled') == true) {
         _filledThisLoad = true;
+        return true;
       }
     } on TimeoutException {
       debugPrint('QFLOGIN bridge inject timeout, skipped this tick');
     } catch (_) {
       // 页面正在跳转：这一拍算了，下一拍再来
     }
+    return false;
   }
 
   /// 聊天页判定：好友槽当前页为 /chat（聊天随好友槽保活，追加五）。
@@ -2347,7 +2427,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 登录兜底桥（那是聊天令牌失效＝未登录，与解锁无关）。
   Future<void> _chatTick() async {
     final web = _friendsWeb;
-    if (web == null) return;
+    final owner = _authGen;
+    bool current() => _authCurrent(owner) && identical(_friendsWeb, web) &&
+        _chromeVisible && _isChatPage && !_autoLogin.suppressedByManualLogout;
+    if (web == null || !current()) return;
     // S-027/R-07：好友槽渲染进程已死（重建中）时跳过本拍。
     if (!_rendererRecovery.isAlive(AppSlot.friends)) return;
     final friendsGen = _rendererRecovery.generation(AppSlot.friends);
@@ -2356,7 +2439,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if ((_settings?.rememberPassword ?? false) &&
         !(_settings?.credentialBlocked ?? false) &&
         !_autoLogin.suppressedByManualLogout) {
-      final creds = _savedCreds ?? await _credStore.loadCredentials();
+      final creds = _allowPassword ? _savedCreds : null;
       if (creds != null) {
         user = creds.username;
         pass = creds.password;
@@ -2375,6 +2458,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // S-027/R-07：重建期间旧拍回来即丢弃，不许旧响应写入新实例。
       if (friendsGen != _rendererRecovery.generation(AppSlot.friends)) return;
       final st = combined?.state;
+      if (!current() || (pass != null && !_allowPassword)) return;
       if (st != null) {
         final caps = combined!.caps;
         final step = planChatUnlock(
@@ -2393,6 +2477,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           case ChatUnlockStep.deviceUnlock:
           case ChatUnlockStep.deviceEnroll:
             final key = await _deviceKeyVault.getOrCreate();
+            if (!current()) return;
             final script = step == ChatUnlockStep.deviceUnlock
                 ? buildChatDeviceUnlockScript(key)
                 : buildChatDeviceEnrollScript(key);
@@ -2402,6 +2487,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             debugPrint('QFCHAT $step -> $r');
             orchestrated = true;
           case ChatUnlockStep.credentialUnlock:
+            if (!current() || !_allowPassword) return;
             final r = await web
                 .evaluateJavascript(
                   source: buildChatCredentialUnlockScript(pass!),
@@ -2422,6 +2508,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     } catch (_) {
       // 页面未就绪（钩子还没挂）：落到登录兜底桥，本拍继续
     }
+    if (!current() || (pass != null && !_allowPassword)) return;
     if (orchestrated) return; // 已走解锁步的拍不再叠加注入
     try {
       final r = await web
@@ -2442,16 +2529,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   Future<void> _loginTick() async {
-    if (_loginTickBusy || !mounted || _web == null) return;
+    if (_logout.busy || _loginTickBusy || !mounted || _web == null) return;
     // S-027/R-07：渲染进程已死（重建中）时跳过本拍，不对着死控制器求值、
     // 不攒异常、不记错误；代次在 await 后复核，旧拍回来即丢弃。
     if (!_rendererRecovery.isAlive(AppSlot.devices)) return;
     final rendererGen = _rendererRecovery.generation(AppSlot.devices);
     if (!_gateDone || _forceEntry != null || _offline) return;
     if (_slot == AppSlot.friends && _isChatPage && _friendsWeb != null) {
+      final owner = _authGen;
       _loginTickBusy = true;
       try {
         await _chatTick();
+        if (!_authCurrent(owner)) return;
         // B25：聊天页每 5 拍（10 秒）顺带跑一次控制台登录探针（不阻塞
         // _chatTick）；探针确认掉登录时先提示，切回设备槽立即走恢复链。
         _chatTickCount++;
@@ -2487,7 +2576,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (probe.isConsole) {
         _unknownProbeStreak = 0;
         _prevProbeState = 'console';
-        await _onConsoleDetected();
+        await _onConsoleDetected(probe);
       } else if (probe.isLogin) {
         _unknownProbeStreak = 0;
         final fromConsole = _prevProbeState == 'console';
@@ -2525,20 +2614,82 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 身份代数变化后的状态重读（A6）：重读 cookie + 重探针一次，
   /// 让新登录态尽快落定，而不是等下一拍 2 秒定时器。
   Future<void> _refreshAuthState() async {
-    if (!mounted) return;
+    final owner = _authGen;
+    if (!_authCurrent(owner)) return;
     final probe = await _probeLogin();
-    if (probe == null || !mounted) return;
+    if (probe == null || !_authCurrent(owner)) return;
     if (probe.isConsole) {
-      await _onConsoleDetected();
+      await _onConsoleDetected(probe);
     } else if (probe.isLogin) {
       await _onLoginPageDetected(fromConsole: _prevProbeState == 'console');
     }
   }
 
   /// 探针确认已在控制台：落盘挂起的登录提交、刷新会话快照、收尾恢复盖子。
-  Future<void> _onConsoleDetected() async {
-    // A6：每个 await 之后校验身份代数，变了即 return（本轮响应已过期）。
+  Future<void> _onConsoleDetected(LoginProbe probe) async {
+    if (!mounted || _logout.busy || _awaitingLoginPage) return;
+    final account = probe.spa ? probe.username.trim() : _pendingSubmit?.username;
+    final previous = _snapshotExpectedAccount();
+    final switched = account != null && account.isNotEmpty &&
+        previous != null && previous != account;
+    final freshLogin = _episodeRunning || !_chromeVisible || switched || _pendingSubmit != null;
+    if (freshLogin) {
+      _logout.signedIn();
+      _invalidateAuthCallbacks();
+    }
     final gen = _authGen;
+    if (switched) {
+      _savedCreds = null;
+      _savedSession = null;
+      _slotLoads.invalidateAll();
+      _slotsPreloaded = false;
+      _invalidateDeviceAccount();
+      _sessionViewEpoch++;
+      _stopSessionWatcher();
+      unawaited(_stopReconnectSession());
+      _navHistory.clear();
+      if (mounted) setState(() => _slot = AppSlot.devices);
+      await _enqueueAuth(() async {
+        if (!_authCurrent(gen)) return;
+        try {
+          if (!await _credStore.clearAll()) _storageWarning();
+        } catch (_) { _storageWarning(); }
+        try {
+          await _settings?.clearAuthPrefs();
+        } catch (_) { _storageWarning(); }
+      });
+      if (!_authCurrent(gen)) return;
+    }
+    if (probe.spa) {
+      _pendingSubmit = null;
+      _pendingSubmitAt = null;
+      final name = probe.username.trim();
+      final changed = _gateUsername != name;
+      if (changed) {
+        _gateCreds = null;
+        _gateUsername = name;
+        _licenseCheckedThisSession = false;
+      }
+      // A page preference is the choice made at login. Do not overwrite
+      // subsequent native settings on every probe of the same session.
+      if (freshLogin || changed) {
+        final remember = probe.rememberDevice;
+        await _enqueueAuth(() async {
+          if (!_authCurrent(gen)) return;
+          try {
+            await _settings?.setLastUsername(name);
+            if (remember != null && remember != _settings?.rememberDevice) {
+              await _settings?.setRememberDevice(remember);
+            }
+            if (remember == false) {
+              _savedSession = null;
+              if (!await _credStore.clearSession()) _storageWarning();
+            }
+          } catch (_) { _storageWarning(); }
+        });
+        if (!_authCurrent(gen)) return;
+      }
+    }
     if (!_injectedThisLoad) {
       await _injectBridge(fillSaved: false);
       if (gen != _authGen) return;
@@ -2552,53 +2703,66 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 带上，契约 §7.5.5）；落盘口径仍走下面既有的记住密码机制，不另存。
       _gateCreds = (username: pending.username, password: pending.password);
       _gateUsername = pending.username;
-      final s = _settings;
-      if (s != null) {
-        await s.setRememberDevice(pending.rememberDevice);
-        await s.setRememberPassword(pending.rememberPassword);
-        // QF-02：登录成功即记上次登录名（冷启恢复快照的账号来源之一）。
-        await s.setLastUsername(pending.username);
-      }
-      if (pending.rememberPassword) {
-        try {
-          await _enqueueAuth(
-            () =>
-                _credStore.saveCredentials(pending.username, pending.password),
-          );
-          _savedCreds = SavedCredentials(
-            username: pending.username,
-            password: pending.password,
-          );
-        } catch (_) {}
-      } else {
-        try {
-          await _enqueueAuth(() => _credStore.clearCredentials());
-        } catch (_) {}
-        _savedCreds = null;
-      }
-      if (!pending.rememberDevice && !pending.rememberPassword) {
-        // 两个记住都没勾：会话快照也不留（关 App 掉登录是应有之义）
-        try {
-          await _enqueueAuth(() => _credStore.clearSession());
-        } catch (_) {}
+      final settings = _settings;
+      _savedCreds = null;
+      if (!pending.rememberDevice || _savedSession?.accountId != pending.username) {
         _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+      if (settings != null) {
+        await _enqueueAuth(() async {
+          if (!_authCurrent(gen)) return;
+          try {
+            await settings.setLastUsername(pending.username);
+            await settings.setRememberDevice(pending.rememberDevice);
+            if (_savedSession == null && !await _credStore.clearSession()) {
+              _storageWarning();
+            }
+          } catch (_) {
+            _storageWarning();
+          }
+          if (!_authCurrent(gen)) return;
+          try {
+            if (pending.rememberPassword) {
+              await _credStore.saveCredentials(pending.username, pending.password);
+              if (!_authCurrent(gen)) return;
+              await settings.setRememberPassword(true);
+              if (!_authCurrent(gen)) return;
+              _savedCreds = SavedCredentials(
+                username: pending.username, password: pending.password,
+              );
+            } else {
+              await settings.setRememberPassword(false);
+              if (!await _credStore.clearCredentials()) _storageWarning();
+            }
+          } catch (_) {
+            try { await settings.setRememberPassword(false); } catch (_) {}
+            try { await _credStore.clearCredentials(); } catch (_) {}
+            _storageWarning();
+          }
+        });
+        if (!_authCurrent(gen)) return;
       }
     }
     if (_settings?.credentialBlocked ?? false) {
-      await _settings?.setCredentialBlocked(false);
+      try {
+        await _enqueueAuth(() async {
+          if (_authCurrent(gen)) await _settings?.setCredentialBlocked(false);
+        });
+      } catch (_) { _storageWarning(); }
     }
     if (gen != _authGen) return;
     // A6：新鲜登录过渡（恢复轮进行中或框架刚出现）才递增身份代数；
     // 探针每 2 秒的常规命中不递增（否则代数永远在变）。
-    final freshLogin = _episodeRunning || !_chromeVisible;
     _autoLogin.onLoginSuccess();
-    if (freshLogin) _authGen++;
+    _autoSubmitInFlight = false;
+    final signedInGen = _authGen;
     _episodeRunning = false;
     _episodeFinished = false; // 回到控制台：下一次掉登录算新一轮
     _stepWaitUntil = null;
     _failureSnackShown = false;
-    await _maybeSnapshotSession();
-    if (gen != _authGen && !freshLogin) return;
+    unawaited(_maybeSnapshotSession());
+    if (!mounted || signedInGen != _authGen) return;
     // 已登录：框架顶栏/标签出现，并预加载好友/论坛槽。
     // 落点切回首页槽（阶段 D 定版）：未登录期间 _slot 被收尾逻辑钉在
     // 设备槽（登录页所在，SUP-P0-06），只在 chrome 由无到有这一拍切回；
@@ -2611,9 +2775,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
     // B26：首屏任务排队错峰——许可门（拦人）立即跑，槽预加载（体验）
     // 500ms 后再跑，不与许可门/更新检查三路并发抢服务器。
-    Future<void>.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) _preloadSlots();
-    });
+    if (freshLogin || !_slotsPreloaded) {
+      Future<void>.delayed(const Duration(milliseconds: 500), () {
+        if (_authCurrent(signedInGen) && _chromeVisible) _preloadSlots();
+      });
+    }
     // 2.3.1：会话建立成功后立即跑许可门（§3 时机：先于任何设备连接动作；
     // 函数内有每会话一次的守卫，探针反复命中不会重复打）
     unawaited(_runLicenseGateCheck());
@@ -2626,61 +2792,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 登录成功后摘存会话 cookie（两个记住勾了任一项才摘；5 分钟内不重复摘）。
-  Future<void> _maybeSnapshotSession() async {
-    final s = _settings;
-    if (s == null || (!s.rememberDevice && !s.rememberPassword)) return;
-    final last = _lastSnapshotAt;
-    if (last != null &&
-        DateTime.now().difference(last) < const Duration(minutes: 5)) {
+  Future<void> _maybeSnapshotSession({bool heartbeat = false}) async {
+    final owner = _authGen;
+    final before = _savedSession;
+    final account = _snapshotExpectedAccount();
+    bool current() => _authCurrent(owner) && _allowSession &&
+        before == _savedSession && account == _snapshotExpectedAccount();
+    if (!current() || _samplingSession == owner || account == null || account.isEmpty) {
       return;
     }
+    final last = _lastSnapshotAt;
+    final now = DateTime.now();
+    if (!heartbeat && last != null && !now.isBefore(last) &&
+        now.difference(last) < const Duration(minutes: 5)) {
+      return;
+    }
+    _samplingSession = owner;
     try {
       final cookies = await CookieManager.instance().getCookies(
         url: WebUri(kServerOrigin),
+      ).timeout(const Duration(seconds: 2));
+      if (!current()) return;
+      _lastSnapshotAt = DateTime.now();
+      final sample = SessionSnapshot.capture(
+        now: _serverNow(), account: account, previous: before,
+        cookies: cookies.map((c) => (
+          name: c.name, value: c.value?.toString() ?? '', expires: c.expiresDate,
+        )),
       );
-      final map = <String, String>{};
-      for (final c in cookies) {
-        if ((c.name == 'xid' || c.name == 'xid.sig' || c.name == 'qfrem') &&
-            c.value.toString().isNotEmpty) {
-          map[c.name] = c.value.toString();
-        }
-      }
-      if ((map['xid'] ?? '').isEmpty) return;
-      // B22：savedAt 优先按服务端时间（预检回包算出的偏移），本地时钟兜底。
-      // QF-02：快照绑账号——写侧与读侧同三路（上次登录名优先：_onConsoleDetected
-      // 里刚用本次登录成功的用户名写过它，是最新鲜的来源；许可门用户名
-      // 其次，已存凭据用户名兜底）。三路都不知道时不绑（accountId 为 null），
-      // 严格档下恢复时不新鲜，下次登录成功即被带账号的新快照覆盖。
-      final last = _settings?.lastUsername;
-      final snapAccount = (last != null && last.isNotEmpty)
-          ? last
-          : (_gateUsername.isNotEmpty ? _gateUsername : _savedCreds?.username);
-      final snap = SessionSnapshot(
-        cookies: map,
-        savedAt: _serverNow(),
-        accountId: (snapAccount != null && snapAccount.isNotEmpty)
-            ? snapAccount
-            : null,
-      );
-      await _enqueueAuth(() => _credStore.saveSession(snap));
-      _savedSession = snap;
-      _lastSnapshotAt = _serverNow();
-      debugPrint('QFLOGIN session snapshot saved (${map.keys.join(',')})');
+      if (sample == null || identical(sample, before)) return;
+      await _enqueueAuth(() async {
+        if (current()) await _credStore.saveSession(sample);
+      });
+      if (current()) _savedSession = sample;
     } catch (_) {
-      // 摘不到就算了：下次探针再试，不影响使用
+      if (current()) _storageWarning();
+    } finally {
+      if (_samplingSession == owner) _samplingSession = null;
     }
   }
 
   /// 探针确认掉回登录页：按恢复链裁决下一步，全程盖住不闪登录页。
   /// [fromConsole]：上一拍还在控制台、这一拍掉回登录页（同页跳变也算新一轮）。
   Future<void> _onLoginPageDetected({required bool fromConsole}) async {
-    if (fromConsole) {
+    if (!mounted || _logout.busy) return;
+    _awaitingLoginPage = false;
+    if (fromConsole && _chromeVisible) {
+      _invalidateAuthCallbacks();
       _invalidateDeviceAccount();
-      _licenseCheckedThisSession = false;
+      setState(() => _chromeVisible = false);
     }
-    // 挂起的提交超过 10 秒还没进控制台 = 这次登录没成：丢弃挂起；
-    // 若是自动提交的，置凭据拦截（落盘），防旧密码反复去撞登录冻结。
-    // B14：慢网容忍从 6 秒放宽到 10 秒。
+    final loginOwner = _authGen;
     final pendingAt = _pendingSubmitAt;
     if (_pendingSubmit != null &&
         pendingAt != null &&
@@ -2690,11 +2852,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _pendingSubmitAt = null;
       if (wasAuto) {
         _autoLogin.credentialBlocked = true;
-        await _settings?.setCredentialBlocked(true);
+        try {
+          await _enqueueAuth(() async {
+            if (_authCurrent(loginOwner)) await _settings?.setCredentialBlocked(true);
+          });
+        } catch (_) { _storageWarning(); }
+        if (!_authCurrent(loginOwner)) return;
         // 凭据自愈（SUP-P0-06）：服务端已明确拒了自动提交的这组凭据
         // （如账号已改名、密码已变更）——本机存档（凭据＋会话快照）一并
         // 清掉并停手，绝不留着到下次冷启动再拿旧名反复自动提交。
         await _purgeRejectedAuth();
+        if (!_authCurrent(loginOwner)) return;
         debugPrint('QFLOGIN credential auto-login failed -> blocked');
       }
     }
@@ -2716,7 +2884,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 本轮已试完（_episodeFinished）时只做回填/装钩子，绝不重开新一轮。
     if (fromConsole && _episodeFinished) _episodeFinished = false;
     if (_episodeFinished) {
-      if ((_savedCreds != null) && !_filledThisLoad) {
+      if (_allowPassword && _savedCreds != null && !_filledThisLoad) {
         await _injectBridge(fillSaved: true);
       } else if (!_injectedThisLoad) {
         await _injectBridge(fillSaved: false);
@@ -2750,14 +2918,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 时间（预检回包 serverTime 算出的偏移）判定，本地时钟只作兜底；
     // 冷启且预检未跑时 _serverNow() 即本地时间，预检跑过后见
     // _recheckSnapshotFreshness() 用服务端时间重算一次。
-    final hasSession =
-        _savedSession?.isFresh(
-          DateTime.now(),
-          serverNow: _serverNow(),
-          expectedAccount: _snapshotExpectedAccount(),
-        ) ??
-        false;
-    final hasCreds = _savedCreds != null;
+    final hasSession = _allowSession && (_savedSession?.isFresh(
+      DateTime.now(), serverNow: _serverNow(),
+      expectedAccount: _snapshotExpectedAccount(),
+    ) ?? false);
+    final hasCreds = !_spaLogin && _savedCreds != null && _allowPassword;
     final step = _autoLogin.next(
       hasFreshSession: hasSession,
       hasCredentials: hasCreds,
@@ -2801,8 +2966,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _splashVisible = true;
       });
     }
+    final web = _web;
+    final auth = _authGen;
+    final episode = _autoLogin.generation;
+    bool current() => mounted && web != null && identical(web, _web) &&
+        _episodeRunning && !_episodeFinished && _isConsolePage &&
+        episode == _autoLogin.generation && auth == _authGen &&
+        !_autoLogin.suppressedByManualLogout &&
+        (step == RecoveryStep.restoreSession ? _allowSession : _allowPassword);
+    if (!current()) return;
     if (step == RecoveryStep.restoreSession) {
-      // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401/403
+      // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401
       // 即判快照已死（服务端已撤销/过期），跳过 reload()+6 秒等待，
       // 直接走凭据登录，不拖 6 秒。
       _recoveryStepText = '正在验证会话…';
@@ -2812,11 +2986,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           .map((e) => '${e.key}=${e.value}')
           .join('; ');
       final check = await verifySnapshotAlive(cookieHeader);
+      if (!current() || _savedSession != snap) return;
+      if (check == SnapshotCheck.accessDenied) {
+        _cancelRecovery();
+        _snack('当前账号访问受限，请检查账号状态。');
+        return;
+      }
       if (check == SnapshotCheck.authDead) {
         unawaited(_sessionLog.log('snapshot-dead'));
         try {
           await _enqueueAuth(() => _credStore.clearSession());
         } catch (_) {}
+        if (!current() || _savedSession != snap) return;
         _savedSession = null;
         // 本轮快照已记一次？未记——直接改裁决：跳过快照步走凭据。
         // 记一笔 session 尝试（防无凭据时本轮空转），再重新裁决。
@@ -2827,7 +3008,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       }
       _autoLogin.recordAttempt(step);
       debugPrint('QFLOGIN recovery: session restore');
-      await _applySessionSnapshot(snap);
+      await _applySessionSnapshot(snap, current);
+      if (!current() || _savedSession != snap) return;
       // B6：先 reload()，等 onLoadStop 回来再置 _stepWaitUntil（见
       // _onPageLoaded 里的 _awaitingRestoreLoad），避免「已发导航 +
       // 6 秒盲等」窗口；等待期内用户点退出立即 stopLoading + 清快照。
@@ -2836,40 +3018,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       if (mounted) setState(() {});
       await _web?.reload();
     } else if (step == RecoveryStep.credentialLogin) {
-      debugPrint('QFLOGIN recovery: credential silent login');
       _recoveryStepText = '正在用已存账号登录…';
-      if (mounted) setState(() {});
-      await _injectBridge(fillSaved: true);
-      await Future<void>.delayed(const Duration(milliseconds: 450));
-      // B14：点不到登录按钮（clicked==false）不记凭据尝试——按钮出现
-      // 前最多等 4 秒（2 秒后重试一次点按钮），仍点不到才放手等下一拍，
-      // 不烧掉唯一一次凭据尝试。
-      var clicked = false;
-      for (var attempt = 0; attempt < 2 && !clicked; attempt++) {
-        if (attempt > 0) {
-          await Future<void>.delayed(const Duration(seconds: 2));
-        }
-        _autoSubmitInFlight = true;
-        clicked = await _evalJsBool(kSubmitLoginJs);
-        debugPrint('QFLOGIN silent submit clicked=$clicked (try $attempt)');
-      }
-      Future<void>.delayed(
-        const Duration(seconds: 2),
-        () => _autoSubmitInFlight = false,
+      setState(() {});
+      final clicked = await _autoLogin.tryCredentialLogin(
+        current: current,
+        fill: () => _injectBridge(fillSaved: true),
+        submit: () async {
+          _autoSubmitInFlight = true;
+          try { return await _evalJsBool(kSubmitLoginJs); }
+          finally {
+            if (episode == _autoLogin.generation) _autoSubmitInFlight = false;
+          }
+        },
       );
+      if (!current()) return;
       if (!clicked) {
-        // 本轮不记数、不锁死：短暂等待后由下一拍探针重新裁决。
-        _stepWaitUntil = DateTime.now().add(const Duration(seconds: 2));
+        _cancelRecovery();
         return;
       }
-      _autoLogin.recordAttempt(step);
       _stepWaitUntil = DateTime.now().add(const Duration(seconds: 8));
     }
   }
 
-  /// 取消恢复（A7/B14）：恢复盖上的「取消恢复，直接登录」——停掉本轮
-  /// 恢复、露出生登录页，用户可手动登录。
   void _cancelRecovery() {
+    _autoLogin.cancelPending();
+    _autoSubmitInFlight = false;
+    _awaitingRestoreLoad = false;
     _episodeRunning = false;
     _episodeFinished = true;
     _stepWaitUntil = null;
@@ -2883,35 +3057,59 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 把会话快照塞回 WebView 的 CookieManager（带回原 30 天到期时间）。
-  Future<void> _applySessionSnapshot(SessionSnapshot snap) async {
-    final cm = CookieManager.instance();
-    final expires = snap.savedAt.add(kSessionLifetime);
-    for (final e in snap.cookies.entries) {
-      try {
-        await cm.setCookie(
-          url: WebUri(kServerOrigin),
-          name: e.key,
-          value: e.value,
-          expiresDate: expires.millisecondsSinceEpoch,
-          domain: kServerHost,
-          path: '/',
-          isSecure: true,
-        );
-      } catch (_) {
-        // 单颗塞不回不中断：其余继续，刷新后探针会裁决成败
+  Future<void> _applySessionSnapshot(SessionSnapshot snap, bool Function() current) async {
+    await _cookieOperations.run(() async {
+      if (!current()) return;
+      final cm = CookieManager.instance();
+      final expires = snap.expiresAt;
+      for (final e in snap.cookies.entries) {
+        if (!current()) return;
+        try {
+          await cm.setCookie(
+            url: WebUri(kServerOrigin),
+            name: e.key,
+            value: e.value,
+            expiresDate: expires.millisecondsSinceEpoch,
+            domain: kServerHost,
+            path: '/',
+            isSecure: true,
+          );
+        } catch (_) {
+          // 单颗塞不回不中断：其余继续，刷新后探针会裁决成败
+        }
       }
-    }
+    });
   }
 
   /// 手动退出账号（页面内点退出、跳 /logout、原生菜单点退出都汇到这里）：
   /// 置闸停自动恢复 + 清会话、清凭据、清记住标记。重复调用无副作用。
-  void _noteManualLogout() {
-    if (_autoLogin.suppressedByManualLogout && _savedCreds == null) return;
-    // B6：先停掉在途导航（已发出的 reload 不会被取消是旧竞态根因），
-    // 再清 cookie；同时递增身份代数，在途恢复响应回来即丢弃。
-    unawaited(_web?.stopLoading());
-    _authGen++;
+  Future<void> _noteManualLogout() {
+    final first = !_logout.started;
+    final cleanup = _logout.run(_beginLogout);
+    if (first) {
+      unawaited(cleanup.then<void>((_) {
+        if (mounted) setState(() {});
+      }, onError: (Object _) {
+        _storageWarning();
+        if (mounted) setState(() {});
+      }));
+    }
+    return cleanup;
+  }
+
+  Future<void> _beginLogout() async {
+    final restoring = _awaitingRestoreLoad || _autoSubmitInFlight;
+    _invalidateAuthCallbacks();
+    _awaitingLoginPage = true;
+    _prevProbeState = 'unknown';
+    _savedCreds = null;
+    _savedSession = null;
+    _pendingSubmitAuto = false;
+    _filledThisLoad = false;
+    _injectedThisLoad = false;
+    if (restoring) unawaited(_web?.stopLoading());
     _autoLogin.onManualLogout();
+    _autoSubmitInFlight = false;
     _pendingSubmit = null;
     _pendingSubmitAt = null;
     _episodeRunning = false;
@@ -2939,83 +3137,57 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _chromeVisible = false;
       });
     }
-    unawaited(_clearAuthState());
     if (mounted && (_recoveryCover || _splashVisible)) {
       setState(() {
         _recoveryCover = false;
         _splashVisible = false;
       });
     }
+    await _clearAuthState();
   }
 
-  /// 凭据自愈（SUP-P0-06）：自动提交的凭据被服务端明确拒绝后，清掉本机
-  /// 存档（凭据＋会话快照）与内存镜像。此后恢复链无凭据可用、只会停手落
-  /// 登录页；用户手动输新凭据登录成功后，按记住勾选重新落盘。
-  /// 与手动退出的 _clearAuthState 分工：这里不动 cookie、不清槽位页面、
-  /// 不置手动退出闸——用户没退出，只是这组存档凭据作废了。
   Future<void> _purgeRejectedAuth() async {
-    try {
-      await _enqueueAuth(() => _credStore.clearAll());
-    } catch (_) {}
-    _savedCreds = null;
-    _savedSession = null;
-    // QF-02：凭据被拒时上次登录名一并清掉（该账号已失效，不再作为
-    // 快照恢复的账号来源）。
-    try {
-      await _settings?.setLastUsername(null);
-    } catch (_) {}
-  }
-
-  Future<void> _clearAuthState() async {
-    _invalidateDeviceAccount(erase: true);
-    try {
-      await _enqueueAuth(() => _credStore.clearAll());
-    } catch (_) {}
-    // A-05 接线硬门槛（第 1 轮 #9）：退出时清 Drift 库（设备／发件箱／
-    // ID 映射），防止下个账号读到上个账号的本地残留。走 _authChain 排队
-    // 且 await 到完成——清库一定在退出返回前落定，不会和重登后的新账号
-    // 写库交叉。库未构建（降级启动）时为空操作；清库失败不挡退出链。
-    // 只清数据行，不关库：退出后应用继续跑（登录页），下个账号复用
-    // 同一 Services／同一库连接。
-    try {
-      await _enqueueAuth(
-        () => clearServicesDataForLogout(_servicesHolder.services),
-      );
-    } catch (_) {}
-    // 第 2 轮 #2：退出登录取消周期同步（第 1 轮后台线遗留，接口已暴露）。
-    // 尽力而为：取消一个不存在的任务不是错，不抛、不挡退出链。
-    // 注意：这里不 await——取消只是尽力而为，后面清场不依赖它。
-    try {
-      unawaited(_bgTier?.cancelPeriodicSync() ?? Future<void>.value());
-    } catch (_) {}
-    // 第 2 轮 #2：退出后设备槽回原生列表（下次登录时默认盖住 WebView，
-    // 不留上一个账号的会话页在前台）。
-    _devicesShowWeb = false;
-    // 设备钥匙不清（L 线定版口径：退出登录不等于换设备；副本按账号存
-    // 在服务端，本机钥匙留着，下个账号在本机解锁后会补写自己的副本）。
-    // RC-04：退出登录即作废重连票据（换账号后旧票据绝不能复用）。
-    await _stopReconnectSession();
-    // 第 1 轮 #7 遗留项：退出登录取消周期同步（须 _clearAuthState
-    // 持有方调已暴露的 cancelPeriodicSync()）。
-    try {
-      await _bgTier?.cancelPeriodicSync();
-    } catch (_) {}
     _savedCreds = null;
     _savedSession = null;
     _lastSnapshotAt = null;
-    try {
-      await _settings?.clearAuthPrefs();
-    } catch (_) {}
-    // QF-02：手动退出时上次登录名显式清掉（clearAuthPrefs 里也清，
-    // 这里再明写一遍：退出后冷启不得再用旧账号放行旧快照）。
-    try {
-      await _settings?.setLastUsername(null);
-    } catch (_) {}
-    try {
-      await CookieManager.instance().deleteAllCookies();
-    } catch (_) {}
-    // B27：各 WebView 槽页面清空改为并行 + 各 3 秒超时（超时即跳过，
-    // 不阻塞退出）；弱网下任一槽卡住也不拖住整条清场链。
+    final owner = _authGen;
+    await _enqueueAuth(() async {
+      if (!_authCurrent(owner)) return;
+      try {
+        if (!await _credStore.clearAll()) _storageWarning();
+      } catch (_) { _storageWarning(); }
+      try { await _settings?.setLastUsername(null); } catch (_) { _storageWarning(); }
+    });
+  }
+
+  Future<void> _clearAuthState() async {
+    Future<void> clean(Future<void> Function() operation) async {
+      try {
+        await operation();
+      } catch (_) {
+        _storageWarning();
+      }
+    }
+
+    _appearance.detach();
+    _devicesShowWeb = false;
+    _devicesLastRefresh = null;
+    _navHistory.clear();
+    await Future.wait([
+      clean(() => _enqueueAuth(() async {
+        await clean(() async {
+          if (!await _credStore.clearAll()) _storageWarning();
+        });
+        await clean(() async { await _settings?.clearAuthPrefs(); });
+      })),
+      clean(() => _cookieOperations.run(() async {
+        await CookieManager.instance().deleteAllCookies();
+      })),
+      clean(() => _deviceAccount.detach(erase: true)),
+      clean(() => clearServicesDataForLogout(_servicesHolder.services)),
+      clean(_stopReconnectSession),
+      clean(() async { await _bgTier?.cancelPeriodicSync(); }),
+    ]);
     Future<void> blank(InAppWebViewController? c) async {
       if (c == null) return;
       try {
@@ -3038,22 +3210,27 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 原生菜单「退出账号」：清干净后走服务端登出地址回登录页。
-  /// B27：等 _clearAuthState() 完成后再导航到 /logout，不再两路导航
-  /// （清槽空白页 vs 登出地址）在同一 _web 上互相覆盖。
-  Future<void> _manualLogoutFromMenu() async {
-    _gateCreds = null;
-    if (_gateDecision != null && mounted) {
-      setState(() => _gateDecision = null);
-    }
-    _noteManualLogout();
-    await _clearAuthState();
-    await _web?.loadUrl(
-      urlRequest: URLRequest(url: WebUri('$kServerOrigin/logout')),
-    );
-    if (mounted) _snack('已退出账号');
-  }
+  Future<void> _manualLogoutFromMenu() => _logoutAndNavigate('已退出账号');
 
-  // ---------------- 探活（状态灯） ----------------
+  Future<void> _logoutAndNavigate(String message) async {
+    if (_logoutNavigation || !mounted) return;
+    _logoutNavigation = true;
+    _gateCreds = null;
+    _gateDecision = null;
+    try {
+      final done = _noteManualLogout();
+      final owner = _authGen;
+      await done;
+      if (!_authCurrent(owner)) return;
+      await _web?.loadUrl(urlRequest: URLRequest(url: WebUri('$kServerOrigin/logout')));
+      if (_authCurrent(owner) && !_authStorageWarned) _snack(message);
+    } catch (_) {
+      if (mounted) _snack('退出未完全完成，请重试。');
+    } finally {
+      _logoutNavigation = false;
+      if (mounted) setState(() {});
+    }
+  }
 
   void _startProbeLoop() {
     _runProbe();
@@ -3238,19 +3415,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Future<void> _runPreflight(String nodeid) async {
     if (_preflightBusy && _preflightFor == nodeid) return;
     final epoch = ++_sessionViewEpoch;
+    _stageProbe.reset();
     _perfTracker.reset();
     _preflightBusy = true;
     _preflightFor = nodeid;
     final startedAt = DateTime.now();
     DevicePresence? presence;
     var timedOut = false;
-    // QF-07：401/403 是登录过期，不是网络超时——单独记，卡片按
+    // QF-07：401 是登录过期，不是网络超时——单独记，卡片按
     // authExpired 出「登录已过期」，不误导成设备离线。
     var authExpired = false;
+    var accessDenied = false;
     try {
       presence = await DevicePresenceClient(
         cookieProvider: _consoleCookieHeader,
       ).fetchPresence(nodeid).timeout(const Duration(seconds: 8));
+    } on PresenceAccessDenied {
+      accessDenied = true;
     } on AuthExpiredException {
       authExpired = true;
     } on TimeoutException {
@@ -3268,9 +3449,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 过期，立即清掉快照，不静默沿用本地钟。
       unawaited(_recheckSnapshotFreshness());
     }
-    final outcome = authExpired
-        ? PreflightOutcome.authExpired
-        : classifyPreflight(presence, timedOut: timedOut);
+    final outcome = accessDenied
+        ? PreflightOutcome.accessDenied
+        : authExpired
+            ? PreflightOutcome.authExpired
+            : classifyPreflight(presence, timedOut: timedOut);
     final elapsedMs = DateTime.now().difference(startedAt).inMilliseconds;
     unawaited(
       _sessionLog.log(
@@ -3338,6 +3521,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       Duration(seconds: _perfTracker.probeIntervalSec),
       (_) => _sessionTick(),
     );
+    unawaited(_sessionTick());
     _setKeepScreenOnForSession(true);
     // A8：弱网降质档位透传——会话建立时把画质档位写进顶层页面
     // `window.__qfSessionQuality`（参数名 quality，与网页端约定的
@@ -3558,6 +3742,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 幂等，未开始时为空操作；_startSessionWatcher 开头也调本方法，
     // 正好先结束上一会话层）。
     unawaited(_sessionLayer.endSession());
+    _stageProbe.reset();
     _sessionTimer?.cancel();
     _sessionTimer = null;
     _stopPerfTimer();
@@ -3577,7 +3762,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 阶段 watcher 一拍：探针读数 → 阶段推进；阶段超时/总超时 → 失败卡。
   Future<void> _sessionTick() async {
-    if (!mounted || _web == null || !_sessionConnecting) return;
+    final web = _web;
+    if (!mounted || web == null || !_foreground || !_sessionConnecting ||
+        _preflightBusy) {
+      return;
+    }
     final now = DateTime.now();
     final totalElapsed = _sessionStartedAt == null
         ? 0
@@ -3586,33 +3775,26 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       _failSession(_sessionStage, codeOverride: 'TIMEOUT_SESSION');
       return;
     }
-    SessionProbeReading? reading;
     final epoch = _sessionViewEpoch;
-    // 建连阶段只推进阶段机，不把尚未进入当前会话的采样填进 HUD。
-    try {
-      final r = await _web!
-          .evaluateJavascript(source: kSessionStateJs)
-          .timeout(const Duration(seconds: 5));
-      if (!mounted || epoch != _sessionViewEpoch || !_sessionConnecting) return;
-      var s = r?.toString() ?? '';
-      if (s.length >= 2 && s.startsWith('"') && s.endsWith('"')) {
-        try {
-          final decoded = jsonDecode(s);
-          if (decoded is String) s = decoded;
-        } catch (_) {}
-      }
-      reading = SessionProbeReading.parse(s);
-    } catch (_) {
-      reading = null;
-    }
-    if (!mounted || epoch != _sessionViewEpoch) return;
+    bool current() =>
+        mounted &&
+        _foreground &&
+        _sessionConnecting &&
+        !_preflightBusy &&
+        epoch == _sessionViewEpoch &&
+        identical(web, _web);
+    final reading = await _stageProbe.read(
+      evaluate: (source) => web.evaluateJavascript(source: source),
+      current: current,
+    );
+    if (!current()) return;
     if (reading != null && _sessionConnecting) {
       _onSessionStageReached(mapSessionProbe(reading));
     }
     if (!_sessionConnecting) return;
     final since = _sessionStageSince;
     if (since != null) {
-      final stageElapsed = now.difference(since).inSeconds;
+      final stageElapsed = DateTime.now().difference(since).inSeconds;
       final limit = kSessionStageTimeouts[_sessionStage] ?? 20;
       if (stageElapsed > limit) {
         _failSession(_sessionStage);
@@ -4312,6 +4494,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return;
     }
     if (_offline) _exitOffline();
+    if (_isConsolePage) unawaited(_loginTick());
     if (!_firstLoaded) {
       _firstLoaded = true;
       final elapsed = DateTime.now().difference(_bornAt).inMilliseconds;
@@ -4709,25 +4892,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               },
               epoch: _appearance.epoch,
             ),
-            onToggleRememberDevice: (v) async {
-              await _settings?.setRememberDevice(v);
-              if (!v) {
-                // 关掉记住此设备：会话快照一并清（下次打开需重新登录）
-                try {
-                  await _enqueueAuth(() => _credStore.clearSession());
-                } catch (_) {}
-                _savedSession = null;
-              }
-            },
-            onToggleRememberPassword: (v) async {
-              await _settings?.setRememberPassword(v);
-              if (!v) {
-                try {
-                  await _enqueueAuth(() => _credStore.clearCredentials());
-                } catch (_) {}
-                _savedCreds = null;
-              }
-            },
+            onToggleRememberDevice: (v) => _changeRemember(v, password: false),
+            onToggleRememberPassword: (v) => _changeRemember(v, password: true),
             onCheckUpdate: () => _sessionUpdateCheck(manual: true),
             onLogout: () {
               Navigator.of(context).pop();
@@ -5295,7 +5461,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                               SvcUrls.instance.isOwnOrigin(
                                                 url.toString(),
                                               )) {
-                                            _noteManualLogout();
+                                            unawaited(_noteManualLogout());
                                           }
                                           if (url.scheme == 'http' ||
                                               url.scheme == 'https') {
@@ -5366,7 +5532,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                         },
                                     // B2：主框 HTTP 错误可见——≥500 进离线卡；404 明确
                                     // 提示「页面不存在（HTTP 404）」＋重试按钮，不静默
-                                    // 展示服务端 404 页；401/403 走登录恢复链（不进
+                                    // 展示服务端 404 页；401 走登录恢复链（不进
                                     // 离线卡，见 B7）。
                                     onReceivedHttpError:
                                         (controller, request, response) {
@@ -5394,8 +5560,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                               code >= 500) {
                                             _mainFrameFailed = true;
                                             _enterOffline();
-                                          } else if (code == 401 ||
-                                              code == 403) {
+                                          } else if (code == 401) {
                                             unawaited(
                                               _probeLogin().then((p) async {
                                                 if (p != null &&
@@ -5559,7 +5724,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             initialSettings:
                                 _slotWebViewSettings(AppSlot.forum),
                             onWebViewCreated: (controller) {
-                              _forumWeb = controller;
+                              if (!identical(controller, _forumWeb)) {
+                              _openingForum = null;
+                              _slotLoads.invalidate(AppSlot.forum);
+                            }
+                            _forumWeb = controller;
                               _rendererRecovery.noteRecreated(AppSlot.forum);
                               if (_chromeVisible) _maybeLoadSlot(AppSlot.forum);
                             },
@@ -5582,6 +5751,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     setState(() => _forumCanGoBack = can);
                                   }
                                 },
+                            onReceivedError: (controller, request, error) =>
+                                _forumLoadFailed(controller, request.isForMainFrame),
+                            onReceivedHttpError: (controller, request, response) =>
+                                _forumLoadFailed(controller, request.isForMainFrame),
                             onReceivedServerTrustAuthRequest: _onTrustChallenge,
                             onDownloadStartRequest: (controller, request) {
                               _handlePageDownload(request);
@@ -5625,7 +5798,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   : '未记住此设备，下次打开需要重新登录',
                               fallbackUser: _savedCreds?.username,
                               fetchPoints: _fetchPointsWhenLoggedIn,
-                              // B7 返修：积分拉取遇 401/403 时「我的」页显示
+                              // B7 返修：积分拉取遇 401 时「我的」页显示
                               // 「登录已过期，请重新登录」＋重新登录入口。
                               authDead: _meAuthDead,
                               publicInvite: _showInviteStatus
@@ -5668,7 +5841,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   _extService.revokeLeaSelfBindKey(keyId),
                               licenseSection: LicenseSection(
                                 palette: _palette,
-                                // B7 返修：许可区拉取遇 401/403 时显示「登录已过期，
+                                // B7 返修：许可区拉取遇 401 时显示「登录已过期，
                                 // 请重新登录」＋重新登录入口（见 LicenseSection
                                 // 的 authDead/onRelogin）；成功后入口消失。
                                 authDead: _licenseAuthDead,
@@ -5677,11 +5850,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   // 未登录短路（SUP-P0-06）：不发请求
                                   if (!_chromeVisible) return null;
                                   final result = await _fetchAppearanceLicense();
-                                  final dead =
-                                      result.authDead ||
-                                      _isRecentAuthFailure(
-                                        _licenseService.lastAuthFailureAt,
-                                      );
+                                  final dead = result.authDead;
                                   if (mounted && dead != _licenseAuthDead) {
                                     setState(() => _licenseAuthDead = dead);
                                   }
@@ -5782,7 +5951,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
-              if (_splashVisible)
+              if (_logout.busy || _logoutNavigation)
+                const Positioned.fill(
+                  child: ColoredBox(
+                    color: Color(0xEE151A24),
+                    child: AbsorbPointer(child: Center(child: CircularProgressIndicator())),
+                  ),
+                ),
+              if (_splashVisible && !_logout.busy && !_logoutNavigation)
                 Positioned.fill(
                   child: SplashView(
                     palette: _palette,

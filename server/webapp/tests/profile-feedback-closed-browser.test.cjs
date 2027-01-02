@@ -225,7 +225,7 @@ test('ordinary profile feedback never sends users to a public forum or suggests 
       const [closurePage]=await Promise.all([ctx.waitForEvent('page'),closure.press('Enter')]);
       await closurePage.waitForURL(firstParty+'/help/#account-closure',{waitUntil:'domcontentloaded'});
       const instructions=closurePage.locator('#account-closure');
-      assert.match(await instructions.innerText(),/尚未接入.*15 天.*计划/s);
+      assert.match(await instructions.innerText(),/15 天.*执行开关默认关闭.*不会提交或撤回申请.*不会开始 15 天计划.*不会清理数据/s);
       const prep=instructions.locator('#account-closure-prep');
       assert.equal(await prep.count(),1);
       assert.match(await prep.innerText(),/先保存.*未见受理回执.*不算已受理/s);

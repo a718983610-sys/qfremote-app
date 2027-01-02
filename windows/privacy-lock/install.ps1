@@ -32,6 +32,60 @@ $installDir = Join-Path $env:ProgramFiles "QFRemote\Lock"
 $dataDir = Join-Path $env:ProgramData "QFRemote\Lock"
 $svcName = "QFLockSvc"
 
+# Automatic upgrades provide only Owner. Preserve the installed registration
+# and never convert an unreadable record or a different owner into a new one.
+function Get-LockRegistration([string]$File, [string]$Account, [string]$Node,
+                              [string]$HostName, [int]$Port, [bool]$PortSupplied) {
+    if ([string]::IsNullOrWhiteSpace($Account)) { throw '缺少已确认的机主账号。' }
+    if (Test-Path -LiteralPath $File -ErrorAction Stop) {
+        $prior = [IO.File]::ReadAllText($File) | ConvertFrom-Json -ErrorAction Stop
+        if ($prior -isnot [pscustomobject] -or $prior.ownerUsername -isnot [string] -or
+            $prior.ownerUsername -cne $Account) { throw '无法确认原机主，已保留原登记。' }
+        foreach ($field in 'nodeId','serverHost') {
+            if ($null -ne $prior.$field -and $prior.$field -isnot [string]) { throw '原登记字段异常。' }
+        }
+        if (!$Node) { $Node = $prior.nodeId }
+        if (!$HostName) { $HostName = $prior.serverHost }
+        if (!$PortSupplied -and $null -ne $prior.serverPort) {
+            if ($prior.serverPort -isnot [int] -and $prior.serverPort -isnot [long]) { throw '原服务端口异常。' }
+            $Port = $prior.serverPort
+        }
+    }
+    if ($Port -lt 1 -or $Port -gt 65535) { throw '服务端口超出范围。' }
+    if ($Node -match '[\x00-\x1f]' -or $HostName -match '[\x00-\x1f]') { throw '原登记含非法字符。' }
+    return [ordered]@{
+        nodeId = [string]$Node
+        ownerUsername = $Account
+        serverHost = [string]$HostName
+        serverPort = $Port
+        componentVersion = '2.0.3'
+        installedAt = (Get-Date).ToUniversalTime().ToString('o')
+    }
+}
+
+function Save-LockRegistration([string]$File, $Record) {
+    $tmp = $File + '.' + [Guid]::NewGuid().ToString('N')
+    $bak = $tmp + '.previous'
+    try {
+        [IO.File]::WriteAllText($tmp, ($Record | ConvertTo-Json), (New-Object System.Text.UTF8Encoding($false)))
+        if ([IO.File]::Exists($File)) {
+            [IO.File]::Replace($tmp, $File, $bak)
+            [IO.File]::Delete($bak)
+        } else {
+            [IO.File]::Move($tmp, $File)
+        }
+    } finally {
+        if ([IO.File]::Exists($tmp)) { [IO.File]::Delete($tmp) }
+    }
+}
+
+$devicePath = Join-Path $installDir 'device.json'
+$manifest = Get-LockRegistration $devicePath $Owner $NodeId $ServerHost $ServerPort ($PSBoundParameters.ContainsKey('ServerPort'))
+if ($DispatcherPubKeyFile -and !(Test-Path -LiteralPath $DispatcherPubKeyFile -PathType Leaf)) {
+    throw '未找到指定的调度公钥文件。'
+}
+
+
 foreach ($f in @("QFLockService.exe", "QFLockUI.exe", "qf-lockctl.exe", "qf-lockupdater.exe")) {
     if (-not (Test-Path (Join-Path $srcApp $f))) {
         throw "组件包不完整：app\$f 缺失。"
@@ -65,22 +119,11 @@ foreach ($f in @("QFLockService.exe", "QFLockUI.exe", "qf-lockctl.exe", "qf-lock
     }
 }
 
-# device.json（安装清单）：机主账号是找回验密与下令核对的登记依据，
-# 必须与该机在 QFRemote 里的登记机主一致。
-$manifest = [ordered]@{
-    nodeId           = $NodeId
-    ownerUsername    = $Owner
-    serverHost       = $ServerHost
-    serverPort       = $ServerPort
-    componentVersion = "2.0.3"
-    installedAt      = (Get-Date).ToUniversalTime().ToString("o")
-}
-$jsonText = $manifest | ConvertTo-Json
-[IO.File]::WriteAllText((Join-Path $installDir "device.json"), $jsonText, (New-Object System.Text.UTF8Encoding($false)))
+# Missing registration material means local installation only.
+Save-LockRegistration $devicePath $manifest
 
-# 调度公钥（站长 qflock-dispatch keygen 生成）：给了就写入/更新，没给沿用旧的。
 if ($DispatcherPubKeyFile -ne "") {
-    Copy-Item $DispatcherPubKeyFile (Join-Path $installDir "dispatcher-pubkey.txt") -Force
+    Copy-Item -LiteralPath $DispatcherPubKeyFile -Destination (Join-Path $installDir "dispatcher-pubkey.txt") -Force
 }
 
 # 数据目录 ACL：仅 SYSTEM＋本机管理员（状态与审计不对普通用户开放）

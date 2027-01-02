@@ -95,7 +95,7 @@ if (!CANDIDATE) { console.error('[HARNESS-ERROR] candidate src not found'); proc
 // Real dependency modules (same list as the GAP-D cross-line suite).
 // session-channels.js: bridge.js requires ./session-channels (补改线3);
 // omitting it made every copied carrier fail to load (X2-R7 §3.1).
-const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js', 'direct-lane.js', 'ai-fast-routes.js', 'fast-lane-gate.js', 'fast-session.js', 'frame-plane.js', 'open-failure.js', 'session-queue.js'];
+const CAND_FILES = ['connect-session.js', 'bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'session-channels.js', 'bridge-grant.js', 'stream-bridge.js', 'direct-lane.js', 'ai-fast-routes.js', 'fast-lane-gate.js', 'fast-session.js', 'frame-plane.js', 'open-failure.js', 'session-queue.js', 'input-wheel.js'];
 const SUPPORT_FILES = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 // ---------------------------------------------------------------------------
@@ -113,8 +113,15 @@ function check(id, cond, detail) {
 // Harness: copy candidate src into a fresh temp dir, require the bridge.
 // ---------------------------------------------------------------------------
 function buildRun() {
-    const run = fs.mkdtempSync(path.join(os.tmpdir(), 'mg09r3-'));
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mg09r3-'));
+    // Preserve ../../product-session resolution in the isolated copy.
+    const run = path.join(root, 'assistbridge');
     const src = path.join(run, 'src');
+    const product = path.join(root, 'product-session');
+    fs.mkdirSync(product);
+    for (const name of ['channel-open.cjs', 'channel-choice.cjs']) {
+        fs.copyFileSync(path.resolve(CANDIDATE, '../../product-session', name), path.join(product, name));
+    }
     fs.mkdirSync(src, { recursive: true });
     for (const f of [...CAND_FILES, ...SUPPORT_FILES]) fs.copyFileSync(path.join(CANDIDATE, f), path.join(src, f));
     const { Bridge } = require(path.join(src, 'bridge.js'));
@@ -166,7 +173,7 @@ async function stopBridge(b) {
         while (b.bridge && b.bridge._closeInFlight && Date.now() - t0 < 12000) await sleep(100);
     } catch (e) { /* ignore */ }
     try { if (b.bridge) await b.bridge.stop(); } catch (e) { /* ignore */ }
-    try { fs.rmSync(b.run, { recursive: true, force: true }); } catch (e) { /* ignore */ }
+    try { fs.rmSync(path.dirname(b.run), { recursive: true, force: true }); } catch (e) { /* ignore */ }
 }
 
 // ---------------------------------------------------------------------------
@@ -197,9 +204,13 @@ function httpReq(sock, method, p, { token, body } = {}) {
 }
 async function openAcked(b, { token, nodeId } = {}) {
     const p = httpReq(b.sock, 'POST', '/session/open', { token: token || b.token, body: { nodeId: nodeId || NODE } });
-    await sleep(150);
-    for (const ev of b.bridge.outbox.pending()) b.bridge.outbox.ack(ev.eventId, 'test-owner');
-    return p;
+    // A slow HTTP read may enqueue the request after 150ms. Keep the
+    // simulated owner polling until the response. Leave the real ACK
+    // timeout, connect deadline and all timing assertions unchanged.
+    const owner = setInterval(() => {
+        for (const ev of b.bridge.outbox.pending()) b.bridge.outbox.ack(ev.eventId, 'test-owner');
+    }, 150);
+    try { return await p; } finally { clearInterval(owner); }
 }
 function readAudit(auditDir) {
     const lines = [];
