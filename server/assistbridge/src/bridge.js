@@ -67,6 +67,7 @@ const { decideOpenGrant } = require('./bridge-grant');
 const { acceptChunk, observeFrame, observePermission } = require('./stream-bridge');
 const { classifyOpenFailure, publicOpenFailure, openingTimings } = require('./open-failure');
 const { createSessionQueue } = require('./session-queue');
+const { QfcoreChannel, resolveTransport, setConfiguredTransport } = require('./qfcore-channel');
 
 const VERSION = '1.1.0';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -278,6 +279,22 @@ class Bridge {
         // hand (tests, minimal config files) must never leave a path
         // undefined — _persistCooling would silently write nowhere.
         this.cfg = Object.assign({}, DEFAULTS, cfg);
+        // Gate-8 M3 wiring: transport selection is resolved once here
+        // (env QFR_BRIDGE_TRANSPORT wins over config.transport, default
+        // 'legacy' = production behaviour unchanged) and registered
+        // process-wide so mc-session's legacy-dial guard also honours a
+        // config-file-only transport:'qfcore'. In qfcore mode business
+        // routes go through QfcoreChannel (see _handleQfcore); a
+        // misconfigured channel is kept as an honest error surfaced by
+        // those routes, never a silent legacy fallback.
+        this.transport = resolveTransport(this.cfg);
+        setConfiguredTransport(this.transport);
+        this._qfcore = null;
+        this._qfcoreError = null;
+        if (this.transport === 'qfcore') {
+            try { this._qfcore = deps.qfcoreChannel || QfcoreChannel.fromConfig(this.cfg); }
+            catch (e) { this._qfcoreError = e; }
+        }
         this.tokens = new TokenStore(cfg.tokensPath);
         const grantFile=cfg.leaControlGrantsFile || process.env.QFR_LEA_BRIDGE_GRANTS_FILE;
         if (grantFile) {
@@ -399,6 +416,13 @@ class Bridge {
             return;
         }
         if (sess.state !== 'live') return;
+        if (sess.transport === 'qfcore') {
+            // QFCore sessions have no legacy kvm/health planes; only the
+            // local absolute/idle ceilings apply, closed locally.
+            if (nowMono - sess.openedAtMono > this.cfg.maxSessionMs) { this._closeQfcoreSession('max-duration'); return; }
+            if (nowMono - sess.lastEffectiveActivityMono > this.cfg.idleTimeoutMs) { this._closeQfcoreSession('idle-timeout'); return; }
+            return;
+        }
         if (!this._grantActive(sess)) {
             this._closeSession('authorization-revoked', sess).catch(() => {});
             return;
@@ -833,6 +857,13 @@ class Bridge {
         try {
             const u = new URL(req.url, 'http://bridge');
             const p = u.pathname;
+            if (this.transport === 'qfcore') {
+                const handled = await this._handleQfcore(req, res, p, u);
+                if (handled) return;
+                // Local-only routes (ack/events/whitelist) fall through;
+                // they dial nothing. Business routes never fall through
+                // to the legacy session layer in qfcore mode.
+            }
             if (p === '/status' && req.method === 'GET') return this._routeStatus(req, res);
             if (p === '/session/open' && req.method === 'POST') return this._routeOpen(req, res);
             if (p === '/kill' && req.method === 'POST') return this._routeKill(req, res);
@@ -930,6 +961,316 @@ class Bridge {
                 audio: { protocol: true, endpoint: 'POST /session/:id/audio/negotiate', capturePlayback: 'NOT_RUN', codecs: ['pcm16', 'opus'] },
             },
         };
+    }
+
+    // ---------- Gate-8 M3: qfcore business routes ----------
+    // In transport:'qfcore' mode every business route is served by
+    // QfcoreChannel; the legacy session layer (kvm/mc-session) is never
+    // touched and a qfcore failure is reported as-is (502/400/501),
+    // never retried over legacy. Local-only routes (ack, events,
+    // whitelist) fall through to the normal dispatch: they dial nothing.
+    _qfcoreReady(res) {
+        if (this._qfcore) return true;
+        this._err(res, 502, 'qfcore-not-configured', {
+            transport: 'qfcore',
+            detail: this._qfcoreError ? String(this._qfcoreError.message || this._qfcoreError).slice(0, 200) : 'channel unavailable',
+        });
+        return false;
+    }
+    _qfcoreFail(res, e) {
+        const code = e && e.code ? String(e.code) : null;
+        const status = code === 'QFCORE_INPUT_INVALID' ? 400 : 502;
+        this._err(res, status, code === 'QFCORE_INPUT_INVALID' ? 'qfcore-input-invalid' : 'qfcore-failed', {
+            transport: 'qfcore', code,
+            detail: String((e && e.message) || e).slice(0, 300),
+        });
+    }
+    _qfcoreUnsupported(req, res, p) {
+        const a = this._auth(req, req.method === 'GET' ? undefined : ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        return this._err(res, 501, 'qfcore-route-unsupported', { transport: 'qfcore', route: p });
+    }
+    _closeQfcoreSession(reason) {
+        const sess = this.session;
+        if (!sess || sess.transport !== 'qfcore') return false;
+        this._lastClosed = { sessionId: sess.id, nodeId: sess.nodeId, reason, closedAt: Date.now(), transport: 'qfcore' };
+        this.audit.append('session-close', { sessionId: sess.id, deviceId: sess.deviceId, reason, transport: 'qfcore' });
+        this.session = null;
+        return true;
+    }
+    _qfcoreSession(req, res, id, roles) {
+        const a = this._auth(req, roles);
+        if (!a.ok) { this._err(res, a.code, a.error); return null; }
+        const sess = this._getSession(id);
+        if (!sess || sess.transport !== 'qfcore') { this._err(res, 404, 'session-not-found'); return null; }
+        if (a.rec.role !== 'owner' && sess.tokenId !== a.rec.id) {
+            this._err(res, 403, 'session-owned-by-other-token'); return null;
+        }
+        if (sess.state !== 'live') { this._err(res, 409, 'session-not-live', { state: sess.state }); return null; }
+        return { a, sess };
+    }
+    _touchQfcore(sess) {
+        sess.lastActivityAt = Date.now();
+        sess.lastEffectiveActivityMono = monoMs();
+    }
+
+    async _handleQfcore(req, res, p, u) {
+        if (p === '/status' && req.method === 'GET') {
+            const a = this._auth(req);
+            if (!a.ok) { this._err(res, a.code, a.error); return true; }
+            this._json(res, 200, {
+                ok: true, version: VERSION, uptimeMs: Date.now() - this.startedAt,
+                transport: 'qfcore',
+                state: this.session ? this.session.state : 'idle',
+                sessionId: this.session ? this.session.id : null,
+                deviceId: this.session ? (this.session.deviceId || null) : null,
+                controlEnabled: !!this.cfg.controlEnabled,
+                qfcore: {
+                    configured: !!this._qfcore,
+                    server: this._qfcore ? this._qfcore.server : null,
+                    error: this._qfcoreError ? String(this._qfcoreError.message || this._qfcoreError).slice(0, 200) : null,
+                },
+                disabled: this._isDisabled(), coolingUntil: this.coolingUntil,
+                lastClosed: this._lastClosed,
+            });
+            return true;
+        }
+        if (p === '/devices' && req.method === 'GET') {
+            const a = this._auth(req, ['assistant', 'view']);
+            if (!a.ok) { this._err(res, a.code, a.error); return true; }
+            if (!this._qfcoreReady(res)) return true;
+            try {
+                const devices = await this._qfcore.listDevices();
+                this._json(res, 200, { ok: true, transport: 'qfcore', devices });
+            } catch (e) { this._qfcoreFail(res, e); }
+            return true;
+        }
+        if (p === '/session/open' && req.method === 'POST') { await this._routeQfcoreOpen(req, res); return true; }
+        if (p === '/kill' && req.method === 'POST') {
+            const a = this._auth(req, ['assistant']);
+            if (!a.ok) { this._err(res, a.code, a.error); return true; }
+            if (this.session && this.session.tokenId !== a.rec.id) {
+                this._err(res, 403, 'session-owned-by-other-token'); return true;
+            }
+            const closed = this._closeQfcoreSession('kill');
+            this._json(res, 200, { ok: true, transport: 'qfcore', closed });
+            return true;
+        }
+        if (p === '/observe/kill' && req.method === 'POST') {
+            const a = this._auth(req, ['owner']);
+            if (!a.ok) { this._err(res, a.code, a.error); return true; }
+            const closed = this._closeQfcoreSession('owner-kill');
+            this._json(res, 200, { ok: true, transport: 'qfcore', closed });
+            return true;
+        }
+        const dm = p.match(/^\/session\/([^/]+)$/);
+        if (dm && req.method === 'DELETE') {
+            await this._routeQfcoreAction(req, res, decodeURIComponent(dm[1]), 'close', u);
+            return true;
+        }
+        const m = p.match(/^\/session\/([^/]+)\/(snapshot|mouse|key|text|batch|close|stop|cleanup|release|status|input-queue|drag|clipboard|file|lease)$/);
+        if (m) {
+            await this._routeQfcoreAction(req, res, decodeURIComponent(m[1]), m[2], u);
+            return true;
+        }
+        if (/^\/session\/[^/]+\/(?:audio\/negotiate|fast(?:\/.*)?|frame(?:\/.*)?|ai(?:\/.*)?|input-queue\/clear)$/.test(p)
+            || /^\/observe\/[^/]+\/stream$/.test(p)) {
+            this._qfcoreUnsupported(req, res, p);
+            return true;
+        }
+        return false;
+    }
+
+    async _routeQfcoreOpen(req, res) {
+        const a = this._auth(req, ['assistant']);
+        if (!a.ok) return this._err(res, a.code, a.error);
+        if (!this._qfcoreReady(res)) return;
+        let body;
+        try { body = await this._readBody(req); } catch (e) { return this._err(res, 400, e.message); }
+        const deviceId = body.deviceId || body.nodeId;
+        if (typeof deviceId !== 'string' || !deviceId || deviceId.length > 128 || /[\s\x00-\x1f]/.test(deviceId)) {
+            return this._err(res, 400, 'bad-deviceId');
+        }
+        // Same grant discipline as decideOpenGrant, minus the legacy
+        // node// id shape: qfcore device ids are kernel ids (dev-1...).
+        const rec = a.rec;
+        if (rec.revoked === true) return this._err(res, 403, 'token-revoked');
+        if (Number.isFinite(rec.expiresAt) && Date.now() >= rec.expiresAt) return this._err(res, 401, 'token-expired');
+        if (typeof rec.boundNodeId !== 'string' || !rec.boundNodeId) return this._err(res, 403, 'token-unbound');
+        if (rec.boundNodeId !== deviceId) return this._err(res, 403, 'token-device-mismatch');
+        if (this._isDisabled()) return this._err(res, 503, 'bridge-disabled');
+        if (this._isCooling()) return this._err(res, 503, 'cooling', { coolingUntil: this.coolingUntil });
+        if (this.session) return this._err(res, 409, 'session-exists', { sessionId: this.session.id });
+        const frames = Math.max(1, Math.min(30, Number.isInteger(body.frames) ? body.frames : 1));
+        const nowMono = monoMs();
+        const sess = {
+            id: 'sess_' + crypto.randomBytes(8).toString('hex'),
+            nodeId: deviceId, deviceId, tokenId: rec.id, state: 'opening',
+            transport: 'qfcore', kvm: null, generation: ++this._generationSeq,
+            openedAtMono: nowMono, openStartedMono: nowMono,
+            openedAt: Date.now(), lastActivityAt: Date.now(),
+            lastEffectiveActivityMono: nowMono,
+            counters: { mouse: 0, key: 0, text: 0, snapshot: 0, clipboard: 0, file: 0 },
+        };
+        this.session = sess; // reserve before first await (single-session)
+        try {
+            const devices = await this._qfcore.listDevices();
+            const dev = devices.find((d) => d.id === deviceId);
+            if (!dev) { this.session = null; return this._err(res, 404, 'device-not-found', { transport: 'qfcore', deviceId }); }
+            if (!dev.online) { this.session = null; return this._err(res, 409, 'device-offline', { transport: 'qfcore', deviceId }); }
+            const opened = await this._qfcore.connectFrames(deviceId, frames);
+            sess.state = 'live';
+            sess.openedAtMono = monoMs();
+            this._touchQfcore(sess);
+            this.audit.append('session-open', { sessionId: sess.id, deviceId, transport: 'qfcore', frames: opened.frames });
+            this._json(res, 200, {
+                ok: true, transport: 'qfcore', sessionId: sess.id, deviceId,
+                nodeId: deviceId, state: 'live', generation: sess.generation, frames: opened,
+            });
+        } catch (e) {
+            if (this.session === sess) this.session = null;
+            this.audit.append('session-open-failed', { deviceId, transport: 'qfcore', code: (e && e.code) || null });
+            this._qfcoreFail(res, e);
+        }
+    }
+
+    async _routeQfcoreAction(req, res, id, action, u) {
+        if (action === 'status' && req.method === 'GET') {
+            const a = this._auth(req);
+            if (!a.ok) return this._err(res, a.code, a.error);
+            const sess = this._getSession(id);
+            if (!sess || sess.transport !== 'qfcore') return this._err(res, 404, 'session-not-found');
+            return this._json(res, 200, {
+                ok: true, transport: 'qfcore', sessionId: id, state: sess.state,
+                deviceId: sess.deviceId, nodeId: sess.nodeId, generation: sess.generation,
+                controlEnabled: !!this.cfg.controlEnabled, counters: sess.counters,
+            });
+        }
+        if (['close', 'stop', 'cleanup', 'release'].includes(action)) {
+            const got = this._qfcoreSession(req, res, id, ['assistant', 'owner']);
+            if (!got) return;
+            this._closeQfcoreSession(action);
+            return this._json(res, 200, { ok: true, transport: 'qfcore', sessionId: id, closed: true });
+        }
+        if (['drag', 'lease', 'input-queue'].includes(action)) {
+            return this._qfcoreUnsupported(req, res, '/session/' + id + '/' + action);
+        }
+        const roles = action === 'snapshot' ? ['assistant', 'view'] : ['assistant'];
+        const got = this._qfcoreSession(req, res, id, roles);
+        if (!got) return;
+        const sess = got.sess;
+        if (!this._qfcoreReady(res)) return;
+        try {
+            if (action === 'snapshot' && req.method === 'GET') {
+                const raw = Number(u.searchParams.get('frames'));
+                const frames = Math.max(1, Math.min(120, Number.isInteger(raw) && raw > 0 ? raw : 5));
+                const r = await this._qfcore.connectFrames(sess.deviceId, frames);
+                sess.counters.snapshot++;
+                this._touchQfcore(sess);
+                // Honest shape: the adapter proves the frame plane and
+                // reports counts; it carries no pixel payload.
+                return this._json(res, 200, {
+                    ok: true, transport: 'qfcore', sessionId: id, deviceId: sess.deviceId,
+                    ...r, image: null, note: 'frame summary only; no pixel payload in qfcore adapter',
+                });
+            }
+            if (action === 'clipboard' && req.method === 'GET') {
+                const text = await this._qfcore.clipboardGet(sess.deviceId);
+                sess.counters.clipboard++;
+                this._touchQfcore(sess);
+                return this._json(res, 200, {
+                    ok: true, transport: 'qfcore', sessionId: id, text,
+                    bytes: Buffer.byteLength(text),
+                });
+            }
+            if (!['mouse', 'key', 'text', 'batch', 'clipboard', 'file'].includes(action) || req.method !== 'POST') {
+                return this._qfcoreUnsupported(req, res, '/session/' + id + '/' + action);
+            }
+            if (!this.cfg.controlEnabled) {
+                this.audit.append(action + '-refused', { sessionId: id, reason: 'control-disabled', transport: 'qfcore' });
+                return this._err(res, 409, 'control-disabled');
+            }
+            let body;
+            try { body = await this._readBody(req, action === 'clipboard' ? 262144 : 65536); }
+            catch (e) { return this._err(res, 400, e.message); }
+            if (action === 'clipboard') {
+                if (typeof body.text !== 'string') return this._err(res, 400, 'bad-clipboard-params');
+                const line = await this._qfcore.clipboardSet(sess.deviceId, body.text);
+                sess.counters.clipboard++;
+                this._touchQfcore(sess);
+                this.audit.append('clipboard', { sessionId: id, transport: 'qfcore', bytes: Buffer.byteLength(body.text) });
+                return this._json(res, 200, { ok: true, transport: 'qfcore', sessionId: id, result: line, bytes: Buffer.byteLength(body.text) });
+            }
+            if (action === 'file') {
+                const { op, local, remote } = body;
+                if ((op !== 'put' && op !== 'get') || typeof local !== 'string' || !local
+                    || typeof remote !== 'string' || !remote) {
+                    return this._err(res, 501, 'qfcore-route-unsupported', {
+                        transport: 'qfcore', route: '/session/' + id + '/file',
+                        detail: 'legacy chunk upload is not mapped; use {op:"put"|"get",local,remote}',
+                    });
+                }
+                const r = op === 'put'
+                    ? await this._qfcore.filePut(sess.deviceId, local, remote)
+                    : await this._qfcore.fileGet(sess.deviceId, remote, local);
+                sess.counters.file++;
+                this._touchQfcore(sess);
+                this.audit.append('file', { sessionId: id, transport: 'qfcore', op });
+                return this._json(res, 200, { ok: true, transport: 'qfcore', sessionId: id, op, ...r });
+            }
+            let events = null;
+            if (action === 'mouse') {
+                const act = String(body.action || 'click');
+                const x = Number(body.x), y = Number(body.y);
+                if (act === 'wheel') {
+                    const wheel = normalizeWheel(body);
+                    if (!wheel.ok) return this._err(res, 400, 'bad-mouse-params', { reason: wheel.code });
+                    // qfcore wheel dy uses API steps (deltaY>0 = down),
+                    // not the legacy-signed wheel.delta.
+                    events = [{ type: 'wheel', dx: 0, dy: wheel.steps }];
+                } else if (act === 'move' || act === 'click') {
+                    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0) {
+                        return this._err(res, 400, 'bad-mouse-params');
+                    }
+                    events = act === 'move'
+                        ? [{ type: 'move', x, y }]
+                        : [{ type: 'click', button: String(body.button || 'left'), x, y }];
+                } else {
+                    return this._err(res, 501, 'qfcore-route-unsupported', {
+                        transport: 'qfcore', route: '/session/' + id + '/mouse',
+                        detail: 'mouse action ' + act + ' has no qfcore input event (down/up not in contract)',
+                    });
+                }
+            } else if (action === 'key') {
+                if (typeof body.key === 'string' && body.key) {
+                    events = [{ type: 'key', key: body.key, ...(body.down !== undefined ? { down: body.down === true } : {}) }];
+                } else if (typeof body.char === 'string' && body.char) {
+                    events = [{ type: 'text', text: body.char }];
+                } else {
+                    return this._err(res, 501, 'qfcore-route-unsupported', {
+                        transport: 'qfcore', route: '/session/' + id + '/key',
+                        detail: 'vk/combo key shapes are not mapped to qfcore key names; use {key} or {char}',
+                    });
+                }
+            } else if (action === 'text') {
+                if (typeof body.text !== 'string' || !body.text) return this._err(res, 400, 'bad-text-params');
+                events = [{ type: 'text', text: body.text }];
+            } else if (action === 'batch') {
+                if (!Array.isArray(body.events) || body.events.length < 1 || body.events.length > 100) {
+                    return this._err(res, 400, 'bad-batch-events', {
+                        detail: 'qfcore batch takes {events:[...]} (1..100 qfcore input events)',
+                    });
+                }
+                events = body.events;
+            }
+            const r = await this._qfcore.input(sess.deviceId, events);
+            if (sess.counters[action] !== undefined) sess.counters[action]++;
+            this._touchQfcore(sess);
+            this.audit.append(action, { sessionId: id, transport: 'qfcore', events: r.events, acked: r.acked });
+            return this._json(res, 200, { ok: true, transport: 'qfcore', sessionId: id, ...r });
+        } catch (e) {
+            this._qfcoreFail(res, e);
+        }
     }
 
     // ---------- routes ----------

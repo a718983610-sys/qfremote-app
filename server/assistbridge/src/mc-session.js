@@ -72,7 +72,7 @@ function collectCookies(setCookieHeaders) {
 function jarToHeader(jar) { return Array.from(jar.entries()).map(([k, v]) => k + '=' + v).join('; '); }
 
 async function login(user, pass, opts = {}) {
-    assertLegacyAllowed();
+    assertLegacyAllowed(process.env, opts.config || null);
     const form = 'action=login&username=' + encodeURIComponent(user) + '&password=' + encodeURIComponent(pass) + '&urlargs=';
     const res = await httpReq('POST', '/login', {
         body: form,
@@ -89,14 +89,14 @@ async function login(user, pass, opts = {}) {
 }
 
 async function connectControl(cookieHeader, wsOpts = {}) {
-    assertLegacyAllowed();
-    const { base, ...rest } = wsOpts;
+    assertLegacyAllowed(process.env, wsOpts.config || null);
+    const { base, config, ...rest } = wsOpts;
     return wsmod.connect((base || BASE) + '/control.ashx', { 'Cookie': cookieHeader, 'Origin': ORIGIN, 'User-Agent': 'qf-assistbridge/1.0' }, rest);
 }
 
 async function connectRelay(cookieHeader, nodeid, tunnelid, authCookie, wsOpts = {}) {
-    assertLegacyAllowed();
-    const { base, ...rest } = wsOpts;
+    assertLegacyAllowed(process.env, wsOpts.config || null);
+    const { base, config, ...rest } = wsOpts;
     const qs = '?browser=1&p=2&nodeid=' + encodeURIComponent(nodeid) + '&id=' + tunnelid + (authCookie ? ('&auth=' + authCookie) : '');
     return wsmod.connect((base || BASE) + '/meshrelay.ashx' + qs, { 'Cookie': cookieHeader, 'Origin': ORIGIN, 'User-Agent': 'qf-assistbridge/1.0' }, rest);
 }

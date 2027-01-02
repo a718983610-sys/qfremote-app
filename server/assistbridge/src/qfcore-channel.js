@@ -28,10 +28,37 @@ function resolveTransport(config = {}, env = process.env) {
     return t;
 }
 
+// Process-level configured transport, registered by the Bridge at
+// construction from its resolved config (single-bridge process). This
+// closes the config-only gap: selecting transport:'qfcore' in the
+// config file alone (env unset) must still refuse every legacy dial,
+// even from callers that hold no config object (mc-session entries).
+let _configuredTransport = null;
+function setConfiguredTransport(t) {
+    if (t == null) { _configuredTransport = null; return null; }
+    const v = String(t).toLowerCase();
+    if (!TRANSPORTS.includes(v)) {
+        const e = new Error('QFCORE_TRANSPORT_INVALID: unknown transport ' + JSON.stringify(t));
+        e.code = 'QFCORE_TRANSPORT_INVALID';
+        throw e;
+    }
+    _configuredTransport = v;
+    return v;
+}
+function configuredTransport() { return _configuredTransport; }
+
 // Called by mc-session before any legacy dial. In qfcore mode the
 // legacy relay must not be contacted at all (gate-8 zero-dependency).
-function assertLegacyAllowed(env = process.env) {
-    if (env && String(env.QFR_BRIDGE_TRANSPORT || '').toLowerCase() === 'qfcore') {
+// qfcore selected by ANY source refuses: env QFR_BRIDGE_TRANSPORT,
+// an explicit config object ({transport:'qfcore'}), or the transport
+// the Bridge registered from its config file. Fail-closed on purpose:
+// an env=legacy override does not silently re-enable legacy dials
+// while the config file still says qfcore.
+function assertLegacyAllowed(env = process.env, config = null) {
+    const byEnv = !!(env && String(env.QFR_BRIDGE_TRANSPORT || '').toLowerCase() === 'qfcore');
+    const byConfig = !!(config && String(config.transport || '').toLowerCase() === 'qfcore');
+    const byRegistered = _configuredTransport === 'qfcore';
+    if (byEnv || byConfig || byRegistered) {
         const e = new Error('LEGACY_TRANSPORT_DISABLED: qfcore transport selected; legacy relay dial refused');
         e.code = 'LEGACY_TRANSPORT_DISABLED';
         throw e;
@@ -244,4 +271,4 @@ function validateInputEvents(events) {
     });
 }
 
-module.exports = { QfcoreChannel, resolveTransport, assertLegacyAllowed, parseServerAddr, validateInputEvents, TRANSPORTS, INPUT_EVENT_TYPES };
+module.exports = { QfcoreChannel, resolveTransport, assertLegacyAllowed, setConfiguredTransport, configuredTransport, parseServerAddr, validateInputEvents, TRANSPORTS, INPUT_EVENT_TYPES };
