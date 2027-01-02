@@ -107,6 +107,26 @@ const grabSteps = ['native-revalidate B grab-revalidate expect403',
 check('proto-b-grab-all-403',
   grabSteps.every(s => { const r = protoStep(s); return r && r.status === 403; }),
   grabSteps.map(s => { const r = protoStep(s); return s + '=' + (r && r.status); }).join(' '));
+// Authorization original (2027-01-02): ownership must come from the
+// real chain (A createmesh + agent node + A authenticated rebind route),
+// not a direct ledger write. Cross-check witness steps + authz-original.
+const authzSteps = ['authz-mc-createmesh A', 'authz-mc-agent-download A',
+  'authz-node-visible-to-A', 'authz-a-rebind-own-device',
+  'authz-ledger-binding', 'authz-audit-lea-rebind'];
+check('authz-chain-steps-200',
+  authzSteps.every(st => { const r = protoStep(st); return r && r.status === 200; }),
+  authzSteps.map(st => { const r = protoStep(st); return st + '=' + (r && r.status); }).join(' '));
+let authzOrig = null; try { authzOrig = JSON.parse(read('authz-original.json')); } catch {}
+check('authz-original-owner-trigger-audit',
+  authzOrig && authzOrig.authorizedBy === 'A' && authzOrig.rebindStatus === 200 &&
+    authzOrig.bindingTrigger === 'manual-rebind' && authzOrig.bindingState === 'ACTIVE' &&
+    authzOrig.audit && authzOrig.audit.ev === 'lea-rebind' &&
+    authzOrig.audit.newOwner === 'A' && authzOrig.devicesForA === 1 &&
+    authzOrig.devicesForB === 0,
+  authzOrig ? JSON.stringify({ by: authzOrig.authorizedBy, trigger: authzOrig.bindingTrigger,
+    epoch: authzOrig.bindingEpoch }) : 'missing authz-original.json');
+check('authz-no-direct-ledger-preset-step',
+  !protoStep('preset-bind-to-A'), 'preset-bind-to-A must be absent');
 const dirA2 = protoStep('native-directory A after-grab-attempts');
 check('proto-a-still-1-after-grab',
   dirA2 && dirA2.status === 200 && dirA2.detail.devices === 1, '');

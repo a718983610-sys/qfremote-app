@@ -8,7 +8,7 @@ name: Gate1 APK真实链隔离实走
 on:
   workflow_dispatch:
   push:
-    branches: [ci/gate1-witness-20270101, candidate/gate1-positive-ownership-20270102, candidate/gate1-closure-20270102]
+    branches: [ci/gate1-witness-20270101, candidate/gate1-positive-ownership-20270102, candidate/gate1-closure-20270102, candidate/gate1-authz-original-20270102]
     paths:
       - '.github/workflows/android-gate1-apkchain.yml'
       - '.github/scripts/gate1ci-*.sh'
@@ -77,7 +77,7 @@ jobs:
         run: |
           setsid node .github/scripts/gate1ci-witness-live.cjs > gate1-evidence/witness-live-stdout.log 2>&1 < /dev/null &
           echo $! > "$GATE1CI_STACK/witness.pid"; sleep 2; cat gate1-evidence/witness-live.jsonl
-      - name: 协议见证 (预置A设备/正向归属/B不可见/B抢绑403/登出旧cookie401/目录403/旧票401)
+      - name: 协议见证 (真实授权链建A设备/正向归属/B不可见/B抢绑403/登出旧cookie401/目录403/旧票401)
         run: node .github/scripts/gate1ci-witness.cjs
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
         with:

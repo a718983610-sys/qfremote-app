@@ -52,11 +52,11 @@ const accounts = {
   B: { user: 'gate1cib' + suffix, pass: 'Gate1CiB!' + suffix, ip: '91.40.50.61', did: crypto.randomBytes(16).toString('hex') },
   C: { user: 'gate1cic' + suffix, pass: 'Gate1CiC!' + suffix, ip: '77.30.40.51', did: crypto.randomBytes(16).toString('hex') },
 };
-// Positive-ownership preset (2027-01-02): one device pre-bound to A in
-// the LEA ledger by gate1ci-witness.cjs via leaCore.recordBinding (the
-// same ledger write the rebind handler performs after its visibility /
-// ownership checks; binding creation through a real MC node was already
-// witnessed in the gate3 real-chain walk). This run proves the SAME APK
+// Positive-ownership device (2027-01-02 authz-original): NO preset
+// ledger write. gate1ci-witness.cjs creates a real MC node visible to A
+// only and binds it through A's authenticated LEA rebind route; the
+// placeholder id below is replaced by the real node id in accounts.json
+// and preset.json before the UI chain runs. This run proves the SAME APK
 // package positively displays that device for A, hides it from B, and
 // B's grab attempts are refused. Expected native directory id/name are
 // derived exactly as native-authority-assembly.cjs derives them.
@@ -69,7 +69,7 @@ const presetQfd = 'qfd_' + crypto.createHash('sha256')
 const evDir = path.join(wt, 'gate1-evidence');
 fs.mkdirSync(evDir, { recursive: true });
 fs.writeFileSync(path.join(evDir, 'preset.json'), JSON.stringify({
-  preset: 'lea-ledger-recordBinding-to-A',
+  preset: 'placeholder-replaced-by-real-authz-chain-in-witness',
   deployment,
   deviceIdSha256: crypto.createHash('sha256').update(presetDeviceId).digest('hex'),
   expectedDirectoryIdTrunc: presetQfd.slice(0, 12) + '…' + presetQfd.slice(-4),

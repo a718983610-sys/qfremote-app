@@ -11,6 +11,11 @@ for (const label of ['A', 'B', 'C']) {
   pairs.push([acct[label].user, 'ACCOUNT-' + label]);
   pairs.push([acct[label].pass, 'REDACTED']);
 }
+if (acct.preset && acct.preset.deviceId)
+  pairs.push([acct.preset.deviceId, 'DEVICE-A']);
+if (acct.preset && acct.preset.meshId)
+  pairs.push([acct.preset.meshId, 'MESH-A'],
+             [String(acct.preset.meshId).replace(/^mesh\/\//, ''), 'MESH-A']);
 let changed = 0;
 for (const name of fs.readdirSync(EV)) {
   if (!/\.(log|txt|json|jsonl|tsv)$/.test(name)) continue;
