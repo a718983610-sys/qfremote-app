@@ -39,7 +39,7 @@ test('ordinary first launch without the native bridge shows a safe help state', 
     'the first available keyboard stop is the read-only help address');
   await page.keyboard.press('Control+a');
   assert.equal(await address.evaluate(el=>el.readOnly&&el.selectionStart===0&&el.selectionEnd===el.value.length),true);
-  assert.equal(await page.getByRole('button',{name:'刷新设备'}).isDisabled(),true);
+  assert.equal(await page.getByRole('button',{name:'刷新本页'}).isDisabled(),true);
   assert.equal(await page.locator('canvas').isVisible(),false);
   const downloadHelp=page.locator('#windows-update-help');
   await downloadHelp.locator('summary').press('Enter');

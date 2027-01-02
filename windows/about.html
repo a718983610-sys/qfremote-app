@@ -158,12 +158,12 @@
   </div>
 
   <div class="card">
-    <div class="row"><span class="k">版本</span><span class="v" id="rVer">—</span></div>
-    <div class="row"><span class="k">构建日期</span><span class="v" id="rDate">—</span></div>
-    <div class="row"><span class="k">服务器地址</span><span class="v" id="rUrl">—</span></div>
-    <div class="row"><span class="k">开机自启</span><span class="v" id="rAutolaunch">—</span></div>
-    <div class="row"><span class="k">使用时长</span><span class="v" id="rDuration">—</span></div>
-    <div class="row"><span class="k">我的积分</span><span class="v" id="rPoints">—</span></div>
+    <div class="row"><span class="k">版本</span><span class="v" id="rVer">读取中…</span></div>
+    <div class="row"><span class="k">构建日期</span><span class="v" id="rDate">读取中…</span></div>
+    <div class="row"><span class="k">服务器地址</span><span class="v" id="rUrl">读取中…</span></div>
+    <div class="row"><span class="k">开机自启</span><span class="v" id="rAutolaunch">读取中…</span></div>
+    <div class="row"><span class="k">使用时长</span><span class="v" id="rDuration">读取中…</span></div>
+    <div class="row"><span class="k">我的积分</span><span class="v" id="rPoints">读取中…</span></div>
     <div class="stats-foot">
       <span id="statsStatus" role="status" aria-atomic="true"></span>
       <button class="btn ghost" id="statsRefresh" aria-describedby="statsStatus" aria-label="刷新使用时长与积分">刷新数据</button>
@@ -173,7 +173,7 @@
   <div class="chk"><button class="btn" id="check" aria-describedby="res">检查服务器状态</button></div>
   <div class="res" role="status" id="res" aria-atomic="true"></div>
   <div class="chk"><button class="btn ghost" id="autolaunchBtn" style="display:none;">关闭开机自启</button></div>
-  <div class="chk"><button class="btn ghost" id="healRetryBtn">重新尝试修复本机远程服务</button></div>
+  <div class="chk"><button class="btn ghost" id="healRetryBtn">重新尝试修复本机远程服务 ›</button></div>
   <div class="res" role="status" id="healRes"></div>
 
   <!-- 付费与激活（2.3.1）：数据与 /license/api/me 同源，取不到显示诚实错误态 -->
@@ -182,13 +182,14 @@
     <div class="row"><span class="k" style="line-height:1.6;">网页远控的商业资格为有效付费普通会员或有效 Pro；还须通过账号、设备与会话的独立授权。仅有普通试用或赠送普通不因此取得网页远控资格。</span></div>
   </div>
   <div class="card" id="licCard">
-    <div class="row"><span class="k">当前套餐</span><span class="v" id="licPlan">—</span></div>
-    <div class="row"><span class="k">账户状态</span><span class="v" id="licStatus">—</span></div>
-    <div class="row"><span class="k">密钥</span><span class="v" id="licKey">—</span></div>
-    <div class="row"><span class="k">剩余时长</span><span class="v" id="licRemain">—</span></div>
-    <div class="row"><span class="k">有效期</span><span class="v" id="licExpire">—</span></div>
-    <div class="row"><span class="k">设备名额</span><span class="v" id="licSlots">—</span></div>
-    <div class="row"><span class="k">网页版权益</span><span class="v" id="licWeb">—</span></div>
+    <div class="row"><span class="k">会员等级</span><span class="v"><span style="border:1px solid #111;border-radius:999px;padding:1px 8px;font-weight:700">普通</span> / <span style="background:#111;color:#d4af37;border:1px solid #d4af37;border-radius:999px;padding:1px 8px;font-weight:700">PRO</span> 以下方当前套餐文字为准</span></div>
+    <div class="row"><span class="k">当前套餐</span><span class="v" id="licPlan">读取中…</span></div>
+    <div class="row"><span class="k">账户状态</span><span class="v" id="licStatus">读取中…</span></div>
+    <div class="row"><span class="k">密钥</span><span class="v" id="licKey">读取中…</span></div>
+    <div class="row"><span class="k">剩余时长</span><span class="v" id="licRemain">读取中…</span></div>
+    <div class="row"><span class="k">有效期</span><span class="v" id="licExpire">读取中…</span></div>
+    <div class="row"><span class="k">设备名额</span><span class="v" id="licSlots">读取中…</span></div>
+    <div class="row"><span class="k">网页版权益</span><span class="v" id="licWeb">读取中…</span></div>
   </div>
   <div class="res" id="licErr" style="display:none;">许可信息读取失败，请检查网络后重试。<br><button class="btn ghost" id="licRetry" style="width:auto;padding:7px 22px;margin-top:8px;">重试</button></div>
   <div class="keys">
@@ -218,7 +219,7 @@
     <dl><dt>普通邀新与星耀创始者</dt><dd>活动截至 2030 年 1 月 1 日（北京时间，含当天）。</dd>
     <dt>活动状态说明</dt><dd>公开状态最多显示 1 分钟，点「刷新会员信息」可重新查询。查看说明不会生成邀请码、绑定邀请关系或领取奖励。</dd></dl>
   </details>
-  <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口 —</div></details>
+  <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口（暂无）</div></details>
   <div style="text-align:center;"><button class="linkbtn" id="licDiagBtn">查看排障日志（复制诊断信息）</button></div>
   <div class="chk"><button class="btn" id="licBuyBtn">购买密钥</button></div>
   <div style="text-align:center;"><button id="licQueryBtn" style="appearance:none;background:none;border:none;cursor:pointer;font-family:inherit;font-size:14px;color:var(--link);padding:8px 12px;">查询密钥</button></div>
@@ -245,7 +246,7 @@
     <div class="kr"><span class="kk" style="line-height:1.65;">更新规则：使用中发现新版本只提醒、不打断；下次打开软件时，先完成更新安装再进入。如打开时无法连接服务器，照常放行使用。</span></div>
     <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAutoChk" disabled style="margin-right:6px;">自动检查更新（关后只在点「检查更新」时检查）</label>
     <label class="kr" style="cursor:pointer;"><input type="checkbox" id="updAskChk" disabled style="margin-right:6px;">下载更新前先问我（点下载后须再点一次确认）</label>
-    <div class="kr"><span class="kk">安装方式</span><span class="kv" id="updMode">—</span></div>
+    <div class="kr"><span class="kk">安装方式</span><span class="kv" id="updMode">读取中…</span></div>
     <div id="updSettingsStatus" role="status" class="kk"></div>
     <button type="button" class="linkbtn" id="updSettingsRetry" hidden>重新读取更新设置</button>
   </div>
@@ -267,8 +268,8 @@
     else delete document.documentElement.dataset.theme;
   }
   applyTheme(q.get('t') || 'light');
-  document.getElementById('rVer').textContent = 'v' + (q.get('v') || '—').replace(/\.0$/, '');
-  document.getElementById('rDate').textContent = q.get('d') || '—';
+  document.getElementById('rVer').textContent = 'v' + (q.get('v') || '暂无').replace(/\.0$/, '');
+  document.getElementById('rDate').textContent = q.get('d') || '暂无';
   document.getElementById('rUrl').textContent = (q.get('u') || '').replace(/\/$/, '');
 
   document.getElementById('close').addEventListener('click', () => qfAbout.close());
@@ -281,7 +282,7 @@
       const on = await qfAbout.getAutoLaunch();
       document.getElementById('rAutolaunch').textContent = on ? '已设为开机自启' : '未设开机自启';
       document.getElementById('autolaunchBtn').style.display = on ? '' : 'none';
-    } catch (e) { document.getElementById('rAutolaunch').textContent = '—'; }
+    } catch (e) { document.getElementById('rAutolaunch').textContent = '暂无（未读取到）'; }
   }
   document.getElementById('autolaunchBtn').addEventListener('click', async () => {
     await qfAbout.setAutoLaunch(false);
@@ -477,7 +478,7 @@
       control.indeterminate = true;
     }
     const mode = document.getElementById('updMode');
-    mode.textContent = '—';
+    mode.textContent = '暂无（未读取到）';
     try {
       // 写入返回值只反映本次调用。只展示随后重新读取的运行时值，不承诺落盘。
       let receipt;
@@ -528,8 +529,8 @@
       // points-core.formatDisplayText 与主进程 formatDaysUsed 两种格式。
       const days = valid && typeof p.displayText === 'string' && p.displayText.length <= 48 &&
         /^(?:使用该软件已经)?(?:\d+ *年 *)?\d+ *天$/.test(p.displayText);
-      points.textContent = score ? p.points + ' 分' : '—';
-      duration.textContent = days ? p.displayText : '—';
+      points.textContent = score ? p.points + ' 分' : '暂无';
+      duration.textContent = days ? p.displayText : '暂无';
       status.textContent = p === readTimeout ? '读取超时，请重试。' :
         score && days ? '时长和积分已更新' :
         score ? '时长暂不可用，请重试。' :
@@ -537,7 +538,7 @@
     }
     function refreshStats() {
       return readOnce(refresh, () => {
-        duration.textContent = points.textContent = '—';
+        duration.textContent = points.textContent = '暂无（未读取到）';
         return qfAbout.getPoints();
       }, renderStats, '正在读取时长和积分…', status);
     }
@@ -574,13 +575,13 @@
     if (!me || typeof me.username !== 'string' || !me.username.trim() ||
         typeof me.displayStatus !== 'string' || !me.displayStatus.trim()) {
       licErr.style.display = loading ? 'none' : '';
-      document.getElementById('licPlan').textContent = '—';
-      document.getElementById('licStatus').textContent = '—';
-      document.getElementById('licKey').textContent = '—';
-      document.getElementById('licRemain').textContent = '—';
-      document.getElementById('licExpire').textContent = '—';
-      document.getElementById('licSlots').textContent = '—';
-      document.getElementById('licWeb').textContent = '—';
+      document.getElementById('licPlan').textContent = '暂无（未读取到）';
+      document.getElementById('licStatus').textContent = '暂无（未读取到）';
+      document.getElementById('licKey').textContent = '暂无（未读取到）';
+      document.getElementById('licRemain').textContent = '暂无（未读取到）';
+      document.getElementById('licExpire').textContent = '暂无（未读取到）';
+      document.getElementById('licSlots').textContent = '暂无（未读取到）';
+      document.getElementById('licWeb').textContent = '暂无（未读取到）';
       document.getElementById('licTrial').style.display = 'none';
       document.getElementById('licTrialText').textContent = '';
       if (!loading) applyLicenseEntryMode('inactive');
@@ -588,15 +589,15 @@
     }
     licErr.style.display = 'none';
     applyLicenseEntryMode(me.entryMode || 'inactive');
-    document.getElementById('licPlan').textContent = me.planName || '—';
-    document.getElementById('licStatus').textContent = me.displayStatus || '—';
-    document.getElementById('licKey').textContent = me.maskedKey || '—';
-    document.getElementById('licRemain').textContent = me.remainText || '—';
+    document.getElementById('licPlan').textContent = me.planName || '暂无';
+    document.getElementById('licStatus').textContent = me.displayStatus || '暂无';
+    document.getElementById('licKey').textContent = me.maskedKey || '暂无';
+    document.getElementById('licRemain').textContent = me.remainText || '暂无';
     // 有效期：keyExpiresMs 为真实接口字段（/license/api/me），无则 —；本地时区 YYYY-MM-DD HH:mm
     document.getElementById('licExpire').textContent = Number.isSafeInteger(me.keyExpiresMs) &&
       me.keyExpiresMs > 0 && Number.isFinite(new Date(me.keyExpiresMs).getTime()) ? fmtDT(me.keyExpiresMs) : '—';
-    document.getElementById('licSlots').textContent = me.slotSummary || '—';
-    document.getElementById('licWeb').textContent = me.webStatusText || '—';
+    document.getElementById('licSlots').textContent = me.slotSummary || '暂无';
+    document.getElementById('licWeb').textContent = me.webStatusText || '暂无';
     const trial = document.getElementById('licTrial');
     if (me.trialText) { document.getElementById('licTrialText').textContent = me.trialText; trial.style.display = ''; }
     else trial.style.display = 'none';

@@ -206,7 +206,7 @@
   var left = delay;
   var retryTimer;
   function render() {
-    el.innerHTML = '将在 <b>' + left + '</b> 秒后自动重试';
+    el.innerHTML = '✕ 离线：将在 <b>' + left + '</b> 秒后自动重试';
     if (left <= 0) { go(); return; }
     left--;
     retryTimer = setTimeout(render, 1000);

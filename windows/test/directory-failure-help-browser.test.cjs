@@ -54,7 +54,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
         assert.deepEqual(faults,[],'missing or failed bridge registration must not crash the renderer');
         const refresh=p.locator('#refresh'), address=p.locator('#bridge-help-url');
         const status=p.locator('#status');
-        const directory=p.getByRole('region',{name:'我的设备',exact:true});
+        const directory=p.getByRole('region',{name:'设备服务状态｜尚未接入',exact:true});
         assert.equal(await directory.count(),1);
         assert.equal(await status.getAttribute('aria-describedby'),'detail');
         if(mode==='verified-empty'){
@@ -163,7 +163,7 @@ test('an installed Windows client offers keyboard-accessible help when directory
           await p.keyboard.press('Enter');
           await p.getByRole('button',{name:/只读查看 演示电脑/}).waitFor();
           assert.equal(await address.isVisible(),false,'successful verification must hide the outage help');
-          assert.equal(await refresh.textContent(),'刷新设备');
+          assert.equal(await refresh.textContent(),'刷新本页');
           assert.equal(await refresh.getAttribute('aria-describedby'),null);
         }
         assert.equal(await p.locator('canvas').isVisible(),false);

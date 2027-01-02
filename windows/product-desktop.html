@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-src 'none'; object-src 'none'">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>QFRemote · 我的设备</title>
+  <title>QFRemote · 设备服务状态｜尚未接入</title>
   <link rel="stylesheet" href="shared.css">
   <link rel="stylesheet" href="product-desktop.css">
   <script defer src="product-desktop.js"></script>
@@ -13,13 +13,13 @@
   <header>
     <img src="build/icon.png" width="32" height="32" data-qfr-brand="standard-a" alt="">
     <strong>QFRemote</strong>
-    <span class="tag">只读模式</span>
+    <span class="tag">○ 尚未接入</span>
   </header>
   <main>
     <div class="heading">
-      <h1 id="device-directory-title">我的设备</h1>
+      <h1 id="device-directory-title">设备服务状态｜尚未接入</h1>
       <div class="actions">
-        <button id="refresh" type="button" disabled>刷新设备</button>
+        <button id="refresh" type="button" disabled aria-describedby="refresh-note">⊘ 刷新本页（不可用）</button>
         <button id="jump-to-next" type="button" hidden>跳到下一页按钮</button>
         <button id="stop" type="button" aria-keyshortcuts="Escape" hidden>停止查看</button>
       </div>
@@ -30,8 +30,15 @@
           <path d="M24 4c6 4 11 6 17 7v10c0 10-6 17-17 23C13 38 7 31 7 21V11c6-1 11-3 17-7Z"/>
           <rect x="17" y="20" width="14" height="11" rx="2"/><path d="M20 20v-3a4 4 0 0 1 8 0v3M24 24v3"/>
         </svg>
-        <p id="status" aria-describedby="detail" tabindex="-1" role="status" aria-live="polite">正在核验账号与设备</p>
-        <p id="detail">仅显示当前账号已获授权的设备。</p>
+        <p id="status" aria-describedby="detail" tabindex="-1" role="status" aria-live="polite">○ 设备服务状态｜尚未接入</p>
+        <p id="detail">欢迎安装QFRemote。此版本尚未接入账号与设备服务，安装后不会显示你的设备。这里不用图片占位：下方直接写清现在能做什么、不能做什么。</p>
+        <ul class="service-facts" aria-label="当前版本可用与不可用事项">
+          <li><strong>○ 尚未接入：</strong>账号登录、设备列表、远程画面——本页不会显示你的设备，也不会发起连接。</li>
+          <li><strong>● 现在可用：</strong>查看本机安装版本、复制官网帮助/接入指南地址、阅读下方帮助与反馈说明。</li>
+          <li><strong>⊘ 不可用：</strong>「刷新本页」在服务接入前不可用（虚线边框＋⊘＋文字三重标记），点了也不会刷新出设备。</li>
+          <li><strong>会员等级：</strong><span class="plan-badge plan-badge-plain">普通</span> 与 <span class="plan-badge plan-badge-pro">PRO</span> 以账号实际权益文字为准；本页未接入时不显示等级，不用颜色猜。</li>
+        </ul>
+        <p id="refresh-note">刷新本页当前不可用：设备服务尚未接入。</p>
         <button id="stop-directory-wait" type="button" aria-describedby="detail" hidden>停止等待设备核对</button>
         <p id="directory-page-count" hidden></p>
         <p id="view-wait-note" hidden>画面尚未显示，可随时取消。</p>
@@ -63,7 +70,7 @@
       <canvas hidden width="1" height="1" aria-label="远程桌面，只读"></canvas>
     </section>
     <div class="foot">
-      <span>只读查看不会向对方发送键盘或鼠标操作。</span>
+      <span>尚未接入时本页不会向任何设备发送键盘或鼠标操作。</span>
       <button id="next" type="button" hidden>下一页</button>
       <button id="directory-top" type="button" aria-controls="refresh" hidden>跳到目录核对按钮</button>
     </div>

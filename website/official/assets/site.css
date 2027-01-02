@@ -152,3 +152,13 @@ html { accent-color: var(--accent); }
 #pricing-pro thead th:last-child{color:var(--pro-gold)}
 #pricing-pro tbody td:last-child{background:rgba(201,164,92,.06)}
 @media(forced-colors:active){#pricing-pro>.section-head{background:Canvas;color:CanvasText;border-color:CanvasText;box-shadow:none}#pricing-pro tbody td:last-child{background:Canvas}}
+
+/* 无图填实＋可读性（黑白灰/Pro黑金/无蓝）：选中●+当前+粗下划线，未选○；不可用⊘+虚线+文字 */
+.anchor-rail a{font-weight:600}
+.anchor-rail a.rail-current,.anchor-rail a[aria-current="true"]{font-weight:800;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:5px;border-color:var(--fg)}
+.plan-badge{display:inline-block;border:1px solid var(--fg);border-radius:999px;padding:1px 9px;font-size:12px;font-weight:800;margin-bottom:10px;background:var(--bg);color:var(--fg)}
+.plan-badge-off{border-style:dashed}
+.plan-unavailable{border-style:dashed!important}
+.plan-unavailable .button{border-style:dashed;cursor:not-allowed}
+.link span,.qf-email{text-decoration:underline;text-underline-offset:3px}
+button:disabled,.button[aria-disabled="true"]{border-style:dashed!important;cursor:not-allowed}

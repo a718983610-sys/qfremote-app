@@ -21,7 +21,7 @@
   }
   button:hover { background: var(--hover-ov); }
   button:active { background: var(--press-ov); transform: scale(.985); }
-  button:disabled { color: var(--text-disabled); cursor: default; transform: none; }
+  button:disabled { color: var(--text-disabled); cursor: not-allowed; transform: none; border-style:dashed !important; }
   .btn-refresh {
     height:36px; padding:0 14px; font-size:14px; line-height:22px;
     background:var(--bg2); color:var(--text-1); border:1px solid var(--line);
@@ -52,7 +52,7 @@
   .list.done .row { animation: none; }
   .row:hover { background: var(--hover-ov); }
   .row:active { transform: scale(.985); }
-  .row.sel { background: var(--sel-ov); box-shadow: inset 2px 0 0 var(--qf-account-accent, var(--text-1)); }
+  .row.sel { background: var(--sel-ov); font-weight:600; box-shadow: inset 2px 0 0 var(--qf-account-accent, var(--text-1)); }
   .row:focus-visible, button:focus-visible {
     outline:2px solid var(--qf-account-accent, var(--text-1)); outline-offset:2px;
   }
@@ -145,7 +145,7 @@
     <h1>我的设备</h1>
     <span class="count" id="count" role="status"></span>
     <span class="spacer"></span>
-    <button class="btn-refresh" id="refreshBtn">刷新</button>
+    <button class="btn-refresh" id="refreshBtn">刷新本页</button>
   </div>
 
   <div class="layout">
@@ -167,7 +167,7 @@
       <div class="offnote" id="offNote"></div>
       <!-- 缺数据说明（C §4：无数据源的字段显示 —，不编假数字）：页面探针耗时 / 码率 / 编码 /
            分辨率 / WebView 渲染估算 / 最后在线 / 系统版本均不在设备清单接口字段里，见重做报告缺数据清单。 -->
-      <div class="missing">页面探针耗时、码率、编码、分辨率、WebView 渲染估算、最后在线未接入本页数据源，显示为 —。</div>
+      <div class="missing">页面探针耗时、码率、编码、分辨率、WebView 渲染估算、最后在线未接入本页数据源，未接入的字段标「暂无」，读取中标「读取中…」，失败可点「重新读取」。</div>
     </div>
   </div>
 

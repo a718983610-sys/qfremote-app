@@ -94,7 +94,7 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
         } else await stopWaiting.press('Enter');
         await status.getByText('已停止等待下一页',{exact:true}).waitFor();
         assert.match(await detail.innerText(),/未能确认目录进度.*从第一页.*不会自动连接/);
-        const refresh=page.getByRole('button',{name:'刷新设备',exact:true});
+        const refresh=page.getByRole('button',{name:'刷新本页',exact:true});
         assert.ok(await refresh.evaluate(el=>el===document.activeElement));
         assert.equal(await next.isHidden(),true);
         assert.equal(await page.locator('#devices li').count(),0);
@@ -127,8 +127,8 @@ test('pagination distinguishes retained rows from an unconfirmed directory',asyn
       await page.evaluate(()=>window.finishPage());
       if(mode==='not-confirmed'){
         await page.locator('#status').getByText('未能核验下一页设备',{exact:true}).waitFor();
-        assert.match(await detail.innerText(),/设备暂不显示，不代表已被删除或解绑.*刷新设备.*第一页/s);
-        const refresh=page.getByRole('button',{name:'刷新设备',exact:true});
+        assert.match(await detail.innerText(),/设备暂不显示，不代表已被删除或解绑.*刷新本页.*第一页/s);
+        const refresh=page.getByRole('button',{name:'刷新本页',exact:true});
         assert.equal(await refresh.getAttribute('aria-describedby'),'detail');
         assert.ok(await refresh.evaluate(el=>document.activeElement===el));
         assert.equal(await page.locator('#devices li').count(),0);

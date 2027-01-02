@@ -490,3 +490,11 @@ if(document.body.dataset.mode!=='preview')document.addEventListener('click',e=>{
   if(Date.now()<end)setInterval(close,60000);
 })();
 })();
+
+;(()=>{const links=[...document.querySelectorAll('.anchor-rail a[href^="#"]')];if(!links.length)return;
+const labels=links.map(a=>a.textContent.replace(/^[●○]\s*(当前\s*·\s*)?/,''));
+function mark(){const h=location.hash;let i=links.findIndex(a=>a.getAttribute('href')===h);if(i<0)i=0;
+links.forEach((a,j)=>{const cur=j===i;a.classList.toggle('rail-current',cur);
+if(cur)a.setAttribute('aria-current','true');else a.removeAttribute('aria-current');
+a.textContent=(cur?'● 当前 · ':'○ ')+labels[j];});}
+addEventListener('hashchange',mark);mark();})();

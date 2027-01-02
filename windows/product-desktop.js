@@ -225,7 +225,7 @@
     next.hidden=stop.hidden=true;next.disabled=false;refresh.hidden=false;refresh.disabled=false;
     next.removeAttribute('aria-describedby');
     waitingForFirstFrame=false;directoryFocusPending=false;stop.textContent='停止查看';
-    refresh.textContent='刷新设备';refresh.removeAttribute('aria-describedby');
+    refresh.textContent='刷新本页';refresh.removeAttribute('aria-describedby');
     syncPageJump();
   }
   async function askTouch(action,payload) {
@@ -376,15 +376,15 @@
       requiresNewSelection=true;
       refresh.disabled=true;
       if (networkGuide) networkGuide.hidden=false;
-      return say('网络已断开','没有显示远程画面。设备目录暂不显示，不代表设备已删除或解绑。网络恢复后可手动刷新设备。');
+      return say('网络已断开','没有显示远程画面。设备目录暂不显示，不代表设备已删除或解绑。网络恢复后可手动刷新本页。');
     }
     waitingForNetwork=false;
     if (reason==='view') return describeViewReturn(showedFrame?'远程画面已关闭':'未能打开只读画面',
-      (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新设备」后手动重新选择。');
+      (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新本页」后手动重新选择。');
     if (reason==='stop') return describeViewReturn('未能确认远端已停止','本机画面已清除。请在网络正常后核对连接状态。');
     const hiddenDirectoryNote='设备暂不显示，不代表已被删除或解绑。';
     if (reason==='next') {
-      say('未能核验下一页设备',`${hiddenDirectoryNote}请点“刷新设备”，从第一页重新核验。`);
+      say('未能核验下一页设备',`${hiddenDirectoryNote}请点“刷新本页”，从第一页重新核验。`);
       refresh.setAttribute('aria-describedby','detail');
       return;
     }
@@ -566,9 +566,9 @@
           // The renderer stopped waiting; the native cursor may have advanced.
           // Require a fresh first page rather than reusing rows or asking for next.
           blocked('next');
-          describeViewReturn('已停止等待下一页','未能确认目录进度，不代表设备已被删除或解绑。可点“刷新设备”从第一页重新核对；不会自动连接。');
+          describeViewReturn('已停止等待下一页','未能确认目录进度，不代表设备已被删除或解绑。可点“刷新本页”从第一页重新核对；不会自动连接。');
         } else {
-          describeViewReturn('已停止等待设备核对','没有取得新的设备目录，不代表设备已删除或解绑。可手动刷新设备；不会自动连接。');
+          describeViewReturn('已停止等待设备核对','没有取得新的设备目录，不代表设备已删除或解绑。可手动刷新本页；不会自动连接。');
           refresh.disabled=false;
           syncPageJump();
         }
@@ -582,7 +582,7 @@
           // The native cursor can already have moved. Do not simply request
           // "next" again or make stale row actions available.
           blocked('next');
-          say('等待下一页超时','未能确认目录进度。可点“刷新设备”从第一页重新核对；不会自动连接。');
+          say('等待下一页超时','未能确认目录进度。可点“刷新本页”从第一页重新核对；不会自动连接。');
         } else {
           blocked();
           say('首次核对设备超时','没有取得新的设备目录，不代表设备已删除或解绑。可手动重试核对；不会自动连接。');
@@ -687,7 +687,7 @@
         if (packet.state==='ended') return returnToDirectory(()=>{
           activeTarget=null;clearReconnect();reset();
           describeViewReturn(showedFrame?'本次查看已结束':'查看在首帧前已结束',
-            (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新设备」后手动重新选择。');
+            (showedFrame?'本机已清除画面。':'没有显示远程画面。')+'不会自动重试。请点「刷新本页」后手动重新选择。');
         });
         if (packet.state==='renewing') {
           const focused=document.activeElement;
@@ -753,7 +753,7 @@
       if (epoch!==ticket) return;
       if (reply.state!=='stopped') {blocked('stop');returnFocus();return;}
       refresh.disabled=false;
-      describeViewReturn(canceling?'已取消查看':'已停止查看','此操作不会撤销设备授权，也不会自动重新连接。请刷新设备后再选择。');
+      describeViewReturn(canceling?'已取消查看':'已停止查看','此操作不会撤销设备授权，也不会自动重新连接。请刷新本页后再选择。');
       returnFocus();
     } catch (_) { if (epoch===ticket) {blocked('stop');returnFocus();} }
   }
@@ -827,7 +827,7 @@
   if (!api) {blocked();return;}
   let offlineRestoreFocus=false, nativeRestoreFocus=false;
   const describeInterruptedDirectory=()=>describeViewReturn('设备核对已中断',
-    '没有取得新的设备目录，不代表设备已删除或解绑。请手动点「刷新设备」重新核对；不会自动连接。');
+    '没有取得新的设备目录，不代表设备已删除或解绑。请手动点「刷新本页」重新核对；不会自动连接。');
   try {
     api.onReset(reason=>{
       if (!api) return;
@@ -854,7 +854,7 @@
           nativeDirectoryInterrupted ||= directoryWait!==null;
           reset();
           if (nativeDirectoryInterrupted) describeInterruptedDirectory();
-          else say('画面已清除','请刷新设备。');
+          else say('画面已清除','请刷新本页。');
           return;
         }
         nativeDirectoryInterrupted=false;
@@ -876,10 +876,10 @@
         if (waitingForNetwork || navigator.onLine===false) return blocked('offline');
         reset();
         if (reason==='resume') {
-          say('当前版本无法自动恢复查看','未显示远程画面。请刷新设备后重新选择。');
+          say('当前版本无法自动恢复查看','未显示远程画面。请刷新本页后重新选择。');
           api.stop().catch(()=>{});
         } else if (interruptedDirectory) describeInterruptedDirectory();
-        else say('画面已清除','请刷新设备。');
+        else say('画面已清除','请刷新本页。');
         if (restoreFocus && document.visibilityState==='visible' &&
             (document.activeElement===document.body || document.activeElement===refresh || document.activeElement===status)) refresh.focus();
         return;
@@ -914,7 +914,7 @@
     if (attempt+1>=RECONNECT_DELAYS.length) {
       activeTarget=null;clearReconnect();reset();
       refresh.disabled=false;
-      describeViewReturn('自动重连未成功','已达重试上限，请手动点「刷新设备」重试。');
+      describeViewReturn('自动重连未成功','已达重试上限，请手动点「刷新本页」重试。');
       return;
     }
     reconnectTimer=setTimeout(()=>{ reconnectTimer=null; attemptReconnect(attempt+1); }, RECONNECT_DELAYS[attempt+1]);
@@ -945,7 +945,7 @@
       if (!matched || matched.available!==true) {
         activeTarget=null;clearReconnect();reset();
         refresh.disabled=false;
-        describeViewReturn('目标设备已不可用或已撤销授权','已停止自动重连，不会自动打开其他设备。请点「刷新设备」重新选择。');
+        describeViewReturn('目标设备已不可用或已撤销授权','已停止自动重连，不会自动打开其他设备。请点「刷新本页」重新选择。');
         return;
       }
       if (matched.online===true && matched.busy!==true && matched.slot) {
@@ -1004,7 +1004,7 @@
     if (manualDisconnected || signedOut || !reconnectTarget?.id) {
       clearReconnect();
       reset();
-      describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新设备」；不会自动连接或恢复旧画面。');
+      describeViewReturn('网络已恢复','远程服务仍未核对。请手动点「刷新本页」；不会自动连接或恢复旧画面。');
       if (claimFocus) refresh.focus();
       return;
     }

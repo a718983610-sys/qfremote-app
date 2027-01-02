@@ -83,13 +83,13 @@
     <div class="card" id="bodyText"></div>
     <!-- C §2.4 许可详情：账号来自拦截状态（真实）；机器码 / 有效期 / 席位无下发字段，显示 —，见重做报告缺数据清单 -->
     <div class="card meta" id="metaCard">
-      <div class="mrow"><span class="mk">账号</span><span class="mv" id="metaAcct">—</span></div>
-      <div class="mrow"><span class="mk">机器码</span><span class="mv mono" id="metaCode">—</span></div>
-      <div class="mrow"><span class="mk">状态</span><span class="mv"><span class="chip" id="metaChip">—</span></span></div>
-      <div class="mrow"><span class="mk">有效期</span><span class="mv" id="metaExpire">—</span></div>
-      <div class="mrow"><span class="mk">席位</span><span class="mv" id="metaSlots">—</span></div>
+      <div class="mrow"><span class="mk">账号</span><span class="mv" id="metaAcct">读取中…</span></div>
+      <div class="mrow"><span class="mk">机器码</span><span class="mv mono" id="metaCode">读取中…</span></div>
+      <div class="mrow"><span class="mk">状态</span><span class="mv"><span class="chip" id="metaChip">读取中…</span></span></div>
+      <div class="mrow"><span class="mk">有效期</span><span class="mv" id="metaExpire">读取中…</span></div>
+      <div class="mrow"><span class="mk">席位</span><span class="mv" id="metaSlots">读取中…</span></div>
     </div>
-    <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口 —</div></details>
+    <details class="fp"><summary>硬件指纹</summary><div class="fpv">本机设备码未接入显示接口（暂无）</div></details>
     <p class="guide" id="guide" style="display:none;"></p>
     <div class="card claim" id="claimBox" style="display:none;">
       <label for="claimInput" id="claimLabel">请输入 QFRemote 激活密钥</label>
@@ -104,9 +104,9 @@
     </div>
     <div class="err" id="err" role="alert"></div>
     <div class="row">
-      <button class="link" id="recheckBtn">重新检查状态</button>
-      <button class="link" id="supportBtn">咨询智能客服</button>
-      <button class="link danger" id="logoutBtn">退出账号</button>
+      <button class="link" id="recheckBtn">重新检查状态 ›</button>
+      <button class="link" id="supportBtn">咨询智能客服 ›</button>
+      <button class="link danger" id="logoutBtn">⚠ 退出账号（将退出）</button>
     </div>
   </div>
 <script>

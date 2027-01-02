@@ -343,11 +343,11 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       </section>
       <section class="card" aria-label="使用统计">
         <h3>使用统计</h3>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>在线设备</small><b class="num" id="statOnline">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M10 14a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 10a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></span><span class="row-t"><small>在线设备</small><b class="num" id="statOnline">读取中…</b></span></div>
         <div class="hr"></div>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span class="row-t"><small>存储空间</small><b class="num" id="statStorage">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span class="row-t"><small>存储空间</small><b class="num" id="statStorage">读取中…</b></span></div>
         <div class="hr"></div>
-        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small id="statLoginLabel">最近登录</small><b class="num" id="statLogin" tabindex="-1" aria-describedby="statLoginLabel">—</b></span></div>
+        <div class="stat"><span class="tile sm2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3.5 2"/></svg></span><span class="row-t"><small id="statLoginLabel">最近登录</small><b class="num" id="statLogin" tabindex="-1" aria-describedby="statLoginLabel">读取中…</b></span></div>
       </section>
       <section class="brandcard" aria-label="品牌">
         <span class="hand dark">让远程连接更简单</span>
@@ -365,11 +365,11 @@ button[data-nav="admin"].on,button[data-quick="admin"].on{display:flex}
       <h2 class="stitle">付费与激活</h2>
       <div class="card" style="margin-bottom:14px">
         <div class="kv"><span>当前套餐</span><b id="licPlan">正在读取…</b></div>
-        <div class="kv"><span>账户状态</span><b id="licStatus">—</b></div>
-        <div class="kv"><span>密钥</span><b id="licKey">—</b></div>
-        <div class="kv"><span>剩余时长</span><b id="licRemain">—</b></div>
-        <div class="kv"><span>设备名额</span><b id="licSlots">—</b></div>
-        <div class="kv"><span>网页版权益</span><b id="licWeb">—</b></div>
+        <div class="kv"><span>账户状态</span><b id="licStatus">读取中…</b></div>
+        <div class="kv"><span>密钥</span><b id="licKey">读取中…</b></div>
+        <div class="kv"><span>剩余时长</span><b id="licRemain">读取中…</b></div>
+        <div class="kv"><span>设备名额</span><b id="licSlots">读取中…</b></div>
+        <div class="kv"><span>网页版权益</span><b id="licWeb">读取中…</b></div>
         <div class="snapshot"><span class="note" role="status" id="licNote"></span><button class="mini" id="licRetry" type="button" hidden>重新核对会员信息</button></div>
       </div>
       <div class="grid2" id="licRows"></div>
@@ -437,8 +437,8 @@ async function readSnapshot(path, render, unavailable){
 }
 var qfToastTimer=null;
 function toast(msg){ var t=$('qfToast'); t.textContent=msg; t.style.display='block'; if(qfToastTimer) clearTimeout(qfToastTimer); qfToastTimer=setTimeout(function(){t.style.display='none';},4200); }
-function fmtTime(ms){ if(!ms || !Number.isFinite(ms) || ms<0) return '—'; try{ return new Date(ms).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}); }catch(e){ return '—'; } }
-function fmtRemain(ms){ if(ms==null || ms==='' || !Number.isFinite(ms)) return '—'; if(ms<=0) return '已到期'; var d=Math.floor(ms/86400000), h=Math.floor((ms%86400000)/3600000), m=Math.floor((ms%3600000)/60000); if(d>0) return d+' 天 '+h+' 小时'; if(h>0) return h+' 小时 '+m+' 分钟'; return m+' 分钟'; }
+function fmtTime(ms){ if(!ms || !Number.isFinite(ms) || ms<0) return '暂无'; try{ return new Date(ms).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}); }catch(e){ return '暂无'; } }
+function fmtRemain(ms){ if(ms==null || ms==='' || !Number.isFinite(ms)) return '暂无'; if(ms<=0) return '已到期'; var d=Math.floor(ms/86400000), h=Math.floor((ms%86400000)/3600000), m=Math.floor((ms%3600000)/60000); if(d>0) return d+' 天 '+h+' 小时'; if(h>0) return h+' 小时 '+m+' 分钟'; return m+' 分钟'; }
 function fmtBytes(n){ if(n==null || !Number.isFinite(n) || n<0) return null; if(n<1024) return n+' B'; if(n<1048576) return (n/1024).toFixed(1)+' KB'; if(n<1073741824) return (n/1048576).toFixed(1)+' MB'; return (n/1073741824).toFixed(2)+' GB'; }
 var CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M9 6l6 6-6 6"/></svg>';
 function icon(paths,color){ return '<svg viewBox="0 0 24 24" fill="none" stroke="'+(color||'currentColor')+'" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">'+paths+'</svg>'; }
@@ -807,7 +807,7 @@ function resetLicense(pending){
   $('trialBar').classList.remove('on');
   $('heroStatus').textContent=pending?'核对中':'未确认';
   $('licPlan').textContent=pending?'正在读取…':'未确认';
-  ['licStatus','licKey','licRemain'].forEach(function(id){ $(id).textContent='—'; });
+  ['licStatus','licKey','licRemain'].forEach(function(id){ $(id).textContent='暂无（未读取到）'; });
   licenseValues(pending?'正在核对设备名额…':'设备名额未确认',pending?'正在核对网页版权益…':'网页版权益未确认');
   $('licNote').textContent=pending?'':'暂时无法确认会员信息。';
   $('licRetry').hidden=pending;
@@ -820,12 +820,12 @@ function loadMe(){
     applyLicEntryState(j);
     $('licPlan').textContent=j.planName;
     $('licStatus').textContent=$('heroStatus').textContent=j.displayStatus;
-    $('licKey').textContent=isLabel(j.maskedKey)?j.maskedKey:'—';
+    $('licKey').textContent=isLabel(j.maskedKey)?j.maskedKey :'暂无';
     var now=Date.now(), trial=j.planName==='QFRemote 试用套餐' && count(j.trialExpiresMs) && j.trialExpiresMs>0;
     // A missing expiry is not proof of a permanent membership.
     $('licRemain').textContent=isLabel(j.remainText)?j.remainText:
       count(j.keyExpiresMs)&&j.keyExpiresMs>0?fmtRemain(j.keyExpiresMs-now):
-      trial?fmtRemain(j.trialExpiresMs-now):'—';
+      trial?fmtRemain(j.trialExpiresMs-now) :'暂无';
     var slots=slotText(j), web=typeof j.webEnabled==='boolean'?(j.webEnabled?'已开通':'未开通'):null;
     licenseValues(slots||'设备名额未确认',web||'网页版权益未确认');
     $('licRetry').hidden=!!(slots&&web);
@@ -896,7 +896,7 @@ function loadStats(){
   $('heroAva').textContent=$('chipAva').textContent='?';
   $('adminStrip').classList.remove('on');
   document.querySelectorAll('[data-nav="admin"],[data-quick="admin"]').forEach(function(el){ el.classList.remove('on'); });
-  ['statStorage','storageText','statLogin'].forEach(function(id){ $(id).textContent='—'; });
+  ['statStorage','storageText','statLogin'].forEach(function(id){ $(id).textContent='暂无（未读取到）'; });
   $('storageNote').textContent='';
   function failed(){
     resetStats(false);

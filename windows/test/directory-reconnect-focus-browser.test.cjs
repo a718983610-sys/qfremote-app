@@ -59,7 +59,7 @@ test('read-only directory restores keyboard recovery without starting a connecti
         if(move)await heading.evaluate(el=>{el.tabIndex=-1;el.focus();});
         await p.evaluate(()=>{window.simulateNetwork(true);window.finishDirectory?.();});
         await p.locator('#status').filter({hasText:'网络已恢复'}).waitFor();
-        assert.match(await p.locator('#detail').innerText(),/远程服务仍未核对.*「刷新设备」.*不会自动连接或恢复旧画面/s);
+        assert.match(await p.locator('#detail').innerText(),/远程服务仍未核对.*「刷新本页」.*不会自动连接或恢复旧画面/s);
         const expected=move?heading:refresh;
         assert.equal(await expected.evaluate(el=>el===document.activeElement),true,'lost retry focus or stole focus after reconnect');
         assert.equal(await row.count(),0,'late page must not repopulate the old listing');

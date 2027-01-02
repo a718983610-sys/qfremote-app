@@ -275,7 +275,7 @@ class _LicenseSectionState extends State<LicenseSection> {
     final me = _me;
     final text = [
       '许可状态：${me?.displayStatus ?? '—'}',
-      '当前套餐：${me?.planName ?? '—'}',
+      '当前套餐：${me?.planName ?? '暂无（未读取到）'}',
       '密钥：${me?.maskedKey ?? '—'}',
       '剩余时长：${me != null ? licenseRemainText(me, DateTime.now().millisecondsSinceEpoch) : '—'}',
       '设备名额：${verifiedDeviceQuota(me)}',
@@ -395,7 +395,7 @@ class _LicenseSectionState extends State<LicenseSection> {
                           dotColor: _statusDot(me?.displayStatus),
                         ),
                         const SizedBox(height: 12),
-                        _kv('当前套餐', me?.planName ?? '—'),
+                        _kv('当前套餐', me?.planName ?? '暂无（未读取到）'),
                         _kv('账户状态', me?.displayStatus ?? '—'),
                         _kv('密钥', me?.maskedKey ?? '—'),
                         _kv('有效期', _expiryText(me)),

@@ -135,3 +135,11 @@ details.directory-help>summary::before{content:"";flex:none;width:6px;height:6px
 details.directory-help[open]>summary::before{transform:rotate(45deg)}
 details.directory-help>summary:hover{color:var(--text-1)}
 @media(forced-colors:active){details.directory-help>summary::before{border-color:CanvasText}}
+
+/* 无图填实＋可读性：黑白灰、Pro 黑金、无蓝色；状态靠文字/形状不靠颜色 */
+.service-facts{margin:12px 0;padding-left:20px;line-height:1.7;text-align:left}
+.service-facts li{margin:6px 0}
+#refresh:disabled{border:1px dashed currentColor;text-decoration:none;cursor:not-allowed}
+.plan-badge{display:inline-block;padding:1px 8px;border:1px solid #111;border-radius:999px;font-weight:700;font-size:12px;background:#fff;color:#111}
+.plan-badge-pro{background:#111;color:#d4af37;border-color:#d4af37}
+a{text-decoration:underline;text-underline-offset:3px}

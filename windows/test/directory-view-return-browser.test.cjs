@@ -63,7 +63,7 @@ test('a Windows view returns keyboard users from removed input to manual retry',
       if(scenario==='no-frame'||scenario==='ended-before-frame'){
         const ended=scenario==='ended-before-frame';
         await status.getByText(ended?'查看在首帧前已结束':'未能打开只读画面',{exact:true}).waitFor();
-        assert.match(await p.locator('#detail').innerText(),/没有显示远程画面.*不会自动重试.*「刷新设备」.*手动重新选择/s);
+        assert.match(await p.locator('#detail').innerText(),/没有显示远程画面.*不会自动重试.*「刷新本页」.*手动重新选择/s);
         assert.equal(await p.locator('#view-wait-note').isVisible(),false);
         assert.equal(await canvas.isVisible(),false);
         assert.equal(await input.count(),0);
@@ -96,9 +96,9 @@ test('a Windows view returns keyboard users from removed input to manual retry',
         await p.evaluate(state=>window.finishView(state),scenario==='ended'?'ended':'unavailable');
         await status.getByText(scenario==='ended'?'本次查看已结束':'远程画面已关闭',{exact:true}).waitFor();
         if(scenario==='ended'){
-          assert.match(await p.locator('#detail').innerText(),/本机已清除画面.*不会自动重试.*「刷新设备」.*手动重新选择/s);
+          assert.match(await p.locator('#detail').innerText(),/本机已清除画面.*不会自动重试.*「刷新本页」.*手动重新选择/s);
         }else{
-          assert.match(await p.locator('#detail').innerText(),/本机已清除画面.*不会自动重试.*「刷新设备」.*手动重新选择/s);
+          assert.match(await p.locator('#detail').innerText(),/本机已清除画面.*不会自动重试.*「刷新本页」.*手动重新选择/s);
           assert.doesNotMatch(await p.locator('#detail').innerText(),/没有显示远程画面/);
         }
       }

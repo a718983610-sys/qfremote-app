@@ -84,8 +84,8 @@ test('an older Windows bridge lists verified devices without offering unsupporte
         assert.equal(await p.locator('#devices summary').count(),0);
       }else if(mixed){
         const states=[
-          ['离线夹具','离线','设备联网后，点“刷新设备”重新核对。'],
-          ['忙碌夹具','使用中','等设备空闲后，点“刷新设备”重新核对。'],
+          ['离线夹具','离线','设备联网后，点“刷新本页”重新核对。'],
+          ['忙碌夹具','使用中','等设备空闲后，点“刷新本页”重新核对。'],
           ['未开放夹具','只读查看未开放','当前未开放只读查看。如需查看，请向设备管理者确认。'],
         ];
         for(const [name,statusLabel,hint] of states) {

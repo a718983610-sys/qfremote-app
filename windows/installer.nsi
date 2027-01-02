@@ -58,6 +58,11 @@ VIAddVersionKey /LANG=1033 "ProductVersion" "${BUILD_VERSION}"
 !define MUI_ICON "icon.ico"
 !define MUI_UNICON "icon.ico"
 !define MUI_ABORTWARNING
+; 黑白灰去蓝：页面底/字/安装进度条不用 NSIS 默认蓝色高亮。
+!define MUI_BGCOLOR "FFFFFF"
+!define MUI_TEXTCOLOR "111111"
+!define MUI_INSTFILESPAGE_COLORS "111111 FFFFFF"
+!define MUI_INSTFILESPAGE_PROGRESSBAR "smooth"
 ; Gate6 实图修复：页眉黑白灰位图（原 NSIS 默认深蓝，违反黑白灰无蓝定版）。
 !define MUI_WELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "installer-welcome.bmp"
@@ -94,7 +99,7 @@ Var QFRUserPrograms
 Var QFRUserTemp
 
 LangString WELCOME_TITLE ${LANG_SIMPCHINESE} "欢迎安装 QFRemote"
-LangString WELCOME_TEXT ${LANG_SIMPCHINESE} "QFRemote 为远程控制软件的电脑控制端。$\r$\n$\r$\n点击「下一步」继续安装。安装完成后，桌面会出现 QFRemote 图标，双击即可打开控制台。"
+LangString WELCOME_TEXT ${LANG_SIMPCHINESE} "欢迎安装QFRemote。此版本尚未接入账号与设备服务，安装后不会显示你的设备。$\r$\n$\r$\n点击「下一步」继续安装。安装完成后，桌面会出现 QFRemote 图标，双击即可打开。"
 LangString WELCOME_TITLE ${LANG_ENGLISH} "Welcome to QFRemote Setup"
 LangString WELCOME_TEXT ${LANG_ENGLISH} "QFRemote is the desktop controller for the QFRemote service.$\r$\n$\r$\nClick Next to install. A QFRemote shortcut will be placed on your desktop."
 

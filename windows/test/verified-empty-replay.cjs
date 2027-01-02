@@ -39,7 +39,7 @@ const {chromium}=require('playwright');
      assert.doesNotMatch(await page.locator('#detail').innerText(),/同一账号/);
      assert.equal(await page.locator('#refresh').getAttribute('aria-describedby'),null);
      assert.equal(await page.locator('#devices li').count(),0);
-     await page.getByRole('button',{name:'刷新设备',exact:true}).press('Enter');
+     await page.getByRole('button',{name:'刷新本页',exact:true}).press('Enter');
      await page.getByText('离线合成电脑',{exact:true}).waitFor();
      assert.doesNotMatch(await page.locator('#detail').innerText(),/同一账号/);
      assert.deepEqual(await page.evaluate(()=>window.fixtureCounters),{lists:3,opens:0});

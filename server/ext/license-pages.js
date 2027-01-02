@@ -232,9 +232,9 @@ function statusPageHtml() {
     + '+"<div class=\\"kv\\"><span>项目名称</span><b>QFRemote</b></div>"'
     + '+"<div class=\\"kv\\"><span>密钥名称</span><b>"+esc(v.planName)+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>密钥 ID</span><b><span id=\\"keyMask\\">"+esc(v.maskedKey)+"</span>"+(v.hasKey?"<span class=\\"eye\\" id=\\"eyeBtn\\">查看完整密钥</span>":"")+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>创建时间</span><b>"+(v.keyCreatedAt?new Date(v.keyCreatedAt).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"}):"—")+"</b></div>"'
+    + '+"<div class=\\"kv\\"><span>创建时间</span><b>"+(v.keyCreatedAt?new Date(v.keyCreatedAt).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"}):"暂无")+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>状态</span><b>"+esc(v.displayStatus)+"</b></div>"'
-    + '+"<div class=\\"kv\\"><span>有效期</span><b>"+esc(v.remainText||(v.keyExpiresMs?("到期："+new Date(v.keyExpiresMs).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})):"—"))+"</b></div>"'
+    + '+"<div class=\\"kv\\"><span>有效期</span><b>"+esc(v.remainText||(v.keyExpiresMs?("到期："+new Date(v.keyExpiresMs).toLocaleDateString("zh-CN",{timeZone:"Asia/Shanghai"})):"暂无"))+"</b></div>"'
     + '+"<div class=\\"kv\\"><span>已绑定设备</span><b>电脑 "+v.slots.pc+"/"+(v.slots.pcMax===null?"不限":(v.slots.pcMax||2))+" · 手机 "+v.slots.mobile+"/"+(v.slots.mobileMax===null?"不限":(v.slots.mobileMax||2))+"</b></div>"'
     + '+(v.statusNote?"<p class=\\"note\\" style=\\"margin-top:10px\\">"+esc(v.statusNote)+"</p>":"")'
     + '+(v.everBanned?(/封禁|冻结/.test(String(v.displayStatus||""))?"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，当前仍处于封禁/冻结状态。</p>":"<p class=\\"note\\" style=\\"margin-top:6px\\">该密钥存在历史封禁记录，现已恢复使用；历史封禁记录会保留。</p>"):"")'
@@ -309,7 +309,7 @@ function welfareReader() {
 
   function clear(message) {
     state.textContent = message;
-    el('bal').textContent = el('today').textContent = el('chk').textContent = '—';
+    el('bal').textContent = el('today').textContent = el('chk').textContent = '暂无（未读取到）';
     records.textContent = '兑换记录尚未确认。';
     records.setAttribute('aria-busy', 'true');
     refresh.disabled = sign.disabled = true;
@@ -425,9 +425,9 @@ function welfareReader() {
 function welfarePageHtml() {
   const inner = '<h1>福利中心</h1>'
     + '<p>每日签到得 1 分；使用软件每满 1 小时得 1 分（以服务器在线时长计）。每日最多得 10 分（账号与设备分别封顶）。积分可兑换会员天数：已有在效会员时兑换天数自动叠加顺延到期时间；没有会员时兑换所得密钥进入「待兑换」列表，在「兑换KEY」页一键兑换后激活计时。积分兑换的密钥为免费来源，不开通网页版。</p>'
-    + '<div class="kv"><span>当前积分</span><b id="bal">—</b></div>'
-    + '<div class="kv"><span>今日已得</span><b id="today">—</b></div>'
-    + '<div class="kv"><span>今日签到</span><b id="chk">—</b></div>'
+    + '<div class="kv"><span>当前积分</span><b id="bal">读取中…</b></div>'
+    + '<div class="kv"><span>今日已得</span><b id="today">读取中…</b></div>'
+    + '<div class="kv"><span>今日签到</span><b id="chk">读取中…</b></div>'
     + '<style>.btn{min-height:44px}.btn:disabled{opacity:.55;cursor:default}.kv{flex-wrap:wrap;overflow-wrap:anywhere}.kv b{margin-left:auto;word-break:normal}#pointsRefresh{margin-top:8px;background:#F4F4F5;color:#18181B}#pointsState:not(:empty){margin-top:10px}#records{color:#52525B;line-height:1.65;font-size:14px}</style>'
     + '<div id="pointsState" class="note" role="status">正在查询积分与兑换记录…</div>'
     + '<button class="btn" id="chkBtn" type="button" disabled>每日签到（+1 分）</button>'

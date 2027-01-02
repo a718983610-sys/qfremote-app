@@ -65,7 +65,7 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.match(await rows.nth(3).innerText(),/「停止等待下一页」.*保留.*「下一页」/);
 
               assert.match(await p.locator('#directory-recovery').innerText(),/目录暂不显示.*不代表设备已删除或解绑/);
-              assert.match(await rows.nth(0).innerText(),/未能核验下一页设备.*「刷新设备」.*第一页/);
+              assert.match(await rows.nth(0).innerText(),/未能核验下一页设备.*「刷新本页」.*第一页/);
               assert.match(await rows.nth(3).innerText(),/登录状态已失效.*「重新检查登录」/);
               assert.equal(await guide.locator('button,input,a,form').count(),0);
               const deviceId=p.locator('#directory-id-guide');
@@ -87,7 +87,7 @@ test('network recovery branches preserve the keyboard reader’s place',async t=
               assert.match(await p.locator('#view-retry-note').innerText(),/没看到.*首帧.*已经.*画面.*不代表.*撤销/s);
               assert.deepEqual(await guide.locator('dt').allTextContents(),['Windows','Android','iPhone / iPad','网页']);
               const steps=guide.locator('dd');
-              for(const [i,pattern] of [/「刷新设备」.*手动.*选/s,/「重新登录以查看设备」.*仍在设备列表.*手动.*选/s,/「重新核对设备列表」.*手动.*选/s,/手动.*选择原设备.*「重新检查登录」/s].entries())
+              for(const [i,pattern] of [/「刷新本页」.*手动.*选/s,/「重新登录以查看设备」.*仍在设备列表.*手动.*选/s,/「重新核对设备列表」.*手动.*选/s,/手动.*选择原设备.*「重新检查登录」/s].entries())
                 assert.match(await steps.nth(i).innerText(),pattern);
               assert.equal(await guide.locator('a,button,input,form').count(),0);
               const states=p.locator('#access-state-explainer');

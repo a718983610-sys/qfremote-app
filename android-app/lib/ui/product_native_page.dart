@@ -894,13 +894,22 @@ final class _ProductSurfaceState extends State<_ProductSurface>
       label: '只读查看，${device.label}，$identifier',
       hint: blockedHint ?? returnHint ?? nameHint,
       onTap: open,
-      child: ListTile(
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(width: enabled ? 1 : 1, style: BorderStyle.solid),
+        ),
+        child: ListTile(
+        leading: Text(enabled ? '○' : '⊘', semanticsLabel: enabled ? '未选' : '不可用'),
+        trailing: Text(enabled ? '查看 ›' : '⊘ 不可用'),
         title: Text(device.label),
         subtitle: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(identifier),
+            const Text('状态：列表未提供在线状态，点「查看 ›」后核对；未选为 ○，不可用为 ⊘。'),
             if (nameHint != null) Text(nameHint),
             if (blockedHint != null) Text(blockedHint),
             if (returnHint != null) Text(returnHint),
@@ -908,6 +917,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
         ),
         enabled: enabled,
         onTap: open,
+        ),
       ),
     );
     if (!similarName && returnHint == null) return action;
@@ -953,7 +963,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
             if (compactToolbar)
               IconButton(
                 onPressed: _logout,
-                tooltip: '退出登录',
+                tooltip: '⚠ 退出登录（将退出）',
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(48),
                   visualDensity: VisualDensity.standard,
@@ -961,7 +971,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                 icon: const Icon(Icons.logout),
               )
             else
-              TextButton(onPressed: _logout, child: const Text('退出登录')),
+              OutlinedButton(onPressed: _logout, child: const Text('⚠ 退出登录')),
         ],
       ),
       body: SafeArea(
@@ -1139,6 +1149,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                           '3.0 自助登记暂未开放。开放后由设备拥有者自行选择权限，不需要站长审批。只看说明不必退出；可长按复制地址查看指南。',
                         ),
                         const SizedBox(height: 4),
+                        const Text('官方接入指南地址（长按复制 ›）：'),
                         SelectableText(
                           _firstDeviceGuideAddress,
                           style: Theme.of(context).textTheme.bodyMedium,
@@ -1150,8 +1161,8 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                         const SizedBox(height: 8),
                         SizedBox(
                           width: double.infinity,
-                          child: OutlinedButton(
-                            style: OutlinedButton.styleFrom(
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
                               minimumSize: const Size(48, 48),
                               visualDensity: VisualDensity.standard,
                             ),
@@ -1189,7 +1200,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
                             ),
                             onPressed: _logout,
                             child: const Text(
-                              '退出并返回登录',
+                              '⚠ 退出并返回登录（将退出）',
                               textAlign: TextAlign.center,
                             ),
                           ),
@@ -1212,7 +1223,7 @@ final class _ProductSurfaceState extends State<_ProductSurface>
               if (_devices.isNotEmpty && _view == null && _park == null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('当前显示 ${_devices.length} 台，不是账号设备总数，也不代表套餐名额。'),
+                  child: Text('当前显示 ${_devices.length} 台，不是账号设备总数，也不代表套餐名额。会员等级以账号页「普通 / PRO」文字徽标为准，不靠颜色区分。'),
                 ),
               if (_view == null && _park == null && duplicateNames.isNotEmpty)
                 Semantics(
