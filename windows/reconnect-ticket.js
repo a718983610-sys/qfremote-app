@@ -15,7 +15,7 @@
  * （describeForLog），绝不记票据全文与 ticket_signature。
  *
  * 生命周期：
- *   登录成功 → startSession()（新 session_id：sess- + 16 位 hex，
+ *   授权后选择目标设备 → startSession()（新 session_id：sess- + 16 位 hex，
  *     §1）→ issue() 申领一张票据 → 到期前 60 秒滚动续领（§5.1；
  *     新票据到手即替换内存旧票据，旧票据作废是服务端 §3.1 的事，
  *     客户端只认最新一张）。
@@ -167,8 +167,17 @@ function createReconnectTicketStore(opts) {
   let sessionId = null;
   let deviceId = null;
   let rollTimer = null;
-  let lastIssueAtMs = 0;
-  let issuing = false;
+  let lastIssueAtMs = -Infinity;
+  let generation = 0, issuing = null, resuming = null, lifetime = null;
+  const cancelled = () => ({ok:false,kind:'cancelled'});
+  const wrongDevice = () => ({ok:false,kind:'credential',code:'QFR_BINDING_CHANGED'});
+  const sameTarget = args => !args?.deviceId || !deviceId || bareNodeId(args.deviceId) === deviceId;
+  function invalidate() {
+    generation++;
+    if (lifetime) lifetime.abort();
+    issuing = resuming = lifetime = null;
+    lastIssueAtMs = -Infinity;
+  }
 
   function clearRollTimer() {
     if (rollTimer !== null) {
@@ -189,45 +198,49 @@ function createReconnectTicketStore(opts) {
     return Math.max(0, (ticket.expires_at - ROLL_LEAD_S - nowSec()) * 1000);
   }
 
-  function scheduleRoll() {
+  function scheduleRoll(delay) {
     clearRollTimer();
-    if (!ticket || !deviceId) return;
-    const ms = msUntilRoll();
-    rollTimer = timer.setTimeout(() => {
+    if (!deviceId || !sessionId || (!ticket && delay == null)) return;
+    const active = generation, snapshot = ticket;
+    const ms = Math.max(delay ?? msUntilRoll(),lastIssueAtMs + MIN_ISSUE_INTERVAL_MS - nowMs(),0);
+    const handle = timer.setTimeout(() => {
+      if (generation !== active || ticket !== snapshot || rollTimer !== handle) return;
       rollTimer = null;
-      rollIssue().catch(() => {});
-    }, ms);
-    if (rollTimer && typeof rollTimer.unref === 'function') { try { rollTimer.unref(); } catch (e) { /* ignore */ } }
+      const renewal = ticket ? rollIssue() : ensureTicket({deviceId});
+      renewal.catch(() => {});
+    },ms);
+    rollTimer = handle;
+    rollTimer?.unref?.();
   }
 
-  // 滚动续领：失败凭据类 → 丢票据、停滚（会话继续走点击重连）；
-  // 网络失败 → 30 秒后重试一次（仍在到期前才有意义，否则停滚）。
   async function rollIssue() {
-    if (!ticket || !deviceId) return { ok: false, kind: 'no-ticket' };
-    const r = await issue({ deviceId });
-    if (r.ok) return r;
-    if (r.kind === 'network' || r.kind === 'unavailable' || r.kind === 'unknown') {
-      if (ticket && (ticket.expires_at - nowSec()) > ROLL_LEAD_S + 5) {
-        rollTimer = timer.setTimeout(() => { rollTimer = null; rollIssue().catch(() => {}); }, ROLL_RETRY_MS);
-        if (rollTimer && typeof rollTimer.unref === 'function') { try { rollTimer.unref(); } catch (e) { /* ignore */ } }
-      }
+    if (!ticket || !deviceId || resuming) return;
+    const snapshot = ticket, active = generation;
+    const r = await issue({deviceId});
+    if (r.ok || active !== generation || snapshot !== ticket || resuming) return;
+    // The first attempt is already within the final 60 seconds. Retry
+    // inside that window while honoring the issuer's per-device interval.
+    const remaining = (ticket.expires_at-nowSec())*1000;
+    if (['network','unavailable','unknown','rate-limited'].includes(r.kind) &&
+        remaining > MIN_ISSUE_INTERVAL_MS) {
+      scheduleRoll(Math.min(ROLL_RETRY_MS,Math.max(MIN_ISSUE_INTERVAL_MS,Math.floor(remaining/2))));
     }
-    return r;
   }
 
-  function startSession() {
+  function startSession(target) {
+    invalidate();
     dropTicket('new-session');
+    lifetime = new AbortController();
     sessionId = newSessionId(randomBytes);
-    deviceId = null;
-    lastIssueAtMs = 0;
+    deviceId = target ? bareNodeId(target) : null;
     return sessionId;
   }
 
   function stopSession(reason) {
+    invalidate();
     dropTicket(reason || 'session-end');
     sessionId = null;
     deviceId = null;
-    lastIssueAtMs = 0;
   }
 
   function hasUsableTicket() {
@@ -263,56 +276,80 @@ function createReconnectTicketStore(opts) {
     // 裸形、回票按裸形比——全形传入不再误判 session-or-device-mismatch）。
     const bareDid = bareNodeId(did);
     if (!bareDid) return { ok: false, kind: 'bad-args' };
-    if (issuing) return { ok: false, kind: 'busy' };
-    const nowMsVal = nowMs();
-    if (nowMsVal - lastIssueAtMs < MIN_ISSUE_INTERVAL_MS) return { ok: false, kind: 'rate-limited' };
-    issuing = true;
+    if (!sameTarget(a)) return wrongDevice();
+    if (issuing) return issuing;
+    if (resuming) return {ok:false,kind:'busy'};
+    if (nowMs()-lastIssueAtMs < MIN_ISSUE_INTERVAL_MS) return {ok:false,kind:'rate-limited'};
+    deviceId = bareDid;
+    const active = generation;
+    const pending = issueFor(active,bareDid);
+    issuing = pending;
+    try { return await pending; }
+    finally { if (issuing === pending) issuing=null; }
+  }
+
+  async function issueFor(active,bareDid) {
+    let res;
     try {
-      // F-WIN-08（2026-11-15）：签发窗口只在服务端收到请求后才消耗。
-      // 旧代码在请求发出前即置位，网络失败后 5 秒内再 issue() 会被挡
-      // 一次（服务端根本没收到、没签发）。收到任何响应后再记时间戳。
-      deviceId = bareDid;
-      let res;
-      try {
-        res = await request('POST', baseUrl + ISSUE_PATH, { device_id: bareDid, session_id: sessionId });
-      } catch (e) {
-        return { ok: false, kind: 'network' };
+      res = await request('POST',baseUrl+ISSUE_PATH,{device_id:bareDid,session_id:sessionId},
+        {signal:lifetime.signal});
+    } catch (_) { return active === generation ? {ok:false,kind:'network'} : cancelled(); }
+    if (active !== generation) return cancelled();
+    lastIssueAtMs = nowMs();
+    const status = (res && typeof res.status === 'number') ? res.status : 0;
+    const json = (res && res.json) || null;
+    if (status === 200 && json) {
+      const v = validateTicket(json);
+      if (!v.ok) {
+        // 200 但票据形状非法：按 fail-closed 丢弃，不存、不认。
+        dropTicket('issue-invalid-ticket:' + v.reason);
+        log('ticket.issue-invalid ' + v.reason);
+        return { ok: false, kind: 'credential', code: 'QFR_TICKET_INVALID', reason: v.reason };
       }
-      lastIssueAtMs = nowMs();
-      const status = (res && typeof res.status === 'number') ? res.status : 0;
-      const json = (res && res.json) || null;
-      if (status === 200 && json) {
-        const v = validateTicket(json);
-        if (!v.ok) {
-          // 200 但票据形状非法：按 fail-closed 丢弃，不存、不认。
-          dropTicket('issue-invalid-ticket:' + v.reason);
-          log('ticket.issue-invalid ' + v.reason);
-          return { ok: false, kind: 'credential', code: 'QFR_TICKET_INVALID', reason: v.reason };
-        }
-        if (json.session_id !== sessionId || bareNodeId(json.device_id) !== bareDid) {
-          dropTicket('issue-mismatch');
-          return { ok: false, kind: 'credential', code: 'QFR_TICKET_INVALID', reason: 'session-or-device-mismatch' };
-        }
-        ticket = json;
-        scheduleRoll();
-        log('ticket.issued ' + describeForLog());
-        return { ok: true, kind: 'ok', info: getTicketInfo() };
+      if (json.session_id !== sessionId || bareNodeId(json.device_id) !== bareDid) {
+        dropTicket('issue-mismatch');
+        return { ok: false, kind: 'credential', code: 'QFR_TICKET_INVALID', reason: 'session-or-device-mismatch' };
       }
-      const kind = policy.classifyTicketFailure(status, errorCodeOf(json));
-      const code = errorCodeOf(json);
-      if (kind === 'credential') dropTicket('issue-credential:' + (code || status));
-      return { ok: false, kind, code: code || undefined, status };
-    } finally {
-      issuing = false;
+      if (json.expires_at < nowSec()) {
+        dropTicket('issue-expired');
+        return {ok:false,kind:'credential',code:'QFR_TICKET_EXPIRED',local:true};
+      }
+      ticket = json;
+      scheduleRoll();
+      log('ticket.issued ' + describeForLog());
+      return { ok: true, kind: 'ok', info: getTicketInfo() };
     }
+    const kind = policy.classifyTicketFailure(status, errorCodeOf(json));
+    const code = errorCodeOf(json);
+    if (kind === 'credential') dropTicket('issue-credential:' + (code || status));
+    return { ok: false, kind, code: code || undefined, status };
   }
 
   async function ensureTicket(args) {
+    if (!sameTarget(args)) return wrongDevice();
+    if (issuing) return issuing;
     if (hasUsableTicket()) return { ok: true, kind: 'ok', reused: true, info: getTicketInfo() };
-    return issue(args);
+    if (ticket) dropTicket('stale-before-refill');
+    const active = generation;
+    const result = await issue(args);
+    if (active !== generation) return cancelled();
+    // A fast recovery can consume the previous ticket inside the issue interval.
+    // Keep a single refill scheduled even when no ticket is currently held.
+    if (!ticket && !resuming && !result.ok) {
+      if (result.kind === 'rate-limited') scheduleRoll(0);
+      else if (result.kind === 'network') scheduleRoll(ROLL_RETRY_MS);
+    }
+    return result;
   }
 
   async function resume() {
+    const active = generation;
+    if (issuing) {
+      const result = await issuing;
+      if (generation !== active) return cancelled();
+      if (!result.ok && (result.kind === 'credential' || !hasUsableTicket())) return result;
+    }
+    if (resuming) return resuming;
     if (!ticket) return { ok: false, kind: 'no-ticket' };
     if (nowSec() > ticket.expires_at) {
       // 本地已过期（§2：now > expires_at 即过期）：不发请求，直接按
@@ -320,18 +357,30 @@ function createReconnectTicketStore(opts) {
       dropTicket('resume-local-expired');
       return { ok: false, kind: 'credential', code: 'QFR_TICKET_EXPIRED', local: true };
     }
-    const sending = ticket;
+    clearRollTimer();
+    const pending = resumeOnce(active,ticket);
+    resuming = pending;
+    try { return await pending; }
+    finally {
+      if (resuming === pending) {
+        resuming = null;
+        if (hasUsableTicket()) scheduleRoll();
+      }
+    }
+  }
+
+  async function resumeOnce(active,sending) {
     let res;
     try {
-      // body 即票据 JSON 全文（§3.3：不走 Bearer，票据本身就是 bearer）。
-      res = await request('POST', baseUrl + RESUME_PATH, sending);
-    } catch (e) {
-      return { ok: false, kind: 'network' };
-    }
+      res = await request('POST',baseUrl+RESUME_PATH,sending,{signal:lifetime.signal});
+    } catch (_) { return active === generation ? {ok:false,kind:'network'} : cancelled(); }
+    if (active !== generation || sending !== ticket) return cancelled();
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 200 && json && json.ok === true) {
-      if (typeof json.session_id !== 'string' || json.session_id !== sessionId) {
+      if (typeof json.session_id !== 'string' || json.session_id !== sessionId ||
+          typeof json.device_id !== 'string' || bareNodeId(json.device_id) !== deviceId ||
+          json.binding_epoch !== sending.binding_epoch || json.grant_epoch !== sending.grant_epoch) {
         dropTicket('resume-session-mismatch');
         return { ok: false, kind: 'credential', code: 'QFR_TICKET_INVALID', reason: 'session-mismatch' };
       }
@@ -363,13 +412,13 @@ function createReconnectTicketStore(opts) {
   //   { ok:false, kind } —— 其余（no-ticket/network/unavailable/
   //   unknown/rate-limited/busy），调用方走原有点按钮重连，不停手。
   async function attemptResume(args) {
-    const a = args || {};
-    if (!hasUsableTicket()) {
-      const ensured = await ensureTicket({ deviceId: a.deviceId });
-      if (!ensured.ok) {
-        if (ensured.kind === 'credential') return { ok: false, kind: 'credential', code: ensured.code };
-        return { ok: false, kind: ensured.kind, code: ensured.code };
-      }
+    const active = generation;
+    if (!sameTarget(args)) return wrongDevice();
+    if (resuming) return resuming;
+    if (issuing || !hasUsableTicket()) {
+      const ensured = await ensureTicket(args);
+      if (active !== generation) return cancelled();
+      if (!ensured.ok && (ensured.kind === 'credential' || !hasUsableTicket())) return ensured;
     }
     return resume();
   }

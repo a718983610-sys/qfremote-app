@@ -1995,7 +1995,10 @@ function syncTrayStatus(state) {
 // 一律 404 → unavailable，票据层静默退回点击重连，不阻塞、不报错。
 const reconnectTicketStore = reconnectTicketMod.createReconnectTicketStore({
   baseUrl: CONSOLE_URL,
-  request: (method, url, body) => extRequest(method, url, body),
+  request: (method,url,body,options) => extRequest(method,url,body,{
+    retries:0,noCookie:url.endsWith('/reconnect/resume'),
+    signal:AbortSignal.any([options.signal,AbortSignal.timeout(2500)])
+  }),
   log: (msg) => bootLog(msg)
 });
 
@@ -2026,52 +2029,37 @@ const sessionWiring = sessionWiringMod.createSessionWiring({
 // 时先开新会话（session_id 由客户端生成，规范 §1）；无本机设备 id
 // 时跳过（不编假 id 上报）。失败只记 bootLog，票据缺失不影响使用。
 async function refreshReconnectTicketAfterLogin() {
+  const context = sessionCtx;
   const generation = accountGeneration;
+  if (!context?.nodeId || settings.auth?.manualLogout) return;
   try {
-    if (!reconnectTicketStore.getSessionId()) reconnectTicketStore.startSession();
-    let deviceId = null;
-    try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
-    if (generation !== accountGeneration || settings.auth.manualLogout) return;
-    if (!deviceId) { bootLog('ticket.issue-skip', 'no-device-id'); return; }
-    const r = await reconnectTicketStore.ensureTicket({ deviceId });
-    bootLog('ticket.issue', r.ok ? 'ok ' + reconnectTicketStore.describeForLog()
-      : 'fail kind=' + r.kind + ' code=' + (r.code || ''));
-  } catch (e) { bootLog('ticket.issue-throw', e && e.message || String(e)); }
+    const r = await reconnectTicketStore.ensureTicket({deviceId:context.nodeId});
+    if (context !== sessionCtx || generation !== accountGeneration) return;
+    bootLog('ticket.issue',r.ok ? 'ok' : 'fail kind='+r.kind+' code='+(r.code || ''));
+  } catch (_) { bootLog('ticket.issue-throw',''); }
 }
 
-// watchdog 每次点击“连接”前的票据恢复尝试：已有可用票据时直接 resume，
-// 无票据时先试领一张再 resume。凭据类（吊销/过期/重放/换绑/授权撤销）
-// 即停（{ stop:true }，watchdog 报 reconnect-stopped，不再点按钮）；
-// 其余（成功／无票据／网络失败／端点未实现）一律继续点按钮——票据层
-// 是加法，不阻塞原有重连路径。resolveOwnNodeId 只在无可用票据时跑
-// （有票据时不为领票多做一次设备模型探针）。
+// Never look up the controller's hostname as a substitute for the selected
+// destination. Ignore replies belonging to any retired context, even a denial.
 async function ticketResumeBeforeReconnect() {
+  const context = sessionCtx;
+  const generation = accountGeneration;
+  const current = () => context?.nodeId && sessionCtx === context &&
+    generation === accountGeneration && !settings.auth?.manualLogout;
+  if (!current()) return {stop:true,code:'session-closed'};
   try {
-    if (reconnectTicketStore.hasUsableTicket()) {
-      const r = await reconnectTicketStore.attemptResume({});
-      if (r.ok) { bootLog('ticket.resume-ok', reconnectTicketStore.describeForLog()); return { proceed: true, resumed: true }; }
-      if (r.kind === 'credential') {
-        stopDesktopWindow();
-        bootLog('ticket.resume-credential-stop', r.code || '');
-        return { stop: true, kind: 'credential', code: r.code || 'QFR_API_KEY_REVOKED', reason: 'ticket-credential' };
-      }
-      return { proceed: true };
-    }
-    let deviceId = null;
-    try { deviceId = await resolveOwnNodeId(); } catch (e) { deviceId = null; }
-    const r = await reconnectTicketStore.attemptResume(deviceId ? { deviceId } : {});
-    if (r.ok) { bootLog('ticket.resume-ok', reconnectTicketStore.describeForLog()); return { proceed: true, resumed: true }; }
+    const r = await reconnectTicketStore.attemptResume({deviceId:context.nodeId});
+    if (!current() || r.kind === 'cancelled') return {stop:true,code:'session-closed'};
+    if (r.ok) { bootLog('ticket.resume-ok',''); return {proceed:true,resumed:true}; }
     if (r.kind === 'credential') {
       stopDesktopWindow();
-      bootLog('ticket.resume-credential-stop', r.code || '');
-      return { stop: true, kind: 'credential', code: r.code || 'QFR_API_KEY_REVOKED', reason: 'ticket-credential' };
+      bootLog('ticket.resume-credential-stop',r.code || '');
+      return {stop:true,kind:'credential',code:r.code || 'QFR_TICKET_INVALID',reason:'ticket-credential'};
     }
-    return { proceed: true };
-  } catch (e) { return { proceed: true }; }
+    return {proceed:true};
+  } catch (_) { return current() ? {proceed:true} : {stop:true,code:'session-closed'}; }
 }
 
-// 重连恢复后：工具栏 Toast“已恢复连接”（规范 §5.2），并为同一会话
-// 续领一张新票据（resume 成功时旧票据已消费；纯点击恢复时复用旧票据）。
 function ticketRecoveredToastAndReissue() {
   try {
     if (toolbarView && !toolbarView.webContents.isDestroyed()) {
@@ -2184,7 +2172,25 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // opts.noCookie：不附会话 cookie（许可领取的无会话核验入口专用——体里
   // 带账号＋密码只核验不签发登录态，契约 §7.5.3；其余调用口径不变）。
   // opts.retries：显式重试次数（见 ext-retry.js；GET 默认 1、POST 默认 0）。
-  const cookie = opts?.noCookie ? '' : (opts?.cookieHeader ?? await getConsoleCookieHeader(urlStr));
+  const signal = opts?.signal;
+  const cancelled = () => ({status:0,json:null,text:'',aborted:true});
+  if (signal?.aborted) return cancelled();
+  let cookie = opts?.noCookie ? '' : opts?.cookieHeader;
+  if (cookie == null) {
+    if (!signal) cookie = await getConsoleCookieHeader(urlStr);
+    else {
+      // Electron's cookie lookup does not accept an AbortSignal. Bound this step
+      // too, so switching sessions never submits a late request with a new cookie.
+      let onAbort;
+      const cancelledLookup = new Promise(resolve => {
+        onAbort = () => resolve('');
+        signal.addEventListener('abort',onAbort,{once:true});
+      });
+      try { cookie = await Promise.race([getConsoleCookieHeader(urlStr),cancelledLookup]); }
+      finally { signal.removeEventListener('abort',onAbort); }
+      if (signal.aborted) return cancelled();
+    }
+  }
   let u;
   try { u = new URL(urlStr); } catch (e) { return { status: 0, json: null, text: '' }; }
   // 2026-10-29 审计 J-2 定案：本通道承载会话 Cookie 与密钥领取核验，只许
@@ -2205,8 +2211,9 @@ async function extRequest(method, urlStr, bodyObj, opts) {
   // ext-retry.js 做有界重试（GET 默认补 1 次、POST 默认不补、调用方
   // 按幂等性显式 opt-in）；收到任何 HTTP 状态码即服务器已回答，不重试。
   const requestOnce = () => new Promise((resolve) => {
+    if (signal?.aborted) return resolve(cancelled());
     let timedOut = false;
-    const req = lib.request(u, { method, headers, timeout: 8000, signal:opts?.signal }, (res) => {
+    const req = lib.request(u, { method, headers, timeout: 8000, signal }, (res) => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
@@ -3145,11 +3152,13 @@ async function openSession(nodeId, name, mode) {
     desktopWindow.focus();
     return;
   }
+  const generation = accountGeneration;
   const seq = ++openSessionSeq;
   let base = null;
   try {
     const sel = await sessionWiring.resolveSessionBase();
-    if (seq !== openSessionSeq || !win || win.isDestroyed()) return; // 已被更新的开会话取代
+    if (seq !== openSessionSeq || generation !== accountGeneration ||
+        !viewMgr.state().loggedIn || settings.auth?.manualLogout || !win || win.isDestroyed()) return; // 已被更新的开会话取代
     if (!sel.ok) {
       bootLog('openSession.relay-degraded', sel.kind + ' ' + sel.reason);
       try {
@@ -3173,7 +3182,8 @@ async function openSession(nodeId, name, mode) {
   // 被控端节点 id）；绑定失败只记 bootLog，不阻塞开会话。绑定后启动
   // 会话层接线：画质探针测量采样＋录像 start（策略 off 不录）。
   try {
-    const sid = reconnectTicketStore.getSessionId();
+    const sid = reconnectTicketStore.startSession(sessionCtx.nodeId);
+    refreshReconnectTicketAfterLogin().catch(()=>{});
     if (sid) {
       qfProtocol.bindSession({ sessionId: sid, agentId: sessionCtx.nodeId, deviceId: sessionCtx.nodeId });
       sessionWiring.start({ sessionId: sid, deviceId: sessionCtx.nodeId });
@@ -3198,6 +3208,7 @@ async function openSession(nodeId, name, mode) {
 function closeSession({ stay = false } = {}) {
   const detached = desktopWindow.active();
   const returnFocus = detached ? desktopWindow.focused() : desktopChromeActive() && win.isFocused();
+  try { reconnectTicketStore.stopSession('session-close'); } catch (_) {}
   openSessionSeq++; // 作废在途选路结果，防关会话后又被打开
   // 会话层接线停采样；探针停＋录制 end 由 unbindSession 做。
   try { sessionWiring.stop(); } catch (e) { /* ignore */ }
