@@ -229,10 +229,7 @@ void main() {
     });
 
     test('DC-C：clearAll 单步删除失败不中断后续清除（退出不留快照）', () async {
-      // R-A8 修后：删 qf_saved_creds 抛错被重试后仍失败、由 _quietDelete
-      // 吞掉，该 key 合法残留；但 clearAll 另持久化“已手动退出”闸，
-      // 下次冷启读凭据／会话先查闸——闸在即按无存处理，残留凭据再也
-      // 不会被拿去自动登录（旧行为“残留凭据仍回 alice”已废止）。
+      // 删除失败应保留退出标记，重启后仍然禁止读取旧凭据。
       final kv = _DeleteFirstKeyFailingKv();
       final store = CredentialStore(kv);
       await store.saveCredentials('alice', 'secret-1');

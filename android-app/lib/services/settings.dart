@@ -92,7 +92,19 @@ class QfSettings {
       _prefs.setInt(_kWatchdogReconnects, watchdogReconnects + 1);
 
   bool get rememberDevice => _prefs.getBool(_kRememberDevice) ?? false;
-  Future<void> setRememberDevice(bool v) => _prefs.setBool(_kRememberDevice, v);
+  Future<void> _saveRememberFlag(String key, bool enabled) async {
+    try {
+      if (await _prefs.setBool(key, enabled)) return;
+    } catch (_) {}
+    // SharedPreferences updates its cache before platform confirmation.
+    // Never retain an unconfirmed opt-in, even in the in-process cache.
+    if (enabled) {
+      try { await _prefs.setBool(key, false); } catch (_) {}
+    }
+    throw StateError('Login preference write failed');
+  }
+
+  Future<void> setRememberDevice(bool v) => _saveRememberFlag(_kRememberDevice, v);
 
   String? get lastUsername => _prefs.getString(_kLastUsername);
   Future<void> setLastUsername(String? v) async {
@@ -105,7 +117,7 @@ class QfSettings {
 
   bool get rememberPassword => _prefs.getBool(_kRememberPassword) ?? false;
   Future<void> setRememberPassword(bool v) =>
-      _prefs.setBool(_kRememberPassword, v);
+      _saveRememberFlag(_kRememberPassword, v);
 
   bool get credentialBlocked => _prefs.getBool(_kCredentialBlocked) ?? false;
   Future<void> setCredentialBlocked(bool v) =>
@@ -144,10 +156,13 @@ class QfSettings {
 
   /// 手动退出账号：登录相关的选择与标记一次清干净（与凭据存储的 clearAll 配套）。
   Future<void> clearAuthPrefs() async {
-    await _prefs.remove(_kRememberDevice);
-    await _prefs.remove(_kRememberPassword);
-    await _prefs.remove(_kCredentialBlocked);
-    await _prefs.remove(_kLastUsername);
+    final cleared = await Future.wait([
+      _prefs.remove(_kRememberDevice),
+      _prefs.remove(_kRememberPassword),
+      _prefs.remove(_kCredentialBlocked),
+      _prefs.remove(_kLastUsername),
+    ]);
+    if (cleared.contains(false)) throw StateError('Login preference cleanup failed');
   }
 }
 
