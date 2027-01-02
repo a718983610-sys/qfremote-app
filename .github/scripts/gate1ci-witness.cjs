@@ -129,19 +129,16 @@ async function authorizeDeviceForA() {
   //    node that connects is the device whose ownership is authorized.
   const meshHex = String(meshid).replace(/^mesh\/\//, '');
   const auth = Buffer.from(A.user).toString('base64') + ',' + Buffer.from(A.pass).toString('base64');
+  // Installer variant embeds the group settings (.msh) in the binary;
+  // the plain agent + separate .msh endpoints refuse x-meshauth here.
   const ag = await req({ proto: 'https', port: 18443,
-    path: '/meshagents?id=6&meshid=' + encodeURIComponent(meshHex) + '&installflags=0',
+    path: '/meshagents?meshinstall=6&id=' + encodeURIComponent(meshHex),
     headers: { 'x-meshauth': auth } });
   rec('authz-mc-agent-download A', ag.status,
     { bytes: ag.buf ? ag.buf.length : 0, agentSha256: ag.buf ? sha(ag.buf) : null });
   if (ag.status !== 200 || !ag.buf || ag.buf.length < 100000) throw new Error('agent download failed');
   const agentPath = path.join(S, 'meshagent-authz');
   fs.writeFileSync(agentPath, ag.buf, { mode: 0o755 });
-  const msh = await req({ proto: 'https', port: 18443,
-    path: '/meshagents?id=' + encodeURIComponent(meshHex), headers: { 'x-meshauth': auth } });
-  rec('authz-mc-msh-download A', msh.status, { bytes: msh.buf ? msh.buf.length : 0, hasServer: /MeshServer/.test(msh.body) });
-  if (msh.status !== 200 || !/MeshServer/.test(msh.body)) throw new Error('msh download failed');
-  fs.writeFileSync(path.join(S, 'meshagent-authz.msh'), msh.buf);
   const { spawn } = require('child_process');
   const agent = spawn(agentPath, ['-connect'], { cwd: S, detached: true,
     stdio: ['ignore', fs.openSync(path.join(EV, 'authz-agent.log'), 'a'), fs.openSync(path.join(EV, 'authz-agent.log'), 'a')] });
