@@ -56,7 +56,7 @@ function resolveOldDir() {
     return path.join(os.homedir(), 'workspace', 'qfremote', 'bridge-freeze-20261204', 'impl-merged', 'merged');
 }
 const OLD = resolveOldDir(); // A4
-const CAND_FILES = ['bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js']; // A3: no bridge-config-live.json (G-5)
+const CAND_FILES = ['bridge.js', 'kvm.js', 'ws-client.js', 'config.js', 'frame-assembler.js', 'mc-session.js', 'qfcore-channel.js']; // A3: no bridge-config-live.json (G-5)
 const SUPPORT = ['tokens.js', 'audit.js', 'notify.js', 'replay.js'];
 
 function buildRun(srcDir, supportDir) { // A2: support defaults to srcDir

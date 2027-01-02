@@ -98,4 +98,10 @@ list-devices→connect→input→clip/file 全链并留脱敏原件，本轮未�
   SKIP=1（lock-v2-retirement、session-defense-a、test-mode-gates），
   均不在本轮改动范围。
 
-新头同头重跑运行号在本文件下一次登记提交中补齐；红项不冒充绿。
+第二轮同头运行（头 `5abb6f64`）：桥回归 run 53249498219 仍红——
+mg09 隔离拷贝清单（test-mg09-rework3-strict 等三件）漏基线新增的
+`qfcore-channel.js`，mc-session 引用落空（Cannot find module）；
+本轮已补三件清单，本地 rework4 29/29。候选包静态门 run 53249501492、
+Windows 集成 run 53249504469 结果同首轮（既有红，非本轮引入）。
+
+第三轮同头运行号在本文件下一次登记提交中补齐；红项不冒充绿。
