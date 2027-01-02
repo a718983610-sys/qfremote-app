@@ -6,10 +6,12 @@ export const THEME_ICONS = Object.freeze({
   standard: Object.freeze({
     full: 'assets/theme/icon-standard-1024.png',
     core: 'assets/theme/icon-standard-core-1024.png',
+    favicon: 'favicon-6039b948.ico',
   }),
   pro: Object.freeze({
     full: 'assets/theme/icon-pro-1024.png',
     core: 'assets/theme/icon-pro-core-1024.png',
+    favicon: 'favicon-pro.ico',
   }),
 });
 

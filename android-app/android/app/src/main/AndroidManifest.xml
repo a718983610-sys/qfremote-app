@@ -69,7 +69,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_pro"
-            android:roundIcon="@mipmap/ic_launcher_pro"
+            android:roundIcon="@mipmap/ic_launcher_pro_round"
             android:label="QFRemote"
             android:targetActivity=".MainActivity">
             <intent-filter>

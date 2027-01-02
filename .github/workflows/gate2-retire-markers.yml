@@ -5,7 +5,7 @@ name: Gate2 retire markers + B2 pinned + fault rollback (CI only)
 
 on:
   push:
-    branches: ['candidate/gate2-retire-markers-20270101', 'candidate/gate2-b2-fault-rollback-20270101']
+    branches: ['candidate/gate2-retire-markers-20270101', 'candidate/gate2-b2-fault-rollback-20270101', 'candidate/gate26-winshot-merge-20270102']
   workflow_dispatch:
 
 permissions:
