@@ -304,16 +304,18 @@ async function verifyConsoleSession(mcUrl, cookieHeader, clientIpHint) {
   if (sip) candidates.push(sip);
   if (clientIpHint && !candidates.includes(clientIpHint)) candidates.push(clientIpHint);
   candidates.push(null);
+  let unavailable = false;
   for (const ip of candidates) {
     try {
       const { ws, userinfo } = await mcConnectCookieOnce(mcUrl, cookieStr, ip);
       try { ws.close(); } catch (e) {}
       return { ok: true, userinfo };
     } catch (e) {
+      if (e && ['timeout', 'conn-error'].includes(e.message)) unavailable = true;
       if (e && e.message === 'timeout') break;
     }
   }
-  return { ok: false };
+  return unavailable ? { ok: false, unavailable: true } : { ok: false };
 }
 // 以用户本人凭据验密：收到 userinfo = 验真成功
 async function verifyPassword(mcUrl, username, password) {
@@ -718,6 +720,7 @@ function main() {
   function ssoSuppressed(req) {
     const c = parseCookiesOf(req);
     if (!c.qfr_frm_out) return false;
+    if (c.qfr_frm_out === '1') return true;
     if (!c.xid) return true;
     return c.qfr_frm_out === xidHashOf(req);
   }
@@ -741,49 +744,71 @@ function main() {
     ]);
     return { isAdmin };
   }
-  async function handleSso(req, res) {
-    if (ssoSuppressed(req)) return sendJson(res, 401, { ok: false, msg: '您已手动退出论坛，请重新输入账号和密码登录。' });
-    const v = await verifyConsoleSession(cfg.mcUrl, String(req.headers.cookie || ''), clientIp(req));
-    if (!v.ok) return sendJson(res, 401, { ok: false, msg: '未登录控制台。' });
-    const ui = v.userinfo || {};
-    const username = String(ui._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
-    if (!username) return sendJson(res, 401, { ok: false, msg: '未登录控制台。' });
-    if (await fetchBanLink(username)) return sendJson(res, 403, { ok: false, msg: '该账号已被封禁，请联系站长申诉。' });
-    if (isFrozen(ui.siteadmin, username)) return sendJson(res, 403, { ok: false, msg: '该账号已被冻结，请联系站长。' });
-    const issued = issueForumSession(res, username, ui, false);
-    modlog({ actor: 'system', action: 'sso-login', author: username });
-    // issueForumSession 已 setHeader(Set-Cookie)，这里手动写头保留它
-    const body = JSON.stringify({ ok: true, user: username, isAdmin: issued.isAdmin });
-    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
-    return res.end(body);
+  // A forum-only logout must also cancel an outstanding exchange for the same
+  // console session. Keep no raw session cookie in this registry.
+  const pendingSso = new Set();
+  async function handleSso(req, res, handoff = false) {
+    const cors = handoff ? ssoCorsHeaders(req) : undefined;
+    const stopped = () => sendJson(res, 401, { ok: false, code: 'FORUM_SIGNED_OUT', msg: '已退出论坛，请手动登录。' }, cors);
+    if (ssoSuppressed(req)) return stopped();
+    const attempt = { mark: xidHashOf(req), cancelled: false };
+    pendingSso.add(attempt);
+    try {
+      const data = handoff ? await readBody(req) : null;
+      if (attempt.cancelled) return stopped();
+      const v = await verifyConsoleSession(cfg.mcUrl, String(req.headers.cookie || ''), clientIp(req));
+      if (attempt.cancelled) return stopped();
+      if (v.unavailable) return sendJson(res, 503, { ok: false, code: 'CONSOLE_UNAVAILABLE', msg: '控制台暂时不可用，请稍后重试。' }, cors);
+      const ui = v.userinfo || {};
+      const username = String(ui._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
+      if (!v.ok || !username) return sendJson(res, 401, { ok: false, code: 'CONSOLE_SIGN_IN_REQUIRED', msg: '请先登录控制台。' }, cors);
+      if (await fetchBanLink(username)) return sendJson(res, 403, { ok: false, code: 'FORUM_ACCESS_DENIED', msg: '该账号已被封禁，请联系站长申诉。' }, cors);
+      if (isFrozen(ui.siteadmin, username)) return sendJson(res, 403, { ok: false, code: 'FORUM_ACCESS_DENIED', msg: '该账号已被冻结，请联系站长。' }, cors);
+      if (attempt.cancelled) return stopped();
+      if (!handoff) {
+        const issued = issueForumSession(res, username, ui, false);
+        modlog({ actor: 'system', action: 'sso-login', author: username });
+        return sendJson(res, 200, { ok: true, user: username, isAdmin: issued.isAdmin });
+      }
+      const now = Date.now();
+      for (const [key, item] of ssoTokens) {
+        if (item.exp > now) break;
+        ssoTokens.delete(key);
+      }
+      const token = crypto.randomBytes(32).toString('hex');
+      ssoTokens.set(token, { user: username, isAdmin: (ui.siteadmin || 0) === SITEADMIN_FULL,
+        accountCreatedAt: toMs(ui.creation), mark: attempt.mark, remember: data?.remember === true, exp: now + 60000 });
+      return sendJson(res, 200, { ok: true, token, expiresIn: 60, loginPath: '/api/forum/sso-login?token=' + token }, cors);
+    } finally {
+      pendingSso.delete(attempt);
+    }
   }
-  async function handleSsoToken(req, res) {
-    const cors = ssoCorsHeaders(req);
-    if (ssoSuppressed(req)) return sendJson(res, 401, { ok: false, msg: '您已手动退出论坛，请重新登录后再试。' }, cors);
-    const v = await verifyConsoleSession(cfg.mcUrl, String(req.headers.cookie || ''), clientIp(req));
-    if (!v.ok) return sendJson(res, 401, { ok: false, msg: '登录已过期，请重新登录后再试。' }, cors);
-    const ui = v.userinfo || {};
-    const username = String(ui._id || '').replace(/^user\/[^/]*\//, '').toLowerCase();
-    if (!username) return sendJson(res, 401, { ok: false, msg: '登录已过期，请重新登录后再试。' }, cors);
-    if (await fetchBanLink(username)) return sendJson(res, 403, { ok: false, msg: '该账号已被封禁，请联系站长申诉。' }, cors);
-    if (isFrozen(ui.siteadmin, username)) return sendJson(res, 403, { ok: false, msg: '该账号已被冻结，请联系站长。' }, cors);
-    const token = crypto.randomBytes(32).toString('hex');
-    ssoTokens.set(token, { user: username, isAdmin: (ui.siteadmin || 0) === SITEADMIN_FULL, accountCreatedAt: toMs(ui.creation), exp: Date.now() + 60000 });
-    return sendJson(res, 200, { ok: true, token, expiresIn: 60, loginPath: '/api/forum/sso-login?token=' + token }, cors);
-  }
+
   async function handleSsoLogin(req, res, u) { // DEV-18/S-05：兑换时复验 banLink（原仅签发时验，purge 失败时 60 秒内令牌可换出会话）
     const token = u.searchParams.get('token') || '';
     const entry = ssoTokens.get(token);
     if (entry) ssoTokens.delete(token); // 单次使用：取到即作废
-    if (!entry || Date.now() > entry.exp) {
+    const marker = parseCookiesOf(req).qfr_frm_out;
+    if (!entry || Date.now() >= entry.exp || marker === '1' || (marker && marker === entry.mark)) {
       res.writeHead(401, pageHeadersOf(req));
       return res.end('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>链接已失效 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px"><h1 style="font-size:18px;color:#000000">这个入口链接已经失效</h1><p style="line-height:1.8;color:#52525B">入口链接仅可使用一次，有效期一分钟。请返回 QFRemote 软件重新打开论坛。</p></div></body></html>');
     }
-    if (await fetchBanLink(entry.user)) {
+    let banned;
+    pendingSso.add(entry);
+    try {
+      banned = await fetchBanLink(entry.user);
+    } finally {
+      pendingSso.delete(entry);
+    }
+    if (entry.cancelled || Date.now() >= entry.exp) {
+      res.writeHead(401, pageHeadersOf(req));
+      return res.end('论坛登录已取消，请重新登录。');
+    }
+    if (banned) {
       res.writeHead(403, pageHeadersOf(req));
       return res.end('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8"><title>账号已被封禁 · QFRemote</title></head><body style="font-family:sans-serif;background:#F7F7F8"><div style="max-width:430px;margin:40px auto;background:#fff;border:1px solid #E4E4E7;border-radius:14px;padding:24px 20px"><h1 style="font-size:18px;color:#000000">该账号已被封禁</h1><p style="line-height:1.8;color:#52525B">封禁期间除客服与申诉外，其他功能不可用。如需申诉，请联系官方客服。</p></div></body></html>');
     }
-    issueForumSession(res, entry.user, { siteadmin: entry.isAdmin ? SITEADMIN_FULL : 0, creation: entry.accountCreatedAt ? Math.floor(entry.accountCreatedAt / 1000) : null }, false);
+    issueForumSession(res, entry.user, { siteadmin: entry.isAdmin ? SITEADMIN_FULL : 0, creation: entry.accountCreatedAt ? Math.floor(entry.accountCreatedAt / 1000) : null }, entry.remember);
     modlog({ actor: 'system', action: 'sso-login-token', author: entry.user });
     res.writeHead(302, { Location: '/forum', 'Cache-Control': 'no-store', 'Content-Security-Policy': 'frame-ancestors ' + frameAncestorsOf(req) });
     return res.end();
@@ -1236,6 +1261,14 @@ function main() {
     const cookies = parseCookiesOf(req);
     if (cookies.qfr_frm) { delete sessions[sha256(cookies.qfr_frm)]; saveSessions(); }
     const mark = xidHashOf(req);
+    if (mark) {
+      for (const [key, item] of ssoTokens) {
+        if (item.mark === mark) ssoTokens.delete(key);
+      }
+      for (const item of pendingSso) {
+        if (item.mark === mark) item.cancelled = true;
+      }
+    }
     return ['qfr_frm=; Path=/; Max-Age=0; HttpOnly', 'qfr_frm_out=' + (mark || '1') + '; Path=/; Max-Age=2592000; SameSite=Lax; HttpOnly' + (cfg.cookieSecure === false ? '' : '; Secure')];
   }
 
@@ -1274,7 +1307,7 @@ function main() {
         });
         return res.end();
       }
-      if (req.method === 'POST' && sub === '/sso-token') return handleSsoToken(req, res);
+      if (req.method === 'POST' && sub === '/sso-token') return handleSso(req, res, true);
       if (req.method === 'GET' && sub === '/sso-login') return handleSsoLogin(req, res, u);
       if (req.method === 'POST' && sub === '/logout') {
         const sc = doLogout(req);

@@ -6,6 +6,8 @@ on:
       - 'server/assistbridge/**'
       - 'server/ext/**'
       - 'server/friends/**'
+      - 'server/forum/**'
+      - 'tests/service-fixture.cjs'
       - 'server/register/**'
       - 'server/loginshim/**'
       - 'integrations/qfremote-ai/**'
@@ -34,6 +36,7 @@ jobs:
           done
           npm run test:presence --prefix server/ext
           node server/friends/test-lock-bridge.js
+          node --test server/forum/test-forum-auth.cjs
           node server/ext/lea/test/test-d2-server-visibility.js
       - name: Windows portable tests including account isolation and login lifecycle
         run: |
@@ -75,6 +78,7 @@ jobs:
           export QF_CHROMIUM="$chrome" CHROME_BIN="$chrome" CHROMIUM="$chrome"
           node lint-versioned-assets.mjs
           node --test spa-login-browser.cjs windows-panel.test.cjs
+          node --test ../../forum/test-login-browser.cjs
           npm run test:unit
           node --test --test-concurrency=1 api-key-lifecycle-browser.test.cjs api-preview-local-browser.test.cjs touch5-client.test.cjs view-recovery-browser.test.cjs touch-scroll-browser.cjs
           node --test --test-concurrency=2 first-device-help-browser.test.cjs ordinary-sign-in-recovery.test.cjs profile-feedback-closed-browser.test.cjs clipboard-lifecycle-browser.cjs qfcore-no-legacy-browser.cjs
@@ -91,7 +95,7 @@ jobs:
         working-directory: android-app
         run: |
           flutter pub get --enforce-lockfile
-          flutter test --no-pub --reporter expanded test/video_continuity_test.dart test/session_perf_test.dart test/session_stage_test.dart test/login_lifetime_test.dart test/auth_lifetime_test.dart test/session_sample_test.dart test/cold_start_slots_test.dart test/app/services_boot_test.dart test/data/services test/session_recovery_test.dart test/logout_confirm_test.dart test/settings_test.dart test/product_directory_timeout_test.dart test/product_gateway_retry_test.dart test/qf_native_touch5_test.dart test/qfr_native_touch_surface_scope_test.dart
+          flutter test --no-pub --reporter expanded test/video_continuity_test.dart test/session_perf_test.dart test/session_stage_test.dart test/login_lifetime_test.dart test/auth_lifetime_test.dart test/session_sample_test.dart test/sso_bridges_test.dart test/forum_open_test.dart test/cold_start_slots_test.dart test/app/services_boot_test.dart test/data/services test/session_recovery_test.dart test/logout_confirm_test.dart test/settings_test.dart test/product_directory_timeout_test.dart test/product_gateway_retry_test.dart test/qf_native_touch5_test.dart test/qfr_native_touch_surface_scope_test.dart
           node --test test/*mjs
 
   desktop-shell:

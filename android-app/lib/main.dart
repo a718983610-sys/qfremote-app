@@ -613,6 +613,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   void _invalidateAuthCallbacks() {
     _authGen++;
+    _openingForum = null;
     _heartbeatTicks = 0;
     _authDeadStreak = 0;
     _chatTickCount = 0;
@@ -2038,63 +2039,60 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  /// 打开论坛槽：先走免登桥（无会话且有已存凭据时换回 qfr_frm），
-  /// 再把论坛页加载进论坛槽（保活，后续点开不再重载）。
+  Object? _openingForum;
   Future<void> _ensureForumLoaded() async {
     final owner = _authGen;
     final web = _forumWeb;
-    bool current() => _authCurrent(owner) && _chromeVisible && identical(web, _forumWeb);
-    if (web == null || !current() || !_slotLoads.needsLoad(AppSlot.forum)) return;
-    _slotLoads.markLoaded(AppSlot.forum);
-    final forumUrl = SvcUrls.instance.forumUrl;
-    var loadUrl = forumUrl;
-    try {
-      final pageUri = Uri.parse(forumUrl);
-      final origin = Uri(
-        scheme: pageUri.scheme,
-        host: pageUri.host,
-        port: pageUri.hasPort ? pageUri.port : null,
-      );
-      final cookieHeader = await _consoleCookieHeader() ?? '';
-      if (!current()) return;
-      final user = await _forumSso.me(origin, cookieHeader);
-      if (!current()) return;
-      if (user == null &&
-          !(_settings?.credentialBlocked ?? false) &&
-          !(_autoLogin.suppressedByManualLogout)) {
-        // 先走服务端令牌交接（只认控制台会话，不依赖本机存密码）；
-        // 拿到令牌就改加载交接地址，服务端种 qfr_frm 后自回 /forum。
-        final token = await _forumSso.ssoToken(origin, cookieHeader);
-        if (!current()) return;
-        if (token != null) {
-          loadUrl = _forumSso.ssoLoginUrl(origin, token);
-        } else {
-          final creds = _allowPassword ? _savedCreds : null;
-          if (creds != null) {
-            final frm = await _forumSso.login(
-              origin,
-              creds.username,
-              creds.password,
-            );
-            if (frm != null && current()) {
-              await _cookieOperations.run(() async {
-                if (!current()) return;
-              await CookieManager.instance().setCookie(
-                url: WebUri(origin.toString()),
-                name: 'qfr_frm',
-                value: frm,
-                path: '/',
-              );
-              });
-            }
-          }
-        }
-      }
-    } catch (_) {
-      // 免登桥失败不挡路：照常加载论坛页
+    if (web == null || !_authCurrent(owner) || !_chromeVisible ||
+        _openingForum != null || !_slotLoads.needsLoad(AppSlot.forum)) {
+      return;
     }
-    if (!current()) return;
-    _forumWeb?.loadUrl(urlRequest: URLRequest(url: WebUri(loadUrl)));
+    final attempt = Object();
+    _openingForum = attempt;
+    bool current() => _openingForum == attempt && _authCurrent(owner) &&
+        _chromeVisible && identical(web, _forumWeb);
+    try {
+      final page = Uri.parse(SvcUrls.instance.forumUrl);
+      if (!SvcUrls.instance.isOwnOrigin(page.toString())) return;
+      final result = await _forumSso.open(page,
+        rememberDevice: _settings?.rememberDevice ?? false,
+        current: current,
+        cookies: () async {
+          final manager = CookieManager.instance();
+          final own = await manager.getCookies(url: WebUri(kServerOrigin));
+          if (!current()) return {};
+          final local = page.origin == kServerOrigin
+              ? own
+              : await manager.getCookies(url: WebUri(page.origin));
+          return <String,String>{
+            for (final c in own)
+              if (c.name == 'xid' || c.name == 'xid.sig') c.name: c.value?.toString() ?? '',
+            for (final c in local)
+              if (c.name == 'qfr_frm' || c.name == 'qfr_frm_out') c.name: c.value?.toString() ?? '',
+          };
+        },
+      );
+      if (!current() || result.status == ForumAccess.cancelled) return;
+      if (result.status == ForumAccess.unavailable) {
+        if (_slot == AppSlot.forum) _snack('论坛登录服务暂时不可用，可重新打开论坛重试。');
+      } else {
+        _slotLoads.markLoaded(AppSlot.forum);
+      }
+      await web.loadUrl(urlRequest: URLRequest(url: WebUri(result.url.toString())))
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      if (current()) {
+        _slotLoads.invalidate(AppSlot.forum);
+        if (_slot == AppSlot.forum) _snack('论坛页面加载失败，请重新打开论坛重试。');
+      }
+    } finally {
+      if (_openingForum == attempt) _openingForum = null;
+    }
+  }
+
+  void _forumLoadFailed(InAppWebViewController controller, bool? mainFrame) {
+    if (mainFrame != true || !identical(controller, _forumWeb)) return;
+    _slotLoads.invalidate(AppSlot.forum);
   }
 
   /// 启动门（更新政策）：落盘有待更新时先取清单裁决——
@@ -5726,7 +5724,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             initialSettings:
                                 _slotWebViewSettings(AppSlot.forum),
                             onWebViewCreated: (controller) {
-                              _forumWeb = controller;
+                              if (!identical(controller, _forumWeb)) {
+                              _openingForum = null;
+                              _slotLoads.invalidate(AppSlot.forum);
+                            }
+                            _forumWeb = controller;
                               _rendererRecovery.noteRecreated(AppSlot.forum);
                               if (_chromeVisible) _maybeLoadSlot(AppSlot.forum);
                             },
@@ -5749,6 +5751,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                     setState(() => _forumCanGoBack = can);
                                   }
                                 },
+                            onReceivedError: (controller, request, error) =>
+                                _forumLoadFailed(controller, request.isForMainFrame),
+                            onReceivedHttpError: (controller, request, response) =>
+                                _forumLoadFailed(controller, request.isForMainFrame),
                             onReceivedServerTrustAuthRequest: _onTrustChallenge,
                             onDownloadStartRequest: (controller, request) {
                               _handlePageDownload(request);

@@ -1,120 +1,147 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import '../core/client_header.dart';
 
-/// 论坛免登桥（2.3.0 追加·单次登录硬门）。
-///
-/// 论坛服务只认自家会话 cookie `qfr_frm`。服务端现已提供控制台会话互认
-/// （POST /api/forum/sso-token：凭控制台 cookie 换一次性令牌；GET
-/// /api/forum/sso-login?token=…：种下 qfr_frm 后 302 回 /forum），Windows
-/// 壳已接入。本桥打开论坛的顺序：先查既有会话 → 无会话时先走 sso-token
-/// 令牌交接（不依赖本机存密码，只勾「记住此设备」的用户同样免登）→
-/// 令牌失败才回落旧凭据桥（用已存账号密码调 /api/forum/login 换 qfr_frm）。
-/// 两路都失败不做任何事，论坛页自行要求登录。手动退出论坛后服务端
-/// ssoSuppressed 会拒绝令牌（401），不会把人自动带回。
+enum ForumAccess {
+  signedIn,
+  exchange,
+  manualLogout,
+  needsLogin,
+  denied,
+  unavailable,
+  cancelled,
+}
+
+typedef ForumOpen = ({ForumAccess status, Uri url});
+
+/// Use only the current console session to obtain a single-use forum URL.
+/// Never resubmit a stored password after a refusal or a network failure.
 class ForumSso {
   final HttpClient Function() _clientFactory;
+  final Duration timeout;
 
-  ForumSso({HttpClient Function()? clientFactory})
-      : _clientFactory = clientFactory ?? (() => HttpClient());
+  ForumSso({
+    HttpClient Function()? clientFactory,
+    this.timeout = const Duration(milliseconds: 2500),
+  }) : _clientFactory = clientFactory ?? (() => HttpClient());
 
-  /// 查论坛当前会话用户：已登录返回用户名，未登录/失败返回 null。
-  Future<String?> me(Uri forumOrigin, String cookieHeader) async {
+  Future<ForumOpen> open(
+    Uri destination, {
+    required Future<Map<String, String>> Function() cookies,
+    required bool rememberDevice,
+    required bool Function() current,
+  }) async {
+    final manualPage = destination.replace(
+      queryParameters: {...destination.queryParameters, 'signin': 'manual'},
+    );
+    ForumOpen stop(ForumAccess status) => (status: status, url: manualPage);
+    if (!current()) return stop(ForumAccess.cancelled);
     final client = _clientFactory();
-    try {
-      client.connectionTimeout = const Duration(seconds: 8);
-      final req = await client
-          .getUrl(forumOrigin.resolve('/api/forum/me'))
-          .timeout(const Duration(seconds: 8));
-      applyClientVersionHeader(req);
-      if (cookieHeader.isNotEmpty) {
-        req.headers.set(HttpHeaders.cookieHeader, cookieHeader);
+    final clock = Stopwatch()..start();
+    var cancelled = false;
+    bool active() => !cancelled && current() && clock.elapsed < timeout;
+    ForumOpen inactive() =>
+        stop(current() ? ForumAccess.unavailable : ForumAccess.cancelled);
+
+    Future<ForumOpen> run() async {
+      final jar = await cookies();
+      if (!active()) return inactive();
+
+      Future<({int status, Map data})> request(
+        String route, {
+        bool token = false,
+      }) async {
+        final endpoint = destination.resolve('/api/forum/$route');
+        final req = await (token
+            ? client.postUrl(endpoint)
+            : client.getUrl(endpoint));
+        if (!active()) {
+          req.done.ignore();
+          req.abort();
+          throw const HttpException('Cancelled');
+        }
+        req.followRedirects = false;
+        applyClientVersionHeader(req);
+        final values = [
+          for (final key
+              in (token
+                  ? ['xid', 'xid.sig', 'qfr_frm_out']
+                  : ['qfr_frm', 'qfr_frm_out']))
+            if ((jar[key] ?? '').isNotEmpty &&
+                !jar[key]!.contains(RegExp(r'[;\r\n]')))
+              '$key=${jar[key]}',
+        ];
+        if (values.isNotEmpty) {
+          req.headers.set(HttpHeaders.cookieHeader, values.join('; '));
+        }
+        if (token) {
+          req.headers.contentType = ContentType.json;
+          req.write(jsonEncode({'remember': rememberDevice}));
+        }
+        final response = await req.close();
+        final data = jsonDecode(await utf8.decoder.bind(response).join());
+        if (data is! Map) throw const FormatException();
+        return (status: response.statusCode, data: data);
       }
-      final resp = await req.close().timeout(const Duration(seconds: 8));
-      final body = await utf8.decoder.bind(resp).join();
-      if (resp.statusCode != 200) return null;
-      return parseForumMeUser(body);
-    } catch (_) {
-      return null;
-    } finally {
-      client.close(force: true);
+
+      if ((jar['qfr_frm'] ?? '').isNotEmpty) {
+        final me = await request('me');
+        if (!active()) return inactive();
+        if (me.status == 403) return stop(ForumAccess.denied);
+        if (me.status != 200 ||
+            me.data['ok'] != true ||
+            !me.data.containsKey('user')) {
+          return stop(ForumAccess.unavailable);
+        }
+        final user = me.data['user'];
+        if (user is String && user.trim().isNotEmpty) {
+          return (status: ForumAccess.signedIn, url: destination);
+        }
+      }
+      if (jar['qfr_frm_out'] == '1') return stop(ForumAccess.manualLogout);
+      if ((jar['xid'] ?? '').isEmpty || (jar['xid.sig'] ?? '').isEmpty) {
+        return stop(ForumAccess.needsLogin);
+      }
+      if (!active()) return inactive();
+      final credential = await request('sso-token', token: true);
+      if (!active()) return inactive();
+      if (credential.status == 403) return stop(ForumAccess.denied);
+      if (credential.status == 401) {
+        return stop(
+          credential.data['code'] == 'FORUM_SIGNED_OUT'
+              ? ForumAccess.manualLogout
+              : ForumAccess.needsLogin,
+        );
+      }
+      final token = credential.data['token'];
+      if (credential.status != 200 ||
+          credential.data['ok'] != true ||
+          token is! String ||
+          token.isEmpty) {
+        return stop(ForumAccess.unavailable);
+      }
+      return (
+        status: ForumAccess.exchange,
+        url: destination
+            .resolve('/api/forum/sso-login')
+            .replace(queryParameters: {'token': token}),
+      );
     }
-  }
 
-  /// 凭控制台会话 cookie 换论坛一次性令牌（POST /api/forum/sso-token）：
-  /// 成功返回 token（60 秒、单次使用），失败/被手动退出抑制返回 null。
-  /// 调用方拿到 token 后应让 WebView 加载 ssoLoginUrl，由服务端在 302
-  /// 响应里种下 qfr_frm（与 Windows 壳 loadForumView 同一交接方式）。
-  Future<String?> ssoToken(Uri forumOrigin, String cookieHeader) async {
-    final client = _clientFactory();
     try {
-      client.connectionTimeout = const Duration(seconds: 8);
-      final req = await client
-          .postUrl(forumOrigin.resolve('/api/forum/sso-token'))
-          .timeout(const Duration(seconds: 8));
-      applyClientVersionHeader(req);
-      if (cookieHeader.isNotEmpty) {
-        req.headers.set(HttpHeaders.cookieHeader, cookieHeader);
-      }
-      req.headers.contentType = ContentType.json;
-      req.write('{}');
-      final resp = await req.close().timeout(const Duration(seconds: 8));
-      final body = await utf8.decoder.bind(resp).join();
-      if (resp.statusCode != 200) return null;
-      final data = jsonDecode(body);
-      if (data is! Map || data['ok'] != true) return null;
-      final t = data['token'];
-      return (t is String && t.isNotEmpty) ? t : null;
+      client.connectionTimeout = timeout;
+      return await run().timeout(timeout, onTimeout: inactive);
     } catch (_) {
-      return null;
+      return inactive();
     } finally {
-      client.close(force: true);
-    }
-  }
-
-  /// 令牌交接地址：WebView 加载后服务端种 qfr_frm 并 302 回 /forum。
-  String ssoLoginUrl(Uri forumOrigin, String token) =>
-      forumOrigin
-          .resolve('/api/forum/sso-login?token=${Uri.encodeQueryComponent(token)}')
-          .toString();
-
-  /// 用账号密码换论坛会话：成功返回 qfr_frm 的值，失败返回 null。
-  /// remember=true：论坛会话 30 天（与控制台「记住此设备」同口径）。
-  Future<String?> login(Uri forumOrigin, String username, String password) async {
-    final client = _clientFactory();
-    try {
-      client.connectionTimeout = const Duration(seconds: 8);
-      final req = await client
-          .postUrl(forumOrigin.resolve('/api/forum/login'))
-          .timeout(const Duration(seconds: 8));
-      applyClientVersionHeader(req);
-      req.headers.contentType = ContentType.json;
-      req.write(jsonEncode({
-        'username': username,
-        'password': password,
-        'remember': true,
-      }));
-      final resp = await req.close().timeout(const Duration(seconds: 8));
-      final body = await utf8.decoder.bind(resp).join();
-      if (resp.statusCode != 200) return null;
-      try {
-        final data = jsonDecode(body);
-        if (data is! Map || data['ok'] != true) return null;
-      } catch (_) {
-        return null;
-      }
-      final cookies = resp.headers['set-cookie'] ?? const <String>[];
-      return extractSetCookieValue(cookies, 'qfr_frm');
-    } catch (_) {
-      return null;
-    } finally {
+      cancelled = true;
       client.close(force: true);
     }
   }
 }
 
-/// 解析 /api/forum/me 的响应体：取出 user（未登录为 null/缺失 → 返回 null）。
 String? parseForumMeUser(String body) {
   try {
     final data = jsonDecode(body);
