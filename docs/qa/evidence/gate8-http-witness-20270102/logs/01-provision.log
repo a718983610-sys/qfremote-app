@@ -1,0 +1,30 @@
+== provisioning (isolated, fresh, CA:FALSE) ==
+-----
+public_key=fa0f5ba3408deb2ca43f4e13dc07da42897144666fbf1d8e3de8ff02a404dd01
+keep the private key in operator custody; this does not provision a server
+issued token for account acct-1 session sess-gate8-http-1798881334; signature is not a P0-01 qualification
+issue rc=0
+signature: not checked
+kid: gate8-http-witness-1
+token_id: tok-gate8-http-1798881334
+account: acct-1
+session: sess-gate8-http-1798881334
+issued_at: 1798881334
+expires_at: 1798967734
+bind: dev-1 view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen
+P0-01: not closed by this tool
+issuer_pubkey=696c920500c88920e345e9c6e4c41fb0dd6416ef9e422f4b4c1d9521557ecf8b
+server_cert_sha256=a53f5e969ae190269c1cf593679ba1573d253667999ec436bd030f4d4cdf7ded
+account_public_key=fa0f5ba3408deb2ca43f4e13dc07da42897144666fbf1d8e3de8ff02a404dd01
+kid=gate8-http-witness-1 account=acct-1 device=dev-1
+total 40
+-rw------- 1 ubuntu ubuntu  103 Jan  2 09:15 account.key
+-rw------- 1 ubuntu ubuntu   65 Jan  2 09:15 account.pub
+-rw------- 1 ubuntu ubuntu   32 Jan  2 09:15 issuer-seed.bin
+-rw------- 1 ubuntu ubuntu  684 Jan  2 09:15 provision.txt
+-rw------- 1 ubuntu ubuntu  541 Jan  2 09:15 server-cert.der
+-rw------- 1 ubuntu ubuntu  790 Jan  2 09:15 server-cert.pem
+-rw------- 1 ubuntu ubuntu  138 Jan  2 09:15 server-key.der
+-rw------- 1 ubuntu ubuntu  241 Jan  2 09:15 server-key.pem
+drwxrwxr-x 3 ubuntu ubuntu 4096 Jan  2 09:15 share
+-rw------- 1 ubuntu ubuntu  459 Jan  2 09:15 token.txt

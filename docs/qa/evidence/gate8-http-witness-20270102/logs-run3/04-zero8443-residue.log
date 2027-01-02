@@ -1,0 +1,21 @@
+ss_samples_rows=395
+ss_8443=0
+ss_19447=81
+ss_18101=314
+strace-driver.raw dial_8443=0 dial_19447=0 dial_18101=1 lines=1
+strace-bridge.raw dial_8443=0 dial_19447=243 dial_18101=0 lines=258
+strace-server.raw dial_8443=0 dial_19447=0 dial_18101=0 lines=566
+strace-agent.raw dial_8443=0 dial_19447=200 dial_18101=0 lines=201
+driver_rc=1
+udp19447-after:
+none
+tcp18101-after:
+TIME-WAIT 0       0                   127.0.0.1:64844                127.0.0.1:18101                                   
+TIME-WAIT 0       0                   127.0.0.1:64846                127.0.0.1:18101                                   
+run-dir processes after:
+1589850 bash -c cd /opt/qfcore-gate8-http-20270102 && tar -xzf - && mv logs logs-abort-timewait && mv run-console.log run-console-abort.log && rm -rf state bridge-state && bash run-tokyo.sh > run-console.log 2>&1; echo RUN_RC=$?; grep -E "HTTP_DRIVER|driver_rc" run-console.log; grep -E "\"result\":\"FAIL\"" run-console.log || echo NO_FAILS; tail -25 run-console.log
+1590807 tee /opt/qfcore-gate8-http-20270102/logs/04-zero8443-residue.log
+existing-isolation-19443-after:
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+production-8443-listener-after:
+LISTEN    0       511                         *:8443                         *:*                                       

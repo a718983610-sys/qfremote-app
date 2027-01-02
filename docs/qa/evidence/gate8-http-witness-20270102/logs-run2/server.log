@@ -1,0 +1,32 @@
+{"event":"identity","name":"qfcore-server","version":"0.1.0-alpha","commit":"91d6e5c6134d543f1afba09f782e3782a46bc5c0","tree":"5250543b15cf90186b765b281217f5c6a56eadbd","rustc":"rustc-1.100.0-(0ef1bc386-2026-11-09)","cargo":"cargo-1.100.0-(3acc79c0c-2026-11-05)","protoc":"libprotoc-3.21.12","target":"x86_64-unknown-linux-gnu","profile":"release","features":"default","built":"2027-01-02T07:31:12Z"}
+{"event":"account_pubkey_pinned","kid":"gate8-http-witness-1"}
+{"ts_ms":1798881098480,"event":"server_listening","detail":"127.0.0.1:19447"}
+{"event":"ready","listen":"127.0.0.1:19447"}
+{"ts_ms":1798881099480,"event":"device_registered","detail":"dev-1"}
+{"ts_ms":1798881103699,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881103873,"event":"session_qos","detail":"bytes_priority=0 bytes_media=269929 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881103873,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881103926,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881104096,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881104096,"event":"session_qos","detail":"bytes_priority=0 bytes_media=269939 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881104158,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881104170,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881104170,"event":"session_qos","detail":"bytes_priority=98 bytes_media=0 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881104226,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881104496,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881104496,"event":"session_qos","detail":"bytes_priority=337 bytes_media=279767 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881104544,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881104560,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881104560,"event":"session_qos","detail":"bytes_priority=106 bytes_media=0 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881104609,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881104688,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881104689,"event":"session_qos","detail":"bytes_priority=182 bytes_media=258473 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881104837,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881105107,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881105108,"event":"session_qos","detail":"bytes_priority=219 bytes_media=280559 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881105157,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881105172,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881105172,"event":"session_qos","detail":"bytes_priority=100 bytes_media=0 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}
+{"ts_ms":1798881105220,"event":"session_started","detail":"account=acct-1 device=dev-1"}
+{"ts_ms":1798881105499,"event":"session_teardown","detail":"device=dev-1 reason=controller_closed"}
+{"ts_ms":1798881105499,"event":"session_qos","detail":"bytes_priority=521 bytes_media=280559 bytes_file=0 waits_priority=0 waits_media=0 waits_file=0 wait_ms_priority=0"}

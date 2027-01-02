@@ -1,0 +1,170 @@
+== preflight ==
+== preflight ==
+2027-01-02T09:09:57+00:00
+ip-172-26-1-245
+Linux ip-172-26-1-245 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+v20.20.2
+app_head=759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+app_branch=candidate/gate8-m3-wiring-20270102
+wiring_commit=8119c6623f3bdfbef9682a06df4143369ad8948d
+assistbridge_src=git archive 759d0fc9d48302aa03b30ccd13af6ef9f6256d1c server/assistbridge/src (diff -rq vs wt clean; per-file SHA in src-SHA256SUMS.txt)
+kernel_bin_source=gate8-m3-tokyo-20270102/stage/kernel-bin (SHA256SUMS 4/4 OK locally, rechecked on Tokyo)
+entry=bridge.js HTTP routes transport=qfcore (same run, Tokyo isolation)
+-- kernel-bin SHA --
+qfcore-account: OK
+qfcore-agent: OK
+qfcore-controller: OK
+qfcore-server: OK
+-- assistbridge src SHA (per-file, vs SOURCE-HEAD) --
+src/ack-budget.js: OK
+src/ai-fast-routes.js: OK
+src/audit.js: OK
+src/batch-runtime.js: OK
+src/bridge-grant.js: OK
+src/bridge.js: OK
+src/config.js: OK
+src/connect-session.js: OK
+src/direct-lane.js: OK
+src/fast-lane-gate.js: OK
+src/fast-session.js: OK
+src/frame-assembler.js: OK
+src/frame-plane.js: OK
+src/frame-stream.js: OK
+src/frame-watchdog.js: OK
+src/host-receipt.js: OK
+src/host-sender.js: OK
+src/input-wheel.js: OK
+src/kvm.js: OK
+src/mc-session.js: OK
+src/migrate-three.js: OK
+src/notify.js: OK
+src/open-failure.js: OK
+src/qfcore-channel.js: OK
+src/replay.js: OK
+src/session-channels.js: OK
+src/session-queue.js: OK
+src/stream-bridge.js: OK
+src/tokens.js: OK
+src/video-compositor.js: OK
+src/video-encoder-exit.js: OK
+src/video-events.js: OK
+src/video-http.js: OK
+src/video-reconnect.js: OK
+src/video-service.js: OK
+src/ws-client.js: OK
+qfcore-server 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-agent 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-account 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+udp19447-before:
+none
+tcp18101-before:
+none
+existing-isolation-19443 (untouched):
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+prev-isolation-19445 (untouched):
+none
+production-8443-listener (untouched):
+LISTEN    0       511                         *:8443                         *:*                                       
+bridge.js qfcore refs: 86
+bridge.js QfcoreChannel refs: 4
+== provisioning (isolated, fresh, CA:FALSE) ==
+== provisioning (isolated, fresh, CA:FALSE) ==
+-----
+public_key=1cbee4417419d0e8a6b92c684c976d152cae2b60337765cfadd261324e044682
+keep the private key in operator custody; this does not provision a server
+issued token for account acct-1 session sess-gate8-http-1798880997; signature is not a P0-01 qualification
+issue rc=0
+signature: not checked
+kid: gate8-http-witness-1
+token_id: tok-gate8-http-1798880997
+account: acct-1
+session: sess-gate8-http-1798880997
+issued_at: 1798880997
+expires_at: 1798967397
+bind: dev-1 view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen
+P0-01: not closed by this tool
+issuer_pubkey=b31ddb39d1df1084259781e9ec046cc4f5928544684f02246e6270aee25aaef8
+server_cert_sha256=05e37cdf87182a3a8cdb039e7df112c56aac73e579bdacafdb68eeb1a0d11bd2
+account_public_key=1cbee4417419d0e8a6b92c684c976d152cae2b60337765cfadd261324e044682
+kid=gate8-http-witness-1 account=acct-1 device=dev-1
+total 40
+-rw------- 1 ubuntu ubuntu  103 Jan  2 09:09 account.key
+-rw------- 1 ubuntu ubuntu   65 Jan  2 09:09 account.pub
+-rw------- 1 ubuntu ubuntu   32 Jan  2 09:09 issuer-seed.bin
+-rw------- 1 ubuntu ubuntu  684 Jan  2 09:09 provision.txt
+-rw------- 1 ubuntu ubuntu  541 Jan  2 09:09 server-cert.der
+-rw------- 1 ubuntu ubuntu  790 Jan  2 09:09 server-cert.pem
+-rw------- 1 ubuntu ubuntu  138 Jan  2 09:09 server-key.der
+-rw------- 1 ubuntu ubuntu  241 Jan  2 09:09 server-key.pem
+drwxrwxr-x 3 ubuntu ubuntu 4096 Jan  2 09:09 share
+-rw------- 1 ubuntu ubuntu  459 Jan  2 09:09 token.txt
+== bridge config (transport=qfcore, controlEnabled=true) + HTTP token ==
+{
+  "configVersion": 1,
+  "transport": "qfcore",
+  "controlEnabled": true,
+  "qfcoreServer": "127.0.0.1:19447",
+  "qfcoreControllerBin": "/opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-controller",
+  "qfcoreProvisionFile": "/opt/qfcore-gate8-http-20270102/state/provision.txt",
+  "qfcoreServerCertDer": "/opt/qfcore-gate8-http-20270102/state/server-cert.der",
+  "qfcoreAllowTestKeys": false,
+  "qfcoreAccount": "acct-1",
+  "sockPath": "/opt/qfcore-gate8-http-20270102/bridge-state/bridge.sock",
+  "tcpPort": 18101,
+  "secretStorePath": "/opt/qfcore-gate8-http-20270102/bridge-state/secrets.json",
+  "tokensPath": "/opt/qfcore-gate8-http-20270102/bridge-state/bridge-tokens.json",
+  "auditDir": "/opt/qfcore-gate8-http-20270102/bridge-state/audit",
+  "outboxPath": "/opt/qfcore-gate8-http-20270102/bridge-state/outbox.jsonl",
+  "acksPath": "/opt/qfcore-gate8-http-20270102/bridge-state/acks.jsonl",
+  "replayDir": "/opt/qfcore-gate8-http-20270102/bridge-state/replays",
+  "disabledPath": "/opt/qfcore-gate8-http-20270102/bridge-state/DISABLED",
+  "coolingPath": "/opt/qfcore-gate8-http-20270102/bridge-state/COOLING"
+}
+http token issued role=assistant boundNodeId=dev-1 (plaintext in state 0600, not printed)
+== start qfcore server + mock agent + bridge.js (all strace, setsid) ==
+UNCONN 0      0                                      127.0.0.1:19447      0.0.0.0:*    users:(("qfcore-server",pid=1587580,fd=9))
+server_pgid=1587575 agent_pgid=1587588 bridge_pgid=1587646
+    PID    PGID     ELAPSED CMD
+1587575 1587575       00:05 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-server.raw /opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-server --listen 127.0.0.1:19447 --cert-der /opt/qfcore-gate8-http-20270102/state/server-cert.der --key-der /opt/qfcore-gate8-http-20270102/state/server-key.der --issuer-seed-file /opt/qfcore-gate8-http-20270102/state/issuer-seed.bin --allow acct-1=dev-1:view,input,file,clipboard-read,clipboard-write,audio --account-pubkey gate8-http-witness-1:1cbee4417419d0e8a6b92c684c976d152cae2b60337765cfadd261324e044682 --state-file /opt/qfcore-gate8-http-20270102/state/server-state.txt
+1587588 1587588       00:04 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-agent.raw /opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-agent --server 127.0.0.1:19447 --device-name candidate-pc --device-id dev-1 --mock --provision-file /opt/qfcore-gate8-http-20270102/state/provision.txt --server-cert-der /opt/qfcore-gate8-http-20270102/state/server-cert.der --allow-read /opt/qfcore-gate8-http-20270102/state/share --allow-write /opt/qfcore-gate8-http-20270102/state/share
+1587646 1587646       00:02 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-bridge.raw node /opt/qfcore-gate8-http-20270102/src/bridge.js
+bridge tcp listen:
+LISTEN    0       511                 127.0.0.1:18101                  0.0.0.0:*     users:(("node",pid=1587651,fd=19))
+GET /status (no token, expect 401):
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json
+Content-Length: 36
+Date: Sat, 02 Jan 2027 09:10:02 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":false,"error":"missing-token"}== ss sampler (19447/18101/controller only) ==
+== HTTP driver: bridge.js routes end-to-end (strace) ==
+{"step":"status-no-token","method":"GET","path":"/status","httpStatus":401,"result":"PASS","fields":{"error":"missing-token"}}
+{"step":"status","method":"GET","path":"/status","httpStatus":200,"result":"PASS","fields":{"ok":true,"version":"1.1.0","transport":"qfcore","state":"idle","controlEnabled":true,"qfcore":{"configured":true,"server":"127.0.0.1:19447","error":null}}}
+{"step":"devices","method":"GET","path":"/devices","httpStatus":200,"result":"PASS","fields":{"attempts":1,"transport":"qfcore","devices":[{"id":"dev-1","name":"candidate-pc","platform":"linux","online":true}]}}
+{"step":"session-open","method":"POST","path":"/session/open","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","deviceId":"dev-1","state":"live","generation":1,"session":"sess-1","frames":{"device":"dev-1","generation":"1","frames":10,"framesDecoded":10,"keyframes":1,"gaps":0}}}
+{"step":"session-status","method":"GET","path":"/session/sess-1/status","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","state":"live","deviceId":"dev-1","generation":1,"controlEnabled":true,"counters":{"mouse":0,"key":0,"text":0,"snapshot":0,"clipboard":0,"file":0}}}
+{"step":"snapshot","method":"GET","path":"/session/sess-1/snapshot?frames=10","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","deviceId":"dev-1","generation":"1","frames":10,"framesDecoded":10,"keyframes":1,"gaps":0,"image":null,"note":"frame summary only; no pixel payload in qfcore adapter"}}
+{"step":"mouse-move","method":"POST","path":"/session/sess-1/mouse","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","events":1,"acked":1,"line":"session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1"}}
+{"step":"mouse-click","method":"POST","path":"/session/sess-1/mouse","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","events":1,"acked":2,"line":"session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=2"}}
+{"step":"mouse-wheel","method":"POST","path":"/session/sess-1/mouse","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","events":1,"acked":1,"line":"session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1"}}
+{"step":"key","method":"POST","path":"/session/sess-1/key","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore"}}
+{"step":"key-char","method":"POST","path":"/session/sess-1/key","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore"}}
+{"step":"text","method":"POST","path":"/session/sess-1/text","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore"}}
+{"step":"batch","method":"POST","path":"/session/sess-1/batch","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore"}}
+{"step":"clipboard-set","method":"POST","path":"/session/sess-1/clipboard","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore","marker":"gate8-http-clip-1798881005460","mockClipboard":true}}
+{"step":"clipboard-get","method":"GET","path":"/session/sess-1/clipboard","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore","containsMarker":false,"mockClipboard":true}}
+{"step":"file-put","method":"POST","path":"/session/sess-1/file","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore","bytes":1048576,"putSha256":"f988b7a44aeca16bd1a220d4996c1be0cf4f7a6284cab41943cc503fd561f27d"}}
+{"step":"file-get","method":"POST","path":"/session/sess-1/file","httpStatus":502,"result":"FAIL","fields":{"ok":false,"transport":"qfcore","putSha256":"f988b7a44aeca16bd1a220d4996c1be0cf4f7a6284cab41943cc503fd561f27d","getSha256":null}}
+{"step":"unsupported-drag-honest-501","method":"POST","path":"/session/sess-1/drag","httpStatus":501,"result":"PASS","fields":{"error":"qfcore-route-unsupported","transport":"qfcore"}}
+{"step":"session-close","method":"POST","path":"/session/sess-1/close","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","closed":true}}
+{"step":"status-after-close","method":"GET","path":"/status","httpStatus":200,"result":"PASS","fields":{"ok":true,"transport":"qfcore","state":"idle","lastClosedTransport":"qfcore"}}
+{"step":"snapshot-after-close-404","method":"GET","path":"/session/sess-1/snapshot?frames=1","httpStatus":404,"result":"PASS","fields":{"error":"session-not-found"}}
+HTTP_DRIVER_SUMMARY pass=13/21
+driver_rc=1
+== stop isolated chain, then zero-8443 counts + residue ==
+run-tokyo.sh: line 22: 1587575 Killed                  setsid strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o "$LOGS/strace-server.raw" "$BIN/qfcore-server" --listen "$SERVER_ADDR" --cert-der "$STATE/server-cert.der" --key-der "$STATE/server-key.der" --issuer-seed-file "$STATE/issuer-seed.bin" --allow "$ACCOUNT=$DEVICE:view,input,file,clipboard-read,clipboard-write,audio" --account-pubkey "$KID:$ACCOUNT_PUB" --state-file "$STATE/server-state.txt" > "$LOGS/server.log" 2>&1
+run-tokyo.sh: line 22: 1587588 Killed                  setsid strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o "$LOGS/strace-agent.raw" "$BIN/qfcore-agent" --server "$SERVER_ADDR" --device-name candidate-pc --device-id "$DEVICE" --mock --provision-file "$STATE/provision.txt" --server-cert-der "$STATE/server-cert.der" --allow-read "$STATE/share" --allow-write "$STATE/share" > "$LOGS/agent.log" 2>&1
+run-tokyo.sh: line 22: 1587646 Killed                  setsid env BRIDGE_CONFIG="$RUN/bridge-config.json" QFR_BRIDGE_TRANSPORT=qfcore strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o "$LOGS/strace-bridge.raw" node "$SRC/bridge.js" > "$LOGS/bridge.log" 2>&1

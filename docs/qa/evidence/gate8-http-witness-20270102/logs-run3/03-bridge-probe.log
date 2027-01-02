@@ -1,0 +1,16 @@
+server_pgid=1589929 agent_pgid=1589940 bridge_pgid=1590004
+    PID    PGID     ELAPSED CMD
+1589929 1589929       00:05 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-server.raw /opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-server --listen 127.0.0.1:19447 --cert-der /opt/qfcore-gate8-http-20270102/state/server-cert.der --key-der /opt/qfcore-gate8-http-20270102/state/server-key.der --issuer-seed-file /opt/qfcore-gate8-http-20270102/state/issuer-seed.bin --allow acct-1=dev-1:view,input,file,clipboard-read,clipboard-write,audio --account-pubkey gate8-http-witness-1:26801bb775cf42d07799e305ab525674a0b15c502657aba3dc57bea10c49a06c --state-file /opt/qfcore-gate8-http-20270102/state/server-state.txt
+1589940 1589940       00:04 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-agent.raw /opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-agent --server 127.0.0.1:19447 --device-name candidate-pc --device-id dev-1 --mock --provision-file /opt/qfcore-gate8-http-20270102/state/provision.txt --server-cert-der /opt/qfcore-gate8-http-20270102/state/server-cert.der --allow-read /opt/qfcore-gate8-http-20270102/state/share --allow-write /opt/qfcore-gate8-http-20270102/state/share
+1590004 1590004       00:02 strace -f --kill-on-exit -qq -s 0 -e trace=connect,sendto,sendmsg -o /opt/qfcore-gate8-http-20270102/logs/strace-bridge.raw node /opt/qfcore-gate8-http-20270102/src/bridge.js
+bridge tcp listen:
+LISTEN    0       511                 127.0.0.1:18101                  0.0.0.0:*     users:(("node",pid=1590009,fd=19))
+GET /status (no token, expect 401):
+HTTP/1.1 401 Unauthorized
+Content-Type: application/json
+Content-Length: 36
+Date: Sat, 02 Jan 2027 09:13:04 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"ok":false,"error":"missing-token"}

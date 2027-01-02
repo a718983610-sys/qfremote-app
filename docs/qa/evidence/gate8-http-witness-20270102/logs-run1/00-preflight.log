@@ -1,0 +1,69 @@
+== preflight ==
+2027-01-02T09:09:57+00:00
+ip-172-26-1-245
+Linux ip-172-26-1-245 7.0.0-1021-aws #22~24.04.1-Ubuntu SMP PREEMPT Wed Dec  2 14:32:18 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+v20.20.2
+app_head=759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+app_branch=candidate/gate8-m3-wiring-20270102
+wiring_commit=8119c6623f3bdfbef9682a06df4143369ad8948d
+assistbridge_src=git archive 759d0fc9d48302aa03b30ccd13af6ef9f6256d1c server/assistbridge/src (diff -rq vs wt clean; per-file SHA in src-SHA256SUMS.txt)
+kernel_bin_source=gate8-m3-tokyo-20270102/stage/kernel-bin (SHA256SUMS 4/4 OK locally, rechecked on Tokyo)
+entry=bridge.js HTTP routes transport=qfcore (same run, Tokyo isolation)
+-- kernel-bin SHA --
+qfcore-account: OK
+qfcore-agent: OK
+qfcore-controller: OK
+qfcore-server: OK
+-- assistbridge src SHA (per-file, vs SOURCE-HEAD) --
+src/ack-budget.js: OK
+src/ai-fast-routes.js: OK
+src/audit.js: OK
+src/batch-runtime.js: OK
+src/bridge-grant.js: OK
+src/bridge.js: OK
+src/config.js: OK
+src/connect-session.js: OK
+src/direct-lane.js: OK
+src/fast-lane-gate.js: OK
+src/fast-session.js: OK
+src/frame-assembler.js: OK
+src/frame-plane.js: OK
+src/frame-stream.js: OK
+src/frame-watchdog.js: OK
+src/host-receipt.js: OK
+src/host-sender.js: OK
+src/input-wheel.js: OK
+src/kvm.js: OK
+src/mc-session.js: OK
+src/migrate-three.js: OK
+src/notify.js: OK
+src/open-failure.js: OK
+src/qfcore-channel.js: OK
+src/replay.js: OK
+src/session-channels.js: OK
+src/session-queue.js: OK
+src/stream-bridge.js: OK
+src/tokens.js: OK
+src/video-compositor.js: OK
+src/video-encoder-exit.js: OK
+src/video-events.js: OK
+src/video-http.js: OK
+src/video-reconnect.js: OK
+src/video-service.js: OK
+src/ws-client.js: OK
+qfcore-server 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-agent 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+qfcore-account 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)
+udp19447-before:
+none
+tcp18101-before:
+none
+existing-isolation-19443 (untouched):
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+prev-isolation-19445 (untouched):
+none
+production-8443-listener (untouched):
+LISTEN    0       511                         *:8443                         *:*                                       
+bridge.js qfcore refs: 86
+bridge.js QfcoreChannel refs: 4

@@ -1,0 +1,6 @@
+app_head=759d0fc9d48302aa03b30ccd13af6ef9f6256d1c
+app_branch=candidate/gate8-m3-wiring-20270102
+wiring_commit=8119c6623f3bdfbef9682a06df4143369ad8948d
+assistbridge_src=git archive 759d0fc9d48302aa03b30ccd13af6ef9f6256d1c server/assistbridge/src (diff -rq vs wt clean; per-file SHA in src-SHA256SUMS.txt)
+kernel_bin_source=gate8-m3-tokyo-20270102/stage/kernel-bin (SHA256SUMS 4/4 OK locally, rechecked on Tokyo)
+entry=bridge.js HTTP routes transport=qfcore (same run, Tokyo isolation)

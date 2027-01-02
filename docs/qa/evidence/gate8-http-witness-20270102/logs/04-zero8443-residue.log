@@ -1,0 +1,21 @@
+ss_samples_rows=561
+ss_8443=0
+ss_19447=113
+ss_18101=448
+strace-driver.raw dial_8443=0 dial_19447=0 dial_18101=1 lines=1
+strace-bridge.raw dial_8443=0 dial_19447=736 dial_18101=0 lines=756
+strace-server.raw dial_8443=0 dial_19447=0 dial_18101=0 lines=1577
+strace-agent.raw dial_8443=0 dial_19447=617 dial_18101=0 lines=618
+driver_rc=0
+udp19447-after:
+none
+tcp18101-after:
+TIME-WAIT 0       0                   127.0.0.1:41692                127.0.0.1:18101                                   
+TIME-WAIT 0       0                   127.0.0.1:41708                127.0.0.1:18101                                   
+run-dir processes after:
+1592749 bash -c cd /opt/qfcore-gate8-http-20270102 && tar -xzf - && mv logs logs-run3 && mv results.json results-run3.json && mv run-console.log run-console-run3.log && rm -rf state bridge-state gate8-http-put.bin gate8-http-get.bin device.key && bash run-tokyo.sh > run-console.log 2>&1; echo RUN_RC=$?; grep -E "HTTP_DRIVER|driver_rc" run-console.log; grep -E "\"result\":\"FAIL\"" run-console.log || echo NO_FAILS; grep -oE "\"step\":\"[^\"]+\".*\"attempts\":[0-9]+" run-console.log | sed -E "s/.*\"step\":\"([^\"]+)\".*\"attempts\":([0-9]+)/\1 attempts=\2/"; tail -22 run-console.log
+1593582 tee /opt/qfcore-gate8-http-20270102/logs/04-zero8443-residue.log
+existing-isolation-19443-after:
+UNCONN 0      0                                      127.0.0.1:19443      0.0.0.0:*    users:(("qfcore-server",pid=1568704,fd=9))
+production-8443-listener-after:
+LISTEN    0       511                         *:8443                         *:*                                       

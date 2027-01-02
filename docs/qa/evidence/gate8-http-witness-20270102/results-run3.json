@@ -1,0 +1,331 @@
+{
+  "total": 21,
+  "pass": 13,
+  "fail": 8,
+  "entry": "bridge.js HTTP 127.0.0.1:18101 transport=qfcore",
+  "mockAgent": true,
+  "pacingMsBetweenSteps": 800,
+  "results": [
+    {
+      "step": "status-no-token",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 401,
+      "result": "PASS",
+      "fields": {
+        "error": "missing-token"
+      }
+    },
+    {
+      "step": "status",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "version": "1.1.0",
+        "transport": "qfcore",
+        "state": "idle",
+        "controlEnabled": true,
+        "qfcore": {
+          "configured": true,
+          "server": "127.0.0.1:19447",
+          "error": null
+        }
+      }
+    },
+    {
+      "step": "devices",
+      "method": "GET",
+      "path": "/devices",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "attempts": 1,
+        "transport": "qfcore",
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "session-open",
+      "method": "POST",
+      "path": "/session/open",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "deviceId": "dev-1",
+        "state": "live",
+        "generation": 1,
+        "session": "sess-1",
+        "frames": {
+          "device": "dev-1",
+          "generation": "1",
+          "frames": 10,
+          "framesDecoded": 10,
+          "keyframes": 1,
+          "gaps": 0
+        }
+      }
+    },
+    {
+      "step": "session-status",
+      "method": "GET",
+      "path": "/session/sess-1/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "state": "live",
+        "deviceId": "dev-1",
+        "generation": 1,
+        "controlEnabled": true,
+        "counters": {
+          "mouse": 0,
+          "key": 0,
+          "text": 0,
+          "snapshot": 0,
+          "clipboard": 0,
+          "file": 0
+        }
+      }
+    },
+    {
+      "step": "snapshot",
+      "method": "GET",
+      "path": "/session/sess-1/snapshot?frames=10",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "deviceId": "dev-1",
+        "generation": "1",
+        "frames": 10,
+        "framesDecoded": 10,
+        "keyframes": 1,
+        "gaps": 0,
+        "image": null,
+        "note": "frame summary only; no pixel payload in qfcore adapter"
+      }
+    },
+    {
+      "step": "mouse-move",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1"
+      }
+    },
+    {
+      "step": "mouse-click",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 2,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=2"
+      }
+    },
+    {
+      "step": "mouse-wheel",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1"
+      }
+    },
+    {
+      "step": "key",
+      "method": "POST",
+      "path": "/session/sess-1/key",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: input exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))"
+      }
+    },
+    {
+      "step": "key-char",
+      "method": "POST",
+      "path": "/session/sess-1/key",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: input exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))"
+      }
+    },
+    {
+      "step": "text",
+      "method": "POST",
+      "path": "/session/sess-1/text",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: input exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))"
+      }
+    },
+    {
+      "step": "batch",
+      "method": "POST",
+      "path": "/session/sess-1/batch",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: input exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))"
+      }
+    },
+    {
+      "step": "clipboard-set",
+      "method": "POST",
+      "path": "/session/sess-1/clipboard",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: clip-set exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))",
+        "marker": "gate8-http-clip-1798881195012",
+        "mockClipboard": true
+      }
+    },
+    {
+      "step": "clipboard-get",
+      "method": "GET",
+      "path": "/session/sess-1/clipboard",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: clip-get exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))",
+        "containsMarker": false,
+        "mockClipboard": true
+      }
+    },
+    {
+      "step": "file-put",
+      "method": "POST",
+      "path": "/session/sess-1/file",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: put exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))",
+        "bytes": 1048576,
+        "putSha256": "eb3e01f6572137ef6c905447ef56680ea56dbaaae4476f609d5b12b9ffdfb983"
+      }
+    },
+    {
+      "step": "file-get",
+      "method": "POST",
+      "path": "/session/sess-1/file",
+      "httpStatus": 502,
+      "result": "FAIL",
+      "fields": {
+        "ok": false,
+        "transport": "qfcore",
+        "error": "qfcore-failed",
+        "code": "QFCORE_CONTROLLER_FAILED",
+        "detail": "QFCORE_CONTROLLER_FAILED: get exit=1 identity: qfcore-controller 0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)\nerror: transport: Connection(ConnectionClosed(ConnectionClose { error_code: CONNECTION_REFUSED, frame_type: None, reason: b\"\" }))",
+        "putSha256": "eb3e01f6572137ef6c905447ef56680ea56dbaaae4476f609d5b12b9ffdfb983",
+        "getSha256": null
+      }
+    },
+    {
+      "step": "unsupported-drag-honest-501",
+      "method": "POST",
+      "path": "/session/sess-1/drag",
+      "httpStatus": 501,
+      "result": "PASS",
+      "fields": {
+        "error": "qfcore-route-unsupported",
+        "transport": "qfcore"
+      }
+    },
+    {
+      "step": "session-close",
+      "method": "POST",
+      "path": "/session/sess-1/close",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "closed": true
+      }
+    },
+    {
+      "step": "status-after-close",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "state": "idle",
+        "lastClosedTransport": "qfcore"
+      }
+    },
+    {
+      "step": "snapshot-after-close-404",
+      "method": "GET",
+      "path": "/session/sess-1/snapshot?frames=1",
+      "httpStatus": 404,
+      "result": "PASS",
+      "fields": {
+        "error": "session-not-found"
+      }
+    }
+  ]
+}

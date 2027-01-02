@@ -1,0 +1,347 @@
+{
+  "total": 21,
+  "pass": 21,
+  "fail": 0,
+  "entry": "bridge.js HTTP 127.0.0.1:18101 transport=qfcore",
+  "mockAgent": true,
+  "pacingMsBetweenSteps": 300,
+  "refusedRetry": "502 CONNECTION_REFUSED -> same request, 3s backoff, max 10 attempts",
+  "results": [
+    {
+      "step": "status-no-token",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 401,
+      "result": "PASS",
+      "fields": {
+        "error": "missing-token",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "status",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "version": "1.1.0",
+        "transport": "qfcore",
+        "state": "idle",
+        "controlEnabled": true,
+        "qfcore": {
+          "configured": true,
+          "server": "127.0.0.1:19447",
+          "error": null
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "step": "devices",
+      "method": "GET",
+      "path": "/devices",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "attempts": 1,
+        "transport": "qfcore",
+        "devices": [
+          {
+            "id": "dev-1",
+            "name": "candidate-pc",
+            "platform": "linux",
+            "online": true
+          }
+        ]
+      }
+    },
+    {
+      "step": "session-open",
+      "method": "POST",
+      "path": "/session/open",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "deviceId": "dev-1",
+        "state": "live",
+        "generation": 1,
+        "session": "sess-1",
+        "frames": {
+          "device": "dev-1",
+          "generation": "1",
+          "frames": 10,
+          "framesDecoded": 10,
+          "keyframes": 1,
+          "gaps": 0
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "step": "session-status",
+      "method": "GET",
+      "path": "/session/sess-1/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "state": "live",
+        "deviceId": "dev-1",
+        "generation": 1,
+        "controlEnabled": true,
+        "counters": {
+          "mouse": 0,
+          "key": 0,
+          "text": 0,
+          "snapshot": 0,
+          "clipboard": 0,
+          "file": 0
+        },
+        "attempts": 1
+      }
+    },
+    {
+      "step": "snapshot",
+      "method": "GET",
+      "path": "/session/sess-1/snapshot?frames=10",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "deviceId": "dev-1",
+        "generation": "1",
+        "frames": 10,
+        "framesDecoded": 10,
+        "keyframes": 1,
+        "gaps": 0,
+        "image": null,
+        "note": "frame summary only; no pixel payload in qfcore adapter",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "mouse-move",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "mouse-click",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 2,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=2",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "mouse-wheel",
+      "method": "POST",
+      "path": "/session/sess-1/mouse",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "key",
+      "method": "POST",
+      "path": "/session/sess-1/key",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 2,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=2",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "key-char",
+      "method": "POST",
+      "path": "/session/sess-1/key",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "text",
+      "method": "POST",
+      "path": "/session/sess-1/text",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 1,
+        "acked": 1,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=1 acked=1",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "batch",
+      "method": "POST",
+      "path": "/session/sess-1/batch",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "events": 3,
+        "acked": 4,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ninput events=3 acked=4",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "clipboard-set",
+      "method": "POST",
+      "path": "/session/sess-1/clipboard",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "bytes": 29,
+        "marker": "gate8-http-clip-1798881345229",
+        "mockClipboard": true,
+        "attempts": 1
+      }
+    },
+    {
+      "step": "clipboard-get",
+      "method": "GET",
+      "path": "/session/sess-1/clipboard",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "bytes": 156,
+        "containsMarker": true,
+        "mockClipboard": true,
+        "attempts": 1
+      }
+    },
+    {
+      "step": "file-put",
+      "method": "POST",
+      "path": "/session/sess-1/file",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "op": "put",
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\nuploaded /opt/qfcore-gate8-http-20270102/gate8-http-put.bin -> inbox",
+        "bytes": 1048576,
+        "putSha256": "5ee7235171602598fee3d8534e5ca8e04ee7f2ed6a581911cc8d6f888c0fef44",
+        "attempts": 6
+      }
+    },
+    {
+      "step": "file-get",
+      "method": "POST",
+      "path": "/session/sess-1/file",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "op": "get",
+        "bytes": 1048576,
+        "line": "session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]\ndownloaded inbox/gate8-http-put.bin -> /opt/qfcore-gate8-http-20270102/gate8-http-get.bin",
+        "putSha256": "5ee7235171602598fee3d8534e5ca8e04ee7f2ed6a581911cc8d6f888c0fef44",
+        "getSha256": "5ee7235171602598fee3d8534e5ca8e04ee7f2ed6a581911cc8d6f888c0fef44",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "unsupported-drag-honest-501",
+      "method": "POST",
+      "path": "/session/sess-1/drag",
+      "httpStatus": 501,
+      "result": "PASS",
+      "fields": {
+        "error": "qfcore-route-unsupported",
+        "transport": "qfcore",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "session-close",
+      "method": "POST",
+      "path": "/session/sess-1/close",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "closed": true,
+        "attempts": 1
+      }
+    },
+    {
+      "step": "status-after-close",
+      "method": "GET",
+      "path": "/status",
+      "httpStatus": 200,
+      "result": "PASS",
+      "fields": {
+        "ok": true,
+        "transport": "qfcore",
+        "state": "idle",
+        "lastClosedTransport": "qfcore",
+        "attempts": 1
+      }
+    },
+    {
+      "step": "snapshot-after-close-404",
+      "method": "GET",
+      "path": "/session/sess-1/snapshot?frames=1",
+      "httpStatus": 404,
+      "result": "PASS",
+      "fields": {
+        "error": "session-not-found",
+        "attempts": 1
+      }
+    }
+  ]
+}

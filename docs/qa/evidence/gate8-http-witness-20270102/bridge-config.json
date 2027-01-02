@@ -1,0 +1,21 @@
+{
+  "configVersion": 1,
+  "transport": "qfcore",
+  "controlEnabled": true,
+  "qfcoreServer": "127.0.0.1:19447",
+  "qfcoreControllerBin": "/opt/qfcore-gate8-http-20270102/kernel-bin/qfcore-controller",
+  "qfcoreProvisionFile": "/opt/qfcore-gate8-http-20270102/state/provision.txt",
+  "qfcoreServerCertDer": "/opt/qfcore-gate8-http-20270102/state/server-cert.der",
+  "qfcoreAllowTestKeys": false,
+  "qfcoreAccount": "acct-1",
+  "sockPath": "/opt/qfcore-gate8-http-20270102/bridge-state/bridge.sock",
+  "tcpPort": 18101,
+  "secretStorePath": "/opt/qfcore-gate8-http-20270102/bridge-state/secrets.json",
+  "tokensPath": "/opt/qfcore-gate8-http-20270102/bridge-state/bridge-tokens.json",
+  "auditDir": "/opt/qfcore-gate8-http-20270102/bridge-state/audit",
+  "outboxPath": "/opt/qfcore-gate8-http-20270102/bridge-state/outbox.jsonl",
+  "acksPath": "/opt/qfcore-gate8-http-20270102/bridge-state/acks.jsonl",
+  "replayDir": "/opt/qfcore-gate8-http-20270102/bridge-state/replays",
+  "disabledPath": "/opt/qfcore-gate8-http-20270102/bridge-state/DISABLED",
+  "coolingPath": "/opt/qfcore-gate8-http-20270102/bridge-state/COOLING"
+}
