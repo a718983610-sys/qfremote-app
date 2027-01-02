@@ -172,6 +172,76 @@ class QfcoreChannel {
             ['put', '--device', String(device), '--local', String(local), '--remote', String(remote)], opts);
         return { line: stdout.trim() };
     }
+
+    // Parameterised keyboard/mouse injection via the controller `input`
+    // command. Contract (agreed shape, kernel side implements the same):
+    //   qfcore-controller input --device <id> --events '<JSON array>'
+    // Event objects, applied in order by the host agent:
+    //   {type:'move',  x, y}                       absolute pointer move
+    //   {type:'click', button, x?, y?}             button: left|right|middle
+    //   {type:'wheel', dx, dy}                     scroll deltas
+    //   {type:'key',   key, down?}                 key name; down defaults true
+    //                                              (press+release when omitted
+    //                                              is host-side semantics)
+    //   {type:'text',  text}                       literal text input
+    // Unknown event types / malformed fields fail closed here, before any
+    // spawn; a controller failure surfaces as-is, never falls back to the
+    // legacy relay. Timeout/AbortSignal pass through _run opts.
+    async input(device, events, opts = {}) {
+        const clean = validateInputEvents(events);
+        const { stdout } = await this._run(
+            ['input', '--device', String(device), '--events', JSON.stringify(clean)], opts);
+        const acked = /acked=(\d+)/.exec(stdout);
+        return {
+            events: clean.length,
+            acked: acked ? Number(acked[1]) : null,
+            line: stdout.trim(),
+        };
+    }
 }
 
-module.exports = { QfcoreChannel, resolveTransport, assertLegacyAllowed, parseServerAddr, TRANSPORTS };
+const INPUT_EVENT_TYPES = ['move', 'click', 'wheel', 'key', 'text'];
+const INPUT_BUTTONS = ['left', 'right', 'middle'];
+
+function validateInputEvents(events) {
+    const bad = (msg) => {
+        const e = new Error('QFCORE_INPUT_INVALID: ' + msg);
+        e.code = 'QFCORE_INPUT_INVALID'; throw e;
+    };
+    if (!Array.isArray(events) || events.length === 0) bad('events must be a non-empty array');
+    const num = (v, name) => {
+        if (!Number.isFinite(v)) bad(name + ' must be a finite number');
+        return v;
+    };
+    return events.map((ev, i) => {
+        if (!ev || typeof ev !== 'object' || !INPUT_EVENT_TYPES.includes(ev.type)) {
+            bad('events[' + i + '].type must be one of ' + INPUT_EVENT_TYPES.join('|'));
+        }
+        switch (ev.type) {
+            case 'move':
+                return { type: 'move', x: num(ev.x, 'x'), y: num(ev.y, 'y') };
+            case 'click': {
+                const out = { type: 'click', button: ev.button || 'left' };
+                if (!INPUT_BUTTONS.includes(out.button)) bad('button must be left|right|middle');
+                if (ev.x !== undefined) out.x = num(ev.x, 'x');
+                if (ev.y !== undefined) out.y = num(ev.y, 'y');
+                return out;
+            }
+            case 'wheel':
+                return { type: 'wheel', dx: num(ev.dx ?? 0, 'dx'), dy: num(ev.dy ?? 0, 'dy') };
+            case 'key': {
+                if (typeof ev.key !== 'string' || !ev.key) bad('key must be a non-empty string');
+                const out = { type: 'key', key: ev.key };
+                if (ev.down !== undefined) out.down = ev.down === true;
+                return out;
+            }
+            case 'text':
+                if (typeof ev.text !== 'string') bad('text must be a string');
+                return { type: 'text', text: ev.text };
+            default:
+                return bad('unreachable');
+        }
+    });
+}
+
+module.exports = { QfcoreChannel, resolveTransport, assertLegacyAllowed, parseServerAddr, validateInputEvents, TRANSPORTS, INPUT_EVENT_TYPES };

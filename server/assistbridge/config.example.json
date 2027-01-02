@@ -1,0 +1,11 @@
+{
+  "_comment": "assistbridge distribution config template (gate-8 candidate). Copy to bridge-config.json and fill operator values. transport defaults to legacy; qfcore mode refuses every legacy relay dial and requires the qfcore* fields below. qfcoreAllowTestKeys is isolation-only, never production.",
+  "configVersion": 1,
+  "transport": "legacy",
+  "qfcoreServer": "127.0.0.1:19443",
+  "qfcoreControllerBin": "",
+  "qfcoreProvisionFile": "",
+  "qfcoreServerCertDer": "",
+  "qfcoreAllowTestKeys": false,
+  "qfcoreAccount": ""
+}

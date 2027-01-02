@@ -87,3 +87,84 @@ test('controller failure surfaces, never falls back', async () => {
     });
     await assert.rejects(() => ch.listDevices(), /QFCORE_CONTROLLER_FAILED/);
 });
+
+test('input sends --events JSON contract, no legacy endpoint tokens', async () => {
+    const cap = {};
+    const ch = new QfcoreChannel({
+        controllerBin: '/opt/qfcore-controller', allowTestKeys: true,
+        server: '127.0.0.1:19443', spawnImpl: fakeSpawn('input acked=5\n', 0, cap),
+    });
+    const r = await ch.input('dev-1', [
+        { type: 'move', x: 10, y: 20 },
+        { type: 'click', button: 'right', x: 10, y: 20 },
+        { type: 'wheel', dy: -3 },
+        { type: 'key', key: 'Enter' },
+        { type: 'text', text: 'hi' },
+    ]);
+    assert.deepStrictEqual(r, { events: 5, acked: 5, line: 'input acked=5' });
+    assert.strictEqual(cap.args[0], 'input');
+    const evIdx = cap.args.indexOf('--events');
+    assert.ok(evIdx > 0);
+    assert.deepStrictEqual(JSON.parse(cap.args[evIdx + 1]), [
+        { type: 'move', x: 10, y: 20 },
+        { type: 'click', button: 'right', x: 10, y: 20 },
+        { type: 'wheel', dx: 0, dy: -3 },
+        { type: 'key', key: 'Enter' },
+        { type: 'text', text: 'hi' },
+    ]);
+    assert.ok(!cap.args.some((a) => /8443|control\.ashx|meshrelay/.test(a)));
+});
+
+test('input validation fails closed before spawn', async () => {
+    let spawned = 0;
+    const ch = new QfcoreChannel({
+        controllerBin: '/bin/x', allowTestKeys: true,
+        spawnImpl: () => { spawned++; throw new Error('must not spawn'); },
+    });
+    await assert.rejects(() => ch.input('d', []), /QFCORE_INPUT_INVALID/);
+    await assert.rejects(() => ch.input('d', [{ type: 'bogus' }]), /QFCORE_INPUT_INVALID/);
+    await assert.rejects(() => ch.input('d', [{ type: 'move', x: 'a', y: 1 }]), /QFCORE_INPUT_INVALID/);
+    await assert.rejects(() => ch.input('d', [{ type: 'click', button: 'side' }]), /QFCORE_INPUT_INVALID/);
+    await assert.rejects(() => ch.input('d', [{ type: 'key', key: '' }]), /QFCORE_INPUT_INVALID/);
+    assert.strictEqual(spawned, 0);
+});
+
+test('input controller failure surfaces once, never falls back', async () => {
+    let spawns = 0;
+    const base = fakeSpawn('', 1);
+    const ch = new QfcoreChannel({
+        controllerBin: '/bin/x', allowTestKeys: true,
+        spawnImpl: (bin, args) => { spawns++; return base(bin, args); },
+    });
+    await assert.rejects(() => ch.input('dev-1', [{ type: 'key', key: 'a' }]),
+        /QFCORE_CONTROLLER_FAILED/);
+    assert.strictEqual(spawns, 1);
+});
+
+test('input honours AbortSignal and timeout', async () => {
+    const hanging = () => {
+        const child = new EventEmitter();
+        child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+        child.kill = () => {};
+        return child;
+    };
+    const ch = new QfcoreChannel({
+        controllerBin: '/bin/x', allowTestKeys: true, spawnImpl: hanging,
+    });
+    const ac = new AbortController();
+    const p = ch.input('dev-1', [{ type: 'key', key: 'a' }], { signal: ac.signal });
+    ac.abort();
+    await assert.rejects(p, /QFCORE_ABORTED/);
+    await assert.rejects(
+        () => ch.input('dev-1', [{ type: 'key', key: 'a' }], { timeoutMs: 20 }),
+        /QFCORE_TIMEOUT/);
+});
+
+test('qfcore mode: input path clean, legacy entries still refused', async () => {
+    process.env.QFR_BRIDGE_TRANSPORT = 'qfcore';
+    try {
+        await assert.rejects(() => mc.login('u', 'p'), /LEGACY_TRANSPORT_DISABLED/);
+        await assert.rejects(() => mc.connectControl('c'), /LEGACY_TRANSPORT_DISABLED/);
+        await assert.rejects(() => mc.connectRelay('c', 'n', 't', 'a'), /LEGACY_TRANSPORT_DISABLED/);
+    } finally { delete process.env.QFR_BRIDGE_TRANSPORT; }
+});
