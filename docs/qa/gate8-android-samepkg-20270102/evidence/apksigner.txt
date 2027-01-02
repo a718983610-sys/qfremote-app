@@ -1,0 +1,18 @@
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v3.2 scheme (APK Signature Scheme v3.2): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+V2 Signer: certificate DN: CN=QFRemote, OU=Release, O=QFRemote
+V2 Signer: certificate SHA-256 digest: a3fde275f46b4e470648c8e3fbc0594ce496eb17b8fa52f4da9bf2af7bbf141f
+V2 Signer: certificate SHA-1 digest: 28e6a5a08ca447afbc031bed12e608d3615c6eb0
+V2 Signer: certificate MD5 digest: e11384d95dcb8b41150bc8a5aae8ee4f
+V2 Signer: key algorithm: RSA
+V2 Signer: key size (bits): 2048
+V2 Signer: public key SHA-256 digest: 067c5e75701de5946a0319d10339a4b16e0fe364a1ead51bf8020627eb3ee1e1
+V2 Signer: public key SHA-1 digest: d54fa869fd293af2e644b3941744fc653f4d7751
+V2 Signer: public key MD5 digest: 4956e9c304a007e6199f4a3eb2f7b7ec

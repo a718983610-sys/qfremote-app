@@ -1,0 +1,8 @@
+{
+ "at": "2027-01-02T10:32:12.329Z",
+ "step": "register A (isolated stack)",
+ "status": 200,
+ "ok": true,
+ "code": null,
+ "userSha256": "73d6c16c5b6bdf4691d4c7b1b3a93fb991e88c754a32b47e3af9c7e58c002177"
+}

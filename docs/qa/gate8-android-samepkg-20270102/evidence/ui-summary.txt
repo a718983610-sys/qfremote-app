@@ -1,0 +1,41 @@
+[10:37:13] PASS ca-injected bde61292
+[10:37:16] PASS formal-clean-install 
+[10:37:30] ui anr-check texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[10:37:30] screenshot 01-first.png 47684 bytes
+[10:37:33] ui 01-first texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[10:37:33] PASS formal-first-screen relogin-entry-present
+[10:37:35] ui 02-relogin-pre texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[10:37:35] tap_text 02-relogin xy=540 390
+[10:37:42] screenshot 02-login-form.png 95178 bytes
+[10:37:45] ui 02-form texts: text="取消" text="密码" text="登录 QFRemote" text="登录" text="账号" 
+[10:37:55] ui 02-filled texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[10:37:57] ui 02-submit-pre texts: text="ACCOUNT-A" text="REDACTED" text="取消" text="登录 QFRemote" text="登录" 
+[10:37:58] tap_text 02-submit xy=334 1049
+[10:38:16] screenshot 02-after-login.png 67724 bytes
+[10:38:18] ui 02-after texts: content-desc="QFRemote · 只读查看" content-desc="登录未完成。请点“重新登录以查看设备”重试。" content-desc="重新登录以查看设备" 
+[10:38:18] PASS formal-login-honest-failure no-fake-login-no-device
+[10:38:21] PASS install-244 
+[10:38:35] ui anr-check texts: 
+[10:38:35] screenshot 03-244-first.png 27860 bytes
+[10:38:37] ui 03-244-first texts: 
+[10:38:38] PASS marker-planted simulated-data-root-write
+[10:38:39] PASS cover-install-formal 
+[10:38:39] PASS cover-firstInstallTime-unchanged firstInstallTime=2027-01-02 10:38:20
+[10:38:39] PASS cover-versionCode-30001 versionCode=30001 minSdk=24 targetSdk=36
+[10:38:39] PASS cover-marker-kept 
+[10:38:53] ui anr-check texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[10:38:53] screenshot 04-covered-first.png 47998 bytes
+[10:38:56] ui 04-covered-first texts: content-desc="QFRemote · 只读查看" content-desc="重新登录以查看设备" 
+[10:38:56] PASS covered-cold-start pid=5869
+[10:38:56] PASS downgrade-r-refused 
+[10:38:57] PASS downgrade-rd-measured success
+[10:38:59] PASS reinstall-244 
+[10:38:59] NOTE marker gone after uninstall+reinstall (data not kept, recorded)
+[10:39:13] ui anr-check texts: 
+[10:39:13] screenshot 05-244-again.png 27725 bytes
+[10:39:15] ui 05-244-again texts: 
+[10:39:15] PASS reinstall-244-launch 
+[10:39:15] PASS same-formal-apk-file 
+[10:39:21] PASS emulator-ss-zero-8443 rounds=24 hits=0
+[10:39:22] PASS no-crash 
+[10:39:22] OVERALL PASS

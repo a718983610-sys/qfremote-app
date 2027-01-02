@@ -1,0 +1,2 @@
+/tmp/bde61292.0: 1 file pushed, 0 skipped. 15.6 MB/s (1164 bytes in 0.000s)
+/tmp/gate8ci-ca.sh: 1 file pushed, 0 skipped. 12.3 MB/s (1295 bytes in 0.000s)

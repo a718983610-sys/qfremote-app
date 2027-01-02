@@ -1,0 +1,5 @@
+text="取消"
+text="密码"
+text="登录 QFRemote"
+text="登录"
+text="账号"

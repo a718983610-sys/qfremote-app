@@ -1,0 +1,1 @@
+after-rd versionCode=24400 minSdk=24 targetSdk=36
