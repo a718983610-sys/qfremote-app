@@ -124,6 +124,22 @@ function createRelaySelector(opts) {
   let inFlightByTier = { 1: 0, 2: 0, 3: 0 };
   let degradedReason = '';
   let lastFetchAt = 0;
+  let generation = 0, pending = null;
+  const requestTimeoutMs = Number(o.requestTimeoutMs) > 0 ? Number(o.requestTimeoutMs) : 2500;
+  const cancelled = () => ({ok:false,kind:'cancelled'});
+
+  function invalidate() {
+    generation++;
+    const retiring = pending;
+    pending = null;
+    list = null;
+    listIssuedAt = lastFetchAt = 0;
+    failedIds = new Set();
+    inFlightByTier = {1:0,2:0,3:0};
+    degradedReason = '';
+    retiring?.controller.abort();
+  }
+
 
   function listExpiresAt() {
     if (!list) return 0;
@@ -136,13 +152,34 @@ function createRelaySelector(opts) {
 
   // 取宣告列表（GET /license/api/relays）。失败或空列表 → 不建连，
   // 不得用硬编码地址兜底（规范 §2.2 第 1 步）。
-  async function fetchList() {
+  // Warmup and all clicks use the same bounded GET. Keep the deadline in
+  // this layer as a cookie provider or transport can ignore socket timeouts.
+  function fetchList() {
+    if (pending) return pending.promise;
+    const job = {controller:new AbortController(), generation};
+    pending = job;
+    job.promise = fetchFor(job).finally(() => {
+      if (pending === job) pending = null;
+    });
+    return job.promise;
+  }
+  async function fetchFor(job) {
+    const signal = job.controller.signal;
+    const timer = setTimeout(() => job.controller.abort(),requestTimeoutMs);
     let res;
+    const interrupted = new Promise(resolve => {
+      signal.addEventListener('abort',()=>resolve(null),{once:true});
+    });
     try {
-      res = await request('GET', baseUrl + RELAYS_PATH, null);
-    } catch (e) {
-      return { ok: false, kind: 'network' };
-    }
+      res = await Promise.race([
+        request('GET',baseUrl+RELAYS_PATH,null,{signal,retries:0}),
+        interrupted
+      ]);
+    } catch (_) {
+      res = null;
+    } finally { clearTimeout(timer); }
+    if (job.generation !== generation) return cancelled();
+    if (signal.aborted || !res) return {ok:false,kind:'network',timeout:signal.aborted};
     const status = (res && typeof res.status === 'number') ? res.status : 0;
     const json = (res && res.json) || null;
     if (status === 503 && json && json.code === 'L5_UNAVAILABLE') {
@@ -153,6 +190,9 @@ function createRelaySelector(opts) {
     }
     const cleaned = cleanRelayList(json.relays);
     if (!cleaned.length) return { ok: false, kind: 'empty-list' };
+    // An expired announcement must not blacklist an otherwise usable relay
+    // forever. Dial failures are scoped to that announcement only.
+    failedIds = new Set();
     list = cleaned;
     listIssuedAt = Math.min.apply(null, cleaned.map((r) => r.issuedAt || nowMs()));
     listTtlSec = Math.min.apply(null, cleaned.map((r) => r.ttlSec || DEFAULT_TTL_SEC));
@@ -205,7 +245,9 @@ function createRelaySelector(opts) {
   // 伪造地址来自列表外渠道，checkDialUrl 单独处理、永不进 failedIds）。
   async function selectRelay(dialFn) {
     if (typeof dialFn !== 'function') throw new Error('qf-relay: dialFn 注入缺失');
+    const owner = generation;
     const ensured = await ensureList();
+    if (owner !== generation) return cancelled();
     if (!ensured.ok) {
       degradedReason = 'all-tiers-exhausted';
       return { ok: false, kind: ensured.kind, degraded: true, reason: 'all-tiers-exhausted', message: '中继列表不可用，无法建立连接' };
@@ -222,12 +264,18 @@ function createRelaySelector(opts) {
         failedIds.add(String(picked.relay.id));
         continue;
       }
+      const snapshot = list;
       markDialStart(picked.tier);
       let dialOk = false;
       try {
         dialOk = await dialFn(picked.relay, dialUrl) === true;
       } catch (e) {
         dialOk = false;
+      }
+      if (owner !== generation) return cancelled();
+      if (snapshot !== list) {
+        markDialEnd(picked.tier,false,null);
+        return cancelled();
       }
       markDialEnd(picked.tier, dialOk, picked.relay.id);
       if (dialOk) return { ok: true, relay: picked.relay, tier: picked.tier, reason: picked.reason };
@@ -239,10 +287,7 @@ function createRelaySelector(opts) {
   // 降级态重试入口（UI“重试”按钮调）：清空 failedIds、重新取宣告
   // 列表、重走选路。不得无间隔自动循环重试——本函数只在显式调用时跑。
   async function retry(dialFn) {
-    failedIds = new Set();
-    inFlightByTier = { 1: 0, 2: 0, 3: 0 };
-    degradedReason = '';
-    list = null;
+    invalidate();
     return selectRelay(dialFn);
   }
 
@@ -266,6 +311,7 @@ function createRelaySelector(opts) {
   return {
     fetchList,
     ensureList,
+    invalidate,
     checkDialUrl,
     pickNext,
     markDialStart,

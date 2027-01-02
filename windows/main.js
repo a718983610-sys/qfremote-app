@@ -427,6 +427,7 @@ function scheduleCookieFlush() {
 // A POST can replace the cookie before the SPA renders the new user. Retire
 // the old callbacks at request start, including a new login by the same user.
 function beginConsoleLogin() {
+  if (typeof qfProtocol !== 'undefined') qfProtocol.relay?.invalidate();
   if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
   if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
   if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
@@ -447,6 +448,7 @@ function observeConsoleAccount(user) {
   if (!accountLogout && activeConsoleUser !== null && (!id || activeConsoleUser === id) &&
       lastAccountPost === lastLoginPostAt) return;
   if (activeConsoleUser && id && activeConsoleUser !== id) {
+    if (typeof qfProtocol !== 'undefined') qfProtocol.relay?.invalidate();
     void notifyLeaLogout().catch(() => {});
     gateCredsMemory = null;
     gateUsername = '';
@@ -466,6 +468,7 @@ function observeConsoleAccount(user) {
 }
 
 function handleManualLogout() {
+  if (typeof qfProtocol !== 'undefined') qfProtocol.relay?.invalidate();
   if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
   if (accountLogout && !lastLoginPostAt) return accountLogout.done;
   const generation = ++accountGeneration;
@@ -768,6 +771,8 @@ async function processAuthPage() {
 
       if (!devicesLanded) {
         devicesLanded = true;
+        // Start discovery alongside device list rendering. Do not delay login.
+        qfProtocol.relay.ensureList().catch(() => {});
         // r12②：登出时设备页已跑过一次必失败的 load()（not-logged-in），
         // 报错态会残留到本次登录。视图若在登录前已存在，showView 只切可
         // 见性不重跑 load()，须补发 reset 在已登录态下重刷；新创建的视图
@@ -1921,6 +1926,7 @@ function createWindow() {
       try { closeSession({stay:true}); } catch (_) { bootLog('mainWindow.retire-session-failed'); }
     }
     stopSessionStatePoll();
+    if (typeof qfProtocol !== 'undefined') qfProtocol.relay?.invalidate();
     sessionCtx = null;
     openSessionSeq++;
     sessionRelayOrigin = '';
@@ -2090,7 +2096,7 @@ const reconnectTicketStore = reconnectTicketMod.createReconnectTicketStore({
 // openSession、解绑在 closeSession/登出（见 qf-protocol.js 文件头）。
 const qfProtocol = qfProtocolMod.createQfProtocolClients({
   baseUrl: CONSOLE_URL,
-  request: (method, url, body) => extRequest(method, url, body),
+  request: (method, url, body, options) => extRequest(method, url, body, options),
   requestRaw: (method, url, headers) => extRequestRaw(method, url, headers),
   log: (msg) => bootLog(msg)
 });
