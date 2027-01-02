@@ -44,6 +44,7 @@ test('bridge.js closure is complete and the deploy doc names each one', () => {
         'mc-session.js',
         'notify.js',
         'open-failure.js',
+        'qfcore-channel.js',
         'replay.js',
         'session-channels.js',
         'session-queue.js',

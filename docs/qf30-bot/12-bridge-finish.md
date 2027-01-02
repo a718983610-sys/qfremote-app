@@ -207,6 +207,7 @@ node -e 'const fs=require("fs"); const d=JSON.parse(fs.readFileSync(process.argv
 | server/assistbridge/src/frame-plane.js | `$BRIDGE_SRC/frame-plane.js` | 新增 |
 | server/assistbridge/src/input-wheel.js | `$BRIDGE_SRC/input-wheel.js` | 新增（2026-12-26 field fix）：滚轮归一化与 12 字节编码，`kvm.js`/`bridge.js`/`ai-fast-routes.js` 同轮必需 |
 | server/assistbridge/src/open-failure.js | `$BRIDGE_SRC/open-failure.js` | 新增（2026-12-25 bridge-fix）：opening 失败原因分类纯函数 |
+| server/assistbridge/src/qfcore-channel.js | `$BRIDGE_SRC/qfcore-channel.js` | 新增（2027-01-02 gate8 候选）：QFCore 传输适配层，mc-session 守卫引用；默认 legacy，未切生产 |
 | server/assistbridge/src/session-queue.js | `$BRIDGE_SRC/session-queue.js` | 新增（2026-12-25 bridge-fix）：单会话等待提示/公平释放纯函数 |
 
 新文件模式 0644，属主跟同目录已有的 js 一样。覆盖的文件用备份做 `chmod --reference`。不要 chmod 777。

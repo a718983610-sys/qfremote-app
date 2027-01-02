@@ -67,4 +67,35 @@ list-devices→connect→input→clip/file 全链并留脱敏原件，本轮未�
 
 ## ③ 三类同头 CI
 
-（运行号在触发后登记于本节；未触发的写明原因，不冒充已跑。）
+适用性核查（.github/workflows 全量触发条件）：多数 workflow 绑死专用
+分支或路径。本分支可同头触发的三类如下（workflow_dispatch 指定本分支，
+运行头与登记提交一致，运行号以 GitHub Actions 为准）：
+
+1. 桥回归 `bridge-video-regressions.yml`（Video session regressions）；
+2. 候选包静态门 `bot-ci-web-server-candidate.yml`
+   （Bot CI - Web & Server Candidate Packages）；
+3. Windows 集成 `windows-integration2.yml`（Windows integration2 test）。
+
+不可触发、只登记原因：
+- 离线源检查 `candidate-offline-source-checks.yml`：无 workflow_dispatch，
+  push 只绑 `ci/laojiang-all-repo-20261213`（实测 dispatch 返回 422）；
+  要在本分支跑须改 workflow 触发条件或由父线批准加分支，不在本轮范围。
+- `design-tokens.yml`：不在默认分支，dispatch 返回 404。
+- `release-check.yml`（Candidate verification）：含 Apple job，
+  本轮 Apple 排除，不触发。
+- `android-analyze-test.yml`（候选门）：push candidate/** 但 paths 限
+  android-app/**，本轮未动安卓，不触发。
+
+首轮运行（头 `6b3fe284`）结果登记：
+- 桥回归 run 53249026150：browser/android job 成功，bridge job 失败——
+  唯一失败测试为 bridge-deploy-set 期望清单漏基线新增的
+  `qfcore-channel.js`（闭包实际含、期望未登记）；本轮已修期望清单与
+  部署文档行，本地 12/12（含 qfcore-channel 11 项），新头重跑见下。
+- 候选包静态门 run 53249029006：失败于静态门 known-residue ledger
+  哈希不一致（windows/lea、privacy-lock、android-app 若干件），
+  均为本轮未触碰文件的既有台账漂移，非本轮引入。
+- Windows 集成 run 53249075460：windows 测试套件 PASS=76 FAIL=3
+  SKIP=1（lock-v2-retirement、session-defense-a、test-mode-gates），
+  均不在本轮改动范围。
+
+新头同头重跑运行号在本文件下一次登记提交中补齐；红项不冒充绿。
