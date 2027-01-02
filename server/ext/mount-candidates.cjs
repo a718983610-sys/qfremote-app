@@ -107,9 +107,35 @@ function createMounts(deps) {
     });
   }
 
+  let clockEvidence = null;
+  if (env.QFEXT_CLOCK_PROBE === 'chronyc' && d.dataDir) {
+    // G9 确认口径：chronyc + 签名心跳双证（不用 timedatectl）。
+    // 心跳密钥站长侧落位文件；缺失则证据组不存在、恒不可信。
+    try {
+      const wiring = require('./deletion-steps-wiring.cjs');
+      const key = wiring.readKeyFile(env.QFEXT_CLOCK_HEARTBEAT_KEY_FILE);
+      clockEvidence = wiring.createClockEvidence({
+        heartbeatFile: path.join(d.dataDir, 'clock-heartbeat.json'),
+        heartbeatKey: key,
+      });
+      if (clockEvidence) {
+        clockEvidence.writeHeartbeat();
+        const timer = setInterval(() => {
+          try { clockEvidence.writeHeartbeat(); } catch { /* 心跳失败即探针不可信 */ }
+        }, 60000);
+        if (timer.unref) timer.unref();
+      }
+    } catch (e) { clockEvidence = null; }
+  }
+  state.clockProbe = !!clockEvidence;
   function clockProbe() {
-    // 生产探针（timedatectl/chronyc）未接：恒不可信，armed 必被拦（安全默认）。
-    if (deletionWiring) return deletionWiring.createAuthorityClock({ probe: () => null });
+    // 默认（未开 QFEXT_CLOCK_PROBE=chronyc 或密钥缺失）恒不可信，
+    // armed 必被拦（安全默认）；双证齐才可能 trusted。
+    if (deletionWiring) {
+      return deletionWiring.createAuthorityClock({
+        probe: clockEvidence ? () => clockEvidence.probe() : () => null,
+      });
+    }
     return { check: () => ({ trusted: false, now: Date.now(), reasons: ['no-probe'] }) };
   }
 

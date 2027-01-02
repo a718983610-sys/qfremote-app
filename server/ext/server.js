@@ -60,7 +60,24 @@ try { _themeMod = require('./theme-core'); } catch (e) { try { _themeMod = requi
 let _themeAiMod = null;
 try { _themeAiMod = require('./theme-ai-core'); } catch (e) { try { _themeAiMod = require('../ext-svc/theme-ai-core'); } catch (e2) {} }
 const LIC_DIR = process.env.QFLIC_DIR || '/opt/qfremote-license';
-const lic = createLicenseCore({ dir: LIC_DIR });
+// 五门隔离接线组装（2027-01-02 确认口径，全部默认关）：端口缺配置
+// 即不存在、对应注销步诚实 unavailable；armed 批准 pin 仍 null，
+// 本组装不武装任何处置。G4 verifier 须在 lic 构造时注入 opts。
+let deletionStepPorts = {};
+let _licRef = null;
+try {
+  deletionStepPorts = require('./deletion-steps-wiring.cjs').buildStepPorts({
+    env: process.env,
+    dataDir: process.env.QFEXT_DATA_DIR || '/opt/qfremote-ext/data',
+    getLic: () => _licRef,
+    // 已核验身份只认 username；已核验邮箱源接线前不拿未核验 contact 邮箱作归属证明
+    verifiedIdentities: (u) => [u],
+    fingerprintPorts: null, // 五端口生产未注入，device-fingerprint 保持 unavailable
+  });
+} catch (e) { deletionStepPorts = {}; }
+const lic = createLicenseCore({ dir: LIC_DIR,
+  verifyClosedRegistrationRows: deletionStepPorts.verifyClosedRegistrationRows });
+_licRef = lic;
 const LIC_SECRET_FILE = path.join(LIC_DIR, 'internal.secret');
 let LIC_SECRET = '';
 try { LIC_SECRET = fs.readFileSync(LIC_SECRET_FILE, 'utf8').trim(); } catch (e) {}
@@ -949,9 +966,6 @@ function accountSelfServiceDeps() {
 // 只引用入参、沙箱注入名与函数体内 require，mounts 等模块级变量
 // 经 typeof 守卫懒引用。）
 function accountDeletionSteps() {
-  const unavailable = (id, code) => Object.assign(
-    async () => ({ ok: false, code, noEffect: true }),
-    { available: () => false, semantics: id, idempotent: true });
   const revokeSessions = Object.assign(async (u) => {
     try {
       const receipt = await invalidateAllSessions(u, { deletion: true });
@@ -959,10 +973,10 @@ function accountDeletionSteps() {
     } catch { return { ok: false, code: 'SESSION_REVOKE' }; }
   }, { available: () => typeof invalidateAllSessions === 'function',
     semantics: 'revoke-with-receipt', idempotent: true });
+  const ports = typeof deletionStepPorts !== 'undefined' && deletionStepPorts
+    ? deletionStepPorts : {};
   return {
     'revoke-sessions': revokeSessions,
-    'unbind-devices': unavailable('unbind-devices', 'DEVICE_CLOSE_UNAVAILABLE'),
-    'void-entitlements': unavailable('void-entitlements', 'ENTITLEMENT_CLOSE_UNAVAILABLE'),
     ...require('./account-delete-steps.cjs').createDeleteSteps(() => ({
       apiKeyDesk: typeof apiKeyDesk !== 'undefined' ? apiKeyDesk : null,
       profileCore: typeof profileCore !== 'undefined' ? profileCore : null,
@@ -973,8 +987,16 @@ function accountDeletionSteps() {
         typeof mounts.accountFeedbackStore === 'function' ? mounts.accountFeedbackStore() : null,
       feedbackRelay: typeof mounts !== 'undefined' && mounts &&
         typeof mounts.feedbackRelay === 'function' ? mounts.feedbackRelay() : null,
+      accountAuthority: ports.accountAuthority || null,
+      registrationLedgerPurge: ports.registrationLedgerPurge || null,
+      themePurge: ports.themePurge || null,
+      freezePurge: ports.freezePurge || null,
+      historyUnlink: ports.historyUnlink || null,
+      historyUnlinkPolicy: ports.historyUnlinkPolicy || null,
+      licenseClose: ports.licenseClose || null,
+      unattributedFeedback: ports.unattributedFeedback || null,
+      fingerprintPurge: ports.fingerprintPurge || null,
     })),
-    'delete-account': unavailable('delete-account', 'BAN_REFUSED'),
   };
 }
 

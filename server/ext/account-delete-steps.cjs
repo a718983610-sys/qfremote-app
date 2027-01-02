@@ -38,6 +38,18 @@
  *  - G3 g3-license-close.cjs 骨架入树但不接线：unbind/void 仍在
  *    server.js 保持 unavailable，冻结模块不改。
  *  - legacy 本地 JSON 件去留未定版，保持未接线登记（同批 3）。
+ * 2027-01-02 五门治理口径确认后隔离接线（deletion-steps-wiring.cjs
+ * 组装端口，全部默认关、armed 不武装）：
+ *  - revoke-automation 真消：LEA revokeGrant+revokeAllKeys（连带
+ *    取消 job/在途/票据）+按账号作废重连票据+回读零活钥零授权；
+ *    端口不全 available=false。
+ *  - fence-account/delete-account：ext 权威端口（G2），未注入
+ *    保持 ACCOUNT_FENCE_UNAVAILABLE / BAN_REFUSED 不冒充。
+ *  - delete-unattributed-feedback：G7 口径端口（只删已核验身份
+ *    全等的我方副本），未注入保持拒绝。
+ *  - device-fingerprint（第 19 项，A 真删）：五端口齐才 available。
+ *  - unbind-devices/void-entitlements：G3 licenseClose 夹具端口
+ *    共用单事务；生产未注入（冻结独立变更另批）保持拒绝。
  */
 function normUser(u) { return String(u || '').trim().toLowerCase(); }
 
@@ -53,10 +65,6 @@ function makeStep(id, available, run) {
   fn.available = available;
   return fn;
 }
-function missing(id, code) {
-  return makeStep(id, () => false, async () => ({ ok: false, code, noEffect: true }));
-}
-
 function createDeleteSteps(read) {
   const deps = () => {
     try { return (typeof read === 'function' ? read() : read) || {}; }
@@ -90,19 +98,50 @@ function createDeleteSteps(read) {
       return { ok: true, code: 'API_KEYS_REVOKED', revoked: out.revoked || 0, remaining: 0 };
     });
 
+  // revoke-automation 全落点：授权（grant）+自动化钥（连带取消
+  // job/在途）+重连票据。端口缺任一 available=false，不因票据
+  // 子项可用报整步可用。
+  function automationPort() {
+    const lea = deps().leaCore;
+    if (!lea) return null;
+    for (const fn of ['voidReconnectTickets', 'revokeAllKeys', 'revokeGrant',
+                      'hasGrant', 'listKeys']) {
+      if (typeof lea[fn] !== 'function') return null;
+    }
+    return lea;
+  }
   const revokeAutomation = makeStep('revoke-automation',
-    () => deps().automationComplete === true &&
-      !!(deps().leaCore && typeof deps().leaCore.voidReconnectTickets === 'function'),
+    () => !!automationPort(),
     async (u) => {
-      const lea = deps().leaCore;
-      if (!lea || typeof lea.voidReconnectTickets !== 'function') return { ok: false, code: 'NOT_RUN', noEffect: true };
-      const out = await lea.voidReconnectTickets({ accountId: u }, 'account-delete');
-      if (!out || out.ok !== true) return { ok: false, code: (out && out.code) || 'VOID_FAILED' };
+      const lea = automationPort();
+      if (!lea) return { ok: false, code: 'NOT_RUN', noEffect: true };
+      // 1) 撤销授权（无授权记录 NOT_FOUND 视为已撤销，幂等）。
+      const grant = await lea.revokeGrant(u, 'account-delete');
+      if (grant && grant.ok !== true && grant.code !== 'NOT_FOUND') {
+        return { ok: false, code: grant.code || 'GRANT_REVOKE_FAILED' };
+      }
+      // 2) 吊销全部自动化钥：连带取消待执行 job 与在途、作废其票据。
+      const keys = await lea.revokeAllKeys(u, 'account-delete', 'account-delete');
+      if (!keys || keys.ok !== true) {
+        return { ok: false, code: (keys && keys.code) || 'KEY_REVOKE_FAILED' };
+      }
+      // 3) 按账号作废剩余重连票据（不挂在钥名下的）。
+      const tickets = await lea.voidReconnectTickets({ accountId: u }, 'account-delete');
+      if (!tickets || tickets.ok !== true) {
+        return { ok: false, code: (tickets && tickets.code) || 'VOID_FAILED' };
+      }
+      // 4) 回读：授权不在效、零活钥、票据二次作废为 0。
+      if (lea.hasGrant(u)) return { ok: false, code: 'GRANT_REMAINS' };
+      const live = (await lea.listKeys(u) || [])
+        .filter((k) => k && k.status === 'active').length;
+      if (live > 0) return { ok: false, code: 'LIVE_KEYS_REMAIN', remaining: live };
       const again = await lea.voidReconnectTickets({ accountId: u }, 'account-delete-verify');
       if (!again || again.ok !== true || again.voided_count !== 0) {
-        return { ok: false, code: 'VOID_VERIFY_FAILED', voided: out.voided_count || 0 };
+        return { ok: false, code: 'VOID_VERIFY_FAILED' };
       }
-      return { ok: true, code: 'TICKETS_VOIDED', voided: out.voided_count || 0, remaining: 0 };
+      return { ok: true, code: 'AUTOMATION_REVOKED',
+        revokedKeys: keys.revoked_count || 0,
+        voidedTickets: tickets.voided_count || 0, remaining: 0 };
     });
 
   function storeStep(id, getPort, call) {
@@ -211,14 +250,91 @@ function createDeleteSteps(read) {
       policy: w.policy, binding: w.binding }),
     'HISTORY_UNLINKED');
 
+  // G2 ext 权威步：端口未注入保持原拒绝码；运行须 subject+operationId。
+  const fenceAccount = makeStep('fence-account',
+    () => { const a = deps().accountAuthority;
+      return !!(a && typeof a.fence === 'function'); },
+    async (u, ctx) => {
+      const a = deps().accountAuthority;
+      if (!a || typeof a.fence !== 'function') {
+        return { ok: false, code: 'ACCOUNT_FENCE_UNAVAILABLE', noEffect: true };
+      }
+      if (!ctx || !ctx.subject || !ctx.operationId) {
+        return { ok: false, code: 'SUBJECT_AND_OPERATION_REQUIRED', noEffect: true };
+      }
+      return a.fence({ username: u, subject: ctx.subject, operationId: ctx.operationId });
+    });
+  const deleteAccount = makeStep('delete-account',
+    () => { const a = deps().accountAuthority;
+      return !!(a && typeof a.deleteAccount === 'function'); },
+    async (u, ctx) => {
+      const a = deps().accountAuthority;
+      if (!a || typeof a.deleteAccount !== 'function') {
+        return { ok: false, code: 'BAN_REFUSED', noEffect: true };
+      }
+      if (!ctx || !ctx.subject || !ctx.operationId) {
+        return { ok: false, code: 'SUBJECT_AND_OPERATION_REQUIRED', noEffect: true };
+      }
+      return a.deleteAccount({ username: u, subject: ctx.subject, operationId: ctx.operationId });
+    });
+  const deleteUnattributed = skeletonStep('delete-unattributed-feedback',
+    (d) => (d.unattributedFeedback &&
+      typeof d.unattributedFeedback.purgeUnattributed === 'function')
+      ? d.unattributedFeedback : null,
+    (port, u, ctx) => port.purgeUnattributed(
+      { username: u, subject: ctx.subject, operationId: ctx.operationId }),
+    'UNATTRIBUTED_FEEDBACK_PURGED');
+  // skeletonStep 缺端口回 NOT_RUN；无归属步历史拒绝码保持不变。
+  const deleteUnattributedFeedback = makeStep('delete-unattributed-feedback',
+    () => deleteUnattributed.available(),
+    async (u, ctx) => {
+      if (!deleteUnattributed.available()) {
+        return { ok: false, code: 'FEEDBACK_OWNERSHIP_UNAVAILABLE', noEffect: true };
+      }
+      return deleteUnattributed(u, ctx);
+    });
+  const deviceFingerprint = skeletonStep('device-fingerprint',
+    (d) => (d.fingerprintPurge &&
+      typeof d.fingerprintPurge.purgeFingerprint === 'function')
+      ? d.fingerprintPurge : null,
+    (port, u, ctx) => port.purgeFingerprint(
+      { username: u, subject: ctx.subject, operationId: ctx.operationId }),
+    'DEVICE_FINGERPRINT_PURGED');
+  // G3 单事务共用：unbind 先跑关闭事务，void 同号幂等空转回执；
+  // 夹具端口未注入时两步保持原拒绝码（生产冻结独立变更另批）。
+  function licenseCloseStep(id, unavailableCode, okCode) {
+    return makeStep(id,
+      () => { const c = deps().licenseClose;
+        return !!(c && typeof c.closeLicenseAccount === 'function'); },
+      async (u, ctx) => {
+        const c = deps().licenseClose;
+        if (!c || typeof c.closeLicenseAccount !== 'function') {
+          return { ok: false, code: unavailableCode, noEffect: true };
+        }
+        if (!ctx || !ctx.subject || !ctx.operationId) {
+          return { ok: false, code: 'SUBJECT_AND_OPERATION_REQUIRED', noEffect: true };
+        }
+        const out = await c.closeLicenseAccount(
+          { username: u, subject: ctx.subject, operationId: ctx.operationId });
+        if (!out || out.ok !== true) return out || { ok: false, code: 'LICENSE_CLOSE_FAILED' };
+        return { ...out, code: okCode };
+      });
+  }
+  const unbindDevices = licenseCloseStep(
+    'unbind-devices', 'DEVICE_CLOSE_UNAVAILABLE', 'DEVICES_UNBOUND');
+  const voidEntitlements = licenseCloseStep(
+    'void-entitlements', 'ENTITLEMENT_CLOSE_UNAVAILABLE', 'ENTITLEMENTS_VOIDED');
+
   return {
-    'fence-account': missing('fence-account', 'ACCOUNT_FENCE_UNAVAILABLE'),
+    'fence-account': fenceAccount,
+    'unbind-devices': unbindDevices,
+    'void-entitlements': voidEntitlements,
     'revoke-api-keys': revokeApiKeys,
     'revoke-automation': revokeAutomation,
     'delete-profile': storeStep('delete-profile', d => d.profileCore, (p, u) => p.purgeAccount(u)),
     'delete-theme': deleteTheme,
     'delete-feedback': deleteFeedback,
-    'delete-unattributed-feedback': missing('delete-unattributed-feedback', 'FEEDBACK_OWNERSHIP_UNAVAILABLE'),
+    'delete-unattributed-feedback': deleteUnattributedFeedback,
     'delete-owned-files': storeStep('delete-owned-files', d => d.fileStage, async (p, u) => {
       const out = await p.purgeAccount(u);
       if (out && out.ok === true && typeof out.remaining === 'number' && out.remaining > 0) {
@@ -232,6 +348,8 @@ function createDeleteSteps(read) {
     'clear-registration': clearRegistration,
     'clear-freeze-bans': clearFreezeBans,
     'detach-retained': detachRetained,
+    'device-fingerprint': deviceFingerprint,
+    'delete-account': deleteAccount,
   };
 }
 

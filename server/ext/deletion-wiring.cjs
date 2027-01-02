@@ -26,14 +26,14 @@
  */
 const crypto = require('crypto');
 
-/* ---------------- 18 项治理表（与 DELETION_CHECKLIST 对齐，批 2） ----------------
+/* ---------------- 19 项治理表（与 DELETION_CHECKLIST 对齐；device-fingerprint 为第 19 项） ----------------
  * current: 整合树 accountDeletionSteps() 实况（名实核对）
  * target : 武装前必须达到的语义；semantics 不符 = blocker，不许改名糊弄
  * verify : 生产验证法（测试账号全链，逐项留证；本线未跑，均为待验）
  */
 const GOVERNANCE_18 = [
   { id: 'fence-account', kind: 'purge', label: '锁定本次注册身份',
-    current: '无实现，missing(ACCOUNT_FENCE_UNAVAILABLE) 明确拒绝；G2 未定',
+    current: 'G2 已定 ext 权威：ext-account-authority 持久围栏端口已接线，QFEXT_EXT_AUTHORITY=1 才注入；登录/发钥/写入路径查围栏另案，未注入明确拒绝',
     target: '锁定本次注册身份并停止新会话、发钥和数据写入',
     semantics: 'fence-account', verify: '申请后新会话/发钥/写入被拒，旧代次不误伤' },
   { id: 'revoke-sessions', kind: 'purge', label: '撤销全部会话',
@@ -45,15 +45,15 @@ const GOVERNANCE_18 = [
     target: '全部 API 密钥吊销且说明书随之失效，旧钥调用被拒',
     semantics: 'revoke-api-keys', verify: '生成 API 钥→到期→旧钥调用 401/403' },
   { id: 'revoke-automation', kind: 'purge', label: '撤销自动化授权与票据',
-    current: '重连票据子项已接 leaCore.voidReconnectTickets+二次复核；自动化密钥/授权/待执行任务无落点，整步 available=false',
+    current: '全落点已接：lea revokeGrant+revokeAllKeys（连带取消 job/在途）+按账号作废票据+回读零活钥零授权；端口不全 available=false',
     target: '自动化密钥、授权、重连票据和待执行任务全部撤销并回读为空',
     semantics: 'revoke-automation', verify: '持票据/自动化钥→到期→重连与调用均被拒' },
   { id: 'unbind-devices', kind: 'purge', label: '解绑全部设备槽位',
-    current: '明确不可用拒绝 DEVICE_CLOSE_UNAVAILABLE，不以 reclaim 冒充；G3 骨架批 4 入树未接线，冻结模块独立变更待批',
+    current: 'G3 单事务夹具端口已接线（licenseClose）；生产未注入——冻结模块内 closeLicenseAccount 独立变更另批+存量 subject 迁移未定，保持拒绝不以 reclaim 冒充',
     target: '设备槽位（电脑/移动端）逐台解绑并回读为空',
     semantics: 'unbind-devices', verify: '绑 2 台测试设备→到期→设备列表为空、旧设备连不上' },
   { id: 'void-entitlements', kind: 'purge', label: '作废密钥/Pro 权益、积分清零',
-    current: '明确不可用拒绝 ENTITLEMENT_CLOSE_UNAVAILABLE，不以 reclaim 冒充；G3 骨架批 4 入树未接线，冻结模块独立变更待批',
+    current: '同 unbind 共用 G3 单事务（积分清零/未决兑换取消留匿名痕在事务内）；生产未注入保持拒绝',
     target: '名下密钥回收、Pro 权益作废、积分清零各有回执',
     semantics: 'void-entitlements', verify: '带 Pro+积分测试账号→到期→权益/积分查询为零' },
   { id: 'delete-profile', kind: 'purge', label: '删除统一档案',
@@ -61,7 +61,7 @@ const GOVERNANCE_18 = [
     target: '昵称/头像/自定义主题图标真删或匿名化到不可关联，回读为空',
     semantics: 'delete-profile', verify: '设昵称头像主题→到期→档案接口查无此人' },
   { id: 'delete-theme', kind: 'purge', label: '删除主题与生成任务',
-    current: '批 4 接线：theme-purge 入树，QFEXT_THEME_DELETE=1+dataDir 才 available（默认关），运行须 subject+operationId；theme 写路径核墓碑围栏',
+    current: 'theme-purge 已接线，QFEXT_THEME_DELETE=1+dataDir 才 available（G6 开关随 armed，默认关），运行须 subject+operationId；theme 写路径核墓碑围栏',
     target: '主题、图标和生成任务（含 _image）真删并回读零残留',
     semantics: 'delete-theme', verify: '建主题+生成任务→到期→主题接口查无此人' },
   { id: 'delete-feedback', kind: 'purge', label: '删除账号归属反馈',
@@ -69,7 +69,7 @@ const GOVERNANCE_18 = [
     target: '账号归属反馈删除；中继副本按留存口径登记（删/匿名/留痕三选一裁定）',
     semantics: 'delete-feedback', verify: '提交反馈→到期→列表为空、编号查不到' },
   { id: 'delete-unattributed-feedback', kind: 'purge', label: '清除无归属反馈本人记录',
-    current: '无实现，missing(FEEDBACK_OWNERSHIP_UNAVAILABLE) 明确拒绝；G7 未定',
+    current: 'G7 已定：只删 contact 与已核验身份全等的我方副本、其余保留计数、已投递邮箱副本匿名保留披露；端口未注入（forum 文件路径/已核验邮箱源）明确拒绝',
     target: '其他反馈系统本人记录核对清除，不猜归属',
     semantics: 'delete-unattributed-feedback', verify: '无归属反馈→到期→本人记录查不到、他人不受影响' },
   { id: 'delete-owned-files', kind: 'purge', label: '删除控制台文件索引',
@@ -77,23 +77,27 @@ const GOVERNANCE_18 = [
     target: '文件索引与实体一并处置或明确登记只删索引的裁定',
     semantics: 'delete-owned-files', verify: '上传文件→到期→索引与实体均查不到' },
   { id: 'clear-registration', kind: 'purge', label: '清除注册台账',
-    current: '批 4 骨架入树（ledger-closed-issuer），步只认注入 registrationLedgerPurge 端口；G1 签发边界/G2 subject 未定版，生产未注入默认 unavailable',
+    current: 'G4 已定 ext 签发：buildLedgerWiring 组 issuer+verifier 注入 lic 构造，精确行集+代次；密钥文件站长落位+ext 权威开关齐才 available',
     target: '本次注册台账清除且同名重注册为新代次、旧数据不串',
     semantics: 'clear-registration', verify: '到期→台账查无此代次、重注册隔离' },
   { id: 'clear-freeze-bans', kind: 'purge', label: '清除冻结封禁残留',
-    current: '批 4 骨架入树（freeze-purge），步只认注入 freezePurge 端口；license 侧冻结独立变更+loginshim 归属未定，生产未注入默认 unavailable',
+    current: 'G5 口径已定（subject+operationId 清、共享保留、审计哈希墓碑）；freeze-purge 夹具端口已接线，生产分仓（loginshim/license）+lic 单写者未解未注入默认 unavailable',
     target: '本人冻结、封禁和判定缓存残留清除，共享设备/IP 记录不误删',
     semantics: 'clear-freeze-bans', verify: '带冻结残留账号到期→残留查不到、他人不受影响' },
   { id: 'detach-retained', kind: 'purge', label: '解除留存物本人关联',
-    current: '批 4 骨架入树（history-unlink，policy 双口径参数），步只认注入端口+明确 policy；G8 口径未定版不替定，默认 unavailable',
+    current: 'G8 口径已定 retain-audit（留金额/时间/标识哈希、账号解绑）；history-unlink 夹具端口+policy 已接线，生产分仓适配+单写者协调另案默认 unavailable',
     target: '许可历史、订单和审计中的本人关联解除，金额与他人记录不变',
     semantics: 'detach-retained', verify: '有订单账号到期→留存物在、本人关联已解绑' },
   { id: 'delete-social', kind: 'purge', label: '删除好友关系与论坛资料',
     current: '批 3 整链入树：注销版 gate 接收（批准+围栏证明+忙锁）+ friends/forum/chat/support 真删；QFEXT_SOCIAL_DELETE 未开或双钥未配时 available=false；夜班本地 JSON 清理双保留未接线、去留待定夺',
     target: '好友双向关系删除、论坛本人内容与参与索引删除（他人回复保留）、聊天/客服本人记录删除，经回环服务接口而非直改文件',
     semantics: 'delete-social', verify: '互加好友+发帖→到期→对方好友列表无此人、本人帖子正文已删、他人回复保留' },
+  { id: 'device-fingerprint', kind: 'purge', label: '删除设备指纹关联',
+    current: 'A 真删已定并列第 19 项：五端口（license 设备归属/台账设备行/积分设备/LEA 绑定/控制台节点）齐才 available，生产五端口未注入默认 unavailable',
+    target: '本人指纹关联真删，共享/改绑设备上他人关联保留',
+    semantics: 'device-fingerprint', verify: '共享设备账号到期→本人关联删、他人关联保留' },
   { id: 'delete-account', kind: 'purge', label: '删除账号本体',
-    current: '明确拒绝 BAN_REFUSED，绝不 ban 冒充；无非封禁删除通道，G2 路径待定夺',
+    current: 'G2 已定 ext 侧删除：ext 权威 deleteAccount（先围栏、哈希墓碑、同名新代次）端口已接线；MC 本体账号行与登录路径切流另案，未注入 BAN_REFUSED 绝不 ban 冒充',
     target: '账号本体真删（不封禁），同名可重注册为新代次',
     semantics: 'delete-account', verify: '到期→账号查询不存在、旧密登录拒绝、同名可重注册' },
   { id: 'retain-orders', kind: 'retain', label: '订单/支付依法留存',
@@ -105,12 +109,9 @@ const GOVERNANCE_18 = [
     target: '审计留痕、账号标识哈希化，注销事件本身可查',
     semantics: 'retain-anonymized', verify: '到期→审计可查注销事件、标识为哈希' },
 ];
-/* 18 项之外的权威缺口：registration-ledger / ban-freeze-residue 已被
- * clear-registration / clear-freeze-bans 吸收；device-fingerprint 无对应
- * purge 项，保留拦截待裁定。 */
-const AUTHORITY_GAPS = [
-  { id: 'device-fingerprint', label: '设备指纹 purge' },
-];
+/* device-fingerprint 已按确认口径列治理表第 19 项（purge 步），
+ * 不再是表外权威缺口；五端口未注入时以 step-unavailable 拦截。 */
+const AUTHORITY_GAPS = [];
 
 /* ---------------- 模式解析：default-off ---------------- */
 function parseMode(env) {
@@ -320,7 +321,7 @@ function buildDryList(due, now) {
 }
 /* approval = {id, approver, approvedAt, expiresAt, scope:'account-delete-sweep',
  *             dryListHash, maxBatch, waivedGaps:[{id,reason,approver,expiresAt}],
- *             governance:{<18项id>:'purge'|'retain'|'anonymize'|'waived', ...}} */
+ *             governance:{<19项id>:'purge'|'retain'|'anonymize'|'waived', ...}} */
 function checkApproval(approval, { now, dryList }) {
   const blockers = [];
   if (!approval) return ['approval-missing'];
@@ -435,7 +436,7 @@ function statusProjection(svc, username, clockCheck) {
 }
 
 module.exports = {
-  GOVERNANCE_18, AUTHORITY_GAPS, parseMode, socialArmed,
+  GOVERNANCE_18, GOVERNANCE_19: GOVERNANCE_18, AUTHORITY_GAPS, parseMode, socialArmed,
   parseTimedatectl, parseChronycTracking, createAuthorityClock,
   signAuthAssertion, verifyAuthAssertion, createConsumeLogin, createFileReplayStore,
   handleAuthenticatedLogin,

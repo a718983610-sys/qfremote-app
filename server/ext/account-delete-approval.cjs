@@ -10,8 +10,11 @@ const { createHash } = require('node:crypto');
 // those 6 now resolve to the social/register/loginshim files in-tree).
 // Batch 4 added the wired skeleton modules theme-purge / freeze-purge /
 // ledger-closed-issuer / history-unlink (default-off / injected-port only).
-// The unwired local-JSON legacy module and the unwired G3 license-close
-// skeleton are not execution files and are deliberately absent. Adding/removing an
+// The unwired local-JSON legacy module is not an execution file and is
+// deliberately absent. 2027-01-02 gate5 steps wiring added the ext
+// authority + composition modules and wired the G3 license-close
+// skeleton behind an injected fixture port, so all three are now
+// execution files. Adding/removing an
 // execution file requires updating this list and re-approving the pin.
 // No release has been approved. Keep the pin out of the hashed payload.
 const approvedSha256 = null;
@@ -24,7 +27,8 @@ const files = [
   'feedback/http-relay-8451-adapter.js', 'license-core.js', 'profile-core.js',
   'files-core.js', 'theme-core.js', 'theme-ai-core.js',
   'theme-purge.cjs', 'freeze-purge.cjs', 'ledger-closed-issuer.cjs',
-  'history-unlink.cjs',
+  'history-unlink.cjs', 'ext-account-authority.cjs',
+  'deletion-steps-wiring.cjs', 'g3-license-close.cjs',
   'product-session/api-key-desk.cjs', 'lea/lea-core.js',
   '../loginshim/server.js', '../register/server.js',
   '../friends/server.js', '../friends/chat/chat-server.js', '../friends/support/support-store.js',

@@ -88,6 +88,7 @@ const DELETION_CHECKLIST = [
   { id: 'clear-freeze-bans', label: '清除本人冻结、封禁和判定缓存残留', kind: 'purge' },
   { id: 'detach-retained', label: '解除许可历史、订单和审计中的本人关联', kind: 'purge' },
   { id: 'delete-social', label: '删除好友关系与论坛个人资料及本人内容', kind: 'purge' },
+  { id: 'device-fingerprint', label: '删除本人设备指纹关联（共享/改绑保留他人）', kind: 'purge' },
   { id: 'delete-account', label: '删除控制台账号本体（不封禁）', kind: 'purge' },
   { id: 'retain-orders', label: '订单/支付记录依法留存（与账号解绑标识）', kind: 'retain' },
   { id: 'retain-audit', label: '审计日志留痕（账号标识哈希化保留）', kind: 'retain' },
