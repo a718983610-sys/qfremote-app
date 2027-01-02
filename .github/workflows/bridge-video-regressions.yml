@@ -91,7 +91,7 @@ jobs:
         working-directory: android-app
         run: |
           flutter pub get --enforce-lockfile
-          flutter test --no-pub --reporter expanded test/video_continuity_test.dart test/session_perf_test.dart test/session_stage_test.dart test/login_lifetime_test.dart test/auth_lifetime_test.dart test/cold_start_slots_test.dart test/app/services_boot_test.dart test/data/services test/session_recovery_test.dart test/logout_confirm_test.dart test/settings_test.dart test/product_directory_timeout_test.dart test/product_gateway_retry_test.dart test/qf_native_touch5_test.dart test/qfr_native_touch_surface_scope_test.dart
+          flutter test --no-pub --reporter expanded test/video_continuity_test.dart test/session_perf_test.dart test/session_stage_test.dart test/login_lifetime_test.dart test/auth_lifetime_test.dart test/session_sample_test.dart test/cold_start_slots_test.dart test/app/services_boot_test.dart test/data/services test/session_recovery_test.dart test/logout_confirm_test.dart test/settings_test.dart test/product_directory_timeout_test.dart test/product_gateway_retry_test.dart test/qf_native_touch5_test.dart test/qfr_native_touch_surface_scope_test.dart
           node --test test/*mjs
 
   desktop-shell:

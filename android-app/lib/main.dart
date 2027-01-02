@@ -782,6 +782,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   bool _filledThisLoad = false;
   bool _failureSnackShown = false;
   DateTime? _lastSnapshotAt;
+  int? _samplingSession;
   _PendingSubmit? _pendingSubmit;
   DateTime? _pendingSubmitAt;
   bool _pendingSubmitAuto = false;
@@ -1274,10 +1275,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       await _handleForceLogoutSignal(signal.gateCode ?? 'G1');
       return;
     }
-    // A7-3：心跳成功顺带刷新快照摘取时间（只更新 savedAt，不改 cookie
-    // 值），避免「快照摘取时间陈旧 → 服务端轮换后快照整体作废」。
-    if (signal != null && _savedSession != null) {
-      unawaited(_touchSnapshot());
+    // 心跳只触发重新采样。由浏览器实际轮换的会话决定是否写入。
+    if (signal?.status == AuthStatus.ok && _allowSession) {
+      unawaited(_maybeSnapshotSession(heartbeat: true));
     }
     if (_heartbeatTicks % 5 == 1) {
       final admin = await _extService.checkIsAdmin();
@@ -1296,33 +1296,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return (last != null && last.isNotEmpty) ? last : null;
   }
 
-  /// 快照摘取时间刷新：同组 cookie、savedAt 记为现在（服务端时间优先）。
-  Future<void> _touchSnapshot() async {
-    final owner = _authGen;
-    final snap = _savedSession;
-    if (snap == null || !_allowSession || !_authCurrent(owner) ||
-        snap.accountId == null || snap.accountId != _snapshotExpectedAccount()) {
-      return;
-    }
-    final now = _serverNow();
-    final fresh = SessionSnapshot(
-      cookies: snap.cookies,
-      savedAt: now,
-      accountId: snap.accountId,
-    );
-    try {
-      await _enqueueAuth(() async {
-        if (_authCurrent(owner) && _savedSession == snap && _allowSession) {
-          await _credStore.saveSession(fresh);
-        }
-      });
-      if (!_authCurrent(owner) || _savedSession != snap || !_allowSession) return;
-      _savedSession = fresh;
-      _lastSnapshotAt = now;
-    } catch (_) {}
-  }
-
-  /// 现在（服务端时间优先：预检回包 serverTime 算出的偏移；无偏移时本地钟）。
   DateTime _serverNow() {
     final off = _serverClockOffset;
     return off == null ? DateTime.now() : DateTime.now().add(off);
@@ -2790,7 +2763,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _episodeFinished = false; // 回到控制台：下一次掉登录算新一轮
     _stepWaitUntil = null;
     _failureSnackShown = false;
-    await _maybeSnapshotSession();
+    unawaited(_maybeSnapshotSession());
     if (!mounted || signedInGen != _authGen) return;
     // 已登录：框架顶栏/标签出现，并预加载好友/论坛槽。
     // 落点切回首页槽（阶段 D 定版）：未登录期间 _slot 被收尾逻辑钉在
@@ -2821,45 +2794,43 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   /// 登录成功后摘存会话 cookie（两个记住勾了任一项才摘；5 分钟内不重复摘）。
-  Future<void> _maybeSnapshotSession() async {
+  Future<void> _maybeSnapshotSession({bool heartbeat = false}) async {
     final owner = _authGen;
-    if (!_authCurrent(owner) || !_allowSession) return;
-    final last = _lastSnapshotAt;
-    if (last != null &&
-        DateTime.now().difference(last) < const Duration(minutes: 5)) {
+    final before = _savedSession;
+    final account = _snapshotExpectedAccount();
+    bool current() => _authCurrent(owner) && _allowSession &&
+        before == _savedSession && account == _snapshotExpectedAccount();
+    if (!current() || _samplingSession == owner || account == null || account.isEmpty) {
       return;
     }
+    final last = _lastSnapshotAt;
+    final now = DateTime.now();
+    if (!heartbeat && last != null && !now.isBefore(last) &&
+        now.difference(last) < const Duration(minutes: 5)) {
+      return;
+    }
+    _samplingSession = owner;
     try {
       final cookies = await CookieManager.instance().getCookies(
         url: WebUri(kServerOrigin),
+      ).timeout(const Duration(seconds: 2));
+      if (!current()) return;
+      _lastSnapshotAt = DateTime.now();
+      final sample = SessionSnapshot.capture(
+        now: _serverNow(), account: account, previous: before,
+        cookies: cookies.map((c) => (
+          name: c.name, value: c.value?.toString() ?? '', expires: c.expiresDate,
+        )),
       );
-      if (!_authCurrent(owner) || !_allowSession) return;
-      final map = <String, String>{};
-      for (final c in cookies) {
-        if ((c.name == 'xid' || c.name == 'xid.sig' || c.name == 'qfrem') &&
-            c.value.toString().isNotEmpty) {
-          map[c.name] = c.value.toString();
-        }
-      }
-      if ((map['xid'] ?? '').isEmpty || (map['xid.sig'] ?? '').isEmpty) return;
-      // B22：savedAt 优先按服务端时间（预检回包算出的偏移），本地时钟兜底。
-      // 仅为当前已知账号保存会话，身份不明时跳过。
-      final snapAccount = _snapshotExpectedAccount();
-      if (snapAccount == null || snapAccount.isEmpty) return;
-      final snap = SessionSnapshot(
-        cookies: map,
-        savedAt: _serverNow(),
-        accountId: snapAccount,
-      );
+      if (sample == null || identical(sample, before)) return;
       await _enqueueAuth(() async {
-        if (_authCurrent(owner) && _allowSession) await _credStore.saveSession(snap);
+        if (current()) await _credStore.saveSession(sample);
       });
-      if (!_authCurrent(owner) || !_allowSession) return;
-      _savedSession = snap;
-      _lastSnapshotAt = _serverNow();
-      debugPrint('QFLOGIN session snapshot saved (${map.keys.join(',')})');
+      if (current()) _savedSession = sample;
     } catch (_) {
-      if (_authCurrent(owner)) _storageWarning();
+      if (current()) _storageWarning();
+    } finally {
+      if (_samplingSession == owner) _samplingSession = null;
     }
   }
 
@@ -3092,7 +3063,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     await _cookieOperations.run(() async {
       if (!current()) return;
       final cm = CookieManager.instance();
-      final expires = snap.savedAt.add(kSessionLifetime);
+      final expires = snap.expiresAt;
       for (final e in snap.cookies.entries) {
         if (!current()) return;
         try {

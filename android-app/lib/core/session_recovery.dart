@@ -31,7 +31,67 @@ class SessionSnapshot {
     required this.cookies,
     required this.savedAt,
     this.accountId,
+    this.cookieExpiry,
   });
+
+  /// Never extend the lifetime of an existing session on a heartbeat.
+  /// The shorter of the browser's actual expiry and the local limit wins.
+  final DateTime? cookieExpiry;
+
+  DateTime get expiresAt {
+    final limit = savedAt.add(kSessionLifetime);
+    final expiry = cookieExpiry;
+    return expiry != null && expiry.isBefore(limit) ? expiry : limit;
+  }
+
+  /// Capture only a complete signed pair from a single browser read. A
+  /// partial or ambiguous sample must not overwrite the last usable pair.
+  static SessionSnapshot? capture({
+    required DateTime now,
+    required String? account,
+    required Iterable<({String name, String value, int? expires})> cookies,
+    SessionSnapshot? previous,
+  }) {
+    if (account == null || account.trim().isEmpty) return null;
+    final fields = <String, String>{};
+    DateTime? expiry;
+    for (final cookie in cookies) {
+      if (!const {'xid', 'xid.sig', 'qfrem'}.contains(cookie.name)) continue;
+      if (cookie.value.isEmpty) continue;
+      final prior = fields[cookie.name];
+      if (prior != null && prior != cookie.value) return null;
+      fields[cookie.name] = cookie.value;
+      final ms = cookie.expires;
+      if (ms != null && ms > 0 && cookie.name != 'qfrem') {
+        if (ms > 8640000000000000) return null;
+        final date = DateTime.fromMillisecondsSinceEpoch(ms);
+        if (!date.isAfter(now)) return null;
+        if (expiry == null || date.isBefore(expiry)) expiry = date;
+      }
+    }
+    if (fields['xid'] == null || fields['xid.sig'] == null) return null;
+    var issued = now;
+    if (previous != null && previous.cookies['xid'] == fields['xid']) {
+      if (previous.accountId != account) return null;
+      issued = previous.savedAt;
+      final originalExpiry = previous.cookieExpiry;
+      if (originalExpiry != null &&
+          (expiry == null || originalExpiry.isBefore(expiry))) {
+        expiry = originalExpiry;
+      }
+      if (fields.length == previous.cookies.length &&
+          fields.entries.every((e) => previous.cookies[e.key] == e.value) &&
+          expiry == originalExpiry) {
+        return previous;
+      }
+    }
+    return SessionSnapshot(
+      cookies: fields,
+      savedAt: issued,
+      accountId: account,
+      cookieExpiry: expiry,
+    );
+  }
 
   /// 还新鲜：有会话 cookie（含签名 xid.sig）、没超过 30 天、时间没倒流
   /// （改系统时间防误判，留 5 分钟宽限）、账号一致（见类注释）。
@@ -54,12 +114,13 @@ class SessionSnapshot {
       return false;
     }
     if (savedAt.isAfter(ref.add(const Duration(minutes: 5)))) return false;
-    return ref.difference(savedAt) < kSessionLifetime;
+    return ref.isBefore(expiresAt);
   }
 
   String toJson() => jsonEncode({
     'cookies': cookies,
     'savedAt': savedAt.millisecondsSinceEpoch,
+    if (cookieExpiry != null) 'expiresAt': cookieExpiry!.millisecondsSinceEpoch,
     if (accountId != null && accountId!.isNotEmpty) 'account': accountId,
   });
 
@@ -79,9 +140,14 @@ class SessionSnapshot {
       }
       if (cookies.isEmpty) return null;
       final account = v['account'];
+      final expiry = v['expiresAt'];
+      if (expiry != null && expiry is! int) return null;
       return SessionSnapshot(
         cookies: cookies,
         savedAt: DateTime.fromMillisecondsSinceEpoch(t),
+        cookieExpiry: expiry is int
+            ? DateTime.fromMillisecondsSinceEpoch(expiry)
+            : null,
         accountId: account is String && account.isNotEmpty ? account : null,
       );
     } catch (_) {
