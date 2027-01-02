@@ -1,0 +1,2 @@
+session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]
+input events=5 acked=7

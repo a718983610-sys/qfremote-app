@@ -112,3 +112,33 @@ Windows 集成 run 53249504469 结果同首轮（既有红，非本轮引入）�
 - Windows 集成 run 53250168749：failure（同首轮 windows 套件 3 红，
   非本轮改动范围）。
 红项不冒充绿；两类既有红的修复不在第八门本轮范围，登记待各自线处理。
+
+## 内核全链补证（2027-01-02 15:34 CST，站长扩围批准后）
+
+- 内核分支 `candidate/gate8-qfcore-fullchain-20270102` 头
+  `91d6e5c6134d543f1afba09f782e3782a46bc5c0`（基线 3292830b，三提交：
+  controller input 命令+QUIC keep-alive+account 入包、错误路径关会话、
+  input AUTH_REQUIRED 有界重试）。CI push 只触发 feat/*，candidate/*
+  推送无 CI 运行，如实登记不冒充；本地 fmt/clippy -D warnings 过，
+  controller input 单测 4/4、transport 单测 29/29。
+- 四二进制 release 同头 91d6e5c，version+SHA-256 已钉入 manifest
+  externalComponents，identityComplete=true。产物在
+  `~/workspace/qfremote/gate8-fullchain-20270102/kernel-bin/`。
+- 15 秒掉线真因与修复：transport max_idle_timeout=15s 且无
+  keep_alive_interval，静默 agent 每约 15 秒被掐断重连（东京隔离累计
+  5,806 次）。修复 keep_alive_interval=idle/3（默认 5s PING）。
+  东京隔离换新二进制后观察 78 秒 device_offline=0、registered=1。
+- 东京隔离全链真跑 run 20270102-073430（mock agent，画面/键鼠/剪贴板
+  mock-only、文件 native，明示不冒充真桌面）：重签令牌 PASS、登录
+  list-devices PASS、画面 30 帧 PASS、input 5 逻辑事件 acked=7
+  （click/key 展开 press+release 的逐事件回执）PASS、文件 1MiB
+  put/get SHA 一致 PASS、剪贴板往返 PASS、断线重连 agent 不动
+  37,675ms 回 online PASS、零 8443 PASS（ss pid 过滤 :8443=0 行、
+  controller strace dial 8443=0、19443=341）。脱敏原件入
+  `docs/qa/evidence/gate8-fullchain-20270102/`（52 件）。
+- 过程失败如实保留：首跑脚本事件形状旧、文件远端路径语义错、
+  DEVICE_BUSY 会话未关；次跑旧 server 残留占端口；三跑 input
+  AUTH_REQUIRED 竞态、重连等待窗不足。逐项修复后四跑全过，
+  前三跑证据在东京 evidence/20270102-071940、072747、072909。
+- 未合 main、未切生产、未删 MC、未部署现网；生产 assistbridge
+  transport 仍 legacy，切流/停旧 relay/删 MC 仍待另批。正式不自称通过。

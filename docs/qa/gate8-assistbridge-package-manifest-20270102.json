@@ -212,38 +212,42 @@
     {
       "name": "qfcore-controller",
       "kind": "external-binary",
-      "status": "NOT_IN_REPO",
-      "version": null,
-      "sha256": null,
-      "source": "QFCore kernel line build artifact"
+      "status": "PINNED",
+      "version": "0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)",
+      "sha256": "bff6aee1e3717562fc521459d8438166227d6d7cd6018d33c9a858a53c9652dc",
+      "source": "QFCore candidate/gate8-qfcore-fullchain-20270102 release build, kernel-bin/",
+      "size": 6446472
     },
     {
       "name": "qfcore-account",
       "kind": "external-binary",
-      "status": "NOT_IN_REPO",
-      "version": null,
-      "sha256": null,
-      "source": "QFCore kernel line build artifact"
+      "status": "PINNED",
+      "version": "0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)",
+      "sha256": "3bdd0e061896822dc56addb156c468991c4705dc0d0abf98d671178695547c2f",
+      "source": "QFCore candidate/gate8-qfcore-fullchain-20270102 release build, kernel-bin/",
+      "size": 1041192
     },
     {
       "name": "qfcore-server",
       "kind": "external-binary",
-      "status": "NOT_IN_REPO",
-      "version": null,
-      "sha256": null,
-      "source": "QFCore kernel line build artifact"
+      "status": "PINNED",
+      "version": "0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)",
+      "sha256": "dfefe5785155f939a6c1cb2a867ac04eb493e991a8cc67d58a84bf79ec8dca3c",
+      "source": "QFCore candidate/gate8-qfcore-fullchain-20270102 release build, kernel-bin/",
+      "size": 5905920
     },
     {
       "name": "qfcore-agent",
       "kind": "external-binary",
-      "status": "NOT_IN_REPO",
-      "version": null,
-      "sha256": null,
-      "source": "QFCore kernel line build artifact"
+      "status": "PINNED",
+      "version": "0.1.0-alpha (commit 91d6e5c6134d543f1afba09f782e3782a46bc5c0, built 2027-01-02T07:31:12Z)",
+      "sha256": "5917bbfff827ad119c1a4117f4afc40b5cb625bda19a4a1edca4c49a51a37c95",
+      "source": "QFCore candidate/gate8-qfcore-fullchain-20270102 release build, kernel-bin/",
+      "size": 6892080
     }
   ],
-  "identityComplete": false,
-  "identityIncompleteReason": "external QFCore binaries are not in this repo; version+sha256 must be pinned by the kernel line before this identity is complete",
+  "identityComplete": true,
+  "identityIncompleteReason": null,
   "tarball": {
     "file": "qfremote-assistbridge-gate8.tar.gz",
     "sha256": "2fda910f5b0fd3815e700494384f4be19d3ed6a27e47ba6bcfb3417f1f68799e",

@@ -1,0 +1,2 @@
+session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]
+uploaded /opt/qfcore-candidate-20261231/evidence/20270102-073430/gate8-put.bin -> inbox

@@ -1,0 +1,6 @@
+step=reissue-token
+rc=0
+start_ms=1798875270439
+end_ms=1798875270446
+duration_ms=7
+cmd=/opt/qfcore-candidate-20261231/gate8/qfcore-account issue --key /opt/qfcore-candidate-20261231/state/account.key --kid candidate-1 --token-id tok-gate8-202701020734 --account acct-1 --session sess-gate8-202701020734 --issued-at 1798875270 --expires-at 1798961670 --bind dev-1:view.desktop,input.keyboard,input.pointer,clipboard.read,clipboard.write,file.read,file.write,audio.listen --out /opt/qfcore-candidate-20261231/state/token-gate8-202701020734.txt 

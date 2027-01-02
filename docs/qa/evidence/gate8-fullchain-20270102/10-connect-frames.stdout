@@ -1,0 +1,32 @@
+session open: device=dev-1 generation=1 granted=[ViewDesktop, InputKeyboard, InputPointer, FileRead, FileWrite]
+frame seq=0 320x200 keyframe=true bgra=256000B
+frame seq=1 320x200 keyframe=false bgra=256000B
+frame seq=2 320x200 keyframe=false bgra=256000B
+frame seq=3 320x200 keyframe=false bgra=256000B
+frame seq=4 320x200 keyframe=false bgra=256000B
+frame seq=5 320x200 keyframe=false bgra=256000B
+frame seq=6 320x200 keyframe=false bgra=256000B
+frame seq=7 320x200 keyframe=false bgra=256000B
+frame seq=8 320x200 keyframe=false bgra=256000B
+frame seq=9 320x200 keyframe=false bgra=256000B
+frame seq=10 320x200 keyframe=false bgra=256000B
+frame seq=11 320x200 keyframe=false bgra=256000B
+frame seq=12 320x200 keyframe=false bgra=256000B
+frame seq=13 320x200 keyframe=false bgra=256000B
+frame seq=14 320x200 keyframe=false bgra=256000B
+frame seq=15 320x200 keyframe=false bgra=256000B
+frame seq=16 320x200 keyframe=false bgra=256000B
+frame seq=17 320x200 keyframe=false bgra=256000B
+frame seq=18 320x200 keyframe=false bgra=256000B
+frame seq=19 320x200 keyframe=false bgra=256000B
+frame seq=20 320x200 keyframe=false bgra=256000B
+frame seq=21 320x200 keyframe=false bgra=256000B
+frame seq=22 320x200 keyframe=false bgra=256000B
+frame seq=23 320x200 keyframe=false bgra=256000B
+frame seq=24 320x200 keyframe=false bgra=256000B
+frame seq=25 320x200 keyframe=false bgra=256000B
+frame seq=26 320x200 keyframe=false bgra=256000B
+frame seq=27 320x200 keyframe=false bgra=256000B
+frame seq=28 320x200 keyframe=false bgra=256000B
+frame seq=29 320x200 keyframe=false bgra=256000B
+frames=30 keyframes=1 gaps=0

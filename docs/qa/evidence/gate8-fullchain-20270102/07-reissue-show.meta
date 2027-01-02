@@ -1,0 +1,6 @@
+step=reissue-show
+rc=0
+start_ms=1798875270462
+end_ms=1798875270465
+duration_ms=3
+cmd=/opt/qfcore-candidate-20261231/gate8/qfcore-account show --token /opt/qfcore-candidate-20261231/state/token-gate8-202701020734.txt 
