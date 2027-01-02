@@ -59,7 +59,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   ok('B8_console_loads_first', createWindowSrc.includes('view.webContents.loadURL(CONSOLE_URL);'));
   ok('B9_auth_runs_background', createWindowSrc.includes('if (!safeMode) startupAuthFlow().catch(() => {});'));
   ok('B10_no_serial_auth_then_load', !createWindowSrc.includes('startupAuthFlow().then(() => {'));
-  ok('B11_probe_heartbeat_deferred_2s', createWindowSrc.includes('setTimeout(() => { startProbeLoop(); if (!safeMode) startPointsHeartbeat(); }, 2000);'));
+  ok('B11_probe_heartbeat_deferred_2s', /setTimeout\(\(\) => \{\s*if \(win !== windowOwner \|\| windowOwner\.isDestroyed\(\)\) return;\s*startProbeLoop\(\); if \(!safeMode\) startPointsHeartbeat\(\);\s*\}, 2000\);/.test(createWindowSrc));
   ok('B12_no_direct_probe_in_createWindow', !/^\s*startProbeLoop\(\);$/m.test(createWindowSrc));
   ok('B13_window_shows_on_error', whenReady.includes("bootLog('whenReady.crash'") && whenReady.includes('if (!createWindow()) { bootLog'));
 

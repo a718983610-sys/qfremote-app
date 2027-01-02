@@ -234,3 +234,28 @@ test('aborting during cookie lookup resolves the request and never starts a late
   assert.equal(requests,0);
   assert.equal(result.status,0);
 });
+
+test('supplied logout deadline reaches the HTTP layer and aborts exactly one POST',async()=>{
+  const start=main.indexOf('async function extRequest(');
+  const controller=new AbortController();
+  const calls=[];
+  const ctx={URL,Buffer,svcUrlsMod:{isAllowedSvcHost:()=>true},clientVersion:{clientVersionHeaders:()=>({})},
+    extRetryMod:require('../ext-retry'),https:{request:(url,options)=>{
+      const events=new (require('node:events').EventEmitter)();
+      calls.push(options);
+      events.write=()=>{};
+      events.end=()=>options.signal.addEventListener('abort',()=>events.emit('error',new Error('aborted')),{once:true});
+      return events;
+    }}};
+  vm.runInNewContext(main.slice(start,main.indexOf('\n}',start)+2),ctx);
+  const p=ctx.extRequest('POST','https://unit.invalid/logout',{},{
+    retries:0,cookieHeader:'fixture',signal:controller.signal
+  });
+  await tick();
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].signal,controller.signal);
+  assert.equal(calls[0].method,'POST');
+  controller.abort();
+  assert.equal((await p).status,0);
+  assert.equal(calls.length,1);
+});

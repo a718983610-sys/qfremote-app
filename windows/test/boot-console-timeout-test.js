@@ -67,6 +67,9 @@ function fixture(options = {}) {
     testPolicy: { consolePartition: noop }, permissionPolicy: { installPermissionPolicy: noop }, watchThemeSelection: noop,
     attachShortcuts: noop, persistBounds: noop, layout: noop, applyZoom: noop, startWatchdog: noop,
     clearAccountTheme: noop, stopDesktopWindow: noop, exitDesktopFocus: noop, broadcastFs: noop,
+    viewsMod:require('../views'),viewMgr:require('../views').createViewManager(), appQuitting:false, accountGeneration:1,
+    activeConsoleUser:null, accountLogout:null, authProcessing:false,sessionCtx:null,openSessionSeq:0,sessionRelayOrigin:'',
+    stopSessionStatePoll:noop,devicesLanded:false,browsingExt:false,extReturnGate:false,extReturnRecheck:false,
     watchdog: null, probeTimer: null, heartbeatTimer: null, preloadTimer: null,
     socialViews: {}, homeView: null, gateView: null, extBarView: null, devicesView: null, sessionView: null, sessionBarView: null,
     createSplash() { context.splashBornAt = time; },
@@ -141,6 +144,19 @@ function fixture(options = {}) {
     x.advance(18000);
     assert.equal(x.context.win.visible, true);
     assert.equal(newView.offlineQuery, undefined);
+  });
+  await check('retired host never starts a probe or a heartbeat on its replacement', () => {
+    const x = fixture();
+    const calls = [];
+    Object.assign(x.context, {safeMode:false, startupAuthFlow:async()=>{},
+      startProbeLoop:()=>calls.push('probe'),startPointsHeartbeat:()=>calls.push('heartbeat')});
+    x.advance(500);
+    x.host.destroy();
+    assert.equal(x.context.createWindow(),true);
+    x.advance(1600);
+    assert.deepEqual(calls,[]);
+    x.advance(400);
+    assert.deepEqual(calls,['probe','heartbeat']);
   });
   await check('an old deadline cannot reveal or replace a newer pending view', () => {
     const x = fixture();

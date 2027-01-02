@@ -427,6 +427,7 @@ function scheduleCookieFlush() {
 // A POST can replace the cookie before the SPA renders the new user. Retire
 // the old callbacks at request start, including a new login by the same user.
 function beginConsoleLogin() {
+  if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
   if (typeof sessionCtx !== 'undefined' && sessionCtx) closeSession({stay:true});
   if (activeConsoleUser) void notifyLeaLogout().catch(() => {});
   accountGeneration++;
@@ -465,6 +466,7 @@ function observeConsoleAccount(user) {
 }
 
 function handleManualLogout() {
+  if (typeof rendererResumeTarget !== 'undefined') rendererResumeTarget = null;
   if (accountLogout && !lastLoginPostAt) return accountLogout.done;
   const generation = ++accountGeneration;
   activeConsoleUser = null;
@@ -779,7 +781,9 @@ async function processAuthPage() {
         }
       }
 
-      runLicenseGateCheck().catch(() => {});
+      runLicenseGateCheck().then(() => {
+        if (typeof recoverDesktopAfterCrash === 'function') recoverDesktopAfterCrash(generation);
+      }).catch(() => {});
       // W-11：登录成功后触发锁组件＋SYSTEM helper 首装（每版本一次 UAC）。
       maybeInstallSystemServices().catch(() => null).then(result => {
         if (generation !== accountGeneration) return;
@@ -892,7 +896,7 @@ async function processAuthPage() {
     }
     // token 页不介入：等用户完成验证，进控制台时自然收割
   } finally {
-    authProcessing = false;
+    if (view?.webContents === wc) authProcessing = false;
   }
 }
 async function startupAuthFlow() {
@@ -1023,7 +1027,7 @@ let friendsFallbackTried = false;
 // （滚动/已选设备/远程会话）切走再切回原样在位。预加载策略：登录
 // 成功后才开始，空闲分批（好友→聊天→论坛，步间 1200ms），论坛在
 // 创建时后台完成令牌交接；登录页出现前绝不创建，不拖慢冷启动。
-const viewMgr = viewsMod.createViewManager();
+let viewMgr = viewsMod.createViewManager();
 const socialViews = { friends: null, chat: null, forum: null };
 // 首页视图（2.3.1）：扩展源 /home 正本的保活视图，与社交视图同级并存；
 // 兼作购买/查询/申诉/客服等自有网页的壳内打开落点（browsingExt 模式）。
@@ -1229,7 +1233,30 @@ function applyViewVisibility() {
 // （BaseWindow 本身无 webContents，绝不能挂 win.webContents）。
 // 同一会话内最多重建 2 次，第 3 次弹原生提示并干净退出，防重建循环。
 let rendererCrashRebuilds = 0;
+let rendererRebuildPending = false;
+let rendererResumeTarget = null;
+
+function rememberInterruptedDesktop() {
+  if (!sessionCtx || sessionCtx.mode !== 'desktop' || !sessionCtx.nodeId || !activeConsoleUser ||
+      !viewMgr.state().loggedIn || accountLogout || settings.auth?.manualLogout || gateDecision ||
+      watchdog?.getAttemptInfo()?.stopped) return null;
+  return {account:activeConsoleUser,nodeId:sessionCtx.nodeId,name:sessionCtx.name};
+}
+
+function recoverDesktopAfterCrash(generation) {
+  if (!rendererResumeTarget || generation !== accountGeneration) return;
+  const target = rendererResumeTarget;
+  rendererResumeTarget = null;
+  if (activeConsoleUser !== target.account || !viewMgr.state().loggedIn || settings.auth?.manualLogout ||
+      !win || win.isDestroyed() || appQuitting || accountLogout || gateDecision || sessionCtx) return;
+  // Re-enter via the normal device route after authentication. Never reuse a
+  // renderer, URL, key, input or ticket from the retired window.
+  Promise.resolve(openSession(target.nodeId,target.name,'desktop')).catch(() => bootLog('desktop.restore-failed'));
+}
+
 function handleRenderProcessGone(event, details) {
+  if (rendererRebuildPending || appQuitting || !win || win.isDestroyed()) return;
+  rendererResumeTarget = rememberInterruptedDesktop();
   stopDesktopWindow();
   bootLog('mainWindow.render-process-gone', 'reason=' + (details && details.reason) + ' exitCode=' + (details && details.exitCode));
   // C-4 交接：渲染进程崩溃记一份本地报告（只写盘、不上传、不弹窗；
@@ -1243,10 +1270,20 @@ function handleRenderProcessGone(event, details) {
     return;
   }
   rendererCrashRebuilds++;
-  try { if (win && !win.isDestroyed()) win.destroy(); } catch (e) { /* ignore */ }
-  win = null; view = null; toolbarView = null;
+  // On Windows the last BaseWindow closing emits window-all-closed before
+  // setImmediate. Keep this narrow interval distinct from an explicit quit.
+  rendererRebuildPending = true;
+  const retiring = win;
+  try { retiring.destroy(); } catch (_) { bootLog('createWindow.destroy-failed'); }
   setImmediate(() => {
-    try { createWindow(); } catch (e) { bootLog('createWindow.rebuild.throw', e && e.stack || String(e)); }
+    try {
+      if (appQuitting) return;
+      if (!retiring.isDestroyed() || (!win && !createWindow())) {
+        rendererResumeTarget = null;
+        try { dialog.showErrorBox('QFRemote','窗口恢复失败，请重新打开应用。'); } catch (_) {}
+        app.exit(1);
+      }
+    } finally { rendererRebuildPending = false; }
   });
 }
 
@@ -1490,6 +1527,7 @@ function attachViewEvents() {
   const wc = view.webContents;
 
   wc.setWindowOpenHandler(({ url }) => {
+    if (view?.webContents !== wc) return {action:'deny'};
     const lt = licenseMod.licenseNavTarget(url, ALLOWED_HOST);
     if (lt) { openExtPage(lt).catch(() => {}); return { action: 'deny' }; }
     const wt = viewsMod.wrapperTarget(url);
@@ -1502,6 +1540,7 @@ function attachViewEvents() {
   // 登录页许可入口（16:37 定版）：服务端两行的相对 href 落在直连控制台
   // 源上不可用——拦截导航，改走扩展源壳内打开（与安卓接管点击同口径）。
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     const lt = licenseMod.licenseNavTarget(url, ALLOWED_HOST);
     if (lt) { event.preventDefault(); openExtPage(lt).catch(() => {}); }
   });
@@ -1509,6 +1548,7 @@ function attachViewEvents() {
   // 控制台页内点向好友/聊天/论坛的链接（控制台皮肤的「好友」入口等）：
   // 不把控制台视图导航走，改为切到对应的保活视图，控制台状态不丢。
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     const wt = viewsMod.wrapperTarget(url);
     if (wt) { event.preventDefault(); showView(wt); return; }
     const k = viewsMod.classifyUrl(url, urlCtx());
@@ -1517,12 +1557,14 @@ function attachViewEvents() {
 
   // 手动退出检测（第二路：页面导航）：跳向 /logout 即视为本人亲手退出
   wc.on('will-navigate', (event, url) => {
+    if (view?.webContents !== wc) return;
     if (autologinMod.isLogoutUrl(url)) handleManualLogout();
   });
 
   // 整页加载失败 -> 自家断线友好页（只拦主框架、只拦目标主机；
   // -3 是被新导航打断的正常中止，不算失败）
   wc.on('did-fail-load', (event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    if (view?.webContents !== wc) return;
     if (!isMainFrame || errorCode === -3) return;
     if (!isTargetUrl(validatedURL)) return;
     // 好友页打不开且有备选地址时试一次备选（地址备选，不是免密承诺）
@@ -1535,6 +1577,7 @@ function attachViewEvents() {
   });
 
   wc.on('did-finish-load', () => {
+    if (view?.webContents !== wc) return;
     const url = wc.getURL();
     if (isTargetUrl(url)) {
       offlineActive = false;
@@ -1556,6 +1599,7 @@ function attachViewEvents() {
   });
   // 聊天页保活期间的页内导航也重触发一次静默解锁（L 线补丁二.4）
   wc.on('did-navigate', () => {
+    if (view?.webContents !== wc) return;
     const u2 = wc.getURL();
     if (u2 && u2.startsWith(CHAT_URL_PREFIX)) maybeChatUnlock(u2, wc).catch(() => {});
   });
@@ -1566,6 +1610,7 @@ function attachViewEvents() {
   // 均有守门（licenseCheckedSession／leaLastNotifiedAccount／
   // systemServicesInstallTried＋每版本设置／devicesLanded），重复触发是廉价空转。
   wc.on('did-navigate-in-page', () => {
+    if (view?.webContents !== wc) return;
     processAuthPage().catch(() => {});
   });
 }
@@ -1763,7 +1808,8 @@ function createWindow() {
   consoleSes = ses;
   watchThemeSelection(ses);
   // 会话 cookie 有变动就及时刷盘：崩溃/强退也不丢登录态（自动恢复第一顺位）
-  try { ses.cookies.on('changed', () => scheduleCookieFlush()); } catch (e) { /* ignore */ }
+  function onCookieChanged() { if (win === windowOwner) scheduleCookieFlush(); }
+  try { ses.cookies.on('changed', onCookieChanged); } catch (_) {}
   // 手动退出检测（第一路：会话请求拦截，/logout 请求一出就记下）
   if (PREVIEW !== 'offline') {
     try {
@@ -1826,7 +1872,9 @@ function createWindow() {
   win.contentView.addChildView(view);
   viewRegistry.register('console', view, { parent: win.contentView }); // S-001
 
-  view.webContents.on('render-process-gone', handleRenderProcessGone);
+  view.webContents.on('render-process-gone', (event, details) => {
+    if (win === windowOwner && !windowOwner.isDestroyed()) handleRenderProcessGone(event,details);
+  });
   attachViewEvents();
   attachShortcuts(view.webContents);
   attachShortcuts(toolbarView.webContents);
@@ -1867,6 +1915,22 @@ function createWindow() {
     }
   });
   win.on('closed', () => {
+    try { ses.cookies.removeListener('changed',onCookieChanged); } catch (_) {}
+    if (win !== windowOwner) return;
+    if (sessionCtx) {
+      try { closeSession({stay:true}); } catch (_) { bootLog('mainWindow.retire-session-failed'); }
+    }
+    stopSessionStatePoll();
+    sessionCtx = null;
+    openSessionSeq++;
+    sessionRelayOrigin = '';
+    accountGeneration++;
+    authProcessing = false;
+    devicesLanded = consoleLoaded = friendsFallbackTried = false;
+    browsingExt = extReturnGate = extReturnRecheck = false;
+    mainShown = offlineActive = false;
+    failStreak = 0;
+    viewMgr = viewsMod.createViewManager();
     clearAccountTheme();
     stopDesktopWindow();
     bootLog('mainWindow.closed');
@@ -1898,7 +1962,7 @@ function createWindow() {
       setTimeout(() => captureWindowPreview(), 6000); // 兜底
     }
   } else {
-    if (PREVIEW !== 'offline') createSplash();
+    if (PREVIEW !== 'offline') { if (!splash || splash.isDestroyed()) createSplash(); }
     else { win.show(); mainShown = true; }
     if (PREVIEW) setTimeout(() => { if (win === windowOwner) showMain(); }, INITIAL_CONSOLE_WAIT_MS);
     setTimeout(() => { if (PREVIEW === 'offline') { captureWindowPreview(); } }, 25000);
@@ -1906,7 +1970,7 @@ function createWindow() {
       // 控制台与只读登录探活并发启动，网络错误不影响首屏。
       if (view && !view.webContents.isDestroyed()) {
         armInitialConsoleTimeout(windowOwner, view.webContents);
-        view.webContents.loadURL(CONSOLE_URL);
+        view.webContents.loadURL(CONSOLE_URL).catch(() => bootLog('console.initial-unavailable'));
       }
       if (!safeMode) startupAuthFlow().catch(() => {});
     } else {
@@ -1918,7 +1982,10 @@ function createWindow() {
   startWatchdog();
   // D-08：探活与积分心跳是 deferred 阶段，窗口建好 2 秒后再起，不在启动
   // 关键路径上发网络请求；安全模式下心跳停掉、探活保留（只做状态显示）。
-  setTimeout(() => { startProbeLoop(); if (!safeMode) startPointsHeartbeat(); }, 2000);
+  setTimeout(() => {
+    if (win !== windowOwner || windowOwner.isDestroyed()) return;
+    startProbeLoop(); if (!safeMode) startPointsHeartbeat();
+  }, 2000);
   bootLog('createWindow.done');
   return true;
   } catch (e) {
@@ -5937,9 +6004,10 @@ app.on('before-quit', () => {
 });
 
 app.on('window-all-closed', () => {
+  if (rendererRebuildPending && !appQuitting) return;
   if (process.platform !== 'darwin') app.quit();
 });
 
 app.on('activate', () => {
-  if (!win && gotSingleLock) createWindow();
+  if (!win && gotSingleLock && !appQuitting && !rendererRebuildPending) createWindow();
 });
