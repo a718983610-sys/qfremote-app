@@ -180,6 +180,16 @@ function createNativeLoginIssuer(cfg) {
     return rec ? {...rec} : null;
   }
 
+  // Ticket-authenticated self logout: drop exactly the registry row the
+  // presented ticket names, and only when its token_id still matches that
+  // row. Other live sessions of the same account keep their own rows.
+  function revokeSession(sessionHash, tokenId) {
+    const rec = sessions.get(sessionHash);
+    if (!rec || rec.token_id !== tokenId) return false;
+    sessions.delete(sessionHash);
+    return true;
+  }
+
   function revoke(loginId) {
     let removed = 0;
     for (const [hash, rec] of sessions) {
@@ -245,7 +255,7 @@ function createNativeLoginIssuer(cfg) {
   }
 
   return Object.freeze({
-    marker, issue, readNativeSession, revoke, revokeAccount, handle,
+    marker, issue, readNativeSession, revoke, revokeSession, revokeAccount, handle,
     issuer, deployment, gateway, origin,
     identityBound: typeof resolveIdentity === 'function',
   });

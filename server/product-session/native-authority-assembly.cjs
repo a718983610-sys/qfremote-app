@@ -436,6 +436,32 @@ function createNativeAuthorityAssembly(config, deps) {
     return true;
   }
 
+  // Ticket-authenticated self logout for one exact login: the gateway has
+  // already verified the signed ticket + device proof for this session, so
+  // apply the authority 'logout' event (user_logout) for that login only
+  // and drop its live session row. Other logins of the account stay live.
+  // Returns false when the session row does not match the presented
+  // account/login, so a mismatched request revokes nothing here.
+  function revokeSessionIdentity(row) {
+    const s = row && sessions.get(row.session_hash);
+    if (!s || s.account_id !== row.account_id ||
+        s.login_id !== row.login_id) return false;
+    try {
+      apply('logout', {account_id: row.account_id,
+        login_id: row.login_id, reason: 'user_logout'},
+        ['authenticator']);
+    } catch (e) { /* already inactive; session drop below still applies */ }
+    sessions.delete(row.session_hash);
+    // The logout event advances the signed head; without an immediate
+    // refresh every other live session (same account or not) reads a stale
+    // projection and is refused until the 8s timer tick. Refresh them now
+    // so this logout harms no other session.
+    for (const hash of sessions.keys()) {
+      try { authority.refresh(hash); } catch (e) { /* timer retries */ }
+    }
+    return true;
+  }
+
   function gatewayRest() {
     return {mode: config.mode || 'production',
       verifierConfig: authority.verifierConfig, replay, fetchSelected,
@@ -443,6 +469,7 @@ function createNativeAuthorityAssembly(config, deps) {
   }
 
   return Object.freeze({resolveIdentity, fetchSelected, revokeIdentity,
+    revokeSessionIdentity,
     gatewayRest, authority,
     publicFingerprints: Object.freeze(Object.fromEntries(ALL_ROLES.map(
       (r) => [r, sha(pub[r].export({type: 'spki', format: 'der'}))]))),
