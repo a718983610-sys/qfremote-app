@@ -36,8 +36,14 @@ function pump() {
     if (!line.includes('native-tls-request') && !line.includes('logout-revoke')) continue;
     try {
       const j = JSON.parse(line);
+      // 'logout-revoke' = web shim xid path; 'native-gateway-logout-revoke'
+      // = gateway logout action (ticket-authenticated). Never conflated:
+      // the ev name is carried through verbatim.
       emit({ ev: j.ev, at: j.at, method: j.method || null,
              path: j.path || null, status: j.status || null,
+             accountSha256: j.accountSha256 || null,
+             authorityClosed: j.authorityClosed ?? null,
+             registryClosed: j.registryClosed ?? null,
              userSha256: j.user ? crypto.createHash('sha256').update(j.user).digest('hex') : null });
     } catch { /* partial/non-json line: not an event */ }
   }

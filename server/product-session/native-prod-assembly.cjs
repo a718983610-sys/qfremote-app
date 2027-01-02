@@ -15,7 +15,7 @@
 // (verifierConfig/replay/fetchSelected/softwareView); gatewayConfig() below
 // wires readNativeSession + publicKey from this assembly into that config.
 const fs = require('node:fs');
-const {createPrivateKey, createPublicKey} = require('node:crypto');
+const {createPrivateKey, createPublicKey, createHash} = require('node:crypto');
 const {createNativeLoginIssuer, LOGIN_PATH, MARKER_PATH} =
   require('./native-login-issuer.cjs');
 
@@ -98,7 +98,22 @@ function createNativeProdAssembly({config, signingKey, verifyPassword,
         }
         const registryClosed =
           issuer.revokeSession(row.session_hash, row.token_id);
-        return authorityClosed || registryClosed;
+        const revoked = authorityClosed || registryClosed;
+        if (revoked) {
+          // Desensitized observability for the gateway logout action
+          // (distinct from the web shim 'logout-revoke' xid path): no
+          // ticket/session identifiers, account only as sha256.
+          try {
+            console.log(JSON.stringify({
+              at: new Date().toISOString(),
+              ev: 'native-gateway-logout-revoke',
+              accountSha256: createHash('sha256')
+                .update(String(row.account_id || '')).digest('hex'),
+              authorityClosed, registryClosed,
+            }));
+          } catch { /* logging must never block revocation */ }
+        }
+        return revoked;
       },
     };
   }

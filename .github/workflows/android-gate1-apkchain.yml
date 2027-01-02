@@ -8,14 +8,20 @@ name: Gate1 APK真实链隔离实走
 on:
   workflow_dispatch:
   push:
-    branches: [ci/gate1-witness-20270101, candidate/gate1-positive-ownership-20270102]
+    branches: [ci/gate1-witness-20270101, candidate/gate1-positive-ownership-20270102, candidate/gate1-closure-20270102]
     paths:
       - '.github/workflows/android-gate1-apkchain.yml'
       - '.github/scripts/gate1ci-*.sh'
       - '.github/scripts/gate1ci-*.cjs'
       - 'android-app/lib/ui/product_native_page.dart'
       - 'server/ext/server.js'
+      - 'server/product-session/native-gateway.cjs'
+      - 'server/product-session/native-wire.cjs'
+      - 'server/product-session/native-login-issuer.cjs'
+      - 'server/product-session/native-authority-assembly.cjs'
+      - 'server/product-session/native-prod-assembly.cjs'
       - 'android-app/lib/app/session/qf_native_software_port.dart'
+      - 'android-app/lib/app/session/qf_native_software_wire.dart'
       - 'android-app/lib/app/session/qf_native_android_bootstrap.dart'
       - 'tools/qfr-cohort/android-product/files.txt'
 

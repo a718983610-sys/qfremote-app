@@ -68,7 +68,7 @@ async function nativeCall(sess, actionObj, label, proto, port) {
   const r = await req({ proto: proto || 'https', port: port || 18446, servername: 'app.qfremote.top', path: '/license/api/qfcore/native/v1', method: 'POST', headers: { Host: 'app.qfremote.top', 'Content-Type': 'application/json', 'Content-Length': body.length, Authorization: 'QFRNative1 ' + sess.j.compactTicket, 'x-qfr-native-proof': 'v1.' + nonce + '.' + stamp + '.' + sig } }, body);
   let j = {}; try { j = JSON.parse(r.body); } catch {}
   rec('native-' + actionObj.action + ' ' + label, r.status, {
-    ok: j.ok, code: j.code || null,
+    ok: j.ok, code: j.code || null, revoked: j.revoked ?? null,
     devices: Array.isArray(j.devices) ? j.devices.length : null,
     deviceIdsTrunc: Array.isArray(j.devices) ? j.devices.map(d => truncId(d.id)) : null,
     deviceNames: Array.isArray(j.devices) ? j.devices.map(d => d.name) : null,
@@ -131,6 +131,42 @@ async function leaPost(cookie, pathname, obj, label) {
     const dirA2 = await nativeCall(sessA, { action: 'directory' }, 'A after-grab-attempts');
     expect('dirAAfterGrabDevices', Array.isArray(dirA2.j.devices) ? dirA2.j.devices.length : -1, 1);
   }
+  // Closure chain (2027-01-02 merge): gateway logout action revokes
+  // exactly the presented ticket on this same isolated stack. Fresh A
+  // session: directory+identify 200, logout 200 revoked:true, then the
+  // OLD ticket is refused 401 on directory AND identify, a re-login
+  // issues a NEW ticket that works, and A's original session above is
+  // untouched by the other session's logout. Labels + ticket sha256
+  // only; no ticket/username/password plaintext in evidence.
+  const sessA2 = await nativeLogin(A);
+  if (sessA2.j.ok) {
+    const dirA3 = await nativeCall(sessA2, { action: 'directory' }, 'A closure-before-logout');
+    expect('closureDirBeforeStatus', dirA3.status, 200);
+    expect('closureDirBeforeDevices', Array.isArray(dirA3.j.devices) ? dirA3.j.devices.length : -1, 1);
+    expect('closureIdentifyBefore', (await nativeCall(sessA2, { action: 'identify' }, 'A closure-before-logout')).status, 200);
+    const loA = await nativeCall(sessA2, { action: 'logout' }, 'A closure-gateway-logout');
+    expect('closureLogoutStatus', loA.status, 200);
+    expect('closureLogoutRevoked', loA.j.revoked === true ? 1 : 0, 1);
+    expect('closureOldTicketDirectory401',
+      (await nativeCall(sessA2, { action: 'directory' }, 'A closure-old-ticket-directory expect401')).status, 401);
+    expect('closureOldTicketIdentify401',
+      (await nativeCall(sessA2, { action: 'identify' }, 'A closure-old-ticket-identify expect401')).status, 401);
+    const sessA3 = await nativeLogin(A);
+    if (sessA3.j.ok) {
+      expect('closureReloginNewTicket',
+        sessA3.j.compactTicket && sessA3.j.compactTicket !== sessA2.j.compactTicket ? 1 : 0, 1);
+      const dirA4 = await nativeCall(sessA3, { action: 'directory' }, 'A closure-after-relogin');
+      expect('closureReloginDirStatus', dirA4.status, 200);
+      expect('closureReloginDirDevices', Array.isArray(dirA4.j.devices) ? dirA4.j.devices.length : -1, 1);
+      const loA3 = await nativeCall(sessA3, { action: 'logout' }, 'A closure-relogin-logout-cleanup');
+      expect('closureReloginLogoutStatus', loA3.status, 200);
+    } else fail = 1;
+    if (sessA.j.ok) {
+      const dirA5 = await nativeCall(sessA, { action: 'directory' }, 'A closure-original-session-unaffected');
+      expect('closureOriginalSessionStill200', dirA5.status, 200);
+      expect('closureOriginalSessionDevices', Array.isArray(dirA5.j.devices) ? dirA5.j.devices.length : -1, 1);
+    }
+  } else fail = 1;
   // Original C chain.
   const cookieC = await shimLogin(C);
   expect('meC', await me(cookieC, 'C before logout'), 200);

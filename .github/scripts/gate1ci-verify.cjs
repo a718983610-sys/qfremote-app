@@ -116,15 +116,44 @@ check('post-ui-a1-b0',
   post.length === 2 && post[0].devices === 1 && post[1].devices === 0,
   JSON.stringify(post.map(p => p.label + '=' + p.devices)));
 
-// UI logout server-side revocation: observed or registered as defect.
-const revokeIn = name => wit.some(r => inWindow(r, name) && r.ev === 'logout-revoke');
-const logoutRevoke = { 'logout-a': revokeIn('logout-a'), 'logout-b': revokeIn('logout-b') };
+// Closure (2027-01-02 merge): UI logout must produce a gateway logout
+// revocation success event inside the logout window. The event is
+// 'native-gateway-logout-revoke' (ticket-authenticated gateway action);
+// the shim 'logout-revoke' (web xid path) does NOT count and is tallied
+// separately so the two can never be conflated.
+const gwRevokeIn = name => wit.filter(r => inWindow(r, name) &&
+  r.ev === 'native-gateway-logout-revoke');
+const logoutRevoke = { 'logout-a': gwRevokeIn('logout-a').length,
+  'logout-b': gwRevokeIn('logout-b').length };
+check('witness-logout-a-gateway-revoke', logoutRevoke['logout-a'] >= 1,
+  `gateway-logout-revoke-in-logout-a=${logoutRevoke['logout-a']}`);
+check('witness-logout-b-gateway-revoke', logoutRevoke['logout-b'] >= 1,
+  `gateway-logout-revoke-in-logout-b=${logoutRevoke['logout-b']}`);
+const shimRevokeEvents = wit.filter(r => r.ev === 'logout-revoke').length;
+// Protocol closure counts from witness.json (same stack, host session):
+// gateway logout 200 revoked, old ticket directory/identify 401,
+// re-login new ticket directory 200 with the preset device, original
+// A session unaffected.
+const closureExpect = [
+  ['native-logout A closure-gateway-logout', 200, r => r.detail.revoked === true],
+  ['native-directory A closure-old-ticket-directory expect401', 401],
+  ['native-identify A closure-old-ticket-identify expect401', 401],
+  ['native-directory A closure-after-relogin', 200, r => r.detail.devices === 1],
+  ['native-directory A closure-original-session-unaffected', 200, r => r.detail.devices === 1],
+];
+for (const [step, want, extra] of closureExpect) {
+  const r = protoStep(step);
+  check('proto-' + step.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
+    r && r.status === want && (!extra || extra(r)),
+    r ? `status=${r.status} revoked=${r.detail.revoked} devices=${r.detail.devices}` : 'missing');
+}
 
 const overall = checks.every(c => c.ok);
 const out = { overall: overall ? 'PASS' : 'FAIL', checks,
-  logoutRevokeObserved: logoutRevoke,
+  gatewayLogoutRevokeInWindow: logoutRevoke,
+  shimLogoutRevokeEventsNotCounted: shimRevokeEvents,
   defect: (!logoutRevoke['logout-a'] || !logoutRevoke['logout-b'])
-    ? 'APK UI logout performs local retire only; no server-side native ticket revocation observed in logout windows (shim logout does revoke). Old native ticket remains valid until expiry/revoke-by-other-path.'
+    ? 'APK UI logout produced no gateway logout revocation event in a logout window; server-side native ticket revocation not observed from the UI path.'
     : null,
   steps, witnessEvents: wit.length };
 fs.writeFileSync(path.join(EV, 'witness-verify.json'), JSON.stringify(out, null, 1));
