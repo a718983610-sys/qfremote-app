@@ -1,0 +1,112 @@
+{
+ "run": 53239399388,
+ "head": "e11480a6aed8d6ec470d2ceaa70e2befa8b70a77",
+ "apkSha256": "a9a60c9f8de367f5946f9e72031af4e04711468eb077cc967489016db0c915c0",
+ "files": [
+  {
+   "file": "apk-sha256.txt",
+   "bytes": 83,
+   "sha256": "fe5bc0a36914bb2e9a04e127e3d1603692357db54c96c881e9bf51972e9aef0b"
+  },
+  {
+   "file": "badging.txt",
+   "bytes": 229,
+   "sha256": "c80560194605362fc8639ca1af1a4ad35092ab4a492c5789cb914cf108a9dcb9"
+  },
+  {
+   "file": "apksigner.txt",
+   "bytes": 1028,
+   "sha256": "7b9cc04b95831699441052ace41b0dd718b1dd1a92373cc6228592891d8b2668"
+  },
+  {
+   "file": "head.txt",
+   "bytes": 46,
+   "sha256": "66f1ea6ac9ed9fcd1cfc4b521acbf605ed407f9f550191ed8a0b3b40824e8d50"
+  },
+  {
+   "file": "witness.json",
+   "bytes": 7832,
+   "sha256": "bb8e68f42bddd3724a8f798245dd2ca5a2aa30e9e702005c7aa4a382cca24622"
+  },
+  {
+   "file": "witness-live.jsonl",
+   "bytes": 30184,
+   "sha256": "d592140137c17b53d609e58d32b3c26620f1858e32878de55c1c16b1177b9131"
+  },
+  {
+   "file": "witness-verify.json",
+   "bytes": 3590,
+   "sha256": "664532d53d6d950a4c0a49fc89ce94fbaf2a1763e5df2d3365af84ae12b50b77"
+  },
+  {
+   "file": "witness-post.json",
+   "bytes": 473,
+   "sha256": "ecd0551fdf49bcc3e5038e671259cb4668042ae1293793893654f4a4bcbc1394"
+  },
+  {
+   "file": "ui-summary.txt",
+   "bytes": 7093,
+   "sha256": "26cf7b08bcbe930eac069ae10d68af03ca6c1479070f875869e153c5f4c8375c"
+  },
+  {
+   "file": "steps.tsv",
+   "bytes": 294,
+   "sha256": "f91b5fbc8d26906fd8563fe341e5524aed127546d073e258d696952495543b8a"
+  },
+  {
+   "file": "continuity.txt",
+   "bytes": 1410,
+   "sha256": "9cf73c1d424094e75c58afbfc383d845997aba58bc44b209bc59b1db5cc747eb"
+  },
+  {
+   "file": "chain.txt",
+   "bytes": 10272,
+   "sha256": "d197e11cee44488e1ef8c90f67e5f4cc5d815b6fc2f31e6f41f5fc172bdfa5a4"
+  },
+  {
+   "file": "preset.json",
+   "bytes": 449,
+   "sha256": "d95b1b9a916ff6553007381c9d8bc0d63bc61fe1dff9e21e45d9196ea60b39c9"
+  },
+  {
+   "file": "gate1-run-53239399388.json",
+   "bytes": 335,
+   "sha256": "a89de9db26633cb5814a3675fee7957554d4c3221a2e8676234678be89939885"
+  },
+  {
+   "file": "android-run-baseline-b0e140cd.json",
+   "bytes": 333,
+   "sha256": "a5d02d9053b30c6d138d7ede787fcd6fcfdcea49c71bcd22dfe33ba317daf0ce"
+  },
+  {
+   "file": "android-run-closure-e11480a6.json",
+   "bytes": 340,
+   "sha256": "76c8ce04e73fe7adc9bfae6246a53c6495a5712d5e8b1d8b294453b3a28122a0"
+  },
+  {
+   "file": "android-baseline-failures.txt",
+   "bytes": 381,
+   "sha256": "7dfa3c83b8f93e23632c5bf9cc1e7206297f1d8b34e8fe5f16df17ca25fbab39"
+  },
+  {
+   "file": "android-closure-failures.txt",
+   "bytes": 381,
+   "sha256": "7dfa3c83b8f93e23632c5bf9cc1e7206297f1d8b34e8fe5f16df17ca25fbab39"
+  },
+  {
+   "file": "02-a-after-login.png",
+   "bytes": 104121,
+   "sha256": "bee2e32c26f1531c2027d37bd009a670b2e6a632489552d010467b2a705074e1"
+  },
+  {
+   "file": "04-b-after-login.png",
+   "bytes": 223152,
+   "sha256": "a7d62bcd97e4a9fb53b354cf4740d65e7324800e8b6f145ac977752761609cbb"
+  },
+  {
+   "file": "08-recovered-after-login.png",
+   "bytes": 103728,
+   "sha256": "52faaaed229a11697fe9bf00d6f50eba6a6436fecf4cd8104a68a75ea50473d1"
+  }
+ ]
+}
