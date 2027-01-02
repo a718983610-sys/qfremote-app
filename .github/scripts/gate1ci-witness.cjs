@@ -121,7 +121,7 @@ async function authorizeDeviceForA() {
   //    rebind route's existence check (svc channel listNodes) can pass;
   //    B gets nothing.
   try {
-    const r = await mc.call({ action: 'addmeshuser', meshid, userid: 'user//gate1svc', meshadmin: 4294967295 },
+    const r = await mc.call({ action: 'addmeshuser', meshid, username: 'user//gate1svc', userid: 'user//gate1svc', meshadmin: 4294967295 },
       m => m.action === 'addmeshuser' || m.action === 'meshes' || m.action === 'meshchange', 8000);
     rec('authz-mc-addmeshuser svc', 200, { action: r.action, grantee: 'svc' });
   } catch (e) { rec('authz-mc-addmeshuser svc', 0, { err: String(e.message) }); }
@@ -138,7 +138,7 @@ async function authorizeDeviceForA() {
   const agentPath = path.join(S, 'meshagent-authz');
   fs.writeFileSync(agentPath, ag.buf, { mode: 0o755 });
   const msh = await req({ proto: 'https', port: 18443,
-    path: '/meshsettings?meshid=' + encodeURIComponent(meshHex), headers: { 'x-meshauth': auth } });
+    path: '/meshagents?id=' + encodeURIComponent(meshHex), headers: { 'x-meshauth': auth } });
   rec('authz-mc-msh-download A', msh.status, { bytes: msh.buf ? msh.buf.length : 0, hasServer: /MeshServer/.test(msh.body) });
   if (msh.status !== 200 || !/MeshServer/.test(msh.body)) throw new Error('msh download failed');
   fs.writeFileSync(path.join(S, 'meshagent-authz.msh'), msh.buf);
