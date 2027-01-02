@@ -1,0 +1,15 @@
+{"at":"2027-01-02T09:55:53.937Z","svc":"qfremote-ext","ev":"web-authority-assembly-ready"}
+{"at":"2027-01-02T09:55:53.952Z","svc":"qfremote-ext","ev":"native-tls-listening","bind":"127.0.0.1","port":29446}
+{"at":"2027-01-02T09:55:53.952Z","svc":"qfremote-ext","ev":"listening","bind":"127.0.0.1","port":8448}
+qfremote-ext listening on 127.0.0.1:8448
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":1}
+{"at":"2027-01-02T09:56:09.396Z","svc":"qfremote-ext","ev":"ext-session-minted-via-me","user":"webarch8y7bn"}
+{"at":"2027-01-02T09:56:19.290Z","svc":"qfremote-ext","ev":"lea-channel-ready","resumedAfterMs":0}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":2}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":3}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":4}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":5}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":6}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":7}
+{"ev":"ban-mirror-write-failed","err":"EACCES: permission denied, open '/opt/qfremote-friends/data/provider-mirror/license/status.json.tmp-1617221'","publishFailures":8}
+{"at":"2027-01-02T09:56:32.855Z","svc":"qfremote-ext","ev":"license-logout"}

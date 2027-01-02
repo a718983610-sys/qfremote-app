@@ -1,0 +1,16 @@
+package: qfremote-web-archive-20270102
+source-head: 9d8b154a3c55f3b50cf42a5c020847ddcc7d30d3
+source-branch: candidate/gate8-web-archive-20270102 (base 8727711c gate6-web-wiring + mcBase config port)
+built: 2027-01-02T09:54:49.334Z
+trees:
+  server/webapp  # Web console SPA static tree (212 files at head); served by front proxy
+  server/ext  # ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source
+  server/product-session  # web/native authority assembly + qfcore gateway (directory/session/view)
+  server/loginshim  # shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires
+  server/register  # registration service used to create the witness account; ext requires its state modules
+  server/assistbridge  # bridge: LEA control sessions + frame supply for openReadonly
+  server/nginx  # front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)
+  server/registration-ip.cjs  # register service requires ../registration-ip.cjs
+external-runtime: node>=22 (node:sqlite; witness used /opt/node-v24.22.1); meshcentral (MC) is NOT in this archive - witness used Tokyo /opt/meshcentral isolated instance on loopback high ports; meshagent binary served by that isolated MC
+apple: excluded (3.0.1)
+formal: gate8 HOLD, not a formal pass

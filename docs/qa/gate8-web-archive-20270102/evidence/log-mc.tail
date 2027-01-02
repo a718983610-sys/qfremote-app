@@ -1,0 +1,15 @@
+MeshCentral v1.3.1, Hybrid (LAN + WAN) mode.
+WARNING: Failed to sign "MeshService.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+WARNING: Failed to sign "MeshService64.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+WARNING: Failed to sign "MeshServiceARM64.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+WARNING: Failed to sign "MeshCmd.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+WARNING: Failed to sign "MeshCmd64.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+WARNING: Failed to sign "MeshCmdARM64.exe": Error: getaddrinfo EAI_AGAIN timestamp.comodoca.com
+ERR: EACCES: permission denied, open '/opt/meshcentral/meshcentral-backups/meshcentral-autobackup-2027-01-02-09-56.zip'
+ERR: (node:1617109) [DEP0123] DeprecationWarning: Setting the TLS ServerName to an IP address is not permitted by RFC 6066. This will be ignored in a future version.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+WARNING: Backuppath (/opt/meshcentral/meshcentral-backups) can't be written to. No backups will be made. Error: EACCES: permission denied, open '/opt/meshcentral/meshcentral-backups/meshcentral-autobackup-2027-01-02-09-56.zip'
+MeshCentral Intel(R) AMT server running on 127.0.0.1:4433.
+Failed to load web certificate at: "https://127.0.0.1:29443", host: "127.0.0.1"
+MeshCentral HTTPS server running on 127.0.0.1:29443, alias port 29443.
+MeshCentral HTTPS agent-only server running on 127.0.0.1:29444.

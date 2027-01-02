@@ -1,0 +1,7 @@
+== listeners (isolated ports) ==
+LISTEN 0      511        127.0.0.1:29099      0.0.0.0:*    users:(("MainThread",pid=1617224,fd=22))
+LISTEN 0      511        127.0.0.1:8448       0.0.0.0:*    users:(("MainThread",pid=1617221,fd=31))
+LISTEN 0      511        127.0.0.1:29445      0.0.0.0:*    users:(("MainThread",pid=1617222,fd=21))
+LISTEN 0      511        127.0.0.1:29446      0.0.0.0:*    users:(("MainThread",pid=1617221,fd=30))
+LISTEN 0      511        127.0.0.1:29450      0.0.0.0:*    users:(("MainThread",pid=1617223,fd=21))
+LISTEN 0      511        127.0.0.1:29460      0.0.0.0:*    users:(("MainThread",pid=1617230,fd=21))

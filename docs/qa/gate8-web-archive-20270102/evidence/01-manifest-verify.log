@@ -1,0 +1,3 @@
+== manifest verify (per-file sha256) ==
+{"manifestFiles":656,"verified":656,"bad":[],"sourceHead":"9d8b154a3c55f3b50cf42a5c020847ddcc7d30d3"}
+manifest verify exit=0

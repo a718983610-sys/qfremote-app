@@ -1,0 +1,3991 @@
+{
+ "package": "qfremote-web-archive-20270102",
+ "sourceHead": "9d8b154a3c55f3b50cf42a5c020847ddcc7d30d3",
+ "sourceBranch": "candidate/gate8-web-archive-20270102",
+ "baseHead": "8727711c9202bdc482c7ac3c72e0619b388a5069",
+ "builtAt": "2027-01-02T09:54:49.426Z",
+ "fileCount": 656,
+ "totalBytes": 11639912,
+ "trees": [
+  {
+   "tree": "server/webapp",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy",
+   "files": 212
+  },
+  {
+   "tree": "server/ext",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source",
+   "files": 244
+  },
+  {
+   "tree": "server/product-session",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)",
+   "files": 86
+  },
+  {
+   "tree": "server/loginshim",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires",
+   "files": 7
+  },
+  {
+   "tree": "server/register",
+   "reason": "registration service used to create the witness account; ext requires its state modules",
+   "files": 9
+  },
+  {
+   "tree": "server/assistbridge",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly",
+   "files": 88
+  },
+  {
+   "tree": "server/nginx",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)",
+   "files": 8
+  }
+ ],
+ "extraFiles": [
+  {
+   "file": "server/registration-ip.cjs",
+   "reason": "register service requires ../registration-ip.cjs"
+  }
+ ],
+ "externalRuntime": "node>=22 (node:sqlite; witness used /opt/node-v24.22.1); meshcentral not included (isolated MC from Tokyo /opt/meshcentral); meshagent served by isolated MC",
+ "files": [
+  {
+   "path": "qfremote-web/SOURCE-HEAD.txt",
+   "bytes": 1328,
+   "sha256": "1d5a3e8a326a0cb2e54e4807e3f0d9e76a0a2f9228dd589351c173984dae550b",
+   "reason": "archive identity / source head registration"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/host/install-host-receipt.js",
+   "bytes": 5450,
+   "sha256": "24c151f20177b85e9f8e039ea945d7cfc078d2d42c841fa1f8bbd8b6301c1227",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/host/qf-host-receipt.js",
+   "bytes": 5846,
+   "sha256": "48424a9fb3123b48aea3ab4b8b5f272fef8a840558df18d8ca0a34b6a88bd662",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/poller/notify-poller.js",
+   "bytes": 6744,
+   "sha256": "0e3f8dc77f0d5b6eef7efcbcfd2f7541caccecf850e82cd3840c5608dd642a7b",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/ack-budget.js",
+   "bytes": 2472,
+   "sha256": "41bbea1d6d4e821b12d1cbd450e7e52e3061763506037be4ac5f41bbae2411ff",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/ai-fast-routes.js",
+   "bytes": 60525,
+   "sha256": "03da334856a4da8a1f8f56facc9dd3eb566c6771ba592e5ca85a1dafb742f142",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/audit.js",
+   "bytes": 8789,
+   "sha256": "5626a66325a4b63007d1ac3eec81edae75d1de586883404167367de1c8c1a9cb",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/batch-runtime.js",
+   "bytes": 14432,
+   "sha256": "e8d04da24579c9e97adcf4db957f2b30b062f1484ea16b45ffda64a8bfae8f52",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/bridge-grant.js",
+   "bytes": 5863,
+   "sha256": "c2bd7386724dc50758c4f6bfdfe93092719b5286c529a54b2b070717d9af3c8f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/bridge.js",
+   "bytes": 240032,
+   "sha256": "ebd268d21ba5d18f00a488fff402bc0db41eceff5bc4b866cf005d9de07d6a66",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/config.js",
+   "bytes": 13832,
+   "sha256": "5606ee488545a4a6886400e153d53badfa3ac53e75fca905d732105d7dd14ce3",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/connect-session.js",
+   "bytes": 19111,
+   "sha256": "582963c76332f5e8f2f7618166746f8e5eccc80966b0d5deb645cb8fd38d6474",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/direct-lane.js",
+   "bytes": 2607,
+   "sha256": "0ccc033d849e6ca453951aec82912d32dd0f1649c52cea89ae88e1af98dbb28b",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/fast-lane-gate.js",
+   "bytes": 7586,
+   "sha256": "241729bd3b540a6079c2b15ef676c4fa496545c9c5ad9d284bc10ecc3c8d4e4d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/fast-session.js",
+   "bytes": 21351,
+   "sha256": "c8226d0fc6792d8d0522ef01319e049d76e5dc24fd8d7ca16b8f5931fea2c978",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/frame-assembler.js",
+   "bytes": 14252,
+   "sha256": "b50b6aabd98a80be0a4926ec1fc7f6d2475ef6a9349f24d51f17ef3942849404",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/frame-plane.js",
+   "bytes": 12046,
+   "sha256": "3306b125e86c4349dec6eaef987378cbb67286e03851e7884c50ff43a2cd27a1",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/frame-stream.js",
+   "bytes": 19008,
+   "sha256": "ee7791d409a799b952eabd0a182514cdd32a3aef4552f9c49a447b83b1400b84",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/frame-watchdog.js",
+   "bytes": 4222,
+   "sha256": "4381860a5bd7683a9a3388a63af77cab4c0bf0cd7cf99cbc1ed1c32bc225090d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/host-receipt.js",
+   "bytes": 16488,
+   "sha256": "79f440b0ff37f3fc6289dc57d4894ff0199db9db68f08c6e5645bb2cb259cc2d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/host-sender.js",
+   "bytes": 10883,
+   "sha256": "5a5a7120700ff43faea8e82c9c4afd65631b87abb0246b9dbde7c7adb89285af",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/input-wheel.js",
+   "bytes": 2715,
+   "sha256": "e20fce422d858ca2009be9caff1431ca0c1f2eef27cd8170cbbd39de2b12c6b9",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/kvm.js",
+   "bytes": 124094,
+   "sha256": "54345a79a1398d3845fa99369926aeb64d3b8f1925c522fbcf830e4bacb0a178",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/mc-session.js",
+   "bytes": 6847,
+   "sha256": "09969fd2145c6392138ce7f072505fce61a44f8e9beaacaaa622e30b75102033",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/migrate-three.js",
+   "bytes": 2427,
+   "sha256": "5a69e87475d6370594fb43cf84af53189e13cfe2f5bdfc054935154323c33780",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/notify.js",
+   "bytes": 9339,
+   "sha256": "a84aaa9cf6a55803c006e3361e3991e69d8796baeb3ce2716ff10a4a23f430a4",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/open-failure.js",
+   "bytes": 3015,
+   "sha256": "ff289e6e172bf336982807c34de20faa748423d9576f574c80a576c6d03c7823",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/replay.js",
+   "bytes": 10028,
+   "sha256": "80e42d42024edcfd01deba66b2537d6ce50c31ad4792a8e46e9149c5a75c3657",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/session-channels.js",
+   "bytes": 12363,
+   "sha256": "871bf532fa1d29acefed507f88f697ba9345511610def429eb5750577e52fa1e",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/session-queue.js",
+   "bytes": 4339,
+   "sha256": "d7146a482d0dee4007af2efdce249109a9dd6c53513b9388ea79b4b48c9467bc",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/stream-bridge.js",
+   "bytes": 6188,
+   "sha256": "db93f9647c0ecea8547601513a82a2a9adfce9144b528f76b79019de33a0ffbd",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/tokens.js",
+   "bytes": 23908,
+   "sha256": "60ed1074eea319ac25da574c528a6a8b33777cf4cbf285597b93734febd9ae4f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-compositor.js",
+   "bytes": 10167,
+   "sha256": "60d9372d74fdf787e789b6a214e6a39f5a3190448e389d7158257de259401a7b",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-encoder-exit.js",
+   "bytes": 6191,
+   "sha256": "7f8c8e13d98f701e1e2db86131f7ce4543efc199d4aaba1067978703f6cd659d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-events.js",
+   "bytes": 1442,
+   "sha256": "2aa7a3525bd52ca8fe0b917acdf503476d49aefd1ebcc52b9ee939a01f8f437b",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-http.js",
+   "bytes": 17779,
+   "sha256": "24adc2a636e93d08ccaed2cb921028c36a1ffad7f2add0c192f6364d5851641f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-reconnect.js",
+   "bytes": 5286,
+   "sha256": "cec364a50a1ff5919a9523f3f316828e93c3b5b419d892689e39a0d519804169",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/video-service.js",
+   "bytes": 29673,
+   "sha256": "085e3d2f1ca89c268d2a9d750e84302b1c16d9b0defd0690bab5993f8609da52",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/src/ws-client.js",
+   "bytes": 23907,
+   "sha256": "fde002f23af075218595eb9668213609fae56e3c5035e64831d730a67d77dc8d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/api-control-latency.test.cjs",
+   "bytes": 11314,
+   "sha256": "d0fd579c9a43494b5142b8dbc71de678ea4799ee286e5d18e5822d1d04c14bfc",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/batch-runtime.test.cjs",
+   "bytes": 9453,
+   "sha256": "d002b687451cfd0bd9c6a9e1e4b50da897eaab18f4a2f96b092841afc3cf0d4e",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/bench-video-local.cjs",
+   "bytes": 4374,
+   "sha256": "e9ba239dd4dfb052062c1fa4b2208800812435816b6000b94a425cb1c17ee35d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/bridge-deepcheck.test.cjs",
+   "bytes": 23462,
+   "sha256": "9026ed988e7204c140724c29434ef9376778a5223dab94847d3138d804bd397b",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/bridge-deploy-set.test.cjs",
+   "bytes": 3207,
+   "sha256": "b862bc6d90434e75285121b945d30c81e5b2960af4a0b093e84f4331ed7683ab",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/bridge-fix-20261225.test.cjs",
+   "bytes": 33330,
+   "sha256": "8f101e05ce5686d21b6c8c9ba0c4f63f81716b5a5f255d951d85ca2cbea841a1",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/control-fixture.cjs",
+   "bytes": 3695,
+   "sha256": "35ca99aa47886e0b62a68beaf2676b93926c2bbb72d855eb5b27cf71349ea467",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/dc-checks.cjs",
+   "bytes": 14259,
+   "sha256": "e970a28d100e96566f5233fbd314ba67b1a6e5499b60405296478e0bd48d8b92",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/device-fast-negative.test.cjs",
+   "bytes": 6973,
+   "sha256": "d00c9bac18be3ece5aa592b4561d7a6ab332d72053fbc80b29f5c9171c4f581e",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/fake-mc-server.js",
+   "bytes": 9838,
+   "sha256": "261cd3d3907dcefa581fb6b6de379515ea83b16a2d1052adc675379001d81c30",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/fast-continuity.test.cjs",
+   "bytes": 16128,
+   "sha256": "8228e60a5a0afc08e96361f44fabe62cbbc3035841762875a605419f88af2b37",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/fast-isolation-20261225.test.cjs",
+   "bytes": 28973,
+   "sha256": "aada3e6a0eaccc9f527447fc4d99bac17e61eb674891e244140d7f4b1da862ec",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/fixtures/cert.pem",
+   "bytes": 1135,
+   "sha256": "9dd0f0ebe25bc16d08b1a03376b7055bba072b9010da0ab28e4aff6ba177b7c0",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/fixtures/key.pem",
+   "bytes": 1704,
+   "sha256": "7686e683b025f67bba3145c104d7d79809db2535201b905ce5c32757caf5b350",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/frame-parameters.test.cjs",
+   "bytes": 5078,
+   "sha256": "2524c352f999a38a3b3b05b6286f03278f45f286ae7a0a51d382c659319e9305",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/frame-plane-recovery.test.cjs",
+   "bytes": 4981,
+   "sha256": "db8c8a59180ca98783914aa67b3d291ab4d4acd71b787cb85ba18896214110d6",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/frame-plane.test.cjs",
+   "bytes": 37421,
+   "sha256": "25596d972909f0ca83cfd4fe88dd2969afb6deab98bdf65089f61d09eb4b1d1e",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/frame-stream.test.cjs",
+   "bytes": 6972,
+   "sha256": "bdadc44bcef73c92ecec126940b89bcc7ed793a41516edc3787274607b4b4945",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/frame-watchdog.test.cjs",
+   "bytes": 2700,
+   "sha256": "adbf7558880598c763a581622e8c72fa6ad9b126beafcacd76058ff14f13c525",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/helpers.cjs",
+   "bytes": 1183,
+   "sha256": "b81dd304ad5823531dc2867f0626aa60997b03ec6539d1ce859f7d91c69fb36e",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/host-receipt-install.test.cjs",
+   "bytes": 9050,
+   "sha256": "80eb35e52f4f5f5f99daa0fb69bacea2861472e28940d31cdbce58ba30cd3153",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/host-receipt-send.test.cjs",
+   "bytes": 4159,
+   "sha256": "5c9cdddaa3c5ede76cc6a4ba1fc8b8f3e23a0d59b64e424022cabb267a9aebfb",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/host-receipt.test.cjs",
+   "bytes": 15403,
+   "sha256": "94cb5dbf1885ed5da99219592aec506d4ce94799e95dce2a0064daa2025d8401",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/jpeg-padding.test.cjs",
+   "bytes": 2875,
+   "sha256": "7b295a0259e1c2fae7fa669a8558a886eee0f7bcac68b22ead986e54325cd407",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/live-receipt-chain.test.cjs",
+   "bytes": 3652,
+   "sha256": "8747f2db38172366ce0701bf7928f6e1ceebea325c99ba71c9b1e6913fe2a07d",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/opening-continuity.test.cjs",
+   "bytes": 6622,
+   "sha256": "e85d7a2e490d242b1cb463c5230508fc5d5464451602aab6ee8ab93fc918470f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/poller.test.js",
+   "bytes": 2009,
+   "sha256": "54cfbd48122c33c5c92cd89fc8e88c2cade8030fdff3a964579ab64dbe72f2a3",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/speed-lane.test.cjs",
+   "bytes": 6449,
+   "sha256": "ce4963853cbebc5037de8cb48ac647d432011ef1ee945f8e21146e3bfca6bf67",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-g1-parameter-mapping.cjs",
+   "bytes": 14492,
+   "sha256": "a122725babc25fa2a2335eaa2ad29d08b566c8cae7d27b457c00b5c50bf0c59c",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-gap-d-crossline.cjs",
+   "bytes": 35704,
+   "sha256": "2d7650597011714f6c2fee9cee477cd61c776d366d64fec4134e6493c04fa6e5",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-gap-fix3-channels.cjs",
+   "bytes": 10246,
+   "sha256": "bb6a72fd93e22653cf08bf970c6199e563fe5d1af41c8b0d11976b33a64d345c",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-mg09-rework2-timeout.cjs",
+   "bytes": 36989,
+   "sha256": "d2cb0f7c02ca055197db3a340f23b19b661cc2ce0065c4b8663f1969c1b119c4",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-mg09-rework3-strict.cjs",
+   "bytes": 57848,
+   "sha256": "3147b93f2fdafc2f0c19772674d2674472708918e5b5f045451bfe50aa17a37f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-mg09-rework4.cjs",
+   "bytes": 19575,
+   "sha256": "dd8c463354acd270fc2433518defc6df25155cdb006263fce6d8fa4e54cfc0e9",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-mg09-wiring.cjs",
+   "bytes": 35474,
+   "sha256": "df903496bd10666c3b4d3adafe2b4aa89ae9afe3c4f233e657d2597895e5f38c",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/test-u6-abort.cjs",
+   "bytes": 16722,
+   "sha256": "f0910ae9391229e6d5cc871bf59a4010b614e91e1e2d9272fcb0039cacc8e6fc",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/token-migrate-three.test.cjs",
+   "bytes": 18167,
+   "sha256": "b8f5c516d24c6aeffa635b304b0c4b06c37ab849bf1871a69c16dc7d77c1bc55",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/transport-continuity.test.cjs",
+   "bytes": 3268,
+   "sha256": "e7ab924d44ca24fe81b0262aee0b76bbd1fed7d63e23024ce7f0146722151526",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-compositor.test.cjs",
+   "bytes": 6280,
+   "sha256": "7a39febb9c6bdd647d6b50557fd602e201f1ccbbc8a26c73f6cce27a1a17d746",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-encoder-exit.test.cjs",
+   "bytes": 4468,
+   "sha256": "9aa14129e9c1d3abd760e61cdf88a9d71c4d743040b52e231f7aa906dc69a7d5",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-experience.test.cjs",
+   "bytes": 17161,
+   "sha256": "519aa72576dca5d61a0532f74892307a2b5fcb4b160b073ea3a71f63b2398af3",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-field-fixes-20261226.test.cjs",
+   "bytes": 18833,
+   "sha256": "d7c90ac6b68ee4544cfe5c5f26a04070912d9a35650967ea25d14839523dcc94",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-http.test.cjs",
+   "bytes": 7363,
+   "sha256": "c35aa20bdc397d83d4487cc8db52e0ab37eb9380247443c74ed651d22de5fc7a",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-loopback.test.cjs",
+   "bytes": 1136,
+   "sha256": "ca2e01134edbe7903a49abf8c9c65168bdc41c0ddaed38eef8526c376a7d267a",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-negative.test.cjs",
+   "bytes": 8424,
+   "sha256": "de365e954888c850ce617db962aecaa914f81d8e781a12f7cc2ce639eec2a438",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-service.test.cjs",
+   "bytes": 9474,
+   "sha256": "da3fe336f735760b0c6e9909025131a2c023e221e4e0319149320c38b164869f",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-soak.test.cjs",
+   "bytes": 7826,
+   "sha256": "835fda5df00b88572ef123fd615cf3170d6712cb45dc0606ac1da018b3e0b770",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-stream-recovery.test.cjs",
+   "bytes": 7419,
+   "sha256": "1b0a5689b1e49f78ce4c1f6c5342be7ca7ddefd82ffd6b1fec9bffa999a4330a",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-tile-validate.test.cjs",
+   "bytes": 3939,
+   "sha256": "b07d0a2cc23f2fcd92cfde1f0d4acfb7329ea1f08cb241ce43e288b35f8e4886",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/assistbridge/tests/video-watchdog.test.cjs",
+   "bytes": 9995,
+   "sha256": "fd3494ee9738aeef96ff80f0188171d238f1da63d5e5f46c7a2db2a61c9f3ba2",
+   "reason": "bridge: LEA control sessions + frame supply for openReadonly"
+  },
+  {
+   "path": "qfremote-web/server/ext/QF-RELAY-1-CLIENT-SPEC.md",
+   "bytes": 10505,
+   "sha256": "d9079817b8ebc5cf20856d657c7aba17670f210c04888124172559ca900c461d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/QF-STREAM-1-CLIENT-SPEC.md",
+   "bytes": 18848,
+   "sha256": "8a6c9c45c64c055c918e1c7de117a1c588d42897c8095941993478ef93f386f5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-delete-approval.cjs",
+   "bytes": 2599,
+   "sha256": "f348b6c19701c5c7635a1b9ab5fd255ca26103f178feafff6d1926285566b31c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-delete-gate.cjs",
+   "bytes": 3920,
+   "sha256": "aadcbc923259582acb567c9e214f4a52983f495ef4bde44d7170966b4756acdc",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-delete-steps.cjs",
+   "bytes": 12406,
+   "sha256": "c46877c5007d423c53696eedec6a4dec663e8d5ec55583410813ff5c92c31251",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-deletion-journal.cjs",
+   "bytes": 12152,
+   "sha256": "c535454ada57755afdd1fefac3884b6153a8f0be058fe23eb5d285c3c46c95c0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-deletion-v3-sqlite.test.cjs",
+   "bytes": 5279,
+   "sha256": "87cf532e73b140e2829dac408cf3a5fc8c12e68fc65f8a11f0af47ec5fb31776",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-deletion-v3.cjs",
+   "bytes": 6107,
+   "sha256": "b4b55fdb329d1c6bd5fecf36d2ce02b2680814a2163d1fb8c24957e2daaf8c38",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-deletion-v3.test.cjs",
+   "bytes": 8845,
+   "sha256": "22e1bf85b345250246e0b2ecbcf7fbb9a22b4c21b2b39911d8c74ffe34296ce7",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-feedback-http.cjs",
+   "bytes": 1607,
+   "sha256": "3616498b20ea62dcf543523062c8afc941d5799bd958f865f107251b985ffd47",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-feedback.cjs",
+   "bytes": 4810,
+   "sha256": "d3215e29836987c98422bc360c21bb3cbf435db1c635a48688032956b0efd8e4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-selfservice-core.js",
+   "bytes": 34157,
+   "sha256": "d1b5b980d60d4afea813a8759fbf29ac7cfa80d2d4d10e4788ee20cb9cb4f812",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-selfservice-page.js",
+   "bytes": 16146,
+   "sha256": "eb8086ea6ebea09faa6f6ed00bb65fbf1521c5ae395ec89d48a57690f8deb2b2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-social-purge-local-legacy.cjs",
+   "bytes": 5737,
+   "sha256": "97df2e5f31a48594405d5e83f77d5ed124314bf15b2a9ce4a3d269d134193c58",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/account-social-purge.cjs",
+   "bytes": 2858,
+   "sha256": "b01e796bf5493a009836dfcb870ea6142daa4b20e686f19bd823a242fb8cda20",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/ai-config.json",
+   "bytes": 82,
+   "sha256": "fd78417403e8f0b914ede12a397c34eca506b59e362f70ca188639eb6d7c54aa",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/ai-switch.js",
+   "bytes": 731,
+   "sha256": "95e6464ec07c26d7cedf28dfb400e557ea94d2f11fa1e6cf352ad30b3bf74096",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-alipay-18.png",
+   "bytes": 82972,
+   "sha256": "e5fe448e8b2ad16c1687ea60ac9beca08eb4c5f2ab1d5e1e26346f75acbc72f5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-alipay-2.png",
+   "bytes": 80552,
+   "sha256": "363753757ed7f9c80583e6a10767ea8b949a87cfe9945be0855e3c0209192bb4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-alipay-6.png",
+   "bytes": 81275,
+   "sha256": "4c904ee58a3054e77dd5d1900ea6acaea47274cc499e9bb294a3978fb93b26a4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-alipay-9.9.png",
+   "bytes": 82065,
+   "sha256": "73edf49e16992c296f414abb2e0ea2cb6fff8dc1704ea7c63585a32697e90e15",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-wechat-18.png",
+   "bytes": 89142,
+   "sha256": "f74221ed18ad93f5cb5aad229438e50eb1473a537edc6e717fd0a181e30f19da",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-wechat-2.png",
+   "bytes": 86621,
+   "sha256": "81a2a90a043459efed8da6d36085af14800df8070fe5373f7b676d7a1d8c3228",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-wechat-6.png",
+   "bytes": 87403,
+   "sha256": "82863d403db1aa1a45dc6eee33b0913e6c0404b893450d3d16bd8aabe7450c02",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-cards/pay-wechat-9.9.png",
+   "bytes": 88251,
+   "sha256": "7334b3a80fab83df61db4a053c46f386d0a93b9ceb9c9eaa31f884ac466f3e4e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/assets/pay-example.jpg",
+   "bytes": 289492,
+   "sha256": "66d876a8f01a94484798171fa42d867d42d492dfcf1cb1944e8f65d5a92df989",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/deletion-wiring.cjs",
+   "bytes": 27964,
+   "sha256": "f5dd65ef15567e045ad24a145dfee6d9f6b64c39f86e0fc5c7f0aea2556fdcf2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/events-core.js",
+   "bytes": 13820,
+   "sha256": "09082dd577de0eac36c5515c25ea6b03c77e74d391f8732ef89b7da9975148fa",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/fec-ref.js",
+   "bytes": 12383,
+   "sha256": "b18748abd5ff2152b2e5e92e03fbc899e384a68cda459754fb2607857d32e2e1",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/files-core.js",
+   "bytes": 23645,
+   "sha256": "3fd381773f2232eecea49e3dcbeb9f6f4dc1a1ab2904b404ee0f07961bedbe8c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/freeze-purge.cjs",
+   "bytes": 10685,
+   "sha256": "9d6fd0f5adc01b560ff5743a3c4ee4599bdcf71d3b0ef390078497abdcdc4abb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/g3-license-close.cjs",
+   "bytes": 14978,
+   "sha256": "50f759c8fd7a9985d3738c02f5ca48c932b2dcbdbb0a771ff1b61f96707c6dcb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/g3-test-license-close.cjs",
+   "bytes": 12372,
+   "sha256": "14d0b073330c723437d035cd39341cb04e47bbeaf5ab2e0948537a8988210851",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/growth-activity-policy.cjs",
+   "bytes": 678,
+   "sha256": "109fcab92ffb05a45891cf191b96d36c23229bf5aab6e2859bcf6e7b0a8afced",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/growth-core.js",
+   "bytes": 6224,
+   "sha256": "cecf3537db5b9209ede267162c5dc08d6fc33799566fed9a757a568c1eb8449e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/growth-ledger.js",
+   "bytes": 41954,
+   "sha256": "58c0ef925ace92167d1a83c4ae2b10308b737930f61589ceafba0e027313df7b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/history-unlink.cjs",
+   "bytes": 24994,
+   "sha256": "39781053b9ec3b4d1cd04bfef44db6b92c9359b4037c6396debcbdb3eafe77f3",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/home-page.js",
+   "bytes": 78130,
+   "sha256": "8ed7016b6b4c85d0c01123ab9c22c04099392f824b8c365015c2fecc1df747b6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/idr-core.js",
+   "bytes": 9586,
+   "sha256": "cadf04b2471eee20c734378aa08677032066526991ae377f321e9e0f9117410f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/instant-review.js",
+   "bytes": 3315,
+   "sha256": "b52d6144a50e4b463c9bacae965c37617ad90beaaba099ba1746dc7e6df9b5a9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/k2-gateway.js",
+   "bytes": 4962,
+   "sha256": "ed9aa81af8261fabba229e84e53d2b93b05239f033de1f13d1d9de7f08529216",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/RC-04-RECONNECT-TICKET-SPEC.md",
+   "bytes": 20497,
+   "sha256": "eb4e2ffbb9d914b38b758b5eda4781cf16700ce5d14cdace68c020927a2e118c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/README.md",
+   "bytes": 16996,
+   "sha256": "ce1745e52180110526147d3e4c49b3820792b01a4c418f1ec6cf540564bb113f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/bridge-link.js",
+   "bytes": 6838,
+   "sha256": "319f011380c5daa3ef2e84f74a8aca4806dc9f20c120b2d78b0317b3d93f59dc",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/control-session.js",
+   "bytes": 30544,
+   "sha256": "c12ff9fc64b7064732d53ad6136986cc4a4379c5bbe7b588875b7f4b7b43c2be",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/forbidden-keys.js",
+   "bytes": 1149,
+   "sha256": "d311945c64c7800e27269cc5a22e25f54845e95dcf43c99b55d7d9eabd64c0e8",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/job-payloads.js",
+   "bytes": 2390,
+   "sha256": "b5e421507f4331ef1627c00276feebda8b39d33470a29b2b79f46e9100826e02",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/key-manual.js",
+   "bytes": 13159,
+   "sha256": "901ab03d7c31cc253d5d0f1f6784d7b5d8a07185a41ac55b440de76839d562fd",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/key-plans.js",
+   "bytes": 6445,
+   "sha256": "d4a13fd0dc17ee5ed51636dad2a371ac7bdf383ad8d386dcdb185c87182a42ca",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/lea-channel.js",
+   "bytes": 15520,
+   "sha256": "207e04444faaa29aab001fce475f9168099c3bd73a6bd27117befba3cf074845",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/lea-core.js",
+   "bytes": 220313,
+   "sha256": "c6137aa73f0806068f07d69a438e83c9ae5199828d7f08964e7285e753829e88",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/lea-routes.js",
+   "bytes": 133926,
+   "sha256": "c9dcea8bbe33cf9e96fd7c4ccd43095c87a57d0fd87cfd8aa42f3e395248b037",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/mfa-core.js",
+   "bytes": 18463,
+   "sha256": "44b5bec5d055ad5fc938251418c404fa0e43cc08d927511550b48801514fda29",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/nonce-ledger.js",
+   "bytes": 6307,
+   "sha256": "5722948eb43317cc5e708809fb4e4bb727bf043c72264e43378c9cbda529f065",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/ai-session-fixture.cjs",
+   "bytes": 3317,
+   "sha256": "566d5902d7dcf0811f9abd5e6fafc48135ea58187cbfd19c8d30b0261ee17e97",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/api-lifecycle.test.cjs",
+   "bytes": 14811,
+   "sha256": "f90abb458c1c26a4229a401dac57ec52bca7a016b0608f4f93fd77f5602c9c7f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/channel-continuity.test.cjs",
+   "bytes": 4295,
+   "sha256": "0173c083246d8cbc7e7b28acc55dbf95c571b02f1400c2320ca4b2d7721ec55f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/control-fixture.cjs",
+   "bytes": 4202,
+   "sha256": "df4b7079a0a63b21d54c3603212e43f1fc4d350382df52f3b886258969b27e1a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/control-session.test.cjs",
+   "bytes": 20493,
+   "sha256": "ef3daf7275b5bfa1ec3f854b968f1810463769c9238da225fd15e1ec0e7a203f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/nonce-ledger.test.cjs",
+   "bytes": 5282,
+   "sha256": "3c4b4b2bfbc5e5b6b92fa91b3019f1d3464e836da689a1e60ecb49a1824153ee",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/order-cycle.test.cjs",
+   "bytes": 8240,
+   "sha256": "f537408c81591fb81d09679e3bfe3aa18f3d01e365348f83bfcbf444b862a13d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-d2-k1-create-key.js",
+   "bytes": 20582,
+   "sha256": "b74f4389b5c193fb93d19f5786c0ae9ede6301b344bff7ed35fe658849415bf2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-d2-server-visibility.js",
+   "bytes": 9170,
+   "sha256": "d86d53616784634474ea7114f660c1641abbd95f1ab84c78c7457edc208d125f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-d2-visibility.js",
+   "bytes": 18067,
+   "sha256": "ae1a2b0e147715cfd40f3227e0697da272ca03b5b92dffc6ef1416c25127e11b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-lea-emergency-stop.js",
+   "bytes": 19381,
+   "sha256": "f34037ab5786bd08ca06a011f4dd863f3cacd10f6f348318530164a953c7bc60",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-lea-mfa.js",
+   "bytes": 22613,
+   "sha256": "f09d644026f05c4f49197ad0903a16da845e5ab8a29947b08c6519262ea145bb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-lea-realclient.js",
+   "bytes": 17640,
+   "sha256": "e77a470fe227707a6511b05f578cf6902a26eb7ffe8481f94fc9e07fa256a762",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/test-lea.js",
+   "bytes": 217756,
+   "sha256": "7abb1eadfce2a0a42025124a8e35c16d4e8df0a221326ca344d2ea7ea18832cc",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/test/web-readonly.test.cjs",
+   "bytes": 10189,
+   "sha256": "bc21ce526152d75837c676600663ce2075cb358ffb4da7bf87a727b33992c8b0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/vendor/jpeg-js/LICENSE",
+   "bytes": 1448,
+   "sha256": "c0a8512eabe960492fefd4f287523eb3b5ca1518ca37ef0ec83344cd7f089cb8",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/vendor/jpeg-js/README.qfremote.md",
+   "bytes": 362,
+   "sha256": "e0d6754c01c9e5a152daaf5aca56fc3851726c9b11a5dbf0a40da89d64deb803",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/vendor/jpeg-js/decoder.js",
+   "bytes": 40593,
+   "sha256": "a3f175fd6f62d142aad94d3bd90f3a30be4e076baf9b6a6fa31c8e84d9d4aa9f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/lea/web-readonly-frame.js",
+   "bytes": 4952,
+   "sha256": "3189e832c0d5bf198738e02e760166907953b4e056881e342476137153944c03",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/ledger-closed-issuer.cjs",
+   "bytes": 8481,
+   "sha256": "96e03f3b7b6d24b8f98b86d7781b5f9ad892dba369516e43ee138dc3fcc8b49a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/license-core.js",
+   "bytes": 160722,
+   "sha256": "d4dbd22f0e86b0a9bfd73abeae2664ec086d186b657ca8989001aa169ed239fc",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/license-pages.js",
+   "bytes": 48467,
+   "sha256": "1662ea1e5cac75eee2e155f494961948717161d624ef22583253264d5eb1a147",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/make-release-json.js",
+   "bytes": 21661,
+   "sha256": "1615f5cabdb340c980ba2543277e35fc63f51cfdab5e6e4197cec0775278a47e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/mount-candidates.cjs",
+   "bytes": 8649,
+   "sha256": "63f130e32443bc91a10b62141ba62356286861f76ad14b2998d8c17329407245",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/native-login-drill.cjs",
+   "bytes": 6590,
+   "sha256": "06ca2f9f4d2b05d7aa7baab0c20d0b56c2f0630857de6d9654385dd6082f01f8",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/ocr-core.js",
+   "bytes": 15121,
+   "sha256": "3ecf9105696d5579ab9f0ca1f7b4300bb216260069909801a8a299c10696c1d9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/orders-core.js",
+   "bytes": 39854,
+   "sha256": "bc1e39a12d8470b12a04cf283b280f12bddeb2805012a4967e31a7612240418c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/package.json",
+   "bytes": 247,
+   "sha256": "d50e74f23ad9dae412daf15f683a318c9c9751455a0c22d9f42f8830ad62563e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/page.js",
+   "bytes": 112779,
+   "sha256": "731c34836df6be8ac13055b19f037e9d1e9af3a527e8a89943399d8d15dc4823",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/pay-ledger.js",
+   "bytes": 7064,
+   "sha256": "8a1e1e09bdcff813ad907d108bfe3196d0ffc074b0c8d45688901c30e127be2e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/pay-shot-retention.js",
+   "bytes": 1054,
+   "sha256": "4de953120ce917d91c10be9ea82d91080044f24681be23a2cd0329e0cfda30d1",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/pay-verify-queue.js",
+   "bytes": 6208,
+   "sha256": "6a2354a0aacffcedcd74c5243739232559f816ba9b51b6aadf57919cb3f30bdf",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/pay-verify-routes.js",
+   "bytes": 8695,
+   "sha256": "105a86f012471442a919326729ecfa82cf7c207b8ddb06ce61ccaa511851bfbf",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/permission-settings.js",
+   "bytes": 6999,
+   "sha256": "c3ddcaddf9b7a6864ffb36f09038455275f3b7745525a3654199434a07c9c38d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/points-core.js",
+   "bytes": 12093,
+   "sha256": "2cf74a7929cfd3d2795232e1563be7f205d9072c3b16b28b748dc7c5e65e421d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/points-store.cjs",
+   "bytes": 3085,
+   "sha256": "3e6f94b6994cd800b0b8606970b11737310487c7696b7585565ebccda257ef89",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/points-welfare-settlement.js",
+   "bytes": 4938,
+   "sha256": "aefc77f780aefbed098d760f7204064031b08d04471756dd07b1150373a49be4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/api-key-desk.cjs",
+   "bytes": 34700,
+   "sha256": "357198d2a848303635f4f5c1e3553767e57745ef1a9512da78d192a5b8b44978",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/api-key-settings-http.cjs",
+   "bytes": 1253,
+   "sha256": "0ab96cbe9069c8d1b7c6176d89e9cd019e50ea076bcc818adb81792be41f8bc9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/api-queue.cjs",
+   "bytes": 10233,
+   "sha256": "479384fd1e3e422ca2e7272a789fa8db57ad2ff31c70cf48db9269ba516dd8e3",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/api-settings-wiring.cjs",
+   "bytes": 2386,
+   "sha256": "abf7ae1ec36c9a9566db06e45256d935005adc2ed6ff7c335807ff5baaab9a49",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/control-gate.cjs",
+   "bytes": 2118,
+   "sha256": "0519f00452065f4c8315213662d2eb79c7a6511a886bf6f2293162a8edd266ac",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/direct-use.cjs",
+   "bytes": 3837,
+   "sha256": "6c3232c521ab8b740bf2d3e7c300452c08b8fc6187700a8cda37ea3bec343c4a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/lea-executor.cjs",
+   "bytes": 6405,
+   "sha256": "49cf628aacd07d72ee40cd557d7e5df0fe79beffdd485e7fcb274fb6cc27bc2a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session/lea-queue-adapter.cjs",
+   "bytes": 6881,
+   "sha256": "8e8ae083d5f6a1814252a9525c05ab62bbff1d3d1d9bbb1d161fd74c64f44bc3",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/product-session-path.js",
+   "bytes": 1939,
+   "sha256": "23e29bcca0b7e627635f260d68c55b9e4d1925f05b344021fa47d2ffa76be484",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/profile-core.js",
+   "bytes": 51818,
+   "sha256": "48f650b4dfe476eb06cbe15b1bc28203df4a80692efd85edb3ae967bbaadcabe",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/profile-imagemod.js",
+   "bytes": 5365,
+   "sha256": "20cab86bd24862bb23cc792180ae07ac9f7b0350411711a5306e049ac540594d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/profile-migrate.js",
+   "bytes": 5409,
+   "sha256": "5e012425b6005376ec3233f2bdff8a009033c0a2bf5dc620f45f8d2ed1de3199",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/profile-review.js",
+   "bytes": 10577,
+   "sha256": "847469e3c6a5cc3d533dd9b8ec94866c4933c4a94fea265937751947a6e32d2a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/qf-diagnostics.js",
+   "bytes": 5389,
+   "sha256": "f9e4d0d353299690ee493ed9f7b21cf06a570d0f50922270a4b9b04f23006e96",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/qfremote-ext.service",
+   "bytes": 299,
+   "sha256": "9c8552bdf4d5751fa931820c4f8b95eb7ecd8cfc46885c02c7d7fe3fc339913b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/quality-core.js",
+   "bytes": 16859,
+   "sha256": "acab139e0a4e089ad4f5fa3eb3e13886a36192c397de6ab5e64685ddd4645e97",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/recording-core.js",
+   "bytes": 11640,
+   "sha256": "a119861ba052dee8a29a1cdc359220a4fe1b4f126f71d057cc386ccd725f5e99",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/recovery-session-revoke.cjs",
+   "bytes": 4096,
+   "sha256": "5d447a578454920a87a269076662ef1b0995b6ff81b775e1aaea4fc5d8d07018",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/recovery-social-sessions.cjs",
+   "bytes": 2892,
+   "sha256": "574c6a2bc67b5f5b1765a8e7fd94b435cd8732bc67123c97954dd99c0cb1b0eb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/registration-completion.cjs",
+   "bytes": 4802,
+   "sha256": "d6d62430e8f24a90a730128fb417e642a195c2684d1b648003a2d042de3cb111",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/relay-core.js",
+   "bytes": 4654,
+   "sha256": "7e9e56281654ffa9eeee04c49fc2c32381a69f41f36b01ab6aa999f712d135d6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/review-schedule-core.js",
+   "bytes": 7709,
+   "sha256": "81f50d90f2d4dbaa08e02d8bcd74564aa5fe8bba619bbc174bd1254781dfdb88",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/server.js",
+   "bytes": 359183,
+   "sha256": "8c3bfe1653ed09a59328f4cf821d56886dd752f5ab6e7551702cdee644d8947f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/session-revoke-eval.cjs",
+   "bytes": 2672,
+   "sha256": "86a5d922c3fa78c497002cff3ab842a41109899e366e6bba0989aaa875240ffb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-a4-http.js",
+   "bytes": 13256,
+   "sha256": "05a441e3e9244baf1b694f304f003b81faf40bd41edabc3dfe8d3aa8f995c8ac",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-a4-u2-u3-u6.js",
+   "bytes": 9961,
+   "sha256": "18460bac63898ec65f78546844aca70f1b38795a72535ba88e01883138389ce1",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-account-change-ui.cjs",
+   "bytes": 5242,
+   "sha256": "76a5496ecb66a8de02644e907c3206878db26597da450aed84c96e1edf4edc6a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-account-security-browser.cjs",
+   "bytes": 13204,
+   "sha256": "16ba0795ef7f23517a00d39d335ae2e0b4a36e7a2a1b7fe902b7d3f8476d4da0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-account-selfservice.js",
+   "bytes": 34760,
+   "sha256": "ad265b825db84e8cc96df9454537a3a347c8f04d905e1f745aface8e6a275469",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-admin-appeals-receipt.js",
+   "bytes": 2610,
+   "sha256": "762c72e7faf49bcdd743a437058966e6b78392d0c11d127748d8822374f34027",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-admin-forum-mute-entry.js",
+   "bytes": 843,
+   "sha256": "2835ee5f63f3044d62156bb95aa97e54f75de011b382b058a720859a9a58ced9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-admin07-ui.js",
+   "bytes": 7028,
+   "sha256": "95e1dd3e8a3d0566714b00deebf5cc2f8116d5004104831b0394e4ec915062f5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-ai-switch.js",
+   "bytes": 760,
+   "sha256": "7dfd57cc008a7cbfb06d85234a1dcb815348e445b8455bc0fa359d54ddc191f4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b11-home.cjs",
+   "bytes": 15508,
+   "sha256": "0b7c6f9e0672caea26cf0b7d602872b7f8f19a59feff1b79880da8f4ad59df6e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b13-profile-inbox.cjs",
+   "bytes": 9580,
+   "sha256": "6f157e34cbad105531c684706508a42d33da1fbf84ef6ee57e32e7f9115ceb1d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b14-profile-ledger-ui.cjs",
+   "bytes": 3119,
+   "sha256": "42fa44f7826ad7e779188d16d2bf052655aac5eba640ad0493d17ddee5e15a2c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b14-profile-ledger.cjs",
+   "bytes": 7418,
+   "sha256": "c095acdd1a2416778b447104daf6384bd31aee4174fd30d44878d0896a5769a5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b15-forum-mute.cjs",
+   "bytes": 11371,
+   "sha256": "03c38ee6290f79dc252072e820329e003c7f452e7e13c642bddd0b42bad50ee9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b16-welfare-ui.cjs",
+   "bytes": 7822,
+   "sha256": "f0ba1ebe70849440acfca580fef0ca57d6d08709f5bd729ad5fb5e920d8144dd",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b16-welfare.cjs",
+   "bytes": 9110,
+   "sha256": "a7ae69ee385a9a05c411c7c712ca2082c8fd65197092bcf05a65de33e334c2d9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b18-device-queue.cjs",
+   "bytes": 9042,
+   "sha256": "f2793e681654d47189c3d0502ce8fe5e5a697d4ed55263e911237045e7d14e1d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b19-appeal-history.cjs",
+   "bytes": 10478,
+   "sha256": "0c01519a16b46915cbfbc9b525c3a4a9456c099fef67de2352379b10fc599ad0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b21-growth-view.cjs",
+   "bytes": 6115,
+   "sha256": "399c9b6c66c8ccc1437f878f89748ad6ee17cb527fe87612515c6fcc9f76c6bf",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b23-order-list.cjs",
+   "bytes": 9611,
+   "sha256": "fbf543fa8b0d6dd83fcc6b90c61d9cdb2aa1393aea0be6c5f827028bcb334d59",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b25-admin-disclosures.cjs",
+   "bytes": 6923,
+   "sha256": "a02a1c93bfead1711395360b4770f6aa9a04b8bfddc96fa99d1b69cf2797babc",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b27-admin-navigation.cjs",
+   "bytes": 9467,
+   "sha256": "1e8f7791a4a4f5f84b842b35c01b430b71b6896eba0e093cb17361b7038f1ba5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b29-growth-final-reviews.cjs",
+   "bytes": 9073,
+   "sha256": "697de944d44c9165beeb8474a0acfd60c796baeb0b74a5b6cd205531cfca78e0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b30-home-drawer.cjs",
+   "bytes": 9481,
+   "sha256": "8debe8bfafdd796ad0481a9d521534ab53a2ef69f30fab0ba2e688e4cc631d04",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b30-transfer-audit.cjs",
+   "bytes": 4183,
+   "sha256": "8c6589f74bf380f7da1860d37eb84b75087ac068ba0f59ab2156f1bf7ccff530",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b31-home-account-actions.cjs",
+   "bytes": 4398,
+   "sha256": "dc362c8756c2131c87bcdac009ef0985c2f01ce98660ac76e3a4808dfc4227f9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b35-assistant-history.cjs",
+   "bytes": 4741,
+   "sha256": "c408bc3fb6f8d7991cb44db2e442f4e92d68c07844fbef5470300cfeeb861836",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b36-admin-order-read.cjs",
+   "bytes": 4507,
+   "sha256": "bcf8355eca8254258a87c31b5f24ad5c7ad17c6a29704c50106e7bee472826cd",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b5-account-growth.js",
+   "bytes": 13129,
+   "sha256": "fc6a18e9f0ec4c8b38232eab875e0c7146fdc43443418d1b963ebc65a82a2442",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b6-theme-recheck.js",
+   "bytes": 3078,
+   "sha256": "7cf1b77dac419b70cc95a9ffd82be6595b4aa6cdaaf18559f535986567f1b1ff",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b8-payment-evidence.js",
+   "bytes": 10527,
+   "sha256": "08031c242a399dcbd4738446f2117fd0f140d545168cbf09ff25746b653ac251",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b8-recording-read-state.js",
+   "bytes": 746,
+   "sha256": "227c6ec8e1edb6e15b84f127ac29db92c98cb0228a6033930bccb0d9d5aa2aa3",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-b9-profile-avatar.js",
+   "bytes": 12073,
+   "sha256": "be76b4078112c3e6c8b5a273b504fa125c426c1c6ec2fd806f8f865c30bded39",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-ban-public-reason.js",
+   "bytes": 1358,
+   "sha256": "a0631f2147e8684cc7e48fca1f24d363f97181aa2288591ec19a6e0e4391328c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-client-version.js",
+   "bytes": 4047,
+   "sha256": "dee2c799e0ccd851cb0e282546d812f8be1ab3fc4c7f5215334756b7308dba40",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-codex-api-key-20261229.cjs",
+   "bytes": 6663,
+   "sha256": "c5be969110913763ebb6a5f81bbbce375049ee54e1351916881b2eaec7f16624",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-codex-commerce.js",
+   "bytes": 10066,
+   "sha256": "fdf1a427bf03caf2e05d76d7900962690ae2f96f8958f3c9fbfae1aaf41f185f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-codex-earn.js",
+   "bytes": 2372,
+   "sha256": "ad2258feea883f4f0d9519e34f7d6d05223dd3e150ba2a5e49b8cc02da0aa5f8",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-codex-feedback-20261229.cjs",
+   "bytes": 4398,
+   "sha256": "9a3acc41980cff041898e8a2ef364fe3f704e6ea0613b61eec3a37e1bac1b7ce",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-api.cjs",
+   "bytes": 3601,
+   "sha256": "a8f39528ad560461ffea6c2bc29adae58ef84af2616130378244a1c68cd3a9cb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-approval.cjs",
+   "bytes": 2310,
+   "sha256": "8a975f1b870fbc83a9f3f989ff5fdd92939773d0e99b30b5a6fbe11f8e25bc80",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-ban.cjs",
+   "bytes": 1268,
+   "sha256": "4723ab02ccfca901ae2faba51e90806fcd48fbdcc2d73a0c6958d421635673ce",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-chat.cjs",
+   "bytes": 3814,
+   "sha256": "21f2023d4d0a2b04d6a4e91c772396cfb88a92d82adf51523dff6827e3a6eafb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-clock.cjs",
+   "bytes": 5760,
+   "sha256": "914ba5e158d6b237509eb094661626d04b25b0712cdc166855863987a3f9cafe",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-entitlements.cjs",
+   "bytes": 3573,
+   "sha256": "5ee06a6afbeca4bcc9de84de24de47b72255a7d2b4e0c32861cbabf930fc60b5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-feedback.cjs",
+   "bytes": 2697,
+   "sha256": "cdf685bf86b5bf67093af5df004c685fa42b1ea7b62b375f9707ba103752a74c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-files.cjs",
+   "bytes": 4428,
+   "sha256": "87a84bb62902d8821a94ae32ff1dc1ff2b4249a9687ca9340060f4112a1c7d5b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-forum.cjs",
+   "bytes": 3277,
+   "sha256": "4071e7396bc3ed80a9aa9bb4b462422804b094fdb50bb68a3d4a283a99996c57",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-friends.cjs",
+   "bytes": 4105,
+   "sha256": "e383699f55fc113a0cff6fe025eb0e239d896e0fff22f9063d5df8ac8d0ae31b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-journal.cjs",
+   "bytes": 11648,
+   "sha256": "6b1a2a31a16358f359073656fecb0f8032cd80fe4ae05c7951734cb5ab2c2edd",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-login.cjs",
+   "bytes": 4699,
+   "sha256": "a2fd435f35c211b7e1bfa5a112c10d957093644cf744415f79f0b8a59df8ce63",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-page.cjs",
+   "bytes": 2350,
+   "sha256": "96f7053f9a384b2a547ad57183f64b92b1487dce12447dc8947079b1c311c805",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-plan.cjs",
+   "bytes": 4478,
+   "sha256": "7f085f3cd93c9ad6d979d72ec6914d1de2cf7de6dd1ba4aaf68b554531ddccaa",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-profile.cjs",
+   "bytes": 4494,
+   "sha256": "0f7bb01c6c9f86792f209c443133f0f464354ace35f72b3087b5749f765010d5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-registration-composition.cjs",
+   "bytes": 3423,
+   "sha256": "4d7a94c8e13fd8573508ee4e205f6a31bc06e272f74e98e7b5bb34b106e7eb7c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-request.cjs",
+   "bytes": 2085,
+   "sha256": "4ec13232c113e721f7e3b7b3f454c1ed59201dbb6f85025d70047c3797f09195",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-sessions.cjs",
+   "bytes": 4370,
+   "sha256": "43ac89c2d1f341d06acaa20da267f5851094ec90cf8efab8cb974c30fc52c4d9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-social.cjs",
+   "bytes": 5933,
+   "sha256": "636feb4ec706814a5b4227ccfcbfca37e1d4e77f7fa906289615d31fcb2bbdbd",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-deletion-support.cjs",
+   "bytes": 3439,
+   "sha256": "1f4727c8a8bdb9496b12ab8274e87d6b5d04c8135fb550756891c8d21d012745",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-detailed-audit-b.js",
+   "bytes": 2409,
+   "sha256": "fb3dd2bc25fcd78888a7368c5abd49f7209ddb012424fbd2b455a4102c8fad8f",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-device-delete.js",
+   "bytes": 3658,
+   "sha256": "2c3b5ea8e1db89313dc68b4ec1473a9b23d00aba0b198142f5789b4d4e7dcb29",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-f05-slot-reserve.js",
+   "bytes": 5708,
+   "sha256": "3ceae33478de13483b8e76e3a3655ee589e833e239aaf8b98dbef81b51e8574c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-file-ack-persistence.js",
+   "bytes": 3031,
+   "sha256": "e09cd08127b45dc9c8375c4914604bd3759cd2d16bb749eb0094ef7b4cda2861",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-force-logout-feedback.js",
+   "bytes": 4778,
+   "sha256": "32ff946ad13adec8447211bedb17d87e8dbdb2cfdde5a5c8bb7f3a9a31eeac60",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-freeze-purge.cjs",
+   "bytes": 6349,
+   "sha256": "84b73ce0b41267854a345ac4823caafed3a7e60670bb8341ce55bf75bbc49e61",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-gap-fix-1.js",
+   "bytes": 5301,
+   "sha256": "e64a736a0f1d2dc1fe4daa16f9f65b5d369dadb851083a384283303a0a1d0068",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-gate1-logout-revoke.js",
+   "bytes": 4053,
+   "sha256": "90738df46755b5ccd05ed1ea3c58981f57b7b590a3c31f5817823e46802c5aa8",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-admin-create.cjs",
+   "bytes": 3474,
+   "sha256": "623bc88f36f4cda89027f7f9cf7c7b8c4871ff50e7fa1d6de5b1c35c0bd53cfb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-availability.js",
+   "bytes": 3547,
+   "sha256": "34666a925bb1efdb8b633d6616607255b9df37f75d24ed6bd1b1dd8530a89042",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-campaign-boundary.cjs",
+   "bytes": 2143,
+   "sha256": "77e04c0b0f576ca93c739a6a1fbe68c74302d9dee9b2b918d68bd9b813196fbb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-core.js",
+   "bytes": 3762,
+   "sha256": "bd84603cddb95c7a28439bd51f6aa93ebca0c78d35302d819f40054a42bec1b6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-credential-writer.cjs",
+   "bytes": 6951,
+   "sha256": "ff47fe8a58e7bb3f41f712254b062f904651182d2423fd517bd91136806726bb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-internal-receipts.cjs",
+   "bytes": 2284,
+   "sha256": "2c673353df79c1fbd5adf4339e79f5a58ea70ad8781839a84f6228ce3d3d6682",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-invitation-intent.cjs",
+   "bytes": 3965,
+   "sha256": "1d8062a4d1807fc92001b8fa71ddd4dd805eb499fe82adb3238b4014642b994b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-ledger.js",
+   "bytes": 13827,
+   "sha256": "3351ee40f659d2ef682bcfb946e1f6aa0b75f4a13aa4fb06a7847372ff9116f5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-points-storage.cjs",
+   "bytes": 4122,
+   "sha256": "bbb4ed09bae49e30b87c86287ae717aa3967511f10e70d1478ec7da62296853e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-pro-quota.cjs",
+   "bytes": 3357,
+   "sha256": "29548c020d30a5c6d2cd33e85e494205ab8c79fbe3463aa5c456fd5b0a3a4245",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-public-status.js",
+   "bytes": 2780,
+   "sha256": "c5a249f541b5c25249feffe462d7f437162d658e99b6374bdb2a04e37434efd2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-quota-display.cjs",
+   "bytes": 2769,
+   "sha256": "b74add032e60bb4505d4e6e56e704ab78bdeabb1108f047efc171413bf9b4a1a",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-quota-enforcement.cjs",
+   "bytes": 2560,
+   "sha256": "de4c15438197ffcd2c42a633b92a6f47757f92255a0ff3d2ccfbd7a458b30213",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-recovery-sessions.cjs",
+   "bytes": 5898,
+   "sha256": "c02d88b57fa1ba24c7e011fc63c21fb22814c59254fb6235d97ba126c1bbb685",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-register-gate.cjs",
+   "bytes": 2545,
+   "sha256": "363607a2bc017a6a739088cb27ef1f3d7212eed23046a722367f9379c9137763",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-register-receipt.cjs",
+   "bytes": 2917,
+   "sha256": "e50607a348c966284e70799a69246ff440429838fcd10e78935cebff62aab5d2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-register-reservation.cjs",
+   "bytes": 6510,
+   "sha256": "f2f026f1cce1f286dce4dff3f30a642e710b57d726bddcaa3f109f6b5c362af0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-register-state.cjs",
+   "bytes": 3165,
+   "sha256": "359e27f4fadc6c83f0b4eb07d95f068a8db3328dee46e4b909152ce8ee35f93c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-registration-completion.cjs",
+   "bytes": 6428,
+   "sha256": "9bc6e0aa36d4c600426aaad1f12391f0cebaff79fbb0f331485acce6d32a0ebb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-reset-flow.cjs",
+   "bytes": 12895,
+   "sha256": "3cec1a78e947576c7155a3a7775bbb3161d2be6634f99bd76fa20b2e14c6401c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-reset-token.cjs",
+   "bytes": 3665,
+   "sha256": "b120370edde5a7a5aae2c790232e047b8200ca44d528c601def29c034897deb4",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-session-ack.cjs",
+   "bytes": 2381,
+   "sha256": "dded2a311e0b2d850a8da24385171e0ba9bc8c2aeaf7e49d1313f95f720361e7",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-settlement.cjs",
+   "bytes": 3893,
+   "sha256": "37ebb578d825aa938b5f99ffc0972035e7ddd2f3f80b5ffd237440f5724061a6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-growth-social-recovery.cjs",
+   "bytes": 7069,
+   "sha256": "033520d0629fac22a4dc0dd9810444e9568c5cdcb153c072d37d197563e10a97",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-guardcheck.js",
+   "bytes": 2453,
+   "sha256": "3707d9b4bc5f67db763bbf1d1f79473a153222867ec5c1280c53b4a1b736718b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-history-unlink.cjs",
+   "bytes": 17953,
+   "sha256": "5c1ccf27e971b43643692ac85a023eeb69f71f5fcf8b71e1a39b3c51aa641bc0",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-k2-gateway.js",
+   "bytes": 3580,
+   "sha256": "08e99dcdac1c51fb4455c29cc21bd1dbd3c456489bc08171edfee7f965d45950",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-key-quota-aggregate.js",
+   "bytes": 4136,
+   "sha256": "0591bcb3a53df2d4d65c8a6f253ac1d55c80978cab72cdf3d2a80b509222c746",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-key-revoke-issue.js",
+   "bytes": 6458,
+   "sha256": "4d28f7defd16cccdce04a7f7a758d037a15a13491f5de964cf5e9e6bdd469822",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-ledger-closed-issuer.cjs",
+   "bytes": 7000,
+   "sha256": "c9e0496074fd5f39f15f49740736be5bb064243539991844e4964f4b8f4d789d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-make-release-json.js",
+   "bytes": 8890,
+   "sha256": "d85bd79a1a2d880cb7066f6bf7de92a46399d070181d57791fcd39923fd769b1",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-native-login-drill.cjs",
+   "bytes": 1949,
+   "sha256": "422c3511a5e119405476be7ce504fe87cac0913da25e025aa8882ec7f518bac2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-owner14-license-read.js",
+   "bytes": 3749,
+   "sha256": "8fc45612f88c08c997130c2187961d7057ecefac12be9c22a459a5e750d5c190",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-owner14-welfare.js",
+   "bytes": 8798,
+   "sha256": "1230043cd26b1e56f5d6ca849651e928f3d9ba4c7d0fb6a0af28687c65f3f049",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-owner15-pro-welfare.js",
+   "bytes": 10387,
+   "sha256": "6f927fc8300dbe781e1a660601377d117ff969473b777f27b2eaef11a7bc7c78",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-p1-quick.js",
+   "bytes": 3105,
+   "sha256": "c5e6d334687ce1d11d1adf333758b7f77c1364c23232dc3bb610ff66c42616a6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-pay-verify-modules.js",
+   "bytes": 9371,
+   "sha256": "30153c8ca516cd23ed3a7a906bda28aea9671d170de4d0074efad599caa97dc7",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-pdf0306-account-brand.js",
+   "bytes": 1249,
+   "sha256": "b2798fd2ef3fdfca5878bee8be8c635df7e973ace3f1a61eb384d3681bdb4f09",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-permission-settings.js",
+   "bytes": 3884,
+   "sha256": "6d4daa059748958540b67d213a9a62347be54670ed0a1817dbc873060266dc5c",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-points.js",
+   "bytes": 4093,
+   "sha256": "c8f94c4420ca4f1df7cab62cf79a51bda58cc869b89d0f193644c5f8933a27cb",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-presence.js",
+   "bytes": 7501,
+   "sha256": "fb605a379a889b32936d407b155238cf7bec856a73464710ba540386ed9b5902",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-pro-chain.js",
+   "bytes": 2986,
+   "sha256": "6ea1652a5c7e7a63d5cd3f679c77a385e169eecc9ae371d5a05f86d2629e01ea",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-pro-linkage.js",
+   "bytes": 7553,
+   "sha256": "a633b74563c06be3e45f5e1f46e9d9f7bcc5a78ab6a90e2db93efb33436de5e6",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-pro-purchase-gate.js",
+   "bytes": 4594,
+   "sha256": "edc63a1c41505a3b0011b3179cbf83c225eeda478e0321b5f2504ba01bbc496d",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-profile-imagemod-switch.js",
+   "bytes": 1776,
+   "sha256": "c30a5cba4e0274f4b2cf4d7d2d6bab2ba6317fc540f0300947d4ab6f713e0580",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-quality-ack-deadline.js",
+   "bytes": 7422,
+   "sha256": "76f68a3f4d8f86609eb889b84eec393e19b8862e3485ec6427ff892cd4e76dd9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-registration-ledger-v3.cjs",
+   "bytes": 3207,
+   "sha256": "13b86ec8a0daaf0a7af23f295f4f3d463a011b8a5e7ff25b59d6160c1e2b6634",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-review-round-durability.js",
+   "bytes": 7197,
+   "sha256": "5be5abbc8ae49c4f1c305a76a1ffe36c3a46303774f01694a14f91c8d372ae32",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-review-schedule.js",
+   "bytes": 2564,
+   "sha256": "58d8a32921eba359d9c79e89bb29433c658d4a5fb2977098de606d62da978963",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-theme-ai.js",
+   "bytes": 8537,
+   "sha256": "e39d5a0396c66f7874cc750258e32065d150199f46eb8548466e2a481250c4e7",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-theme-entitlement-matrix.js",
+   "bytes": 7114,
+   "sha256": "5985da1f045dc8cdae00799ceb898c973dd07f534ca8b2c844ecd2e51ab29cb5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-theme-purge.cjs",
+   "bytes": 3303,
+   "sha256": "ceb376a6db8ffc8cf93f77cbdd0613473acbeb0210a377f32071e904a1e9db86",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-theme-store-recovery.js",
+   "bytes": 3468,
+   "sha256": "ee79382efb86a20eed469e54376b9c5c8941c21eed9365822dbf10558554212e",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-theme.js",
+   "bytes": 1949,
+   "sha256": "cc8f45c2dcfbad41e5cc00c84495ba865feb88ad722254b033b15f9dd9f20397",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/test-trial-web-gate.js",
+   "bytes": 1822,
+   "sha256": "93682312c7acdff48315bef41c0ceee33d2c5ffff81e0a69e858d43ec280864b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/theme-ai-core.js",
+   "bytes": 14577,
+   "sha256": "523f4a2a06d71f33fb795e7d468c862498fa1b886a72a22afb35b41ee7343bc5",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/theme-core.js",
+   "bytes": 9321,
+   "sha256": "35c0ce3c734fc8b4104f6843a6bcb2dde8c4cb3401bca1c9a5380fdefd10653b",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/theme-palettes.generated.json",
+   "bytes": 815,
+   "sha256": "22387e63e8fb3f1d4ba8d0043135ff87fac7d626c68d265814d3bcff85368fb9",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/theme-purge.cjs",
+   "bytes": 5770,
+   "sha256": "c64c32834ed852d2117132251f1f92ae1f720116d4418513c57e2cfafa5537b2",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/touch5-composition.test.cjs",
+   "bytes": 2568,
+   "sha256": "4bdec82357726319af17ff0bd1089333927a87f89e1d71b22d37b34993042607",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/transfer-core.js",
+   "bytes": 13044,
+   "sha256": "f753cddc9b10087e83fc75eb86a94b6a0ca91468c04d338b8c9d49f13ff716e1",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/ext/words-data.json",
+   "bytes": 3056,
+   "sha256": "f8da206e1107c21e54b0f72fc5485e4369586cbcfc4013ec7d96ed296a7411ab",
+   "reason": "ext service: license/me session minting, LEA routes, web gateway mount, openReadonly frame source"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/appeal-admin.js",
+   "bytes": 6936,
+   "sha256": "5440d83a148ec8834d58e7b4273d1fa55447335d11ea45040c6b5cde948af6c4",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/appeal-review.js",
+   "bytes": 2698,
+   "sha256": "46ed60a0728ce3e0a965efae9599cbb817af04d75c8bf7d938dfb0579e860685",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/appeal-store.cjs",
+   "bytes": 4107,
+   "sha256": "aa4d7eefd7a5a067d2c43911511f0332946939266910179eb15bbb2bd0ecf54f",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/apply-pass.js",
+   "bytes": 5775,
+   "sha256": "af3bc0ef896273b003d970919eca83e32bb0c503eafcad0067a4a09c1aa2c6d1",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/credential-reset-receipt.cjs",
+   "bytes": 2391,
+   "sha256": "7bf9701208a67e4947c59f9a81e1cb1d923db10192221066f22d47727ccb3e8f",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/server.js",
+   "bytes": 67448,
+   "sha256": "5d5b2e8b0681041a8bb150762bd3acbf793d6068db9f669326206816670e3fa6",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/loginshim/test-loginshim-isolation.cjs",
+   "bytes": 8974,
+   "sha256": "f6a87c5aeaf01623fb37222434b4fb3fc4e74fdc78b983a94b7c3baa5366a044",
+   "reason": "shim login issuing xid/xid.sig (pure-shim login chain) + appeal/reset stores ext requires"
+  },
+  {
+   "path": "qfremote-web/server/nginx/PROXY-CONTRACTS.md",
+   "bytes": 10232,
+   "sha256": "094d6dfa591bfc885dfd59bea96e7cac5228fbeeaf6d4c7a8fdabcbe1251df54",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/check-nginx-contract.mjs",
+   "bytes": 9779,
+   "sha256": "9d5919813148827e8218040b406a1ed35ee7643cbfca46eadc62455dcbf20ceb",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/nginx-theme-growth.locations.conf",
+   "bytes": 2388,
+   "sha256": "9b9d98db9cdd8efc75642a728869bc2c882d7454ccd80235fcf8ba396565951b",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/policy/privacy.html",
+   "bytes": 7768,
+   "sha256": "f529a540ba8186e5bcd912de1c429e1f24fae3c9b5ed514f463297a9df7ea349",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/policy/terms.html",
+   "bytes": 6291,
+   "sha256": "81b83b62d57f11729ca68a3f6151746b6aaeada1ff5a228d9dc9a9735f2f4f60",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/qf-front-proxy-common.inc",
+   "bytes": 1480,
+   "sha256": "fa4c29f3428979a34d3e4bdb18069edf85185e61cbfe291462cb2a6806d1a32b",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/qfremote-proxy",
+   "bytes": 26261,
+   "sha256": "f9d8448208334bedc343135cb78e18cc03c1bd67abd9438faacc749f1f37593e",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/nginx/qfremote-proxy-headers.conf",
+   "bytes": 1306,
+   "sha256": "82433a787d4fbae7520e5246aed0bdac9f61b01a8500d1b2eae32d9281d872dd",
+   "reason": "front-proxy contracts/config the witness proxy implements (PROXY-CONTRACTS.md)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/COHORT-INTEGRATION.zh-Hans.md",
+   "bytes": 2088,
+   "sha256": "c58fbbd2a6fd3a097ddb03045b0b94e7417f0b1fe116388c0966e2002f64f576",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/HOST-CONTROL-CONSENT.zh-Hans.md",
+   "bytes": 1722,
+   "sha256": "b1db7ab1f3ddd58652b4fb6d4f03a3966e688631bcc83c79b4e8a91f6d774b63",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/LOCAL-AUTHORITY.zh-Hans.md",
+   "bytes": 7298,
+   "sha256": "d9326efe71f68ff1bbc1d555cbecf982416fb606e4128c940c63bb9e0eeb097a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/NATIVE-GATEWAY.zh-Hans.md",
+   "bytes": 7832,
+   "sha256": "64a9ea70a3f6fb0f5d5a4bb21ca830045c1cea8955ab04a8495a15dc2c0537ad",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/NATIVE-SOFTWARE-VIEW.zh-Hans.md",
+   "bytes": 6020,
+   "sha256": "14944e398114e48bc261db12237bcbd6dcb49824f702ed7ecbf713e18b75bf56",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/PILOT-ONBOARDING.zh-Hans.md",
+   "bytes": 7544,
+   "sha256": "59d7d36d56871397c8ba6e60f484c99c4f3c2a6ed3bb08c416c748d87ed2ced3",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/SIGNED-AUTHORITY-SOURCE.zh-Hans.md",
+   "bytes": 8812,
+   "sha256": "f8bd2b85b045e0934b2cb7dd56716fb9d66abf20777387e7828060f481fb07fe",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/STANDALONE.zh-Hans.md",
+   "bytes": 6737,
+   "sha256": "49555faf6b7eeacefa3014d7c628c477360975bb63d5f75b8f7e2d3a61c2146c",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/ai-guide.cjs",
+   "bytes": 6935,
+   "sha256": "1c6f5c7459deeb445f61b7cf37e99ef1e65beefc821e707705316170576aee85",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/api-key-desk.cjs",
+   "bytes": 11432,
+   "sha256": "01bff6eed0806754353f53fa78cc524e4d6d74eefb754e2b3ca80dc2606a568f",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/authority-boundary.cjs",
+   "bytes": 8691,
+   "sha256": "59c45864f3f9379037e4ce24d5696937856a8ad91523faf81ffb6b6797df8de4",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/channel-choice.cjs",
+   "bytes": 2589,
+   "sha256": "f483977e79eb0721239d0f9050dabe0a9b8b21223e78c74067b57fe72c67b5f5",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/channel-choice.test.cjs",
+   "bytes": 2788,
+   "sha256": "55e274a70594146dbcc4258f142a8f6ff17d7d12db6bff00f9e62748d270fe6d",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/channel-open.cjs",
+   "bytes": 1980,
+   "sha256": "befc3e99c6053c0f8205a8ca355ac7b698ccc79e37541cde5d13de73a32ab238",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/channel-open.test.cjs",
+   "bytes": 2603,
+   "sha256": "33598c90457211e1ff5db237a7819c367e5c66299637e379b0ccf5f19647c8c6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/fast-lane-gate.js",
+   "bytes": 7586,
+   "sha256": "241729bd3b540a6079c2b15ef676c4fa496545c9c5ad9d284bc10ecc3c8d4e4d",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/feedback-http.test.cjs",
+   "bytes": 8459,
+   "sha256": "100e3363bd32538103ad02c3442ea724a46828b657292425f61b51780d0e38e3",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/feedback-standalone-launch.cjs",
+   "bytes": 3165,
+   "sha256": "794cbd84b6ff3eeaa5a9738f5d0a3cd8786c38ea14b163a234b4e0a08d85e404",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/feedback-standalone-launch.test.cjs",
+   "bytes": 9422,
+   "sha256": "5b128d6befdc2eaa03440e0f57c5c41103687194c57a77b7ed0ef63c469bb730",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/feedback.cjs",
+   "bytes": 15091,
+   "sha256": "39e91106531e784df165c3d00fa0a5a7c219466acc618adbc9686c8ce7e3f15a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/feedback.test.cjs",
+   "bytes": 12242,
+   "sha256": "ff9aa92034c4771b39881f51563043477323af5001ac2ee9e35780781bcd71d8",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/gateway.cjs",
+   "bytes": 25459,
+   "sha256": "a64790d4600ee319246e14658d0f66243bf950c3acab7981fbaf273febaea50a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/gateway.test.cjs",
+   "bytes": 32094,
+   "sha256": "6f91786a58cbe15b5e08dbec14efe3248da0cfe1fc2c1379fb65451879838eec",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/host-control-consent.cjs",
+   "bytes": 5767,
+   "sha256": "d827912be34ca01de91e9ae007816bb423be51540ff3c06ff9ee0de0f510647a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/host-control-consent.test.cjs",
+   "bytes": 7884,
+   "sha256": "9f3cb7a7b9e6bde55c869052cf2a93119aadcad6386f28c483bbc49513ae4877",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/invite-campaign.cjs",
+   "bytes": 589,
+   "sha256": "f1c6e548212d8e0b9d5f0da699eb693031f1951d8c30d5619bba276e2285d27c",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/lea-bridge-grant.cjs",
+   "bytes": 4407,
+   "sha256": "4665dc63f3d50a2d3e8c177dbe37375a7eb20c726ffa58cc087fff1d578dd660",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/license-snapshot.cjs",
+   "bytes": 7648,
+   "sha256": "62a6bf803fdff9947b0228771d64fc1261635ece41fe80491d74f7721a854373",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/light-host.cjs",
+   "bytes": 1226,
+   "sha256": "3f402717bd363c73193bff55bf44a36daa17a977835aa5427d196562ea5a7c59",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/local-authority-store.cjs",
+   "bytes": 7388,
+   "sha256": "4c99c79d6bfe5cd569ae931d4b740e6a8d9e14c7e411f8c03c081e1f8e0a9436",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/local-authority-wire.cjs",
+   "bytes": 7760,
+   "sha256": "c585e0c5904f54ab588c46f3abceb939c799431e1a3c3e03b14cca0c28c237b6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/local-authority.cjs",
+   "bytes": 21502,
+   "sha256": "fd430de77be02de7ebdf2cf25f7aba0520d6d7f88f184561f4866426bf94fee6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/local-authority.test.cjs",
+   "bytes": 31668,
+   "sha256": "c70e71628acf3fc97c9e6c5eba27bb77db127331334a2a617f042e41f8de59ae",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/login-attestation-issuer.cjs",
+   "bytes": 2825,
+   "sha256": "9befadf331be615fc5900aafe667600808b98b606c56133a48cea12aa0f2bbbc",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/login-attestation-issuer.test.cjs",
+   "bytes": 2138,
+   "sha256": "92e757c947d52e17c73a168ca3d0ccac1ecf239c484de8ffc705a0638fa67c38",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/login-attestation.test.cjs",
+   "bytes": 1936,
+   "sha256": "275cf65e6e382eceeba97a4ed160289ce26c837e4d19a5c965f5b2706686cd27",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-authority-assembly.cjs",
+   "bytes": 19949,
+   "sha256": "d82dc783fe808285ce61b9f9468a1e07db67e373179230ed1849b0b8788c90ef",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-authority-assembly.test.cjs",
+   "bytes": 10558,
+   "sha256": "4d1ceb61b350a932b5fd1de866330ce7c6fc0ebd87501315278308fdbb5203f1",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-gateway.cjs",
+   "bytes": 23590,
+   "sha256": "806effe5909bfdf2a1300a256380f37cf0db6a397c874c1420345c426dd28a26",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-gateway.test.cjs",
+   "bytes": 30050,
+   "sha256": "8678cf0a992377519dae13b507d236029973f77804a8dd5a82cffe523ca51fa5",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-login-issuer.cjs",
+   "bytes": 11160,
+   "sha256": "cccadd4b75aa5402d977f3a2a98398a4aaf23e67135ac8752dcc39bab8def0d1",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-login-issuer.test.cjs",
+   "bytes": 4261,
+   "sha256": "0757063b3a5b500b2c0f746e4c57540f723f4648326b87a0317e1d65de69cca6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-prod-assembly.cjs",
+   "bytes": 4845,
+   "sha256": "97013b56da944af4585da93dfeb37315540f83bcbe5302a6cdfd69f86d3d7176",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-prod-assembly.test.cjs",
+   "bytes": 12038,
+   "sha256": "467c70cab2f56ffc5a143493c950a3924ab18bc99b8ecc448e372b1cecc9425a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-replay-guard.cjs",
+   "bytes": 4392,
+   "sha256": "fd75e115515987b0b505331cc8ffa684aa46c556675b7c5e7c4b5db499a36c83",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/native-wire.cjs",
+   "bytes": 4066,
+   "sha256": "999d1327b843ab6711e2bc2cb6cd78806bdfc85fe6ca01433436e7ee6505f0df",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/pack-standalone.sh",
+   "bytes": 3798,
+   "sha256": "4bd075058e67376ef07bc99eeb813a5511587f9f1221e101824f03a3610659c6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/pilot-onboarding-doc.test.cjs",
+   "bytes": 1122,
+   "sha256": "3409026c0dc75da63a7ef127d2331bcc598d07a76719868ea476351af1b720bc",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/pilot-onboarding.cjs",
+   "bytes": 13360,
+   "sha256": "f8708a610bca8b973d5f369563346a9aa8606a910cc2838be1691f0330fd72d6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/pilot-onboarding.test.cjs",
+   "bytes": 23491,
+   "sha256": "75a13df4d460dce409ee257a2b9dbc4c60e1f19253af4c9d74cca6d51af336e8",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/pilot-possession.cjs",
+   "bytes": 3398,
+   "sha256": "4f0fc2dfab0410fef3599658c1e9f3c95a4da92435c094004b6ce094e2f5cf45",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/qfremote-product-session-isolated-web.service",
+   "bytes": 595,
+   "sha256": "8f5cb3f8245109f4825dcec071de0f1ec8c507bee1743cc96da854e040487921",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/qfremote-product-session.service",
+   "bytes": 524,
+   "sha256": "b54892aa88b14bbed136c94fba59ef8838612419f4869b7de21004a54f611101",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/readonly-worker.cjs",
+   "bytes": 11103,
+   "sha256": "b63dafae54155641c2dc57ec011d0b93a22d1fab78c3786fcca46f0da744020a",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/readonly-worker.test.cjs",
+   "bytes": 1955,
+   "sha256": "b4398b191ebc1e25fc161e8baccff390e1f897bdd19855eaa7159f0fae5650f4",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/session-admission.cjs",
+   "bytes": 1317,
+   "sha256": "fdd47d4bc227e33a1d3113245dbdcf678c419eab01253a430029bc335c2644ec",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/session-admission.test.cjs",
+   "bytes": 1674,
+   "sha256": "fb9ad24320bd1804cd43ea22c92e2636b7b27c6a628ab0a13505d21390e63daa",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-authority-ports.cjs",
+   "bytes": 15516,
+   "sha256": "b35bb942e1f323a670348c348e9a118aa337fc1716bcceef9dc6794cdaab402b",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-authority-ports.test.cjs",
+   "bytes": 17014,
+   "sha256": "d75b724557c9907cec61d5cce42583db77f4e0a28b01e03f7d7c0466d4c62c3f",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-web-approved-site.cjs",
+   "bytes": 3118,
+   "sha256": "cbd51588c1c4755be3a4191fd57cad607abafa4ff49e8c5f12926c8ad03c50bc",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-web-package.test.cjs",
+   "bytes": 6641,
+   "sha256": "8f872dd023e371d5e605332bf778c7bcfcf2a4279d083462ee2825524389110f",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-web-service.cjs",
+   "bytes": 2910,
+   "sha256": "d59012c5d7b030392b64a7e132c49640a843e9d219dd266d357254e97e732fc1",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-web-standalone.cjs",
+   "bytes": 1846,
+   "sha256": "6df674648ef50d27e718093da2a09dd9fcce2097ed4878193fa56910b5c5ef16",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/signed-web-startup.cjs",
+   "bytes": 2742,
+   "sha256": "85e304c1923e1c9f5f37a0e981971e5730ae297fbc1ed11ed632a2d62c8dde55",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/speed-marks.cjs",
+   "bytes": 757,
+   "sha256": "4988527661c6a414c24654cc106802d8ea3c985c5e35f7bbdb54a58aae709ab0",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/standalone.cjs",
+   "bytes": 4346,
+   "sha256": "3d2c24b9ccc15b0d3b02de3e8e55d743aec260a18b17bd64a76245f39b71fd15",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/standalone.test.cjs",
+   "bytes": 2918,
+   "sha256": "2c666baf583e656bb82829e0a9b5ff3785aa3f99f67f2acb04b414fb962de0c3",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/test-local-authority-native.cjs",
+   "bytes": 14412,
+   "sha256": "139b2caf47b287bacf085b63c534c8a9187b317a1b9a6e5d53bbc6597e649531",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/test-qfcore-enrollment.cjs",
+   "bytes": 6850,
+   "sha256": "d0e3bdd3c25f85b7dcdd77ab7046ce43ab25ddb83217e6c0f2a50e2759c2d7f6",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/test-software-view.fixture.cjs",
+   "bytes": 6331,
+   "sha256": "2908b1ddd92840e91740a3c9821f439057cce0c4694bb03af40452feed1ebf99",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-host.cjs",
+   "bytes": 4684,
+   "sha256": "846d741fef3a312155bb2785e9304b7bda5c8c6a9106897b60ea3e2d2613e651",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-host.test.cjs",
+   "bytes": 4180,
+   "sha256": "9c5fd91d05482a443f96713472e6cdaa4d0189a2b30e93b96ef6bce415a82ba9",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-receipt.cjs",
+   "bytes": 2206,
+   "sha256": "6cdc993b1511b4bd04b2f12792c829b069968a38f79710528f722b493dab3862",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-receipt.test.cjs",
+   "bytes": 2960,
+   "sha256": "6f283fdb7913133c3767dffd35d27b89e407bbed455cede02e65f07fbcc3860e",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-session.cjs",
+   "bytes": 8456,
+   "sha256": "045c9690ec05a3437a12abb69db4a938b3816b540baa7a3ba40c8aaf37306906",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-session.test.cjs",
+   "bytes": 4566,
+   "sha256": "0939a47afcab41495ffb27227eb5463ccc0c84ed38e9df7a7e38ba42a995bad1",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-win32-host.cjs",
+   "bytes": 6248,
+   "sha256": "480cb7d6a4acf05278f7fa2be3999142f86103a1f3047b1b8bceb929b6433f46",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/touch5-win32-host.test.cjs",
+   "bytes": 2784,
+   "sha256": "692df678e1ffe2e8ac9bd3bd76da838eafcaae8fc3a02e15a8d9f9cd57ad67f3",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/view-continuity.cjs",
+   "bytes": 1168,
+   "sha256": "db99fe66d90b6225f70077e89876699f7b960e70b925ce28d376a97e01d71d0c",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/view-continuity.test.cjs",
+   "bytes": 1537,
+   "sha256": "33a0816866c37cb5a936b9fb6dd8b922e789320ebd7389cab27a34f12a54102b",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-authority-assembly.cjs",
+   "bytes": 22775,
+   "sha256": "ce4ac0f6479186d07f22b347ae1c5ac68b7734a38c37174f9dfc6c1be0050376",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-authority-assembly.test.cjs",
+   "bytes": 16399,
+   "sha256": "ad3bb5af4de3df217d0ee5ad6840055386f4c1eb7aeb46d9c3b40c917046773b",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-keepalive-policy.cjs",
+   "bytes": 7420,
+   "sha256": "2bdb46a03063b4fd0debb815cfef600c224f1fa823de7b7bb49c85d142cdb390",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-keepalive-policy.test.cjs",
+   "bytes": 11823,
+   "sha256": "16465cb2b2a829e47131de193d292a3c16686cb4ab8bee6e45212f03fac9de40",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-public-intake.cjs",
+   "bytes": 4974,
+   "sha256": "cbd17610c6e305011746d6e2fdda3b9da38596b541898839b4828abb505064c3",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/product-session/web-touch-gestures.cjs",
+   "bytes": 1291,
+   "sha256": "1d334b967f9f4d8575cb110b62a63ca1761ad267d783370157ec31c7056cba88",
+   "reason": "web/native authority assembly + qfcore gateway (directory/session/view)"
+  },
+  {
+   "path": "qfremote-web/server/register/README.md",
+   "bytes": 4258,
+   "sha256": "e850cf1167de9e0e27576f8ef0914e3703b97311de28eae3121fcbb75915d36b",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/register.html",
+   "bytes": 12098,
+   "sha256": "21a45013ab69fb26311dd88aadd5fe1eb370b3b01e8691b10bfaa6fc0574287b",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/registration-reservations.cjs",
+   "bytes": 4480,
+   "sha256": "461d628aa0a2179f4a81876936a739049a52cd05a30aa46cfe6092e777a58d38",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/registration-state.cjs",
+   "bytes": 3549,
+   "sha256": "35405dadfdba9337f2e976fea4c634d73a38c3046ee02f3a0ccb1d0d46592747",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/server.js",
+   "bytes": 41329,
+   "sha256": "7a14f6cc392b5dfa6ee488ba9641d1d2e76fc2e0bc3a1cfc54d9bc8100c2e035",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/test-codex-registration.js",
+   "bytes": 4364,
+   "sha256": "f0d30fbcbc0217bf649ef0c2f76a8af60ce318bacdb05459cd504f6875fca226",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/test-logic.js",
+   "bytes": 5439,
+   "sha256": "68e2600e1c18498bd12d071372b1a836ae0be26b4ffb4233fd745a415a712b88",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/tests/owner14/fixture-license.cjs",
+   "bytes": 2523,
+   "sha256": "f2badb00f038140906e43ccfb21affb71d0c1a862529b8c410a4e83f7466aeb7",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/register/tests/owner14/test.cjs",
+   "bytes": 5390,
+   "sha256": "26580dc34b54b61e3e08ef438bb5567c1afc053f648b8bc5435ec673543c917c",
+   "reason": "registration service used to create the witness account; ext requires its state modules"
+  },
+  {
+   "path": "qfremote-web/server/registration-ip.cjs",
+   "bytes": 1959,
+   "sha256": "527bb634fc164ed9564426925d0142bbce1c2e634af020d33d5246f11ba46861",
+   "reason": "register service requires ../registration-ip.cjs"
+  },
+  {
+   "path": "qfremote-web/server/webapp/.gitignore",
+   "bytes": 102,
+   "sha256": "f2768c769bcde772d521b25167af7146e57747b1f8d73c25d93ba0ef28f755a8",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/ASSETS.json",
+   "bytes": 395,
+   "sha256": "d02bda4093f180fd9b196097b622b00a6eafc49d325a7976a0ef94ad2b25bf64",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/BOOT-DATA.md",
+   "bytes": 7335,
+   "sha256": "bc0b94512b5e6a1991aa4f6e4b0a432566007319f9e2820489cdff07ab66d545",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/MODULES.md",
+   "bytes": 5923,
+   "sha256": "e2471f54e6e8831463d979a530b4238941b4ffd2da0527b8de4058f3de46e434",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/WEB244-REST-PORT-20261213.md",
+   "bytes": 6858,
+   "sha256": "1b2aa191b33ca7b133d7d490859b437197f5088315f162196ddac698a5cc2cc3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/app-bb5c2b25.js",
+   "bytes": 689126,
+   "sha256": "bb5c2b25e9505aad9eb70d6003d1af1e547e7c102624dfc787ca2d9991769123",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/app-f91c5775.css",
+   "bytes": 124082,
+   "sha256": "f91c57750aa4c9a4058ae8005031681a8d8db6cc2606df1c4aaadfed89533ab6",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/avatar-placeholder.svg",
+   "bytes": 793,
+   "sha256": "f066b1dc0262bfa0b1426a25c659274bdc87a921891729499f835d6efe55b872",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-alipay-18.png",
+   "bytes": 82972,
+   "sha256": "e5fe448e8b2ad16c1687ea60ac9beca08eb4c5f2ab1d5e1e26346f75acbc72f5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-alipay-2.png",
+   "bytes": 80552,
+   "sha256": "363753757ed7f9c80583e6a10767ea8b949a87cfe9945be0855e3c0209192bb4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-alipay-6.png",
+   "bytes": 81275,
+   "sha256": "4c904ee58a3054e77dd5d1900ea6acaea47274cc499e9bb294a3978fb93b26a4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-alipay-9.9.png",
+   "bytes": 82065,
+   "sha256": "73edf49e16992c296f414abb2e0ea2cb6fff8dc1704ea7c63585a32697e90e15",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-wechat-18.png",
+   "bytes": 89142,
+   "sha256": "f74221ed18ad93f5cb5aad229438e50eb1473a537edc6e717fd0a181e30f19da",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-wechat-2.png",
+   "bytes": 86621,
+   "sha256": "81a2a90a043459efed8da6d36085af14800df8070fe5373f7b676d7a1d8c3228",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-wechat-6.png",
+   "bytes": 87403,
+   "sha256": "82863d403db1aa1a45dc6eee33b0913e6c0404b893450d3d16bd8aabe7450c02",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/pay-wechat-9.9.png",
+   "bytes": 88251,
+   "sha256": "7334b3a80fab83df61db4a053c46f386d0a93b9ceb9c9eaa31f884ac466f3e4e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/theme/icon-pro-1024.png",
+   "bytes": 857522,
+   "sha256": "18e29312bf3f46e00206c6679fb7e0a595ed933e185596860a13264cdd73eb8c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/theme/icon-pro-core-1024.png",
+   "bytes": 257214,
+   "sha256": "857404c5b6938d41874e9bcb94f710eb7b34d635607531e8b2d15fa4358db14a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/theme/icon-standard-1024.png",
+   "bytes": 969971,
+   "sha256": "6ce743f4a9042b114eea67c38592d124ebc27c93b39db0855feefea1c6dbe3c0",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/assets/theme/icon-standard-core-1024.png",
+   "bytes": 35564,
+   "sha256": "958c8c148585ce4a346458ce148fe0dd4f21ab5fb6412300c1dce833ebb84d09",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/boot-data.mjs",
+   "bytes": 15083,
+   "sha256": "ce79076b259525f35aa7406685be42f69201274e5b2bfcd207999d32bd739dd5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/channel-ask-entry.mjs",
+   "bytes": 9293,
+   "sha256": "e70e488d22e623cd05a82ce968fb6fa43363f5815c4fbb44c31249745de1a81b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/channel-ask.mjs",
+   "bytes": 10302,
+   "sha256": "1cf5541ba1c2eeb99f1aa2a16070131e0ee24710966694c4edffe95397ff2f0a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/COMPONENTS.md",
+   "bytes": 3632,
+   "sha256": "8f2a0273679db01cbda6c725cfaea80b180e515a661bc238b113952ece47f028",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/app-shell.stories.mjs",
+   "bytes": 180,
+   "sha256": "b017dbab5ae7968379f32e292591e3e44339d8bfb9c160f4447abc226f51fa26",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/button.stories.mjs",
+   "bytes": 632,
+   "sha256": "32467c41d750c64722071c3be17949ad5cbdef907317c848e5d2e6cfadb53c73",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/empty-state.stories.mjs",
+   "bytes": 873,
+   "sha256": "21f8a567eaeacb4eb2523bb1c2fe530bd6e086dfaeea2f07668e400fdb023bc0",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/reconnect-strip.stories.mjs",
+   "bytes": 325,
+   "sha256": "b78b16919b73a5b97263ed504613e9c812afa97cd0282217adea7cf839d1041a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/components/stat-card.stories.mjs",
+   "bytes": 602,
+   "sha256": "4f96ea8e8ef6d40fa6f8b28a3b1ef8a85e578583ee7b394554031cc9d36230b3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/entry-contract.js",
+   "bytes": 7876,
+   "sha256": "cc72b725bae6c6c1ea3b2031ed5f13fe391dd8b0285d461bb91cd469a99d8e59",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/favicon-6039b948.ico",
+   "bytes": 7601,
+   "sha256": "6039b948bee1ac6d499cb982d687a57d625bdde12b9ce83e9d61b5e62ad7a366",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/favicon-pro.ico",
+   "bytes": 9584,
+   "sha256": "4a009bdf921dfdcdefcca03373a678127972cda670c17762a4e59284869244cf",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/index.html",
+   "bytes": 6994,
+   "sha256": "3a467e6aed2f215eac97826a6f7d229eaaca65feb64f1a37cea5915fd1925add",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/locales/en.json",
+   "bytes": 4158,
+   "sha256": "67002b850331cd85813d8a6f707cd537dfd745fea2fe00aadff635679cbc770e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/locales/zh-CN.json",
+   "bytes": 4053,
+   "sha256": "8b5c263c332235fd232d5f8408d7b05d67eeeddedfce79d514ccdfc1f7a1ca87",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/qf-runtime-52b7b9fc.js",
+   "bytes": 133182,
+   "sha256": "52b7b9fc9d44f1f21c8c84fea225950b79373d1044a8f9c9147c14d3a6e2ee8f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/qf-schema-61f530fa.js",
+   "bytes": 46688,
+   "sha256": "61f530faa799a7ca2cc78ea1064cbf861468688a6a7a33c0ad40d88e0ec3b0bf",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/qf-tokens-35a1c644.css",
+   "bytes": 8908,
+   "sha256": "35a1c6446a5db5d8ebe7c4fdc71b3d763351bb7241d043d945df829eb96420d1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/qf-ui-1139f277.js",
+   "bytes": 56773,
+   "sha256": "1139f277df2b4e7895a07819e0ac7a09eddb41be35c94147c8cd4315a8e6b684",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/session-9fadd6f8.css",
+   "bytes": 59459,
+   "sha256": "9fadd6f8f2a22904734ac3be60d6396b09de2d60c00802cf11aca5afe3912a75",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/session-channels.mjs",
+   "bytes": 4865,
+   "sha256": "39f107e71afe79925470240d898589b6775e77361f6518b4c214c0d1f5717fe6",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/BUGFIX-20261212.md",
+   "bytes": 3089,
+   "sha256": "23e90871c20c739dbbd3dc745bc8bf5455d8270b8a2e7e6b0dc181bb9a189786",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/a11y.spec.mjs",
+   "bytes": 7858,
+   "sha256": "39782b7ebfc4f6f3b26ba472ff6e07145a0f9b3c382d1063df702f744bcd6d50",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/account-menu-focus.spec.mjs",
+   "bytes": 5226,
+   "sha256": "0848ad39e9a1c394bdb99b7b8fbaa449abafaffa37cb1761a706a869017012a8",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/account-offline-submit-browser.test.cjs",
+   "bytes": 6029,
+   "sha256": "723a377f108f18f3f96fc3cd25605f7bc4dab191517b2d2a05820549997269f5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/account-read-status.spec.mjs",
+   "bytes": 6581,
+   "sha256": "76056c6ebb6af7c243d78adfa51a4209a58fcc7da335ce05226ba4f3402322c2",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/admin-receipts.spec.mjs",
+   "bytes": 7999,
+   "sha256": "4216b87c9bb605e745cbfe6587693a1a754b23d8079ee465edd963800f5da2d9",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/admin-summary-scope.spec.mjs",
+   "bytes": 6451,
+   "sha256": "3c5e755d56cc300cac929220663991b8b6c035eed52b5845bfb608996a827b16",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/api-key-lifecycle-browser.test.cjs",
+   "bytes": 9582,
+   "sha256": "d32a2afe401e113f42f6f9ed00c21ee66aee809a97d265f356fb6e7e3cbe7ea8",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/api-onboarding-preview-browser.py",
+   "bytes": 3720,
+   "sha256": "4f9d62bc884c7c092d857fbee52cc7e1a1aa05eaee3833e536f4e0346c7aa70d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/api-preview-local-browser.test.cjs",
+   "bytes": 5391,
+   "sha256": "46247b8359d6d91a34a00546e3d83bc79ee17e5ebe4212adb95af64d17c523ea",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/axe.spec.mjs",
+   "bytes": 5742,
+   "sha256": "e6c878a5f1d1d681299ac77b3724eb62fce91135ef01ad78f8d8c87eb10c1109",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/b30-transfer-audit.spec.mjs",
+   "bytes": 4191,
+   "sha256": "495918439c43a92fcf27d4979353a4550980697e9c5550ae7b1ac8f5066ded6f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/b33-api-key-list.spec.mjs",
+   "bytes": 4951,
+   "sha256": "27780c0af0d5d100bf844767df99d91ed8fb5a7f5e132f066affc2fccbd2418f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/b34-appeal-accessibility.spec.mjs",
+   "bytes": 5976,
+   "sha256": "8afd97ae24c13d26c0314a94ef6a58d5c33d217417ae04c9b8322c2437be48b4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/b37-support-draft-isolation.spec.mjs",
+   "bytes": 5319,
+   "sha256": "2b5d68389ab0d9b789d9256d0a6180ae18463af61814c58eaff0bbad1071dbb2",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/blocked-sign-in-keyboard.test.cjs",
+   "bytes": 7631,
+   "sha256": "e4f055cfa512a50df0aae691ec9423d6823e6ff3bd46f82d56335fb746a51e70",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/boot-data.spec.mjs",
+   "bytes": 9620,
+   "sha256": "c79827317fc8b820e92b26a04c55dfe2c5033490d737e344cab84ba9ccc6e29e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/bump-version.mjs",
+   "bytes": 2738,
+   "sha256": "d698978587dd6588c73455e6ee27c339a764c33e1af750795a4f1db2ff2817eb",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/button-attrs.spec.mjs",
+   "bytes": 6311,
+   "sha256": "cec3df3fbb26c7be87a402d7450cc9d47c4fccc815d064e4c135797c7003bc90",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/chat-list-evidence.spec.mjs",
+   "bytes": 4917,
+   "sha256": "8c8f005499e6530fb31823b0c7f5167618c8f0aeec9e26b1b6feac7ddebbd377",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/chat-receipts-roundtrip.mjs",
+   "bytes": 6580,
+   "sha256": "43547c9853b30965ffd9ffcf81f4b65f7e13af82192717072951bc32d9aaa232",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/chat-receipts.spec.mjs",
+   "bytes": 18091,
+   "sha256": "7e0bd6602bffb13560838d936c858662c08695d18343b12622573e63588f357c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/clipboard-lifecycle-browser.cjs",
+   "bytes": 5129,
+   "sha256": "89cfdad2b001e9c7991bbd3d081ada8b8323bc43efd4f61187134214f534c73b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/codex-critical-flows.spec.mjs",
+   "bytes": 18525,
+   "sha256": "46c295b513fe2523ab0b03a8b37ba7405d969315da655d63150ca181a070af2e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/codex.playwright.config.mjs",
+   "bytes": 447,
+   "sha256": "52a23ab590a44e1e15037f39495e755830398e17a1123557801441f60fb20ae0",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/cold-boot-profile-slots.spec.mjs",
+   "bytes": 5132,
+   "sha256": "62dc39caa08cd9e3074d3581559dd6df903d432d47c9b3a9c3a44a1fd56176d9",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/components.spec.mjs",
+   "bytes": 6368,
+   "sha256": "ea25f0bf483edf06f4cf9afbe58904cd4270a24d9785c148311327dbf6a13c74",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/deep-check.spec.mjs",
+   "bytes": 11793,
+   "sha256": "eb74023f073aa253b064d65f6884895fea809ee2660fdc948b7de14469abfc3b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/device-detail-evidence.spec.mjs",
+   "bytes": 6440,
+   "sha256": "06fe38005470ec15903e0c71ec7420bfb84b5724bc736b6e71577aa820c4fd18",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/device-enrollment-empty-browser.py",
+   "bytes": 5638,
+   "sha256": "8ed57af22fe74d50c49253576bffacdd85d307dcfa74360d062ae5e2e3257d90",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/device-guide-download-status-browser.test.cjs",
+   "bytes": 8471,
+   "sha256": "bbba88234a59252580fa09f9787f5feea532c187de2a1a51d9a69e7509cf913f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-access-denied-browser.test.cjs",
+   "bytes": 3829,
+   "sha256": "94cb9432bc1ed5a0b2806de7c8214904654f1e54b5f179176b89a23c6f85810a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-background-reconnect-browser.test.cjs",
+   "bytes": 5048,
+   "sha256": "f6e53c31e58790804637a03971bd01c1985bb265d62e488fea4f53597c12cca7",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-expiry-focus-browser.test.cjs",
+   "bytes": 8089,
+   "sha256": "26c153d21720e019106be70936ab9813c85e77b99d83242a945429b0d3efc3b3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-failure-help-browser.test.cjs",
+   "bytes": 5564,
+   "sha256": "e3e5643fdaaacd5c5d0b88c2d9fc9e07c25806a41f399596576696e5b28ebf1d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-history-focus-browser.test.cjs",
+   "bytes": 5343,
+   "sha256": "7693e6598434d6abe94a5af7d4ad8a9ecffaaa7eb37d6ae3947428e569246425",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-manual-help-browser.test.cjs",
+   "bytes": 10988,
+   "sha256": "1562e0e2d5d6b46369bc101f256bbd5b8ee19ef59a988243a64d080f33149ae2",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-offline-page-hint-browser.test.cjs",
+   "bytes": 5836,
+   "sha256": "d02ff5ff21bd2ffda044a91bfd51a290067658057dc4cd50fb55adfd65f9faff",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-page-jump-browser.test.cjs",
+   "bytes": 7381,
+   "sha256": "6f06889a2ca741575b72e9f83f7c57d1e6a21e46f9fad9494ea95fd9f0fbcafc",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-page-timeout-browser.test.cjs",
+   "bytes": 10494,
+   "sha256": "4c18b8fefe5938d695476e167b214cad1ccdfb0eacf30d68c149f3790d6a20eb",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-reconnect-keyboard-browser.test.cjs",
+   "bytes": 6943,
+   "sha256": "feae96b250a16c29a49275bcdb313d6f2d486569cab6745d9355cc3df029edc5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-reflow-browser.test.cjs",
+   "bytes": 4803,
+   "sha256": "36223519b63ae0d94c44bca04c4f5f0435aeeff98ba70811f9facd83e1757c78",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-similar-row-browser.test.cjs",
+   "bytes": 7184,
+   "sha256": "b179dae5ef0d115acd1c63a1d73d06469712a907759945fefeb2f87d4404eeec",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/directory-view-outcome-description-browser.test.cjs",
+   "bytes": 7601,
+   "sha256": "35bd34339c8f09761d48c82e68e2052254f3401cfe754d001bf7bdce262f4389",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/eligibility-help-browser.test.cjs",
+   "bytes": 7200,
+   "sha256": "e501b239b91d794b2cab4ea21e0d378423dc56029ab9b742244e573610380e57",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/error-states.spec.mjs",
+   "bytes": 4872,
+   "sha256": "9ce6e26c50da530368c1714e1ab105fe9348f85f411c2532e2cd76730589f848",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/file-panel-state.spec.mjs",
+   "bytes": 6040,
+   "sha256": "a5d040e061e4a664070f31743b8417f9d9f5dbf71b7b165d3ede0cb39f0fcacb",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/first-device-help-browser.test.cjs",
+   "bytes": 8513,
+   "sha256": "ec44d57145500b11af9959823d897df9514a9bafe47c40764cf388e5f72ec2c5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/forum-drafts.spec.mjs",
+   "bytes": 8534,
+   "sha256": "f174bcb0c24e29a579438dde1bb568a806f4b1aa473539f757b9957ec706711d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/friends-evidence.spec.mjs",
+   "bytes": 5946,
+   "sha256": "d4e5f81c8e35b33b89a6f8e7d087f8488c8d394e35335186bd5d13a861c35fc9",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/growth-activity.spec.mjs",
+   "bytes": 12981,
+   "sha256": "d70d9b68824037376b5a78f8c6efb956fb8c15f3bb34ca5e63af7ee1f78e7cf6",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/guest-status-reentry-browser.test.cjs",
+   "bytes": 5567,
+   "sha256": "c1d2cd05e1cc427ad60c79b13093f9b3f2d9bd7a5c0ac4ef235509e797036223",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/guest-tool-disclosure-browser.test.cjs",
+   "bytes": 5188,
+   "sha256": "4fb92a9e79805ca61e03f605d3bc669ffbc54bef99a1d9380faf8cb425818a97",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/i18n-baseline.json",
+   "bytes": 44,
+   "sha256": "589973e2e6bb932715dce88112c5bb86d724bf340ab5fbed229af9678e3ccd27",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/identity-isolation.spec.mjs",
+   "bytes": 5212,
+   "sha256": "804f6d47a02849b2425dcd8df76ed498abf9bc3117eba91a32ccc17c086fab17",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/independent-sign-in-boundary.test.cjs",
+   "bytes": 8504,
+   "sha256": "850298513d7315c0d3040dc9fbd4361e56015a3c6bc991f592160532f1ab31e4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/invite-reading.spec.mjs",
+   "bytes": 5091,
+   "sha256": "3028db15f39d8969e24259e58aac33b2634cf6e1f7bf07d7d3099dd9474f5c10",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/lint-no-colors.mjs",
+   "bytes": 3111,
+   "sha256": "d33ef53fe217629fc41c29e5a27ffe663928adae661d55eac027f7a9dd5c7714",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/lint-no-cycles.mjs",
+   "bytes": 5272,
+   "sha256": "ef839c712a3d89ec482ba8c9ec952cb5a721b900f4937ebefa3effb5842badd3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/lint-no-hardcoded-i18n.mjs",
+   "bytes": 4525,
+   "sha256": "6d32890327f8df5980763357f41d0c54c467c17c871ad1a07ca970456261ef57",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/lint-versioned-assets.mjs",
+   "bytes": 2484,
+   "sha256": "157fa80f76e1c630d8d7ec11f55d2e8bb2f958d2cf5b8352d0bdf9f28b5aa01c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/login-help-reflow-browser.test.cjs",
+   "bytes": 7900,
+   "sha256": "7e389f26cc123594b25ff420c78f9e2e1a7a30e010e7953e462490f51686a87b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/login-retry-focus-browser.cjs",
+   "bytes": 3331,
+   "sha256": "8f3a16ce9f43c49b8707f3dc990cba6d759023763f7b8296f5ae818776f33366",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/monochrome-avatar-and-pro-browser.test.cjs",
+   "bytes": 3440,
+   "sha256": "248af0e22e3dba335c00a395977c87143296ba1f7b533d35d7e08d1d8d93dfcc",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/official-menu.spec.mjs",
+   "bytes": 2486,
+   "sha256": "8c77d8d8489ea360542a651b13d8a10c0923a2b5a6389d0345894d1c1c1f2268",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/offline-device-recovery-browser.py",
+   "bytes": 6391,
+   "sha256": "1f069fe6adfb91b56734e84eba827d2da269126959d29dc8252f8bb8feee2580",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/order-list-evidence.spec.mjs",
+   "bytes": 9387,
+   "sha256": "69c7985892d9271bde7efcc99b79781cef5cd22c4a32c1874772cbb8d7931baa",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/ordinary-sign-in-recovery.test.cjs",
+   "bytes": 8515,
+   "sha256": "dd5578f821a3c3feeb0986af9662cead694941d50fbda233d2b187bd3bf03b99",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/owned-device-snapshot.spec.mjs",
+   "bytes": 9489,
+   "sha256": "ff92f14fc508c89f1928390db1a536686360c86fcbdc915d6c8a9288ff0e6d87",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/p0-chat-standalone.spec.mjs",
+   "bytes": 6484,
+   "sha256": "76d15b63d0244b5f9ae9bd92492817b5bdaaf635c6b9e331b38f9166de562f69",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/p0-nav-theme.spec.mjs",
+   "bytes": 12696,
+   "sha256": "6640404672a683df1897e2f68c014b70436a40f7dc60a9a5adbc4e44c705a10d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/package-lock.json",
+   "bytes": 21788,
+   "sha256": "7c88d75577c895a2e12a1b2c739c2bbec7ba10bd49a974d2f42d5dc48294dc1c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/package.json",
+   "bytes": 495,
+   "sha256": "950cf04c24937c5f5a67846c1c4a5e301645e9c232734d457da91d4d7f260f26",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/playwright.config.mjs",
+   "bytes": 192,
+   "sha256": "163069a747e24f4b76749327f081b65f45264facfc296d3ea3ccd954b70ad015",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/points-read-receipts.spec.mjs",
+   "bytes": 6457,
+   "sha256": "45c17894d4b38bd55722db584a639828bccdf2f00cb5e04d792ef5caa4c065ca",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/product-touch-target-browser.cjs",
+   "bytes": 1965,
+   "sha256": "89574d72e53eb7eba99620c5ec646e9fe6cc1b6248f5d725fd1e6d19d141c1a5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-device-quota-browser.test.cjs",
+   "bytes": 4013,
+   "sha256": "4a729f9d6812a91bb25d245923f7fd070b44f5b1d9e62a547dcb0f47faa83d5c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-editor-close-browser.test.cjs",
+   "bytes": 4138,
+   "sha256": "f6db4af1fd77085a2cebcc6123e8fae23d40da6dda5d44b9404958b8842de4c7",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-feedback-closed-browser.test.cjs",
+   "bytes": 17050,
+   "sha256": "9904640b3d21af49fe5f0b605b4b25720696adb4e1efa9ee187d0fa2462e160a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-key-display.spec.mjs",
+   "bytes": 7943,
+   "sha256": "2a451f6cf3313e1263982171eaf9aa5046d492c6963f2328533a63ef8883aba0",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-release-fallback-browser.test.cjs",
+   "bytes": 10478,
+   "sha256": "e76322557db7115dfd879d405878fd8620e6c3506f64667988ed1bc5640f1562",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-transfer-read.spec.mjs",
+   "bytes": 5554,
+   "sha256": "cb3273066291af7ad3a8cc483bcf280083789de7c02892301d8d5a2f5853c83b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/profile-web-build-browser.test.cjs",
+   "bytes": 14488,
+   "sha256": "6c58108eff6fae2dad4654e847913e78322ff26b0746562c610432573429cc12",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/qfcore-no-legacy-browser.cjs",
+   "bytes": 10382,
+   "sha256": "ef9d76a472183dd33fba8640e5281271508e9e5f83e41f1967cc49650d4ab949",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/quality-optional-evidence.spec.mjs",
+   "bytes": 1436,
+   "sha256": "080240fa91438fd131fcaaa5b6e31d0a3fad071d0f83457a6f38b77571d3511e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/quality-pressure-evidence.spec.mjs",
+   "bytes": 2871,
+   "sha256": "8a114cef796492ab1328ada3ab9b41b7fb51656ea48e2e1b41b41e7919f20aae",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/quality-queue-evidence.spec.mjs",
+   "bytes": 1774,
+   "sha256": "9308287bdc47ed6598f1ebc88480f5412af23166df10df8fe8e24c9665dfab73",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/readonly-inbox-delivery-browser.py",
+   "bytes": 3848,
+   "sha256": "c35f21e4ff73abe837279626c8d26fde6f49ba03c67ccf570745f20ebfff478f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/recording-recovery.spec.mjs",
+   "bytes": 6709,
+   "sha256": "a563efabfcfe431fab5f70ae4d75f2ab53604b4edd9101cfae1dce4b1072188a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/reduced-motion.spec.mjs",
+   "bytes": 10405,
+   "sha256": "2cd980104438bc823ee0ffc1a40a945833728cc5c7f685c8d57fa16e029b861f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/registration-return-focus-browser.test.cjs",
+   "bytes": 9277,
+   "sha256": "6fc234b6ac88bfc87dbbd7333e314b4a33113fd4efb9b756112ef94a423dc3b1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/resolve-assets.mjs",
+   "bytes": 661,
+   "sha256": "c6fff5293c0b4f17e282d609efe7dbbff4fd355c8a3fe3eb08a9824687a3e0ab",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/restricted-web.spec.mjs",
+   "bytes": 24988,
+   "sha256": "0314426416c00b0766e2a69485c4fa7cf426973be7741092c7460e9506fdd02c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/route-copy-feedback.spec.mjs",
+   "bytes": 5665,
+   "sha256": "7c5e86a7f72cd0ab5b45b401eec98b3929f025fb7c67b664983fab2a33cd548f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/run.mjs",
+   "bytes": 1722,
+   "sha256": "9a883488d379c2cdc1eb18341aa705879fefa35248dd3a6f0d5bc63a50fdaa17",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/service-probe-feedback.spec.mjs",
+   "bytes": 6170,
+   "sha256": "35ce50aa70c8642a2e1c1a26ed967116ceac8a28e63a9e990aa857c38adad40f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/session-evidence.spec.mjs",
+   "bytes": 32053,
+   "sha256": "6ced9a18c6c89876800bd472d0e1847e15d25abdd4d475203ad87283097b599d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/session-host.spec.mjs",
+   "bytes": 20962,
+   "sha256": "4322319cf16f71ccca7333f47e51a8bc09944124fb20507b338fc564db964a36",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/session-stage-draft.spec.mjs",
+   "bytes": 18127,
+   "sha256": "36e7f171ee8ebf70525bf200ccf6890ca83646e5d11fc15f2eb3ef92a684bac1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/shell-layout.spec.mjs",
+   "bytes": 10195,
+   "sha256": "4a53cb08174c84f45bbe19956cdc50cdc054d592ab9c19cbff70c01afce2f174",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/split-smoke.spec.mjs",
+   "bytes": 6501,
+   "sha256": "972c15315715d78a7d3502c0cbea8eb21d09f73466bded70e0a8ac8dbb401a86",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/theme-baseline.mjs",
+   "bytes": 9550,
+   "sha256": "f232ba4ad66bc26c17b05f7c173533d8016de2ab264400da26312659dbe4676c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/theme-picker-receipts.spec.mjs",
+   "bytes": 6004,
+   "sha256": "0af5064bff74af8cd65495cfa5021744131dfad0937078c37d2442a2c4419457",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/top-search-interaction.spec.mjs",
+   "bytes": 6904,
+   "sha256": "b32533252bbc2ec04c6fed4990d928021cf0a950011b83c7c637eef01afb9856",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/touch-scroll-browser.cjs",
+   "bytes": 27373,
+   "sha256": "f01fe58cdf03cef87174489e0f7615dc39323f752e4150f0070658ba71701263",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/touch5-client.test.cjs",
+   "bytes": 4430,
+   "sha256": "2d2e78d388f6b2d85156d1354aff94354450790ea5c7fdaf363c34ce5a8405c0",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/touch5-paste-busy.test.cjs",
+   "bytes": 2585,
+   "sha256": "d3c95234e2e96ed56db79dbe43b058e07301a6dca26065eaeb39d31a48c6f538",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/api-copy.test.mjs",
+   "bytes": 885,
+   "sha256": "731ea7fb8f479526b9f6a2ca2b48715ad89f5fdaef9c48b7ad78ea7ac6b1dbc1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/boot-data.test.mjs",
+   "bytes": 13226,
+   "sha256": "5301ce32a5c0e78be8c36eaf545c5b4aecddd35a7d9b09c89c14fafca8f6088a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/c1-account-ui.test.mjs",
+   "bytes": 1014,
+   "sha256": "faa7e832cee9d486780c86c901ebf5962c6a1dc49052ff5f8cbb26963140ca0d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/channel-ask-entry.test.mjs",
+   "bytes": 5577,
+   "sha256": "bb963dde9c99e5e60a313a28fef9aa0d3c6ad41b7562189abf46d5a0c599d0f8",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/channel-ask.test.mjs",
+   "bytes": 10441,
+   "sha256": "83d6564f49ebb0d7dbd36beb3449f23eca52f51d4ce7c0cd7a074347f796495e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/channel-server.test.mjs",
+   "bytes": 4479,
+   "sha256": "234c81cbcdabcd99e1f3e2e9de24faa4dbbcb4a5f5d625bee478ba93ded8d534",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/chat-sync.test.mjs",
+   "bytes": 2777,
+   "sha256": "6264963d744f5bd00b9bd98e2c01c62558d3d1fe6d475973c2abe38dc9e9c3a5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/detailed-audit-c.test.mjs",
+   "bytes": 3311,
+   "sha256": "d6f010bfae2e48fb1c6148974ca396d20305146660abdf96a4de3ea2d4bb4ac3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/file-transfer.test.mjs",
+   "bytes": 6390,
+   "sha256": "d40f31bb12ff7c7fd346ea7a785a6ce1ed73867c50fc63f4d7c1a26a828800da",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/files-zoom.test.mjs",
+   "bytes": 1695,
+   "sha256": "2a7ca72367aaa67293a934fe2bb71b4cacf0ad9846831cd4e166d9e81ee4ac00",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/identity-races.test.mjs",
+   "bytes": 7167,
+   "sha256": "aef029ce242727327e77c715e883ac2f8ee880ef1f3eec87d78bf51e494d0e3e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/ix-behavior.test.mjs",
+   "bytes": 3315,
+   "sha256": "41d261c628e8942718b922cb5744a77118e04661955a33441a912df45b42232d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/ix244.test.mjs",
+   "bytes": 1518,
+   "sha256": "0b4925696b24655abbd93abfc338e364e02ae59a7043a86103b15f555a83eb8b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/load-app.mjs",
+   "bytes": 900,
+   "sha256": "c7aea797aff37f785980460abaaa715609f870f4ec3dea0c6fa2d8f9f181b506",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/load-webapp.mjs",
+   "bytes": 9187,
+   "sha256": "f8c7a6df13e0b6e2302ccf5fe179a24ac1ef443c3afeec1a2a940eb95920a693",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/lock-confirm-web.test.mjs",
+   "bytes": 12813,
+   "sha256": "07f9f3de042c69cf0a199b8364c0c86be7c18e807dcff1fb82ec5dc13553462b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/ops-notice-manual.test.mjs",
+   "bytes": 1359,
+   "sha256": "50ef8dbce9a3884ef658ba81f3c2c941cb38e35fa2513a6df2132ed20425fc96",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/overlay-layout-detail.test.mjs",
+   "bytes": 2798,
+   "sha256": "9399e0c9e2d1670f58bf9d144d16e12ab66c37765f231805191312de2f255e90",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/port244-fill2.test.mjs",
+   "bytes": 2296,
+   "sha256": "f3065270050adf660fb60d08226eb1813da0fb97562d546b9f138d5b6ca40f02",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/presentation-chain.test.mjs",
+   "bytes": 2949,
+   "sha256": "0d779d4d78acc84f6d1c3a43b3d13631be8c73397a38ef85d7cb6ff768eedb08",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/quality-optional-evidence.test.mjs",
+   "bytes": 1981,
+   "sha256": "21311b2343ed33b895979fae4255b4d232f61db2c35b7506aa768a75d75583a3",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/quality-queue-evidence.test.mjs",
+   "bytes": 1359,
+   "sha256": "a86daa5a83b5b34e838067e7029047be4207d3de66b22b1f52a51cb23cc8cfd4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/quality-receipt.test.mjs",
+   "bytes": 7378,
+   "sha256": "066b4e0ee0bb12a6b015b14b11772abe09e6205aedeed9abfd3212a23e7ed7d7",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/reconnect.test.mjs",
+   "bytes": 10465,
+   "sha256": "0a5a00506fc8d173064996a5b1b1fe6812fea3a96bf519f8dd856470b4bacb94",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/renderer.test.mjs",
+   "bytes": 4105,
+   "sha256": "25b289d00f8aeadaf10c38c92d9161840421515b7a3ff8959bf503fc5cfedb80",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/requirements-audit.test.mjs",
+   "bytes": 1609,
+   "sha256": "8c32a4220cce53c5ec496b4735b32ea77a877ec24c3ed210773f00820a3da9ca",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/schema.test.mjs",
+   "bytes": 5262,
+   "sha256": "cb490c3ebb00dfe233a8fbc653554ec19d97881388aae8d19f93460cecafd89c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/session-sm.test.mjs",
+   "bytes": 5226,
+   "sha256": "b1e1bfe781a9d150f56f8195657ea0d95690a97d64992a684b60a75b592a47cc",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/slot-max-pro.test.mjs",
+   "bytes": 1418,
+   "sha256": "4eeb9c27959a6e6af712b0f779019bf06a806a4bd7fabe631268122d82d90b1c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/store-local.test.mjs",
+   "bytes": 5098,
+   "sha256": "ea94ff00a6828c0605ebd0c39ec1936d9c11fdfcc03253fae7b22f8716a48050",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/theme-entitlement.test.mjs",
+   "bytes": 2112,
+   "sha256": "c689e7f2b35a613ff2f30ad8573cbec9d60179c3a3bc5581438081328357c84c",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/theme-icon-entry.test.mjs",
+   "bytes": 2646,
+   "sha256": "a5d0ff25640c89f5851aa623f713dff77bfd7239d8964dd0b470a23a60f18ef5",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/theme-icon-switch.test.mjs",
+   "bytes": 1121,
+   "sha256": "fd62073ff4eb92302fa17984609e5e20b5988e5f17d6f76f588749baca11fc3e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/transport-bus.test.mjs",
+   "bytes": 7907,
+   "sha256": "bedff6b71203ec73a5b39557a8710ad8c07b1bd92d99231bfe2587b5b71f807e",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/view-pipeline.test.mjs",
+   "bytes": 3565,
+   "sha256": "90a49ee3d8da396c98b9de4c2e18a12c179d607f8374de811e4756283514a75f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-822-port.test.mjs",
+   "bytes": 9287,
+   "sha256": "d5fe22c1c90ad4ee7fb65d94e04950d3f0031354d8bde58f8d340a8d9608b725",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-d74-port.test.mjs",
+   "bytes": 6863,
+   "sha256": "5b4c35e88fc04dd9fcbeeb2ca9442fef9811d187f6cba29352872adae6f462b1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-e5d-port.test.mjs",
+   "bytes": 5096,
+   "sha256": "3224d95679543eb1354f0ca4e74452c46c981000ff4e019c7ee8ed7764d969da",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-e8b-port.test.mjs",
+   "bytes": 4364,
+   "sha256": "ec53078701455ba7bd0ba9bfb59218c3de9df9be858068ea67ed427f0bb04550",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-rest-port.test.mjs",
+   "bytes": 1364,
+   "sha256": "53aa44ca60b73ff6e3b3c3855ac210f6d2095463a52df83a709dd3c7072dda60",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-round2-port.test.mjs",
+   "bytes": 6085,
+   "sha256": "073cf591c5117b363c5f69e0aab2b0c58d47bf8a4cae0246ef9750dfec85079f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/web244-round3-port.test.mjs",
+   "bytes": 2571,
+   "sha256": "5c18c2879bbc11559bb79912385b37e0bae69783bd106a7c252aad514162c8d4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/unit/zoom-guard.test.mjs",
+   "bytes": 2156,
+   "sha256": "98c9d20705d87965badd6aeb7858ee57844819f655c3d7d5b23bc491e84d7a16",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/view-recovery-browser.test.cjs",
+   "bytes": 7285,
+   "sha256": "9920c45e968df53f9764adb0b8b5956f2c99c1dc54f50a5913c0e88a9e30d02a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/visual-consumers.spec.mjs",
+   "bytes": 12615,
+   "sha256": "9e3fb4107134fe63ba3bb297fb212ce710f47f5297fdabf09f8917ea50936c1b",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/w02-w10.spec.mjs",
+   "bytes": 13226,
+   "sha256": "45a750fb23d1cbd6e93aea8c337c5bb677e7988360c82cff03580fa19f50936d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/web-release-smoke.py",
+   "bytes": 5221,
+   "sha256": "09502e24c20bcbbba0f1a80a796777fbe6ec1bf822b3000405367d388e56af1d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-about-feedback.spec.mjs",
+   "bytes": 9280,
+   "sha256": "a71368ce1477b341a55643f6837ca4461d5c8e35866d94c0c6cceac481402c7d",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-device-navigation.spec.mjs",
+   "bytes": 8438,
+   "sha256": "1b588c8e2f06b26d8b0990b678782a88fd1fbb20c6c7b1998bc437f1c3a2f257",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-feedback.spec.mjs",
+   "bytes": 5834,
+   "sha256": "ab67798543a5745fca899c060faf21bb2a9a5a30cecbaadbe21df87d5dfea1d4",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-local-titlebar.spec.mjs",
+   "bytes": 6126,
+   "sha256": "0f3eaeff7fa2db689c895306f51b5f5d9009c83bc68d127899f8a4650ca69df9",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-main-window.spec.mjs",
+   "bytes": 6171,
+   "sha256": "c529c4c065616c93b660542cb7e80cabdf824f47197a409610b48d8d23747f01",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-probe-status.spec.mjs",
+   "bytes": 3609,
+   "sha256": "f51bd8c766377fd4146d0bd3e77aefdf3fcbcc83fe5708c957c33acd91dc6048",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-readback.spec.mjs",
+   "bytes": 10623,
+   "sha256": "57b1edd31095862306fbf00e24f0364f1be8520f9cd89c894b47bffff0d283a2",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-retry-display.spec.mjs",
+   "bytes": 6469,
+   "sha256": "4c86f6cc3f0ff4eebf4a23bb39be519cffbc31a5521174371190b410cecc8112",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-shell-feedback.spec.mjs",
+   "bytes": 7243,
+   "sha256": "bdc4f30d080591e9f104267156c3a362dd73c5087cff3219255255f7d3119b60",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-shell-navigation.spec.mjs",
+   "bytes": 5896,
+   "sha256": "9189b873e246b6d24af8d818b0a132ed130f6ba22342eb45d748b68fe8cd7a9a",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-toolbar-escape.spec.mjs",
+   "bytes": 4563,
+   "sha256": "e44f71cc2b992aa23d997a77cce4c6ae172d55d94a815c623af655a7ff20e1d9",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-toolbar-feedback.spec.mjs",
+   "bytes": 5735,
+   "sha256": "23e229c292be27f94bd9094719d2dd37fce10396adb5cd8c09f4272e4b39f15f",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/windows-update-state.spec.mjs",
+   "bytes": 8102,
+   "sha256": "25ab76487a188771b2f3910d841d2a47be875867380839ab7c7917642d775f37",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/tests/workbench-skip-browser.test.cjs",
+   "bytes": 5287,
+   "sha256": "09f2a41f30d32957884f108f6e5caac580e05a33e9c37ff1e5ebf83667f80666",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/theme-icon-entry.mjs",
+   "bytes": 3487,
+   "sha256": "b520a6d1ddacc040b6a4a278765d30833012ed9eaef4cc64e64d48e95253f0e1",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/theme-icon-switch.mjs",
+   "bytes": 1326,
+   "sha256": "94bda72085d562db3368fb5d1c2615efb76b6f523701630480a546e8ea3c9404",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  },
+  {
+   "path": "qfremote-web/server/webapp/theme-picker.mjs",
+   "bytes": 16944,
+   "sha256": "b9ed079fcd3fe29502fb99b84002fffbaac540d52dfab26f8a149a12dda96617",
+   "reason": "Web console SPA static tree (212 files at head); served by front proxy"
+  }
+ ]
+}
