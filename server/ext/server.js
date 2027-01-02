@@ -2614,8 +2614,9 @@ try {
 }
 // Browser (web) product gateway assembly: directory/signin-status are
 // served from the LEA binding ledger + license ledger via the signed web
-// authority; session/view stay honest 503 (no desktop-session service, no
-// QFCore readonly worker provisioned). Mounted only when the deployment
+// authority; /view streams real LEA bridge frames via openReadonly;
+// /session stays the honest 503 preflight (no desktop-session service).
+// Mounted only when the deployment
 // provisions QFR_WEB_AUTHORITY_CONFIG_FILE (config + role keys + storage +
 // nginx ingress secret). Unconfigured keeps /license/api/qfcore/* at 503
 // QFCORE_UNAVAILABLE exactly as before; invalid configuration logs loudly
@@ -2652,6 +2653,13 @@ try {
         onSyncError: (deviceId, err) => log({
           ev: 'web-authority-sync-error', device: deviceId,
           err: String(err && err.message || err) }),
+        // Real readonly frame source: LEA bridge frame/latest composed to
+        // the gateway RGBA contract (control-session openReadonly). Absent
+        // LEA routes the assembly leaves /view at its honest 503.
+        ...(leaRoutes && leaRoutes.controls &&
+            typeof leaRoutes.controls.openReadonly === 'function'
+          ? {openReadonly: (args) => leaRoutes.controls.openReadonly(args)}
+          : {}),
       });
     webProductConfig = webAssembly.gatewayConfig();
     log({ ev: 'web-authority-assembly-ready' });
@@ -3690,6 +3698,20 @@ async function dispatchExt(req, res, product, nativeProduct, nativeLoginAssembly
         decisionMe.enforce = licEnforce(cfgMe, auth.user, decisionMe);
         if (!decisionMe.allow && cfgMe.shadow && !decisionMe.enforce) lic.shadowLog({ ev: 'gate-would-block', username: auth.user, code: decisionMe.code, channel: 'software' });
         if (!decisionMe.allow) lic.save();
+        // Browser login wiring: the login shim only mints the console xid
+        // cookie, while the qfcore web gateway (directory/view) only
+        // accepts the ext site session (qfr_ext). The SPA calls this
+        // endpoint on boot, so a console-cookie-authenticated caller with
+        // no live ext session is issued one here, bound to the same
+        // account with the same TTL/revocation semantics as the admin SSO
+        // issueSession path. Manual logout stays sticky: resolveAuth
+        // already refuses the suppressed console session, so no session is
+        // minted after logout until a fresh console login. Banned and
+        // force-logout accounts are not re-issued a session.
+        if (!sessionAuth(req) && !fls2 && !isBanLinkedName(auth.user, now)) {
+          issueSession(res, auth);
+          log({ ev: 'ext-session-minted-via-me', user: auth.user });
+        }
         return sendJson(res, 200, Object.assign({ ok: true }, lic.buildStatusView(auth.user, now), { decision: decisionMe }, fls2 ? { forceLogout: true, gateCode: 'G1' } : {}));
       }
       if (req.method === 'POST' && p === '/license/api/device-report') {

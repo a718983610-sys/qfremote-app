@@ -22,9 +22,9 @@
 //     a generic name and online=false, never an invented online state.
 //
 // Honest limits, by construction:
-//   - No openReadonly is supplied: /view answers 503
-//     QFCORE_SESSION_UNAVAILABLE until a real QFCore readonly worker is
-//     provisioned. No frames are faked.
+//   - openReadonly is supplied only when the caller wires a real frame
+//     source (deps.openReadonly, the LEA bridge frame path in ext). Without
+//     it /view answers 503 QFCORE_SESSION_UNAVAILABLE. No frames are faked.
 //   - /session stays the gateway's honest preflight failure (503
 //     QFCORE_SESSION_UNAVAILABLE after auth checks); no desktop-session
 //     service exists yet.
@@ -433,14 +433,41 @@ function createWebAuthorityAssembly(config, deps) {
     return a.length === b.length && timingSafeEqual(a, b);
   }
 
+  // Readonly view opener for the gateway. Identity/access were already
+  // verified by the gateway against the signed authority; here the opaque
+  // authority device id is mapped back to the LEA device through the
+  // registry and the LEA binding is re-checked at open time, exactly like
+  // fetchSelected. The caller's frame source receives only the account
+  // name, the LEA device id, the gateway-decided channel and the abort
+  // signal -- never a credential or a caller-supplied route.
+  async function openReadonly(identity, access, ctx) {
+    const accountId = identity && identity.loginHandle &&
+        typeof identity.loginHandle === 'object'
+      ? handleAccounts.get(identity.loginHandle) : null;
+    const found = accountId ? accountById(accountId) : null;
+    requireTrue(found, 'web authority: unknown account in view');
+    const rec = found.rec.devices[access.device_id];
+    requireTrue(rec && rec.active,
+      'web authority: device not bound in registry');
+    const still = (deps.listBoundDevices(found.username) || [])
+      .some((b) => b && b.state === 'ACTIVE' &&
+        b.deviceId === rec.lea_device_id && (b.epoch || 0) === rec.epoch);
+    requireTrue(still, 'web authority: LEA binding no longer active');
+    return deps.openReadonly({username: found.username,
+      leaDeviceId: rec.lea_device_id,
+      channel: ctx && ctx.channel === 'video' ? 'video' : 'snapshot',
+      signal: ctx && ctx.signal});
+  }
+
   function gatewayConfig() {
     return {
       origin: config.origin,
       signinStatus: true,
       pins: signed.pins,
       verifyHttpsPeer,
-      // Deliberately no openReadonly: /view stays an honest 503 until a
-      // real QFCore readonly worker is provisioned.
+      // Real frame source only when wired by the caller; otherwise /view
+      // stays an honest 503 QFCORE_SESSION_UNAVAILABLE.
+      ...(typeof deps.openReadonly === 'function' ? {openReadonly} : {}),
       ports: Object.freeze({
         ...signed.ports,
         resolveVerifiedLogin(ref, now) {

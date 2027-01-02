@@ -1,6 +1,7 @@
 'use strict';
 
-const {randomUUID} = require('node:crypto');
+const {randomUUID, randomBytes} = require('node:crypto');
+const {composeWebFrame} = require('./web-readonly-frame');
 const {pipeline} = require('node:stream/promises');
 const {setTimeout:delay} = require('node:timers/promises');
 
@@ -525,7 +526,123 @@ function createControlSessions({core,link,permissionStore,permissionFor,issueTic
       return sendJson(res,status,{ok:false,code,msg,replayed:false,...(dispatched===false?{dispatched:false}:{})});
     }
   }
-  return {handle,rows,changed,revoke,review,shutdown:async()=>{
+  // Web (browser) readonly view source for the product gateway
+  // (openReadonly). The gateway has already verified the ext session, the
+  // signed authority grant, device ownership and the license tier/channel;
+  // this opener re-checks the account permission switches and the licensed
+  // bridge binding, then pulls real bridge frames (frame/latest) and
+  // composes them to the gateway RGBA contract. No input path is exposed:
+  // the returned object only has next/close. No LEA key is required and no
+  // LEA quota is charged -- this is the account's own web view, not an API
+  // key session. Failure at any step throws; frames are never invented.
+  async function openReadonly({username, leaDeviceId, channel, signal} = {}) {
+    if (!link || typeof username !== 'string' || !username ||
+        typeof leaDeviceId !== 'string' || !leaDeviceId) {
+      throw problem(503,'QFR_BRIDGE_UNAVAILABLE','本机视频桥未配置，画面暂不可用。');
+    }
+    const checkPerm = () => {
+      const setting = typeof permissionFor === 'function'
+        ? permissionFor(username,'screen.snapshot',{},true)
+        : permissionStore.check(username,'screen.snapshot');
+      if (!setting.ok) {
+        throw problem(setting.status || 403,
+          setting.code || 'QFR_PERMISSION_OFF', setting.msg || '画面权限已关闭。');
+      }
+      if (!permissionStore.get(username).settings.master) {
+        throw problem(403,'QFR_PERMISSION_OFF','画面总开关已关闭。');
+      }
+    };
+    checkPerm();
+    const nodeId = 'node//' + core.bareNodeId(leaDeviceId);
+    const keyId = 'web:' + username;
+    const binding = link.resolve(username, nodeId, keyId);
+    if (!binding) {
+      throw problem(503,'QFR_BRIDGE_NOT_BOUND','该设备尚无可用的视频桥绑定，画面暂不可用。');
+    }
+    const s = {binding, path: null};
+    const opened = await link.open(binding, signal);
+    const reason = opened.json?.code || opened.json?.error;
+    if (opened.status !== 200 || !/^sess_[a-f0-9]{16}$/.test(opened.json?.sessionId || '')) {
+      throw problem(opened.status >= 400 ? opened.status : 502,
+        typeof reason === 'string' && /^[a-z0-9_-]{1,80}$/i.test(reason)
+          ? reason : 'QFR_BRIDGE_REFUSED', '画面会话未能打开。');
+    }
+    s.path = '/session/' + opened.json.sessionId;
+    const relayId = randomBytes(16).toString('hex');
+    let closed = false, lastSourceSeq = null, deliverySeq = 0, latest = null;
+    // Bridge grants live 5s; renew while this view is open (the LEA control
+    // review timer only runs for LEA key sessions). Lease likewise.
+    const renewTimer = setInterval(() => { try { link.renew?.(); } catch {} }, 2000);
+    renewTimer.unref?.();
+    const leaseTimer = setInterval(() => {
+      link.lease?.(s)?.catch?.(() => {});
+    }, 30000);
+    leaseTimer.unref?.();
+    async function close() {
+      if (closed) return;
+      closed = true;
+      clearInterval(renewTimer); clearInterval(leaseTimer);
+      await link.close(s).catch(() => {});
+    }
+    signal?.addEventListener?.('abort', () => { void close(); }, {once: true});
+    async function next(pullSignal) {
+      if (closed) return null;
+      checkPerm();
+      const still = link.resolve(username, nodeId, keyId, binding);
+      if (!still || still.token !== binding.token) {
+        throw problem(409,'QFR_BINDING_CHANGED','设备绑定已变化，画面已停止。');
+      }
+      // First frame may take a while (host keyframe); later pulls wait only
+      // briefly for a newer source frame, then redeliver the current real
+      // raster so a static desktop keeps the view alive. The gateway paces
+      // the snapshot channel itself; video pulls return as frames arrive.
+      const waitMs = latest ? (channel === 'video' ? 700 : 900) : 7000;
+      const deadline = Date.now() + waitMs;
+      while (true) {
+        if (closed) return null;
+        if (pullSignal?.aborted || signal?.aborted) {
+          throw problem(503,'QFR_BRIDGE_UNAVAILABLE','画面已停止。');
+        }
+        let frame = null;
+        try {
+          const reply = await link.frame(s, lastSourceSeq ?? 0);
+          const r = reply.json?.code || reply.json?.error;
+          if (r === 'USER_DISCONNECT' || r === 'USER_TAKEOVER') {
+            throw problem(410, r, r);
+          }
+          if (reply.status >= 400) {
+            throw problem(reply.status,
+              typeof r === 'string' && /^[a-z0-9_-]{1,80}$/i.test(r)
+                ? r : 'QFR_BRIDGE_REFUSED', '画面暂不可用。');
+          }
+          const candidate = reply.json?.frame;
+          if (candidate && candidate.current === true &&
+              candidate.complete === true &&
+              Number.isSafeInteger(candidate.seq) &&
+              candidate.seq !== lastSourceSeq) frame = candidate;
+        } catch (e) {
+          if (!latest || Date.now() >= deadline) throw e;
+        }
+        if (frame) {
+          latest = composeWebFrame(frame);
+          lastSourceSeq = frame.seq;
+          break;
+        }
+        if (Date.now() >= deadline) {
+          if (latest) break;
+          throw problem(503,'QFR_FRAME_UNAVAILABLE','画面暂未就绪，请稍后重试。');
+        }
+        try { await delay(60, null, {signal: pullSignal}); }
+        catch { throw problem(503,'QFR_BRIDGE_UNAVAILABLE','画面已停止。'); }
+      }
+      checkPerm();
+      deliverySeq += 1;
+      return {relayId, generation: 1, sequence: deliverySeq,
+        width: latest.width, height: latest.height, rgba: latest.rgba};
+    }
+    return {next, close};
+  }
+  return {handle,rows,changed,revoke,review,openReadonly,shutdown:async()=>{
     await Promise.all([...live.values()].map(close));
     for (const id of finalReceipts.keys()) discardFinal(id);
     link?.destroy?.();
