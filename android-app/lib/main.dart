@@ -17,6 +17,7 @@ import 'core/client_header.dart';
 import 'core/constants.dart';
 import 'core/license.dart';
 import 'core/login_bridge.dart';
+import 'core/auth_lifetime.dart';
 import 'core/session_recovery.dart';
 import 'core/session_stage.dart';
 import 'core/session_perf.dart';
@@ -323,19 +324,73 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   /// 凭据/快照落盘串行链（深查修复）：退出清库与紧接着的重登存凭据都是
   /// 异步写，若并发交叉，慢到的清库会把刚存好的新凭据抹掉。所有写操作
   /// 一律排进这条链按发生顺序执行，读操作不进链（内存镜像先行更新）。
-  Future<void> _authChain = Future<void>.value();
+  final _authOperations = AuthOperations();
+  final _logout = LogoutTask();
+  bool _authStorageWarned = false;
 
-  Future<void> _enqueueAuth(Future<void> Function() op) {
-    final run = _authChain.then((_) async {
+  Future<T> _enqueueAuth<T>(Future<T> Function() op) => _authOperations.run(op);
+
+  bool _authCurrent(int owner) => mounted && owner == _authGen && !_logout.busy;
+  bool get _allowSession => (_settings?.rememberDevice ?? false) &&
+      !(_settings?.credentialBlocked ?? true) && !_autoLogin.suppressedByManualLogout;
+  bool get _allowPassword => (_settings?.rememberPassword ?? false) &&
+      !(_settings?.credentialBlocked ?? true) && !_autoLogin.suppressedByManualLogout;
+
+  void _storageWarning() {
+    if (_authStorageWarned) return;
+    _authStorageWarned = true;
+    unawaited(_sessionLog.log('auth-storage-incomplete'));
+    if (mounted && _booted) _snack('登录存储异常，未确认保存或清理。请重试。');
+  }
+
+  Future<void> _changeRemember(bool enabled, {required bool password}) async {
+    final gen = _authGen;
+    final settings = _settings;
+    if (settings == null || !_authCurrent(gen)) {
+      throw StateError('Login changed');
+    }
+    if (!enabled) {
+      if (password) {
+        _savedCreds = null;
+      } else {
+        _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+    }
+    await _enqueueAuth(() async {
+      if (!_authCurrent(gen)) throw StateError('Login changed');
+      var ok = true;
       try {
-        await op();
+        if (password) {
+          await settings.setRememberPassword(enabled);
+        } else {
+          await settings.setRememberDevice(enabled);
+        }
       } catch (_) {
-        // 单步失败不许毒死整条链
+        ok = false;
+      }
+      if (!enabled || !ok) {
+        final clean = password ? await _credStore.clearCredentials() : await _credStore.clearSession();
+        ok = ok && clean;
+      }
+      if (!ok) {
+        unawaited(_sessionLog.log('auth-preference-incomplete'));
+        throw StateError('Login preference not confirmed');
       }
     });
-    _authChain = run;
-    return run;
+    if (!_authCurrent(gen)) return;
+    if (!enabled) {
+      if (password) {
+        _savedCreds = null;
+      } else {
+        _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+    } else if (!password && _chromeVisible) {
+      await _maybeSnapshotSession();
+    }
   }
+
   final _deviceKeyVault = DeviceKeyVault();
   final _forumSso = ForumSso();
 
@@ -544,31 +599,32 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final pkg = await PackageInfo.fromPlatform();
     // 2.3.0：先把已存凭据/会话快照/拦截标记读进内存；有恢复的可能时，
     // 启动画面先盖住，等恢复链裁决完再露页面（不闪登录页）。
-    try {
-      _savedCreds = await _credStore.loadCredentials();
-      _savedSession = await _credStore.loadSession();
-    } catch (_) {
-      _savedCreds = null;
-      _savedSession = null;
-    }
     _autoLogin.credentialBlocked = settings.credentialBlocked;
-    if (settings.credentialBlocked &&
-        (_savedCreds != null || _savedSession != null)) {
-      // 凭据自愈（SUP-P0-06）：拦截标记在册＝本机存档凭据已被服务端明确
-      // 拒过（旧版本只置闸、没清存档）；开机先清掉，免得带着旧名旧密码
-      // 再进恢复链。本版本起置闸时已同步清存档，此处只兜旧版存量。
+    final restore = _credStore.restore(
+      rememberDevice: settings.rememberDevice,
+      rememberPassword: settings.rememberPassword,
+      blocked: settings.credentialBlocked,
+      account: settings.lastUsername,
+    );
+    if (settings.credentialBlocked || (!settings.rememberDevice && !settings.rememberPassword)) {
+      // No restoration permitted. Cleanup is ordered before future saves by
+      // CredentialStore, but the first paint does not wait for the keystore.
+      unawaited(restore.then<void>((r) {
+        if (!r.clean) _storageWarning();
+      }, onError: (Object _) => _storageWarning()));
+    } else {
       try {
-        await _credStore.clearAll();
-      } catch (_) {}
-      _savedCreds = null;
-      _savedSession = null;
+        final data = await restore.timeout(const Duration(seconds: 2));
+        _savedCreds = data.credentials;
+        _savedSession = data.session;
+        if (!data.clean) _storageWarning();
+      } catch (_) {
+        _storageWarning();
+      }
     }
-    final canRecover = (_savedCreds != null ||
-            (_savedSession?.isFresh(DateTime.now(),
-                    serverNow: _serverNow(),
-                    expectedAccount: _snapshotExpectedAccount()) ??
-                false)) &&
-        (settings.rememberDevice || settings.rememberPassword);
+    final canRecover = _savedCreds != null ||
+        (_savedSession?.isFresh(DateTime.now(), serverNow: _serverNow(),
+            expectedAccount: settings.lastUsername ?? _savedCreds?.username) ?? false);
     if (canRecover) {
       // 只先盖住；episode 由登录探针在确认掉登录后正式开启
       _recoveryCover = true;
@@ -1297,7 +1353,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (token != null) {
           loadUrl = _forumSso.ssoLoginUrl(origin, token);
         } else {
-          final creds = _savedCreds ?? await _credStore.loadCredentials();
+          final creds = _allowPassword ? _savedCreds : null;
           if (creds != null) {
             final frm = await _forumSso.login(
                 origin, creds.username, creds.password);
@@ -1596,7 +1652,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if ((_settings?.rememberPassword ?? false) &&
         !(_settings?.credentialBlocked ?? false) &&
         !_autoLogin.suppressedByManualLogout) {
-      final creds = _savedCreds ?? await _credStore.loadCredentials();
+      final creds = _allowPassword ? _savedCreds : null;
       if (creds != null) {
         user = creds.username;
         pass = creds.password;
@@ -1785,31 +1841,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       // 带上，契约 §7.5.5）；落盘口径仍走下面既有的记住密码机制，不另存。
       _gateCreds = (username: pending.username, password: pending.password);
       _gateUsername = pending.username;
-      final s = _settings;
-      if (s != null) {
-        await s.setRememberDevice(pending.rememberDevice);
-        await s.setRememberPassword(pending.rememberPassword);
-        // QF-02：登录成功即记上次登录名（冷启恢复快照的账号来源之一）。
-        await s.setLastUsername(pending.username);
-      }
-      if (pending.rememberPassword) {
-        try {
-          await _enqueueAuth(() => _credStore.saveCredentials(pending.username, pending.password));
-          _savedCreds = SavedCredentials(
-              username: pending.username, password: pending.password);
-        } catch (_) {}
-      } else {
-        try {
-          await _enqueueAuth(() => _credStore.clearCredentials());
-        } catch (_) {}
-        _savedCreds = null;
-      }
-      if (!pending.rememberDevice && !pending.rememberPassword) {
-        // 两个记住都没勾：会话快照也不留（关 App 掉登录是应有之义）
-        try {
-          await _enqueueAuth(() => _credStore.clearSession());
-        } catch (_) {}
+      final settings = _settings;
+      _savedCreds = null;
+      if (!pending.rememberDevice || _savedSession?.accountId != pending.username) {
         _savedSession = null;
+        _lastSnapshotAt = null;
+      }
+      if (settings != null) {
+        await _enqueueAuth(() async {
+          if (!_authCurrent(gen)) return;
+          try {
+            await settings.setLastUsername(pending.username);
+            await settings.setRememberDevice(pending.rememberDevice);
+            if (_savedSession == null && !await _credStore.clearSession()) {
+              _storageWarning();
+            }
+          } catch (_) {
+            _storageWarning();
+          }
+          if (!_authCurrent(gen)) return;
+          try {
+            if (pending.rememberPassword) {
+              await _credStore.saveCredentials(pending.username, pending.password);
+              if (!_authCurrent(gen)) return;
+              await settings.setRememberPassword(true);
+              if (!_authCurrent(gen)) return;
+              _savedCreds = SavedCredentials(
+                username: pending.username, password: pending.password,
+              );
+            } else {
+              await settings.setRememberPassword(false);
+              if (!await _credStore.clearCredentials()) _storageWarning();
+            }
+          } catch (_) {
+            try { await settings.setRememberPassword(false); } catch (_) {}
+            try { await _credStore.clearCredentials(); } catch (_) {}
+            _storageWarning();
+          }
+        });
+        if (!_authCurrent(gen)) return;
       }
     }
     if (_settings?.credentialBlocked ?? false) {
@@ -1857,8 +1927,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   /// 登录成功后摘存会话 cookie（两个记住勾了任一项才摘；5 分钟内不重复摘）。
   Future<void> _maybeSnapshotSession() async {
-    final s = _settings;
-    if (s == null || (!s.rememberDevice && !s.rememberPassword)) return;
+    final owner = _authGen;
+    if (!_authCurrent(owner) || !_allowSession) return;
     final last = _lastSnapshotAt;
     if (last != null &&
         DateTime.now().difference(last) < const Duration(minutes: 5)) {
@@ -1867,6 +1937,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     try {
       final cookies =
           await CookieManager.instance().getCookies(url: WebUri(kServerOrigin));
+      if (!_authCurrent(owner) || !_allowSession) return;
       final map = <String, String>{};
       for (final c in cookies) {
         if ((c.name == 'xid' || c.name == 'xid.sig' || c.name == 'qfrem') &&
@@ -1874,28 +1945,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           map[c.name] = c.value.toString();
         }
       }
-      if ((map['xid'] ?? '').isEmpty) return;
+      if ((map['xid'] ?? '').isEmpty || (map['xid.sig'] ?? '').isEmpty) return;
       // B22：savedAt 优先按服务端时间（预检回包算出的偏移），本地时钟兜底。
-      // QF-02：快照绑账号——写侧与读侧同三路（上次登录名优先：_onConsoleDetected
-      // 里刚用本次登录成功的用户名写过它，是最新鲜的来源；许可门用户名
-      // 其次，已存凭据用户名兜底）。三路都不知道时不绑（accountId 为 null），
-      // 严格档下恢复时不新鲜，下次登录成功即被带账号的新快照覆盖。
-      final last = _settings?.lastUsername;
-      final snapAccount = (last != null && last.isNotEmpty)
-          ? last
-          : (_gateUsername.isNotEmpty ? _gateUsername : _savedCreds?.username);
+      // 仅为当前已知账号保存会话，身份不明时跳过。
+      final snapAccount = _snapshotExpectedAccount();
+      if (snapAccount == null || snapAccount.isEmpty) return;
       final snap = SessionSnapshot(
           cookies: map,
           savedAt: _serverNow(),
-          accountId: (snapAccount != null && snapAccount.isNotEmpty)
-              ? snapAccount
-              : null);
-      await _enqueueAuth(() => _credStore.saveSession(snap));
+          accountId: snapAccount);
+      await _enqueueAuth(() async {
+        if (_authCurrent(owner) && _allowSession) await _credStore.saveSession(snap);
+      });
+      if (!_authCurrent(owner) || !_allowSession) return;
       _savedSession = snap;
       _lastSnapshotAt = _serverNow();
       debugPrint('QFLOGIN session snapshot saved (${map.keys.join(',')})');
     } catch (_) {
-      // 摘不到就算了：下次探针再试，不影响使用
+      if (_authCurrent(owner)) _storageWarning();
     }
   }
 
@@ -1940,7 +2007,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 本轮已试完（_episodeFinished）时只做回填/装钩子，绝不重开新一轮。
     if (fromConsole && _episodeFinished) _episodeFinished = false;
     if (_episodeFinished) {
-      if ((_savedCreds != null) && !_filledThisLoad) {
+      if (_allowPassword && _savedCreds != null && !_filledThisLoad) {
         await _injectBridge(fillSaved: true);
       } else if (!_injectedThisLoad) {
         await _injectBridge(fillSaved: false);
@@ -1974,11 +2041,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     // 时间（预检回包 serverTime 算出的偏移）判定，本地时钟只作兜底；
     // 冷启且预检未跑时 _serverNow() 即本地时间，预检跑过后见
     // _recheckSnapshotFreshness() 用服务端时间重算一次。
-    final hasSession = _savedSession?.isFresh(DateTime.now(),
-            serverNow: _serverNow(),
-            expectedAccount: _snapshotExpectedAccount()) ??
-        false;
-    final hasCreds = !_spaLogin && _savedCreds != null && (_settings?.rememberPassword ?? false);
+    final hasSession = _allowSession && (_savedSession?.isFresh(
+      DateTime.now(), serverNow: _serverNow(),
+      expectedAccount: _snapshotExpectedAccount(),
+    ) ?? false);
+    final hasCreds = !_spaLogin && _savedCreds != null && _allowPassword;
     final step =
         _autoLogin.next(hasFreshSession: hasSession, hasCredentials: hasCreds);
     if (step == RecoveryStep.stop) {
@@ -2026,7 +2093,8 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     bool current() => mounted && web != null && identical(web, _web) &&
         _episodeRunning && !_episodeFinished && _isConsolePage &&
         episode == _autoLogin.generation && auth == _authGen &&
-        !_autoLogin.suppressedByManualLogout;
+        !_autoLogin.suppressedByManualLogout &&
+        (step == RecoveryStep.restoreSession ? _allowSession : _allowPassword);
     if (!current()) return;
     if (step == RecoveryStep.restoreSession) {
       // A7：恢复链先验快照——带快照 cookie 调轻量接口验活；401
@@ -3379,26 +3447,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 if (mounted) setState(() => _themeMode = QfThemeMode.dark);
             }
           },
-          onToggleRememberDevice: (v) async {
-            await _settings?.setRememberDevice(v);
-            if (!v) {
-              // 关掉记住此设备：会话快照一并清（下次打开需重新登录）
-              try {
-                await _enqueueAuth(() => _credStore.clearSession());
-              } catch (_) {}
-              _savedSession = null;
-            }
-          },
-          onToggleRememberPassword: (v) async {
-            await _settings?.setRememberPassword(v);
-            if (!v) {
-              try {
-                await _enqueueAuth(() => _credStore.clearCredentials());
-              } catch (_) {}
-              _savedCreds = null;
-            }
-          },
-          onCheckUpdate: () => _sessionUpdateCheck(manual: true),
+          onToggleRememberDevice: (v) => _changeRemember(v, password: false),
+            onToggleRememberPassword: (v) => _changeRemember(v, password: true),
+            onCheckUpdate: () => _sessionUpdateCheck(manual: true),
           onLogout: () {
             Navigator.of(context).pop();
             _manualLogoutFromMenu();

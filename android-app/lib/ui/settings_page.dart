@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'frame.dart';
@@ -22,8 +24,8 @@ class SettingsPage extends StatefulWidget {
 
   final String currentVersion;
   final void Function(ThemeChoice choice) onThemeChoice;
-  final void Function(bool value) onToggleRememberDevice;
-  final void Function(bool value) onToggleRememberPassword;
+  final FutureOr<void> Function(bool value) onToggleRememberDevice;
+  final FutureOr<void> Function(bool value) onToggleRememberPassword;
   final VoidCallback onCheckUpdate;
   final VoidCallback onOpenTerms;
 
@@ -55,6 +57,34 @@ class _SettingsPageState extends State<SettingsPage> {
   late ThemeChoice _theme = widget.themeChoice;
   late bool _rememberDevice = widget.rememberDevice;
   late bool _rememberPassword = widget.rememberPassword;
+  bool _savingRemember = false;
+
+  Future<void> _setRemember(bool value, {required bool password}) async {
+    if (_savingRemember) return;
+    setState(() => _savingRemember = true);
+    var saved = false;
+    try {
+      final change = password ? widget.onToggleRememberPassword : widget.onToggleRememberDevice;
+      await change(value);
+      saved = value;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(const SnackBar(
+          content: Text('登录存储异常，已停用此项自动恢复。请重试。'),
+        ));
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _savingRemember = false;
+      if (password) {
+        _rememberPassword = saved;
+      } else {
+        _rememberDevice = saved;
+      }
+    });
+  }
+
   late bool _keepScreenOn = widget.keepScreenOn;
 
   String get _themeLabel => switch (_theme) {
@@ -139,10 +169,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: Switch(
                       value: _rememberDevice,
                       activeThumbColor: QfPalette.brand,
-                      onChanged: (v) {
-                        setState(() => _rememberDevice = v);
-                        widget.onToggleRememberDevice(v);
-                      },
+                      onChanged: _savingRemember ? null : (v) => _setRemember(v, password: false),
                     ),
                   ),
                   _row(
@@ -151,10 +178,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     trailing: Switch(
                       value: _rememberPassword,
                       activeThumbColor: QfPalette.brand,
-                      onChanged: (v) {
-                        setState(() => _rememberPassword = v);
-                        widget.onToggleRememberPassword(v);
-                      },
+                      onChanged: _savingRemember ? null : (v) => _setRemember(v, password: true),
                     ),
                   ),
                   _row(

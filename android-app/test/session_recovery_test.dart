@@ -145,7 +145,7 @@ void main() {
       await store.clearAll();
       expect(await store.loadCredentials(), isNull);
       expect(await store.loadSession(), isNull);
-      expect(kv.map, isEmpty); // 手动退出的验证口径：底层一位不剩
+      expect(kv.map.keys, ['qf_manual_logout']);
     });
 
     test('只剩半截凭据（只有账号）按没存处理', () async {
@@ -207,13 +207,9 @@ void main() {
           cookies: {'xid': 'x1', 'xid.sig': 's1'},
           savedAt: DateTime(2026, 11, 10)));
       await store.clearAll();
-      // 删 qf_saved_creds 抛错被 _quietDelete 吞掉，该 key 合法残留
-      // （设计如此：清不掉的下次读/写时再扫尾）；此处只钉“后续清除
-      // 未被中断”——会话快照必须已清（否则下次冷启会拿它自动恢复），
-      // 且除失败 key 外无残留。
-      expect((await store.loadCredentials())?.username, 'alice');
+      expect(await store.loadCredentials(), isNull);
       expect(await store.loadSession(), isNull);
-      expect(kv.map.keys, ['qf_saved_creds']);
+      expect(kv.map.keys.toSet(), {'qf_saved_creds', 'qf_manual_logout'});
     });
   });
 
