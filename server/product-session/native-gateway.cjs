@@ -102,7 +102,8 @@ function frameRecord(raw,last) {
 
 function createProductNativeGateway(cfg) {
   try {
-    const {mode,origin,issuer,deployment,publicKey,readNativeSession,fetchSelected,verifierConfig}=cfg;
+    const {mode,origin,issuer,deployment,publicKey,readNativeSession,fetchSelected,verifierConfig,revokeNativeSession}=cfg;
+    requireTrue(revokeNativeSession===undefined||typeof revokeNativeSession==='function');
     checkId(issuer);checkId(deployment);
     requireTrue(!/^fixture-/i.test(issuer) && !/^fixture-/i.test(deployment));
     requireTrue((mode==='production'&&origin===PRODUCTION)||
@@ -334,6 +335,21 @@ function createProductNativeGateway(cfg) {
       const response={ok:true,schema:SCHEMA,audience:AUDIENCE,channel:'software',request_nonce:requestNonce,
         login:leaseInfo(c,start),view_available:softwareOpen!==null};
       if(a.action==='identify') return send(200,response);
+      if(a.action==='logout'){
+        // Ticket-authenticated self logout: handle() already verified the
+        // signed lease, the device proof, the live registry row and the
+        // replay fence, and current() above re-attested this exact login.
+        // Revoke only this ticket/session; no username is accepted, so one
+        // account can never kick another (or its own other devices).
+        check(typeof revokeNativeSession==='function','unavailable');
+        let revoked=false;
+        try{revoked=sync(revokeNativeSession(Object.freeze({
+          session_hash:c.session_hash,token_id:c.token_id,
+          account_id:c.account_id,login_id:c.login_id,
+          login_generation:c.login_generation})))===true;}catch{revoked=false;}
+        check(revoked,'unavailable');
+        return send(200,{...response,revoked:true});
+      }
       if(a.action!=='directory'){
         const checkBefore=permission(start,a.deviceId,c);
         const version=page(start,null).revision;

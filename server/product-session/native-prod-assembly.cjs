@@ -45,10 +45,15 @@ function loadNativeProdConfig(configFile, keyFile) {
 }
 
 function createNativeProdAssembly({config, signingKey, verifyPassword,
-  evaluateAccount, resolveIdentity, now} = {}) {
+  evaluateAccount, resolveIdentity, revokeSessionIdentity, now} = {}) {
   if (typeof resolveIdentity !== 'function') {
     throw new Error('native prod assembly requires resolveIdentity ' +
       '(signed-authority login binding); refusing unbound tickets');
+  }
+  if (revokeSessionIdentity !== undefined &&
+      typeof revokeSessionIdentity !== 'function') {
+    throw new Error('native prod assembly revokeSessionIdentity ' +
+      'must be a function when supplied');
   }
   const issuer = createNativeLoginIssuer({
     gateway: config.gateway, issuer: config.issuer,
@@ -80,6 +85,21 @@ function createNativeProdAssembly({config, signingKey, verifyPassword,
       deployment: config.deployment,
       publicKey,
       readNativeSession: (sessionHash) => issuer.readNativeSession(sessionHash),
+      // Ticket-authenticated self logout (gateway action 'logout'): the
+      // gateway verified the signed ticket + device proof before calling.
+      // Close the signed-authority login and drop the issuer registry row
+      // for exactly that session; the ticket is dead either way once its
+      // registry row is gone, so report success when either fence closed.
+      revokeNativeSession: (row) => {
+        let authorityClosed = false;
+        if (revokeSessionIdentity) {
+          try { authorityClosed = revokeSessionIdentity(row) === true; }
+          catch { authorityClosed = false; }
+        }
+        const registryClosed =
+          issuer.revokeSession(row.session_hash, row.token_id);
+        return authorityClosed || registryClosed;
+      },
     };
   }
 
@@ -87,6 +107,8 @@ function createNativeProdAssembly({config, signingKey, verifyPassword,
     issuer, handle, gatewayConfig, publicKey,
     marker: () => issuer.marker(),
     revoke: (loginId) => issuer.revoke(loginId),
+    revokeSession: (sessionHash, tokenId) =>
+      issuer.revokeSession(sessionHash, tokenId),
     revokeAccount: (username) => issuer.revokeAccount(username),
     config: Object.freeze({...config}),
   });

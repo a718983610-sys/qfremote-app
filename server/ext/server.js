@@ -2605,6 +2605,8 @@ try {
       evaluateAccount: (u) => lic.evaluate(u, Date.now(),
         { channel: 'software' }),
       resolveIdentity: (u) => authorityAssembly.resolveIdentity(u),
+      revokeSessionIdentity: (row) =>
+        authorityAssembly.revokeSessionIdentity(row),
     });
     nativeGatewayConfig = nativeLoginAssembly.gatewayConfig(
       authorityAssembly.gatewayRest());

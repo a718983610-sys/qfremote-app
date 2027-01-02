@@ -28,6 +28,7 @@ abstract final class QfrNativeWire {
     final value = <String, String>{'action': action};
     switch (action) {
       case 'identify':
+      case 'logout':
         if (after != null || deviceId != null) throw const FormatException();
       case 'directory':
         if (deviceId != null || (after != null && !identifier(after))) {

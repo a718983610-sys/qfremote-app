@@ -600,7 +600,72 @@ final class QfrSoftwareNativePort implements QfrNativeProductPort {
     final session = _current;
     if (session != null && identical(session.login, login)) {
       ++_generation;
+      // Ask the server to revoke exactly this ticket/session, presenting
+      // the ticket plus a fresh device proof (same authentication as
+      // identify/directory). Local logout is immediate and does not wait
+      // on the network; if the request cannot land, the ticket still dies
+      // at its <=90s expiry and nothing local remains usable.
+      unawaited(_revokeRemote(session));
       _closeSession(session);
+    }
+  }
+
+  Future<void> _revokeRemote(_Session session) async {
+    final client = HttpClient(context: _testTrust)
+      ..autoUncompress = false
+      ..connectionTimeout = _deadline
+      ..findProxy = ((_) => 'DIRECT');
+    try {
+      final nonce = QfrNativeChallenge.randomNonce();
+      final body = QfrNativeWire.body('logout');
+      final stamp = _now();
+      final ticket = session.identity.compactTicket;
+      final message = QfrNativeWire.requestMessage(
+        origin: _origin,
+        compactTicket: ticket,
+        body: body,
+        nonce: nonce,
+        unixTime: stamp,
+      );
+      final der = await session.identity.key
+          .signSha256EcdsaDer(message)
+          .timeout(_proofMaxAge);
+      final proof = QfrNativeWire.base64url(QfrNativeWire.p1363FromDer(der));
+      final request = await client
+          .postUrl(Uri.parse('$_origin${QfrNativeWire.path}'))
+          .timeout(_deadline);
+      request
+        ..followRedirects = false
+        ..persistentConnection = false
+        ..contentLength = body.length;
+      request.headers.contentType = ContentType.json;
+      request.headers.set(HttpHeaders.authorizationHeader, 'QFRNative1 $ticket');
+      request.headers.set('X-QFR-Native-Proof', 'v1.$nonce.$stamp.$proof');
+      request.add(body);
+      final response = await request.close().timeout(_deadline);
+      final text = await response
+          .transform(utf8.decoder)
+          .join()
+          .timeout(_deadline);
+      final row = jsonDecode(text);
+      final loginRow = row is Map<String, dynamic> ? row['login'] : null;
+      if (response.statusCode != 200 ||
+          row is! Map<String, dynamic> ||
+          row['ok'] != true ||
+          row['revoked'] != true ||
+          row['request_nonce'] != nonce ||
+          loginRow is! Map<String, dynamic> ||
+          loginRow['account_id'] != session.account ||
+          loginRow['login_id'] != session.loginId) {
+        throw const FormatException('Native logout revoke not confirmed');
+      }
+    } catch (error) {
+      // Static failure stage only; never ticket/credential material.
+      // ignore: avoid_print
+      print('qfremote.native logout revoke unconfirmed: '
+          '${error.runtimeType}');
+    } finally {
+      client.close(force: true);
     }
   }
 
