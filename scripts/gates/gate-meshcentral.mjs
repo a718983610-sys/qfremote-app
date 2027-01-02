@@ -57,16 +57,8 @@ export const DEFAULT_DIST_TARGETS = [
   },
 ];
 
-export const PINNED_LEDGER_PATHS = [
-  'windows/lea/QFRLEA.exe',
-  'windows/privacy-lock/app/QFLockService.exe',
-  'windows/privacy-lock/app/qf-lockctl.exe',
-  'windows/privacy-lock/install.ps1',
-  'android-app/lib/app/session/session_coordinator.dart',
-  'android-app/lib/core/login_bridge.dart',
-  'android-app/lib/core/session_perf.dart',
-  'android-app/lib/data/session/session_recording.dart',
-];
+// 2027-01-02 清账：原 8 件登记残留已清零（8ac42bde 退役标记 + dfffd74a 注释净化，复核 0 命中），钉死名单同步为空；新增登记须同步改此处。
+export const PINNED_LEDGER_PATHS = [];
 
 /** Tests must pass this exact token. Production calls and CLI flags cannot. */
 export const TEST_PIN_OVERRIDE = 'qf30-gate-test-inject';

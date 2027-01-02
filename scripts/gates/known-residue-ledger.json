@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2027-01-02",
   "policy": "已知残留逐项挂账并钉死文件 SHA-256；任何未在台账登记的新命中、已挂账条目新增未登记标记、登记文件 SHA-256 漂移、或已清零/已删除文件仍挂在台账里，CI 必红（exit 1）。台账挂账不等于清零。",
   "categories": {
     "web_hashed_comments": {
@@ -8,80 +8,12 @@
       "entries": []
     },
     "windows_companion_pe": {
-      "description": "Windows 仓库基线预编译伴随 PE 与安装脚本（含旧内核退役标记；Windows CI 预检门禁必红拦停，待接入父线 B2 带公钥重编外部替换件后清账）",
-      "entries": [
-        {
-          "path": "windows/lea/QFRLEA.exe",
-          "sha256": "c84032f787dd7c91e3cd0d573bb4b099f3b2ff7b0ccb8df99b0cb0610cd659bd",
-          "markers": [
-            "agent-heal",
-            "meshagent",
-            "qf-agent-heal"
-          ],
-          "reason": "仓库基线旧预编译伴随，等待父线 B2 重编件通过 Windows CI workflow_dispatch（带来源与 SHA-256 强校验）替换接入；接入前 Windows CI 必红拦停。"
-        },
-        {
-          "path": "windows/privacy-lock/app/QFLockService.exe",
-          "sha256": "eae8784c58e2cdae27fdf12758d6445a755685562ecbef814ac1f3137044206e",
-          "markers": [
-            "control.ashx"
-          ],
-          "reason": "仓库基线旧预编译锁服务，等待父线 B2 重编件替换接入；接入前 Windows CI 必红拦停。"
-        },
-        {
-          "path": "windows/privacy-lock/app/qf-lockctl.exe",
-          "sha256": "cdc797a2ec0fcb50a6b5ed85047bea28caade3e78e7146deab204959f26596b4",
-          "markers": [
-            "control.ashx"
-          ],
-          "reason": "仓库基线旧预编译锁控制端，等待父线 B2 重编件替换接入；接入前 Windows CI 必红拦停。"
-        },
-        {
-          "path": "windows/privacy-lock/install.ps1",
-          "sha256": "10945e1f1a98ce3122d679fd8d7f3df63b5cdeb96e55dab4a668c645279e11d3",
-          "markers": [
-            "meshcentral"
-          ],
-          "reason": "仓库基线旧隐私锁安装脚本，随父线 B2 伴随与安装脚本清单一起替换；接入前 Windows CI 必红拦停。"
-        }
-      ]
+      "description": "Windows 伴随 PE 与安装脚本旧标记已于 8ac42bde 退役清零（2027-01-02 复核 0 命中），台账清账，entries 为空；新命中仍必红。",
+      "entries": []
     },
     "legacy_2x_excluded_source": {
-      "description": "仓库内保留的 2.x Android 旧源码（已被 tools/qfr-cohort/stage-android-product.sh 明确排除，不进入 3.0 APK）",
-      "entries": [
-        {
-          "path": "android-app/lib/app/session/session_coordinator.dart",
-          "sha256": "3f1975e602f89c29fe24a8bb4f732b9ccb937eed34f70e0583b1cfdcf61230c7",
-          "markers": [
-            "meshcentral"
-          ],
-          "reason": "2.x 旧会话源码，stage-android-product.sh 已排除出 3.0 APK。"
-        },
-        {
-          "path": "android-app/lib/core/login_bridge.dart",
-          "sha256": "a562a2ebf152d6dd286d606589ff414132cf656907a39ba0b3b87ab026b8776d",
-          "markers": [
-            "meshcentral"
-          ],
-          "reason": "2.x 旧登录桥接源码，stage-android-product.sh 已排除出 3.0 APK。"
-        },
-        {
-          "path": "android-app/lib/core/session_perf.dart",
-          "sha256": "adc8bf03bc74f2520e3bfb4608fed01d4f9148848690e08dab228fa1f1637748",
-          "markers": [
-            "meshcentral"
-          ],
-          "reason": "2.x 旧性能埋点源码，stage-android-product.sh 已排除出 3.0 APK。"
-        },
-        {
-          "path": "android-app/lib/data/session/session_recording.dart",
-          "sha256": "24ff6b2450fc9bcc8bb4cc9de2b7f178ef80457982a707c615f703e30cabbe4a",
-          "markers": [
-            "meshcentral"
-          ],
-          "reason": "2.x 旧录制源码，stage-android-product.sh 已排除出 3.0 APK。"
-        }
-      ]
+      "description": "2.x Android 旧源码 meshcentral 注释已于 dfffd74a 净化清零（2027-01-02 复核 0 命中），台账清账，entries 为空；新命中仍必红。",
+      "entries": []
     }
   }
 }

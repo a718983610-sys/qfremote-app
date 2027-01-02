@@ -168,7 +168,8 @@ try {
   {
     const r = makeMiniRepo('ledger-identity');
     const entries = [];
-    for (let i = 0; i < 8; i++) {
+    const swapCount = Math.max(1, PINNED_LEDGER_PATHS.length);
+    for (let i = 0; i < swapCount; i++) {
       const rel = `src/swap${i}.js`;
       const buf = Buffer.from('meshcentral\n', 'utf8');
       fs.writeFileSync(path.join(r, rel), buf);
@@ -183,8 +184,8 @@ try {
       distributionProof: { ok: true, members: new Set() },
     });
     check(
-      'neg-7: deleting one ledger path and adding another (still 8) is ledger_identity_changed',
-      !res.ok && res.ledgerErrors.some((e) => e.reason.includes('ledger_identity_changed')) && entries.length === PINNED_LEDGER_PATHS.length,
+      'neg-7: deleting one ledger path and adding another (equal count) is ledger_identity_changed',
+      !res.ok && res.ledgerErrors.some((e) => e.reason.includes('ledger_identity_changed')) && entries.length === swapCount,
       res.ledgerErrors.map((e) => e.reason).join('; ')
     );
   }
@@ -325,7 +326,8 @@ try {
   {
     const r = makeMiniRepo('ledger-rename');
     const entries = [];
-    for (let i = 0; i < 8; i++) {
+    const swapCount = Math.max(1, PINNED_LEDGER_PATHS.length);
+    for (let i = 0; i < swapCount; i++) {
       const rel = `src/renamed${i}.js`;
       const buf = Buffer.from('console.log(1);\n', 'utf8');
       fs.writeFileSync(path.join(r, rel), buf);
@@ -366,7 +368,8 @@ try {
     const r = makeMiniRepo('pin-production');
     fs.writeFileSync(path.join(r, 'src/clean.js'), 'console.log(1);\n');
     const lp = path.join(r, 'ledger.json');
-    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [] } } }));
+    // Pin is empty after 2027-01-02 ledger clear-out; one unpinned entry must still trip identity check.
+    fs.writeFileSync(lp, JSON.stringify({ categories: { web_hashed_comments: { entries: [{ path: 'src/clean.js', sha256: sha256(Buffer.from('console.log(1);\n')), markers: [], reason: 'pin-spoof' }] } } }));
     const spoofed = runMeshCentralGate({
       repoRoot: r,
       ledgerPath: lp,
